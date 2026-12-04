@@ -87,7 +87,7 @@ Compose mở PostgreSQL tại `127.0.0.1:5431`. Nếu dùng chức năng sao lư
 
 </details>
 
-## Đồ án sinh viên
+## Bài tập lớn sinh viên
 
 - [Khóa 15](docs/projects/K15/README.md)
 - [Khóa 16](docs/projects/K16/README.md)
