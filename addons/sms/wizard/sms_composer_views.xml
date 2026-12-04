@@ -5,13 +5,31 @@
         <field name="model">sms.composer</field>
         <field name="arch" type="xml">
             <form string="Send an SMS">
+                <!-- Single mode information (invalid number) -->
+                <div class="alert alert-danger text-center" role="alert"
+                    invisible="not res_model_description or not comment_single_recipient or recipient_single_valid">
+                    <p class="my-0">
+                        <strong>Invalid number:</strong>
+                        <span> make sure to set a country on the </span>
+                        <span><field name="res_model_description"/></span>
+                        <span> or to specify the country code.</span>
+                    </p>
+                </div>
+
+                <!-- Mass mode information (res_ids versus active domain) -->
+                <div class="alert alert-info text-center" role="alert"
+                        invisible="comment_single_recipient or recipient_invalid_count == 0">
+                    <p class="my-0">
+                        <field class="oe_inline fw-bold" name="recipient_invalid_count"/> out of
+                        <field class="oe_inline fw-bold" name="res_ids_count"/> recipients have an invalid phone number and will not receive this text message.
+                    </p>
+                </div>
                 <sheet>
                     <group>
                         <field name="composition_mode" invisible="1"/>
                         <field name="comment_single_recipient" invisible="1"/>
                         <field name="res_id" invisible="1"/>
                         <field name="res_ids" invisible="1"/>
-                        <field name="active_domain" invisible="1"/>
                         <field name="res_model" invisible="1"/>
                         <field name="mass_force_send" invisible="1"/>
                         <field name="recipient_single_valid" invisible="1"/>
@@ -19,58 +37,67 @@
                         <field name="number_field_name" invisible="1"/>
                         <field name="numbers" invisible="1"/>
                         <field name="sanitized_numbers" invisible="1"/>
-
-                        <!-- Single mode information (invalid number) -->
-                        <div colspan="2" class="alert alert-danger text-center mb-3" role="alert"
-                            attrs="{'invisible': ['|', ('comment_single_recipient', '=', False), ('recipient_single_valid', '=', True)]}">
-                            <p class="my-0">Invalid phone number</p>
+                        <div name="recipient_single_description" class="o_form_label d-flex align-items-center" invisible="not comment_single_recipient">
+                            <span class="text-muted">To</span>
+                            <field name="recipient_single_description" class="ps-1" invisible="not recipient_single_description"/>
                         </div>
-
-                        <!-- Mass mode information (res_ids versus active domain) -->
-                        <div colspan="2" class="alert alert-info text-center mb-3" role="alert"
-                                attrs="{'invisible': [('comment_single_recipient', '=', True)]}">
-                            <p class="my-0">
-                                <span attrs="{'invisible': [('use_active_domain', '=', 'True')]}">
-                                    <field class="oe_inline font-weight-bold" name="res_ids_count"/> records selected.
-                                </span>
-                                Check <field class="oe_inline ml-2" name="use_active_domain"/> to send to all
-                                <field class="oe_inline font-weight-bold ml-2" name="active_domain_count"/> records instead. <br/>
-                                <field class="oe_inline font-weight-bold" name="recipient_valid_count"/> recipients are valid
-                                and <field class="oe_inline font-weight-bold" name="recipient_invalid_count"/> are invalid.
-                            </p>
-                        </div>
-
-                        <label for="recipient_single_description" string="Recipient"
-                            class="font-weight-bold"
-                            attrs="{'invisible': [('comment_single_recipient', '=', False)]}"/>
-                        <div attrs="{'invisible': [('comment_single_recipient', '=', False)]}">
-                            <field name="recipient_single_description" class="oe_inline" attrs="{'invisible': [('recipient_single_description', '=', False)]}"/>
-                            <field name="recipient_single_number_itf" class="oe_inline" nolabel="1" options="{'onchange_on_keydown': True}" placeholder="e.g. +1 415 555 0100"/>
-                        </div>
-                                                
-                        <field name="body" widget="sms_widget" attrs="{'invisible': ['|', ('comment_single_recipient', '=', False), ('recipient_single_valid', '=', True)]}"/>
-                        <field name="body" widget="sms_widget" attrs="{'invisible': [('comment_single_recipient', '=', True), ('recipient_single_valid', '=', False)]}" default_focus="1"/>
-                        <field name="mass_keep_log" invisible="1"/>
+                        <field invisible="not comment_single_recipient" name="recipient_single_number_itf" nolabel="1" onchange_on_keydown="True" placeholder="e.g. +1 415 555 0100"/>
                     </group>
+                        <field name="body" widget="sms_widget" invisible="comment_single_recipient or recipient_single_valid"
+                            options="{'dynamic_placeholder': true, 'dynamic_placeholder_model_reference_field': 'res_model'}"
+                            placeholder="Write a message..."/>
+                        <field name="body" widget="sms_widget" invisible="comment_single_recipient or not recipient_single_valid" default_focus="1"
+                            options="{'dynamic_placeholder': true, 'dynamic_placeholder_model_reference_field': 'res_model'}"
+                            placeholder="Write a message..."/>
+                        <field name="body" widget="sms_widget" invisible="not comment_single_recipient"
+                        placeholder="Write a message..."/>
+                        <field name="mass_keep_log" invisible="1"/>
+                        <field name="use_exclusion_list" invisible="1"/>
                 </sheet>
-                <footer>
+                <footer class="d-flex align-items-center flex-wrap gap-1">
                     <!-- attrs doesn't work for 'disabled'-->
-                    <button string="Send SMS" type="object" class="oe_highlight" name="action_send_sms" data-hotkey="q"
-                            attrs="{'invisible': ['|',('composition_mode', 'not in', ('comment', 'numbers')),('recipient_single_valid', '=', False)]}"/>
-                    <button string="Send SMS" type="object" class="oe_highlight" name="action_send_sms" data-hotkey="q"
-                            attrs="{'invisible': ['|',('composition_mode', 'not in', ('comment', 'numbers')),('recipient_single_valid', '=', True)]}" disabled='1'/>
+                    <button string="Send" type="object" class="oe_highlight" name="action_send_sms" data-hotkey="q"
+                            invisible="composition_mode not in ('comment', 'numbers') or not recipient_single_valid or scheduled_date"/>
+                    <button string="Schedule" type="object" class="btn-primary" name="action_schedule_message" data-hotkey="q"
+                            invisible="composition_mode != 'comment' or not scheduled_date or not recipient_single_valid"/>
+                    <button string="Send" type="object" class="oe_highlight" name="action_send_sms" data-hotkey="q"
+                            invisible="composition_mode not in ('comment', 'numbers') or recipient_single_valid or scheduled_date" disabled="1"/>
+                    <button string="Schedule" type="object" class="btn-primary" name="action_schedule_message" data-hotkey="q"
+                            invisible="composition_mode != 'comment' or not scheduled_date or recipient_single_valid" disabled="1"/>
                     <button string="Put in queue" type="object" class="oe_highlight" name="action_send_sms" data-hotkey="q"
-                        attrs="{'invisible': [('composition_mode', '!=', 'mass')]}"/>
-                    <button string="Send Now" type="object" name="action_send_sms_mass_now" data-hotkey="w"
-                        attrs="{'invisible': [('composition_mode', '!=', 'mass')]}"/>
-                    <button string="Close" class="btn btn-secondary" special="cancel" data-hotkey="z"/>
+                        invisible="composition_mode != 'mass'"/>
+                    <button string="Send now" type="object" name="action_send_sms_mass_now" data-hotkey="w"
+                        invisible="composition_mode != 'mass'"/>
+                    <button class="btn btn-secondary" special="cancel" data-hotkey="x"/>
+                    <div class="d-flex align-items-center">
+                        <field name="scheduled_date" widget="text_scheduled_date" invisible="composition_mode != 'comment'"/>
+                        <field name="template_id" widget="mail_composer_template_selector" options="{'no_label': True}" context="{'default_model_id': res_model}"/>
+                    </div>
+                    <widget name="sms_char_counter" class="ms-auto"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="sms_composer_view_form_template_save" model="ir.ui.view">
+        <field name="name">sms.composer.view.form.template.save</field>
+        <field name="model">sms.composer</field>
+        <field name="priority">64</field>
+        <field name="arch" type="xml">
+            <form string="Save as SMS Template">
+                <group>
+                    <field name="template_name" placeholder="e.g: Send order confirmation" required="1"/>
+                </group>
+                <footer>
+                    <button name="action_create_sms_template" type="object" class="btn btn-primary" string="Save Template"/>
+                    <button class="btn btn-secondary" special="cancel"/>
                 </footer>
             </form>
         </field>
     </record>
 
     <record id="sms_composer_action_form" model="ir.actions.act_window">
-        <field name="name">Send SMS Text Message</field>
+        <field name="name">Send SMS</field>
         <field name="res_model">sms.composer</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>

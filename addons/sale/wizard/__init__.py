@@ -1,9 +1,11 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from . import account_payment_register
-from . import mail_compose_message
-from . import payment_acquirer_onboarding_wizard
-from . import sale_make_invoice_advance
-from . import sale_order_cancel
-from . import sale_payment_link
+from . import (
+    accrued_orders,
+    base_document_layout,
+    mass_cancel_orders,
+    payment_link_wizard,
+    res_config_settings,
+    sale_make_invoice_advance,
+    sale_order_discount,
+)

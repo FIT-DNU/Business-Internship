@@ -1,9 +1,7 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import logging
-import threading
-from odoo import api, fields, models
+from odoo import api, fields, models, modules
 from odoo.tools.translate import xml_translate
 from odoo.modules.module import get_resource_from_path
 
@@ -12,7 +10,7 @@ from odoo.addons.base.models.ir_asset import AFTER_DIRECTIVE, APPEND_DIRECTIVE, 
 _logger = logging.getLogger(__name__)
 
 
-class ThemeAsset(models.Model):
+class ThemeIrAsset(models.Model):
     _name = 'theme.ir.asset'
     _description = 'Theme Asset'
 
@@ -50,14 +48,14 @@ class ThemeAsset(models.Model):
         return new_asset
 
 
-class ThemeView(models.Model):
+class ThemeIrUiView(models.Model):
     _name = 'theme.ir.ui.view'
     _description = 'Theme UI View'
 
     def compute_arch_fs(self):
-        if 'install_filename' not in self._context:
+        if 'install_filename' not in self.env.context:
             return ''
-        path_info = get_resource_from_path(self._context['install_filename'])
+        path_info = get_resource_from_path(self.env.context['install_filename'])
         if path_info:
             return '/'.join(path_info[0:2])
 
@@ -110,15 +108,14 @@ class ThemeView(models.Model):
         return new_view
 
 
-class ThemeAttachment(models.Model):
+class ThemeIrAttachment(models.Model):
     _name = 'theme.ir.attachment'
-    _description = 'Theme Attachments'
+    _description = 'Theme Attachment'
 
     name = fields.Char(required=True)
     key = fields.Char(required=True)
     url = fields.Char()
     copy_ids = fields.One2many('ir.attachment', 'theme_template_id', 'Attachment using a copy of me', copy=False, readonly=True)
-
 
     def _convert_to_base_model(self, website, **kwargs):
         self.ensure_one()
@@ -135,22 +132,32 @@ class ThemeAttachment(models.Model):
         return new_attach
 
 
-class ThemeMenu(models.Model):
+class ThemeWebsiteMenu(models.Model):
     _name = 'theme.website.menu'
     _description = 'Website Theme Menu'
 
-    name = fields.Char(required=True, translate=True)
-    url = fields.Char(default='')
-    page_id = fields.Many2one('theme.website.page', ondelete='cascade')
+    name = fields.Char(required=True, translate=True, copy=True)
+    url = fields.Char(default='#')
+    page_id = fields.Many2one('theme.website.page', ondelete='cascade', index='btree_not_null')
     new_window = fields.Boolean('New Window')
     sequence = fields.Integer()
     parent_id = fields.Many2one('theme.website.menu', index=True, ondelete="cascade")
+    mega_menu_content = fields.Html()
+    mega_menu_classes = fields.Char()
+
+    use_main_menu_as_parent = fields.Boolean(default=True)
     copy_ids = fields.One2many('website.menu', 'theme_template_id', 'Menu using a copy of me', copy=False, readonly=True)
 
     def _convert_to_base_model(self, website, **kwargs):
         self.ensure_one()
         page_id = self.page_id.copy_ids.filtered(lambda x: x.website_id == website)
-        parent_id = self.parent_id.copy_ids.filtered(lambda x: x.website_id == website)
+
+        parent_id = False
+        if self.parent_id:
+            parent_id = self.parent_id.copy_ids.filtered(lambda x: x.website_id == website)
+        elif self.use_main_menu_as_parent:
+            parent_id = website.menu_id
+
         new_menu = {
             'name': self.name,
             'url': self.url,
@@ -159,18 +166,26 @@ class ThemeMenu(models.Model):
             'sequence': self.sequence,
             'parent_id': parent_id and parent_id.id or False,
             'website_id': website.id,
+            'mega_menu_content': self.mega_menu_content,
+            'mega_menu_classes': self.mega_menu_classes,
             'theme_template_id': self.id,
         }
         return new_menu
 
 
-class ThemePage(models.Model):
+class ThemeWebsitePage(models.Model):
     _name = 'theme.website.page'
     _description = 'Website Theme Page'
+    _inherit = [
+        'website.page_options.mixin',
+    ]
 
-    url = fields.Char()
-    view_id = fields.Many2one('theme.ir.ui.view', required=True, ondelete="cascade")
+    url = fields.Char(translate=True)
+    view_id = fields.Many2one('theme.ir.ui.view', required=True, index=True, ondelete="cascade")
     website_indexed = fields.Boolean('Page Indexed', default=True)
+    is_published = fields.Boolean()
+    is_new_page_template = fields.Boolean(string="New Page Template")
+
     copy_ids = fields.One2many('website.page', 'theme_template_id', 'Page using a copy of me', copy=False, readonly=True)
 
     def _convert_to_base_model(self, website, **kwargs):
@@ -184,13 +199,19 @@ class ThemePage(models.Model):
             'url': self.url,
             'view_id': view_id.id,
             'website_indexed': self.website_indexed,
-            'website_id': website.id,
+            'is_published': self.is_published,
+            'is_new_page_template': self.is_new_page_template,
+            'header_overlay': self.header_overlay,
+            'header_color': self.header_color,
+            'header_text_color': self.header_text_color,
+            'header_visible': self.header_visible,
+            'footer_visible': self.footer_visible,
             'theme_template_id': self.id,
         }
         return new_page
 
 
-class Theme(models.AbstractModel):
+class ThemeUtils(models.AbstractModel):
     _name = 'theme.utils'
     _description = 'Theme Utils'
     _auto = False
@@ -199,13 +220,13 @@ class Theme(models.AbstractModel):
         'website.template_header_hamburger',
         'website.template_header_vertical',
         'website.template_header_sidebar',
-        'website.template_header_slogan',
-        'website.template_header_contact',
         'website.template_header_boxed',
-        'website.template_header_centered_logo',
-        'website.template_header_image',
-        'website.template_header_hamburger_full',
-        'website.template_header_magazine',
+        'website.template_header_stretch',
+        'website.template_header_search',
+        'website.template_header_sales_one',
+        'website.template_header_sales_two',
+        'website.template_header_sales_three',
+        'website.template_header_sales_four',
         # Default one, keep it last
         'website.template_header_default',
     ]
@@ -217,8 +238,36 @@ class Theme(models.AbstractModel):
         'website.template_footer_contact',
         'website.template_footer_call_to_action',
         'website.template_footer_headline',
+        'website.template_footer_mega',
+        'website.template_footer_mega_columns',
+        'website.template_footer_mega_links',
+        'website.template_footer_mega_cards',
         # Default one, keep it last
         'website.footer_custom',
+    ]
+
+    # Templates managing the header content width.
+    _header_width_templates = [
+        'website.header_width_small',
+        'website.header_width_full',
+    ]
+
+    # Templates managing header and footer options that are not mutually
+    # exclusive.
+    # Active by default.
+    _header_footer_active_option_templates = [
+        # Header
+        'website.option_header_brand_logo',
+        'website.header_text_element',
+        'website.header_search_box',
+        'website.header_call_to_action',
+    ]
+    # Unactive by default.
+    _header_footer_unactive_option_templates = [
+        # Header
+        'website.header_social_links',
+        # Footer
+        'website.footer_no_copyright',
     ]
 
     def _post_copy(self, mod):
@@ -233,7 +282,7 @@ class Theme(models.AbstractModel):
     @api.model
     def _reset_default_config(self):
         # Reinitialize some css customizations
-        self.env['web_editor.assets'].make_scss_customization(
+        self.env['website.assets'].make_scss_customization(
             '/website/static/src/scss/options/user_values.scss',
             {
                 'font': 'null',
@@ -250,8 +299,8 @@ class Theme(models.AbstractModel):
         )
 
         # Reinitialize effets
-        self.disable_asset('Ripple effect SCSS')
-        self.disable_asset('Ripple effect JS')
+        self.disable_asset("website.ripple_effect_scss")
+        self.disable_asset("website.ripple_effect_js")
 
         # Reinitialize header templates
         for view in self._header_templates[:-1]:
@@ -266,20 +315,31 @@ class Theme(models.AbstractModel):
         # Reinitialize footer scrolltop template
         self.disable_view('website.option_footer_scrolltop')
 
-    # TODO Rename name in key and search with the key in master
+        # Reinitialize the header content width
+        for view in self._header_width_templates:
+            self.disable_view(view)
+
+        # Reinitialize some header and footer options.
+        for view in self._header_footer_active_option_templates:
+            self.enable_view(view)
+        for view in self._header_footer_unactive_option_templates:
+            self.disable_view(view)
+
+        # Reinitialize some page options
+        self.set_page_option("header_overlay", False)
+
     @api.model
-    def _toggle_asset(self, name, active):
-        ThemeAsset = self.env['theme.ir.asset'].sudo().with_context(active_test=False)
-        obj = ThemeAsset.search([('name', '=', name)])
-        website = self.env['website'].get_current_website()
+    def _toggle_asset(self, key, active):
+        ThemeIrAsset = self.env['theme.ir.asset'].sudo().with_context(active_test=False)
+        obj = ThemeIrAsset.search([('key', '=', key)])
         if obj:
-            obj = obj.copy_ids.filtered(lambda x: x.website_id == website)
+            obj = obj.copy_ids.filtered(lambda x: x.website_id == self.env.website)
         else:
             Asset = self.env['ir.asset'].sudo().with_context(active_test=False)
-            obj = Asset.search([('name', '=', name)], limit=1)
+            obj = Asset.search([('key', '=', key)], limit=1)
             has_specific = obj.key and Asset.search_count([
                 ('key', '=', obj.key),
-                ('website_id', '=', website.id)
+                ('website_id', '=', self.env.website.id)
             ]) >= 1
             if not has_specific and active == obj.active:
                 return
@@ -288,10 +348,9 @@ class Theme(models.AbstractModel):
     @api.model
     def _toggle_view(self, xml_id, active):
         obj = self.env.ref(xml_id)
-        website = self.env['website'].get_current_website()
         if obj._name == 'theme.ir.ui.view':
             obj = obj.with_context(active_test=False)
-            obj = obj.copy_ids.filtered(lambda x: x.website_id == website)
+            obj = obj.copy_ids.filtered(lambda x: x.website_id == self.env.website)
         else:
             # If a theme post copy wants to enable/disable a view, this is to
             # enable/disable a given functionality which is disabled/enabled
@@ -301,7 +360,7 @@ class Theme(models.AbstractModel):
             View = self.env['ir.ui.view'].with_context(active_test=False)
             has_specific = obj.key and View.search_count([
                 ('key', '=', obj.key),
-                ('website_id', '=', website.id)
+                ('website_id', '=', self.env.website.id)
             ]) >= 1
             if not has_specific and active == obj.active:
                 return
@@ -323,6 +382,9 @@ class Theme(models.AbstractModel):
         elif xml_id in self._footer_templates:
             for view in self._footer_templates:
                 self.disable_view(view)
+        elif xml_id in self._header_width_templates:
+            for view in self._header_width_templates:
+                self.disable_view(view)
         self._toggle_view(xml_id, True)
 
     @api.model
@@ -330,27 +392,30 @@ class Theme(models.AbstractModel):
         self._toggle_view(xml_id, False)
 
     @api.model
-    def enable_header_off_canvas(self):
-        """ Enabling off canvas require to enable quite a lot of template so
-            this shortcut was made to make it easier.
-        """
-        self.enable_view("website.option_header_off_canvas")
-        self.enable_view("website.option_header_off_canvas_template_header_hamburger")
-        self.enable_view("website.option_header_off_canvas_template_header_sidebar")
-        self.enable_view("website.option_header_off_canvas_template_header_hamburger_full")
+    def set_page_option(self, page_option, value):
+        # Only for the homepage and if it is a simple page, as it could break
+        # technical pages.
+        homepage_url = self.env.website.homepage_url or '/'
+        homepage = self.env['website.page'].search([
+            ('website_id', '=', self.env.website.id),
+            ('url', '=', homepage_url),
+        ], limit=1)
+
+        if homepage:
+            homepage.write({page_option: value})
 
 
 class IrUiView(models.Model):
     _inherit = 'ir.ui.view'
 
-    theme_template_id = fields.Many2one('theme.ir.ui.view', copy=False)
+    theme_template_id = fields.Many2one('theme.ir.ui.view', copy=False, index='btree_not_null')
 
     def write(self, vals):
         # During a theme module update, theme views' copies receiving an arch
         # update should not be considered as `arch_updated`, as this is not a
         # user made change.
-        test_mode = getattr(threading.current_thread(), 'testing', False)
-        if not (test_mode or self.pool._init):
+        test_mode = modules.module.current_test
+        if not (test_mode or not self.pool.ready):
             return super().write(vals)
         no_arch_updated_views = other_views = self.env['ir.ui.view']
         for record in self:
@@ -366,25 +431,27 @@ class IrUiView(models.Model):
             res &= super(IrUiView, no_arch_updated_views).write(vals)
         return res
 
+
 class IrAsset(models.Model):
     _inherit = 'ir.asset'
 
-    theme_template_id = fields.Many2one('theme.ir.asset', copy=False)
+    theme_template_id = fields.Many2one('theme.ir.asset', copy=False, index='btree_not_null')
+
 
 class IrAttachment(models.Model):
     _inherit = 'ir.attachment'
 
     key = fields.Char(copy=False)
-    theme_template_id = fields.Many2one('theme.ir.attachment', copy=False)
+    theme_template_id = fields.Many2one('theme.ir.attachment', copy=False, index='btree_not_null')
 
 
 class WebsiteMenu(models.Model):
     _inherit = 'website.menu'
 
-    theme_template_id = fields.Many2one('theme.website.menu', copy=False)
+    theme_template_id = fields.Many2one('theme.website.menu', copy=False, index='btree_not_null')
 
 
 class WebsitePage(models.Model):
     _inherit = 'website.page'
 
-    theme_template_id = fields.Many2one('theme.website.page', copy=False)
+    theme_template_id = fields.Many2one('theme.website.page', copy=False, index='btree_not_null')

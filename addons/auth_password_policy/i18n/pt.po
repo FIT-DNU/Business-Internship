@@ -1,31 +1,63 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* auth_password_policy
-# 
+# * auth_password_policy
+#
 # Translators:
-# Reinaldo Ramos <reinaldo.ramos@arxi.pt>, 2021
-# Diogo Fonseca <dsf@thinkopensolutions.pt>, 2021
-# Pedro Filipe <pedro2.10@hotmail.com>, 2021
-# Daniel Reis, 2023
-# 
+# Pedro Castro Silva <pedrocs@exo.pt>, 2022
+# Reinaldo Ramos <reinaldo.ramos@arxi.pt>, 2022
+# Pedro Filipe <pedro2.10@hotmail.com>, 2022
+# Diogo Fonseca <dsf@thinkopensolutions.pt>, 2022
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2025.
+# Weblate <noreply-mt-weblate@weblate.org>, 2025, 2026.
+# Cristina Paniagua Ramiro <crpan@odoo.com>, 2026.
+# OpenAI <noreply-mt-openai@weblate.org>, 2026.
+# Weblate Translation Memory <noreply-mt-weblate-translation-memory@weblate.org>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.4\n"
+"Project-Id-Version: Odoo Server 15.5alpha1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-07-12 07:50+0000\n"
-"PO-Revision-Date: 2021-09-14 12:20+0000\n"
-"Last-Translator: Daniel Reis, 2023\n"
-"Language-Team: Portuguese (https://app.transifex.com/odoo/teams/41243/pt/)\n"
+"POT-Creation-Date: 2026-08-28 17:41+0000\n"
+"PO-Revision-Date: 2026-11-13 10:36+0000\n"
+"Last-Translator: Cristina Paniagua Ramiro <crpan@odoo.com>\n"
+"Language-Team: Portuguese <https://translate.odoo.com/projects/odoo-20/"
+"auth_password_policy/pt/>\n"
+"Language: pt\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: pt\n"
-"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : ((n != 0 && n % "
+"1000000 == 0) ? 1 : 2);\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: auth_password_policy
 #: model:ir.model,name:auth_password_policy.model_res_config_settings
 msgid "Config Settings"
-msgstr "Configurações"
+msgstr "Definições"
+
+#. module: auth_password_policy
+#: model:ir.model.fields,field_description:auth_password_policy.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:auth_password_policy.field_res_users__display_name
+msgid "Display Name"
+msgstr "Nome a apresentar"
+
+#. module: auth_password_policy
+#: model:ir.model.fields,field_description:auth_password_policy.field_res_config_settings__id
+#: model:ir.model.fields,field_description:auth_password_policy.field_res_users__id
+msgid "ID"
+msgstr "ID"
+
+#. module: auth_password_policy
+#: model:ir.module.module,summary:base.module_auth_password_policy
+msgid "Implement basic password policy configuration & check"
+msgstr ""
+"Implemente uma política básica de configuração e verificação de palavras-"
+"passe"
+
+#. module: auth_password_policy
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_meter.js:0
+msgid "Medium"
+msgstr "Médio"
 
 #. module: auth_password_policy
 #: model:ir.model.fields,field_description:auth_password_policy.field_res_config_settings__minlength
@@ -37,54 +69,82 @@ msgstr "Tamanho minimo da palavra-passe"
 msgid ""
 "Minimum number of characters passwords must contain, set to 0 to disable."
 msgstr ""
-"Número mínimo de carateres que uma senha secreta deve ter, preencher com 0 "
-"para desativar."
+"Número mínimo de caracteres que as palavras-passe devem conter. Defina como "
+"0 para desativar."
 
 #. module: auth_password_policy
-#: code:addons/auth_password_policy/models/res_users.py:0
-#, python-format
-msgid "Passwords must have at least %d characters, got %d."
-msgstr "a palavra-passe deve conter pelo menos %d caracteres, tem %d."
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_field.js:0
+msgid "Password"
+msgstr "Palavra-passe"
 
 #. module: auth_password_policy
-#. openerp-web
-#: code:addons/auth_password_policy/static/src/js/password_gauge.js:0
-#, python-format
+#: model:ir.module.module,shortdesc:base.module_auth_password_policy
+msgid "Password Policy"
+msgstr "Política de palavra-passe"
+
+#. module: auth_password_policy
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_meter.js:0
 msgid ""
-"Required: %s.\n"
+"Required: %s\n"
 "\n"
-"Hint: increase length, use multiple words and use non-letter characters to increase your password's strength."
+"Hint: to increase password strength, increase length, use multiple words, "
+"and use non-letter characters."
 msgstr ""
+"Obrigatório: %s\n"
+"\n"
+"Sugestão: para aumentar a segurança da palavra-passe, aumente o seu "
+"comprimento, utilize várias palavras e inclua caracteres que não sejam "
+"letras."
+
+#. module: auth_password_policy
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_meter.js:0
+msgid "Strong"
+msgstr "Forte"
 
 #. module: auth_password_policy
 #: model:ir.model,name:auth_password_policy.model_res_users
-msgid "Users"
-msgstr "Utilizadores"
+msgid "User"
+msgstr "Utilizador"
 
 #. module: auth_password_policy
-#. openerp-web
-#: code:addons/auth_password_policy/static/src/js/password_gauge.js:0
-#, python-format
-msgid "at least %d character classes"
-msgstr "Pelo menos%dtipos de caracteres"
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_meter.js:0
+msgid "Weak"
+msgstr "Fraca"
 
 #. module: auth_password_policy
-#. openerp-web
-#: code:addons/auth_password_policy/static/src/js/password_gauge.js:0
-#, python-format
-msgid "at least %d characters"
-msgstr "pelo menos %d caracteres"
+#. odoo-python
+#: code:addons/auth_password_policy/models/res_users.py:0
+msgid ""
+"Your password must contain at least %(minimal_length)d characters and only "
+"has %(current_count)d."
+msgstr ""
+"A sua palavra-passe deve conter pelo menos %(minimal_length)d caracteres, "
+"mas contém apenas %(current_count)d."
 
 #. module: auth_password_policy
-#. openerp-web
-#: code:addons/auth_password_policy/static/src/js/password_gauge.js:0
-#, python-format
-msgid "at least %d words"
-msgstr "pelo menos %d palavras"
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_policy.js:0
+msgid "at least %s character classes"
+msgstr "pelo menos %s tipos de caracteres"
 
 #. module: auth_password_policy
-#. openerp-web
-#: code:addons/auth_password_policy/static/src/js/password_gauge.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_policy.js:0
+msgid "at least %s characters"
+msgstr "pelo menos %s caracteres"
+
+#. module: auth_password_policy
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_policy.js:0
+msgid "at least %s words"
+msgstr "pelo menos %s palavras"
+
+#. module: auth_password_policy
+#. odoo-javascript
+#: code:addons/auth_password_policy/static/src/password_meter.js:0
 msgid "no requirements"
-msgstr "sem requisitos "
+msgstr "sem requisitos"

@@ -1,32 +1,49 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
+import json
 from datetime import date
-from psycopg2 import IntegrityError, ProgrammingError
+from unittest.mock import patch
+import requests
+from markupsafe import Markup
 
-import odoo
-from odoo.exceptions import UserError, ValidationError, AccessError
-from odoo.tools import mute_logger
-from odoo.tests import common
-from odoo.addons.base.tests.common import TransactionCaseWithUserDemo
 from odoo import Command
+from odoo.exceptions import AccessError, ValidationError
+from odoo.tests import TransactionCase, tagged
+from odoo.tools import mute_logger, frozendict
+
+from odoo.addons.base.tests.common import TransactionCaseWithUserDemo
+from odoo.addons.base.models.res_partner import ResPartner
+
+
+class TestActionExplanation(TransactionCase):
+
+    def test_action_explanation(self):
+        """ Test that explanation is correctly stored and retrieved for actions. """
+        action = self.env['ir.actions.act_window'].create({
+            'name': 'Test Action',
+            'res_model': 'res.partner',
+            'explanation': 'This action is used for testing explanations.',
+        })
+        self.assertEqual(action.explanation, 'This action is used for testing explanations.')
 
 
 class TestServerActionsBase(TransactionCaseWithUserDemo):
 
     def setUp(self):
-        super(TestServerActionsBase, self).setUp()
+        super().setUp()
 
         # Data on which we will run the server action
         self.test_country = self.env['res.country'].create({
             'name': 'TestingCountry',
             'code': 'TY',
             'address_format': 'SuperFormat',
+            'name_position': 'before',
         })
         self.test_partner = self.env['res.partner'].create({
-            'name': 'TestingPartner',
             'city': 'OrigCity',
             'country_id': self.test_country.id,
+            'email': 'test.partner@test.example.com',
+            'name': 'TestingPartner',
         })
         self.context = {
             'active_model': 'res.partner',
@@ -47,6 +64,7 @@ class TestServerActionsBase(TransactionCaseWithUserDemo):
         self.res_country_model = Model.search([('model', '=', 'res.country')])
         self.res_country_name_field = Fields.search([('model', '=', 'res.country'), ('name', '=', 'name')])
         self.res_country_code_field = Fields.search([('model', '=', 'res.country'), ('name', '=', 'code')])
+        self.res_country_name_position_field = Fields.search([('model', '=', 'res.country'), ('name', '=', 'name_position')])
         self.res_partner_category_model = Model.search([('model', '=', 'res.partner.category')])
         self.res_partner_category_name_field = Fields.search([('model', '=', 'res.partner.category'), ('name', '=', 'name')])
 
@@ -59,8 +77,41 @@ class TestServerActionsBase(TransactionCaseWithUserDemo):
             'code': 'record.write({"comment": "%s"})' % self.comment_html,
         })
 
+        server_action_model = Model.search([('model', '=', 'ir.actions.server')])
+        self.test_server_action = self.env['ir.actions.server'].create({
+            'name': 'TestDummyServerAction',
+            'model_id': server_action_model.id,
+            'state': 'code',
+            'code':
+"""
+_logger.log(10, "This is a %s debug %s", "test", "log")
+_logger.info("This is a %s info %s", "test", "log")
+_logger.warning("This is a %s warning %s", "test", "log")
+_logger.error("This is a %s error %s", "test", "log")
+try:
+    0/0
+except Exception:
+    _logger.exception("This is a %s exception %s", "test", "log")
+""",
+        })
 
+
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestServerActions(TestServerActionsBase):
+    def test_00_server_action(self):
+        with self.assertLogs('odoo.addons.base.models.ir_actions.server_action_safe_eval',
+                             level='DEBUG') as log_catcher:
+            self.test_server_action.run()
+            self.assertEqual(log_catcher.output, [
+                'DEBUG:odoo.addons.base.models.ir_actions.server_action_safe_eval:This is a test debug log',
+                'INFO:odoo.addons.base.models.ir_actions.server_action_safe_eval:This is a test info log',
+                'WARNING:odoo.addons.base.models.ir_actions.server_action_safe_eval:This is a test warning log',
+                'ERROR:odoo.addons.base.models.ir_actions.server_action_safe_eval:This is a test error log',
+"""ERROR:odoo.addons.base.models.ir_actions.server_action_safe_eval:This is a test exception log
+Traceback (most recent call last):
+  File "ir.actions.server(%d,)", line 6, in <module>
+ZeroDivisionError: division by zero""" % self.test_server_action.id
+            ])
 
     def test_00_action(self):
         self.action.with_context(self.context).run()
@@ -91,56 +142,48 @@ class TestServerActions(TestServerActionsBase):
         # Do: create a new record in another model
         self.action.write({
             'state': 'object_create',
-            'crud_model_id': self.res_country_model.id,
+            'crud_model_id': self.res_partner_model.id,
             'link_field_id': False,
-            'fields_lines': [Command.clear(),
-                             Command.create({'col1': self.res_country_name_field.id, 'value': 'record.name', 'evaluation_type': 'equation'}),
-                             Command.create({'col1': self.res_country_code_field.id, 'value': 'record.name[0:2]', 'evaluation_type': 'equation'})],
+            'value': 'TestingPartner2'
         })
         run_res = self.action.with_context(self.context).run()
         self.assertFalse(run_res, 'ir_actions_server: create record action correctly finished should return False')
-        # Test: new country created
-        country = self.test_country.search([('name', 'ilike', 'TestingPartner')])
-        self.assertEqual(len(country), 1, 'ir_actions_server: TODO')
-        self.assertEqual(country.code, 'TE', 'ir_actions_server: TODO')
+        # Test: new partner created
+        partner = self.test_partner.search([('name', 'ilike', 'TestingPartner2')])
+        self.assertEqual(len(partner), 1, 'ir_actions_server: TODO')
 
     def test_20_crud_create_link_many2one(self):
-        _city = 'TestCity'
-        _name = 'TestNew'
 
         # Do: create a new record in the same model and link it with a many2one
         self.action.write({
             'state': 'object_create',
-            'crud_model_id': self.action.model_id.id,
+            'crud_model_id': self.res_partner_model.id,
             'link_field_id': self.res_partner_parent_field.id,
-            'fields_lines': [Command.create({'col1': self.res_partner_name_field.id, 'value': _name}),
-                             Command.create({'col1': self.res_partner_city_field.id, 'value': _city})],
+            'value': "TestNew"
         })
         run_res = self.action.with_context(self.context).run()
         self.assertFalse(run_res, 'ir_actions_server: create record action correctly finished should return False')
         # Test: new partner created
-        partner = self.test_partner.search([('name', 'ilike', _name)])
+        partner = self.test_partner.search([('name', 'ilike', 'TestNew')])
         self.assertEqual(len(partner), 1, 'ir_actions_server: TODO')
-        self.assertEqual(partner.city, _city, 'ir_actions_server: TODO')
         # Test: new partner linked
         self.assertEqual(self.test_partner.parent_id, partner, 'ir_actions_server: TODO')
 
     def test_20_crud_create_link_one2many(self):
-        _name = 'TestNew'
 
         # Do: create a new record in the same model and link it with a one2many
         self.action.write({
             'state': 'object_create',
-            'crud_model_id': self.action.model_id.id,
+            'crud_model_id': self.res_partner_model.id,
             'link_field_id': self.res_partner_children_field.id,
-            'fields_lines': [Command.create({'col1': self.res_partner_name_field.id, 'value': _name})],
+            'value': 'TestNew',
         })
         run_res = self.action.with_context(self.context).run()
         self.assertFalse(run_res, 'ir_actions_server: create record action correctly finished should return False')
         # Test: new partner created
-        partner = self.test_partner.search([('name', 'ilike', _name)])
+        partner = self.test_partner.search([('name', 'ilike', 'TestNew')])
         self.assertEqual(len(partner), 1, 'ir_actions_server: TODO')
-        self.assertEqual(partner.name, _name, 'ir_actions_server: TODO')
+        self.assertEqual(partner.name, 'TestNew', 'ir_actions_server: TODO')
         # Test: new partner linked
         self.assertIn(partner, self.test_partner.child_ids, 'ir_actions_server: TODO')
 
@@ -150,7 +193,7 @@ class TestServerActions(TestServerActionsBase):
             'state': 'object_create',
             'crud_model_id': self.res_partner_category_model.id,
             'link_field_id': self.res_partner_category_field.id,
-            'fields_lines': [Command.create({'col1': self.res_partner_category_name_field.id, 'value': 'record.name', 'evaluation_type': 'equation'})],
+            'value': 'TestingPartner'
         })
         run_res = self.action.with_context(self.context).run()
         self.assertFalse(run_res, 'ir_actions_server: create record action correctly finished should return False')
@@ -159,20 +202,249 @@ class TestServerActions(TestServerActionsBase):
         self.assertEqual(len(category), 1, 'ir_actions_server: TODO')
         self.assertIn(category, self.test_partner.category_id)
 
-    def test_30_crud_write(self):
-        _name = 'TestNew'
+    def test_25_crud_copy(self):
+        self.action.write({
+            'state': 'object_copy',
+            'crud_model_id': self.res_partner_model.id,
+            'resource_ref': self.test_partner,
+        })
+        partner = self.env['res.partner'].search([('name', 'ilike', self.test_partner.name)])
+        self.assertEqual(len(partner), 1)
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: duplicate record action correctly finished should return False')
+        partner = self.env['res.partner'].search([('name', 'ilike', self.test_partner.name)])
+        self.assertEqual(len(partner), 2)
 
+    def test_25_crud_copy_link_many2one(self):
+        self.action.write({
+            'state': 'object_copy',
+            'crud_model_id': self.res_partner_model.id,
+            'resource_ref': self.test_partner,
+            'link_field_id': self.res_partner_parent_field.id,
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: duplicate record action correctly finished should return False')
+        dupe = self.test_partner.search([('name', 'ilike', self.test_partner.name), ('id', '!=', self.test_partner.id)])
+        self.assertEqual(len(dupe), 1)
+        self.assertEqual(self.test_partner.parent_id, dupe)
+
+    def test_25_crud_copy_link_one2many(self):
+        self.action.write({
+            'state': 'object_copy',
+            'crud_model_id': self.res_partner_model.id,
+            'resource_ref': self.test_partner,
+            'link_field_id': self.res_partner_children_field.id,
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: duplicate record action correctly finished should return False')
+        dupe = self.test_partner.search([('name', 'ilike', self.test_partner.name), ('id', '!=', self.test_partner.id)])
+        self.assertEqual(len(dupe), 1)
+        self.assertIn(dupe, self.test_partner.child_ids)
+
+    def test_25_crud_copy_link_many2many(self):
+        category_id = self.env['res.partner.category'].name_create("CategoryToDuplicate")[0]
+        self.action.write({
+            'state': 'object_copy',
+            'crud_model_id': self.res_partner_category_model.id,
+            'link_field_id': self.res_partner_category_field.id,
+            'resource_ref': f'res.partner.category,{category_id}',
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: duplicate record action correctly finished should return False')
+        dupe = self.env['res.partner.category'].search([('name', 'ilike', 'CategoryToDuplicate'), ('id', '!=', category_id)])
+        self.assertEqual(len(dupe), 1)
+        self.assertIn(dupe, self.test_partner.category_id)
+
+    def test_30_crud_write(self):
         # Do: update partner name
         self.action.write({
             'state': 'object_write',
-            'fields_lines': [Command.create({'col1': self.res_partner_name_field.id, 'value': _name})],
+            'update_path': 'name',
+            'value': 'TestNew',
         })
         run_res = self.action.with_context(self.context).run()
         self.assertFalse(run_res, 'ir_actions_server: create record action correctly finished should return False')
         # Test: partner updated
-        partner = self.test_partner.search([('name', 'ilike', _name)])
+        partner = self.test_partner.search([('name', 'ilike', 'TestNew')])
         self.assertEqual(len(partner), 1, 'ir_actions_server: TODO')
         self.assertEqual(partner.city, 'OrigCity', 'ir_actions_server: TODO')
+
+    def test_31_crud_write_html(self):
+        self.assertEqual(self.action.value, False)
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'comment',
+            'html_value': '<p>MyComment</p>',
+        })
+        self.assertEqual(self.action.html_value, Markup('<p>MyComment</p>'))
+        # Test run
+        self.assertEqual(self.test_partner.comment, False)
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: create record action correctly finished should return False')
+        self.assertEqual(self.test_partner.comment, Markup('<p>MyComment</p>'))
+
+    def test_object_write_equation(self):
+        # Do: update partners city
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'city',
+            'evaluation_type': 'equation',
+            'value': 'record.id',
+        })
+        partners = self.test_partner + self.test_partner.copy()
+        self.action.with_context(self.context, active_ids=partners.ids).run()
+        # Test: partners updated
+        self.assertEqual(partners[0].city, str(partners[0].id))
+        self.assertEqual(partners[1].city, str(partners[1].id))
+
+    def test_35_crud_write_selection(self):
+        # Don't want to use res.partner because no 'normal selection field' exists there
+        # we'll use a speficic action for this test instead of the one from the test setup
+        # Do: update country name_position field
+        selection_value = self.res_country_name_position_field.selection_ids.filtered(lambda s: s.value == 'after')
+        action = self.env['ir.actions.server'].create({
+            'name': 'TestAction',
+            'model_id': self.res_country_model.id,
+            'model_name': 'res.country',
+            'state': 'object_write',
+            'update_path': 'name_position',
+            'selection_value': selection_value.id,
+        })
+        action._set_selection_value()  # manual onchange
+        self.assertEqual(action.value, selection_value.value)
+        context = {
+            'active_model': 'res.country',
+            'active_id': self.test_country.id,
+        }
+        run_res = action.with_context(context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: country updated
+        self.assertEqual(self.test_country.name_position, 'after')
+
+    def test_36_crud_write_m2m_ops(self):
+        """ Test that m2m operations work as expected """
+        categ_1 = self.env['res.partner.category'].create({'name': 'TestCateg1'})
+        categ_2 = self.env['res.partner.category'].create({'name': 'TestCateg2'})
+        # set partner category
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'category_id',
+            'update_m2m_operation': 'set',
+            'resource_ref': categ_1,
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertIn(categ_1, self.test_partner.category_id, 'ir_actions_server: tag should have been set')
+
+        # add partner category
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'category_id',
+            'update_m2m_operation': 'add',
+            'resource_ref': categ_2,
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertIn(categ_2, self.test_partner.category_id, 'ir_actions_server: new tag should have been added')
+        self.assertIn(categ_1, self.test_partner.category_id, 'ir_actions_server: old tag should still be there')
+
+        # remove partner category
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'category_id',
+            'update_m2m_operation': 'remove',
+            'resource_ref': categ_1,
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertNotIn(categ_1, self.test_partner.category_id, 'ir_actions_server: tag should have been removed')
+        self.assertIn(categ_2, self.test_partner.category_id, 'ir_actions_server: tag should still be there')
+
+        # clear partner category
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'category_id',
+            'update_m2m_operation': 'clear',
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertFalse(self.test_partner.category_id, 'ir_actions_server: tags should have been cleared')
+
+    def test_37_field_path_traversal(self):
+        """ Test the update_path field traversal - allowing records to be updated along relational links """
+        # update the country's name via the partner
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'country_id.name',
+            'value': 'TestUpdatedCountry',
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertEqual(self.test_partner.country_id.name, 'TestUpdatedCountry', 'ir_actions_server: country name should have been updated through relation')
+
+        # update a readonly field
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'country_id.image_url',
+            'value': "/base/static/img/country_flags/be.png",
+        })
+        self.assertEqual(self.test_partner.country_id.image_url, "/base/static/img/country_flags/ty.png", 'ir_actions_server: country flag has this value before the update')
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertEqual(self.test_partner.country_id.image_url, "/base/static/img/country_flags/be.png", 'ir_actions_server: country should have been updated through a readonly field')
+        self.assertEqual(self.test_partner.country_id.code, "TY", 'ir_actions_server: country code is still TY')
+
+        # input an invalid path
+        with self.assertRaises(ValidationError):
+            self.action.write({
+                'state': 'object_write',
+                'update_path': 'country_id.name.foo',
+                'value': 'DoesNotMatter',
+            })
+            self.action.flush_recordset(['update_path', 'update_field_id'])
+
+    def test_38_field_path_traversal_property(self):
+        """ Test that a property reached through a relation is updated on the related record """
+        definition = self.env['properties.base.definition']._get_definition_for_property_field('res.partner', 'properties')
+        definition.properties_definition = [{'name': 'tier', 'type': 'char', 'string': 'Tier'}]
+        company = self.env['res.partner'].create({'name': 'TestingCompany', 'is_company': True})
+        self.test_partner.parent_id = company
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'parent_id.properties.tier',
+            'value': 'Gold',
+        })
+        self.action.with_context(self.context).run()
+        self.assertEqual(company.properties['tier'], 'Gold', 'the property of the related record should be updated')
+        self.assertFalse(self.test_partner.properties['tier'], 'the property of the starting record should be untouched')
+
+    def test_39_boolean_update(self):
+        """ Test that boolean fields can be updated """
+        # update the country's name via the partner
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'active',
+            'update_boolean_value': 'false',
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertFalse(self.test_partner.active, 'ir_actions_server: partner should have been deactivated')
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'active',
+            'update_boolean_value': 'true',
+        })
+        run_res = self.action.with_context(self.context).run()
+        self.assertFalse(run_res, 'ir_actions_server: update record action correctly finished should return False')
+        # Test: partner updated
+        self.assertTrue(self.test_partner.active, 'ir_actions_server: partner should have been reactivated')
 
     @mute_logger('odoo.addons.base.models.ir_model', 'odoo.models')
     def test_40_multi(self):
@@ -190,19 +462,26 @@ class TestServerActions(TestServerActionsBase):
             'model_id': self.res_partner_model.id,
             'crud_model_id': self.res_partner_model.id,
             'state': 'object_create',
-            'fields_lines': [Command.create({'col1': self.res_partner_name_field.id, 'value': 'RaoulettePoiluchette'}),
-                             Command.create({'col1': self.res_partner_city_field.id, 'value': 'TestingCity'})],
+            'value': 'RaoulettePoiluchette',
         })
         action3 = self.action.create({
-            'name': 'Subaction3',
+            'name': 'Subaction2',
             'sequence': 3,
+            'model_id': self.res_partner_model.id,
+            'state': 'object_write',
+            'update_path': 'city',
+            'value': 'RaoulettePoiluchette',
+        })
+        action4 = self.action.create({
+            'name': 'Subaction3',
+            'sequence': 4,
             'model_id': self.res_partner_model.id,
             'state': 'code',
             'code': 'action = {"type": "ir.actions.act_url"}',
         })
         self.action.write({
             'state': 'multi',
-            'child_ids': [Command.set([action1.id, action2.id, action3.id])],
+            'child_ids': [Command.set([action1.id, action2.id, action3.id, action4.id])],
         })
 
         # Do: run the action
@@ -236,7 +515,7 @@ class TestServerActions(TestServerActionsBase):
         self.action.write({
             'model_id': self.res_country_model.id,
             'binding_model_id': self.res_country_model.id,
-            'groups_id': [Command.link(group0.id)],
+            'group_ids': [Command.link(group0.id)],
             'code': 'record.write({"vat_label": "VatFromTest"})',
         })
 
@@ -249,13 +528,24 @@ class TestServerActions(TestServerActionsBase):
         self.assertFalse(self.test_country.vat_label)
 
         # add group to the user, and test again
-        self.env.user.write({'groups_id': [Command.link(group0.id)]})
+        self.env.user.write({'group_ids': [Command.link(group0.id)]})
 
         bindings = Actions.get_bindings('res.country')
         self.assertItemsEqual(bindings.get('action'), self.action.read(['name', 'sequence', 'binding_view_types']))
 
         self.action.with_context(self.context).run()
         self.assertEqual(self.test_country.vat_label, 'VatFromTest', 'vat label should be changed to VatFromTest')
+
+    @mute_logger('odoo.addons.base.models.ir_actions')
+    def test_55_access_error_message(self):
+        self.action.write({
+            'model_id': self.res_country_model.id,
+            'binding_model_id': self.res_country_model.id,
+            'code': '1+2',
+        })
+
+        with self.assertRaisesRegex(AccessError, "You don't have enough access rights to run this action."):
+            self.action.with_user(self.user_demo).with_context(active_model="res.country").run()
 
     def test_60_sort(self):
         """ check the actions sorted by sequence """
@@ -294,7 +584,7 @@ class TestServerActions(TestServerActionsBase):
     def test_80_permission(self):
         self.action.write({
             'state': 'code',
-            'code': """record.write({'date': datetime.date.today()})""",
+            'code': """record.write({'name': str(datetime.date.today())})""",
         })
 
         user_demo = self.user_demo
@@ -302,315 +592,110 @@ class TestServerActions(TestServerActionsBase):
 
         # can write on contact partner
         self.test_partner.type = "contact"
-        self.test_partner.with_user(user_demo.id).check_access_rule("write")
+        self.test_partner.with_user(user_demo.id).check_access("write")
 
         self_demo.with_context(self.context).run()
-        self.assertEqual(self.test_partner.date, date.today())
+        self.assertEqual(self.test_partner.name, str(date.today()))
 
-        # but can not write on private address
-        self.test_partner.type = "private"
-        with self.assertRaises(AccessError):
-            self.test_partner.with_user(user_demo.id).check_access_rule("write")
-        # nor execute a server action on it
-        with self.assertRaises(AccessError), mute_logger('odoo.addons.base.models.ir_actions'):
-            self_demo.with_context(self.context).run()
+    def test_90_webhook(self):
+        self.action.write({
+            'state': 'webhook',
+            'webhook_field_ids': [
+                Command.link(self.res_partner_name_field.id),
+                Command.link(self.res_partner_city_field.id),
+                Command.link(self.res_partner_country_field.id),
+                ],
+            'webhook_url': 'http://example.com/webhook',
+        })
+        # write a mock for the requests.post method that checks the data
+        # and returns a 200 response
+        num_requests = 0
+        def _patched_post(*args, **kwargs):
+            nonlocal num_requests
+            response = requests.Response()
+            response.status_code = 200 if num_requests == 0 else 400
+            self.assertEqual(args[0], 'http://example.com/webhook')
+            self.assertEqual(kwargs['data'], json.dumps({
+                '_action': "%s(#%s)" % (self.action.name, self.action.id),
+                '_id': self.test_partner.id,
+                '_model': self.test_partner._name,
+                'city': self.test_partner.city,
+                'country_id': self.test_partner.country_id.id,
+                'id': self.test_partner.id,
+                'name': self.test_partner.name,
+            }))
+            num_requests += 1
+            return response
 
+        with patch.object(requests, 'post', _patched_post), mute_logger('odoo.addons.base.models.ir_actions'):
+            # first run: 200
+            self.action.with_context(self.context).run()
+            self.env.cr.postcommit.run()  # webhooks run in postcommit
+            # second run: 400, should *not* raise but
+            # should warn in logs (hence mute_logger)
+            self.action.with_context(self.context).run()
+            self.env.cr.postcommit.run()  # webhooks run in postcommit
+        self.assertEqual(num_requests, 2)
 
-class TestCustomFields(common.TransactionCase):
-    MODEL = 'res.partner'
-    COMODEL = 'res.users'
+    def test_webhook_sample_payload_with_frozendict_key(self):
+        """Test webhook sample payload generation with a frozendict used as a dict key.
+        Ensure serialization does not crash and key content is preserved in the output."""
 
-    def setUp(self):
-        # check that the registry is properly reset
-        fnames = set(self.registry[self.MODEL]._fields)
+        model = self.env['ir.model']._get('res.partner')
 
-        @self.addCleanup
-        def check_registry():
-            assert set(self.registry[self.MODEL]._fields) == fnames
-
-        self.addCleanup(self.registry.reset_changes)
-        self.addCleanup(self.registry.clear_caches)
-
-        super().setUp()
-
-    def create_field(self, name, *, field_type='char'):
-        """ create a custom field and return it """
-        model = self.env['ir.model'].search([('model', '=', self.MODEL)])
         field = self.env['ir.model.fields'].create({
+            'name': 'x_payload',
+            'field_description': 'Payload',
             'model_id': model.id,
-            'name': name,
-            'field_description': name,
-            'ttype': field_type,
-        })
-        self.assertIn(name, self.env[self.MODEL]._fields)
-        return field
-
-    def create_view(self, name):
-        """ create a view with the given field name """
-        return self.env['ir.ui.view'].create({
-            'name': 'yet another view',
-            'model': self.MODEL,
-            'arch': '<tree string="X"><field name="%s"/></tree>' % name,
+            'store': False,
+            'ttype': 'binary',
         })
 
-    def test_create_custom(self):
-        """ custom field names must be start with 'x_' """
-        with self.assertRaises(ValidationError):
-            self.create_field('foo')
-
-    def test_rename_custom(self):
-        """ custom field names must be start with 'x_' """
-        field = self.create_field('x_foo')
-        with self.assertRaises(ValidationError):
-            field.name = 'foo'
-
-    def test_create_valid(self):
-        """ field names must be valid pg identifiers """
-        with self.assertRaises(ValidationError):
-            self.create_field('x_foo bar')
-
-    def test_rename_valid(self):
-        """ field names must be valid pg identifiers """
-        field = self.create_field('x_foo')
-        with self.assertRaises(ValidationError):
-            field.name = 'x_foo bar'
-
-    def test_create_unique(self):
-        """ one cannot create two fields with the same name on a given model """
-        self.create_field('x_foo')
-        with self.assertRaises(IntegrityError), mute_logger('odoo.sql_db'):
-            self.create_field('x_foo')
-
-    def test_rename_unique(self):
-        """ one cannot create two fields with the same name on a given model """
-        field1 = self.create_field('x_foo')
-        field2 = self.create_field('x_bar')
-        with self.assertRaises(IntegrityError), mute_logger('odoo.sql_db'):
-            field2.name = field1.name
-
-    def test_remove_without_view(self):
-        """ try removing a custom field that does not occur in views """
-        field = self.create_field('x_foo')
-        field.unlink()
-
-    def test_rename_without_view(self):
-        """ try renaming a custom field that does not occur in views """
-        field = self.create_field('x_foo')
-        field.name = 'x_bar'
-
-    @mute_logger('odoo.addons.base.models.ir_ui_view')
-    def test_remove_with_view(self):
-        """ try removing a custom field that occurs in a view """
-        field = self.create_field('x_foo')
-        self.create_view('x_foo')
-
-        # try to delete the field, this should fail but not modify the registry
-        with self.assertRaises(UserError):
-            field.unlink()
-        self.assertIn('x_foo', self.env[self.MODEL]._fields)
-
-    @mute_logger('odoo.addons.base.models.ir_ui_view')
-    def test_rename_with_view(self):
-        """ try renaming a custom field that occurs in a view """
-        field = self.create_field('x_foo')
-        self.create_view('x_foo')
-
-        # try to delete the field, this should fail but not modify the registry
-        with self.assertRaises(UserError):
-            field.name = 'x_bar'
-        self.assertIn('x_foo', self.env[self.MODEL]._fields)
-
-    def test_unlink_base(self):
-        """ one cannot delete a non-custom field """
-        field = self.env['ir.model.fields']._get(self.MODEL, 'ref')
-        self.assertTrue(field)
-
-        with self.assertRaisesRegex(UserError, 'This column contains module data'):
-            field.unlink()
-
-    def test_unlink_with_inverse(self):
-        """ create a custom o2m and then delete its m2o inverse """
-        model = self.env['ir.model']._get(self.MODEL)
-        comodel = self.env['ir.model']._get(self.COMODEL)
-
-        m2o_field = self.env['ir.model.fields'].create({
-            'model_id': comodel.id,
-            'name': 'x_my_m2o',
-            'field_description': 'my_m2o',
-            'ttype': 'many2one',
-            'relation': self.MODEL,
-        })
-
-        o2m_field = self.env['ir.model.fields'].create({
+        action = self.env['ir.actions.server'].create({
+            'name': 'Webhook Test',
+            'state': 'webhook',
             'model_id': model.id,
-            'name': 'x_my_o2m',
-            'field_description': 'my_o2m',
-            'ttype': 'one2many',
-            'relation': self.COMODEL,
-            'relation_field': m2o_field.name,
+            'webhook_field_ids': [Command.link(field.id)],
         })
 
-        # normal mode: you cannot break dependencies
-        with self.assertRaises(UserError):
-            m2o_field.unlink()
+        fake_payload = {
+            frozendict({
+                'move_id': 1,
+                'date_maturity': date(2026, 6, 24),
+            }): {
+                'amount_currency': 1.15,
+                'balance': 1.15,
+            },
+        }
 
-        # uninstall mode: unlink dependant fields
-        m2o_field.with_context(_force_unlink=True).unlink()
-        self.assertFalse(o2m_field.exists())
+        # Bypass the JSON field's own json.dumps validation by mocking read(),
+        # Such values cannot be stored through normal ORM field types, but can
+        with patch.object(ResPartner, 'read', return_value=[{'x_payload': fake_payload}]):
+            action._compute_webhook_sample_payload()
 
-    def test_unlink_with_dependant(self):
-        """ create a computed field, then delete its dependency """
-        # Also applies to compute fields
-        comodel = self.env['ir.model'].search([('model', '=', self.COMODEL)])
+        self.assertTrue(action.webhook_sample_payload)
+        self.assertIn('move_id', action.webhook_sample_payload)
 
-        field = self.create_field('x_my_char')
+    def test_90_convert_to_float(self):
+        # make sure eval_value convert the value into float for float-type fields
+        self.action.write({
+            'state': 'object_write',
+            'update_path': 'partner_latitude',
+            'value': '20.99',
+        })
+        self.assertEqual(self.action._eval_value()[self.action.id], 20.99)
 
-        dependant = self.env['ir.model.fields'].create({
-            'model_id': comodel.id,
-            'name': 'x_oh_boy',
-            'field_description': 'x_oh_boy',
-            'ttype': 'char',
-            'related': 'partner_id.x_my_char',
+
+class TestActionWindows(TransactionCase):
+    def test_read_passes_empty_help_string(self):
+        action = self.env['ir.actions.act_window'].create({
+            'name': 'Test Action',
+            'res_model': 'res.partner',
+            'help': False,
         })
 
-        # normal mode: you cannot break dependencies
-        with self.assertRaises(UserError):
-            field.unlink()
+        with patch.object(self.env.registry['res.partner'], 'get_empty_list_help') as get_empty_list_help:
+            action.read(['help', 'res_model'])
 
-        # uninstall mode: unlink dependant fields
-        field.with_context(_force_unlink=True).unlink()
-        self.assertFalse(dependant.exists())
-
-    def test_unlink_inherited_custom(self):
-        """ Creating a field on a model automatically creates an inherited field
-            in the comodel, and the latter can only be removed by deleting the
-            "parent" field.
-        """
-        field = self.create_field('x_foo')
-        self.assertEqual(field.state, 'manual')
-
-        inherited_field = self.env['ir.model.fields']._get(self.COMODEL, 'x_foo')
-        self.assertTrue(inherited_field)
-        self.assertEqual(inherited_field.state, 'base')
-
-        # one cannot delete the inherited field itself
-        with self.assertRaises(UserError):
-            inherited_field.unlink()
-
-        # but the inherited field is deleted when its parent field is
-        field.unlink()
-        self.assertFalse(field.exists())
-        self.assertFalse(inherited_field.exists())
-        self.assertFalse(self.env['ir.model.fields'].search_count([
-            ('model', 'in', [self.MODEL, self.COMODEL]),
-            ('name', '=', 'x_foo'),
-        ]))
-
-    def test_create_binary(self):
-        """ binary custom fields should be created as attachment=True to avoid
-        bloating the DB when creating e.g. image fields via studio
-        """
-        self.create_field('x_image', field_type='binary')
-        custom_binary = self.env[self.MODEL]._fields['x_image']
-
-        self.assertTrue(custom_binary.attachment)
-
-    def test_related_field(self):
-        """ create a custom related field, and check filled values """
-        #
-        # Add a custom field equivalent to the following definition:
-        #
-        # class Partner(models.Model)
-        #     _inherit = 'res.partner'
-        #     x_oh_boy = fields.Char(related="country_id.code", store=True)
-        #
-
-        # pick N=100 records in comodel
-        countries = self.env['res.country'].search([('code', '!=', False)], limit=100)
-        self.assertEqual(len(countries), 100, "Not enough records in comodel 'res.country'")
-
-        # create records in model, with N distinct values for the related field
-        partners = self.env['res.partner'].create([
-            {'name': country.code, 'country_id': country.id} for country in countries
-        ])
-        partners.flush()
-
-        # determine how many queries it takes to create a non-computed field
-        query_count = self.cr.sql_log_count
-        self.env['ir.model.fields'].create({
-            'model_id': self.env['ir.model']._get_id('res.partner'),
-            'name': 'x_oh_box',
-            'field_description': 'x_oh_box',
-            'ttype': 'char',
-        })
-        query_count = self.cr.sql_log_count - query_count
-
-        # create the related field, and assert it only takes 1 extra query
-        with self.assertQueryCount(query_count + 1):
-            self.env['ir.model.fields'].create({
-                'model_id': self.env['ir.model']._get_id('res.partner'),
-                'name': 'x_oh_boy',
-                'field_description': 'x_oh_boy',
-                'ttype': 'char',
-                'related': 'country_id.code',
-                'store': True,
-            })
-
-        # check the computed values
-        for partner in partners:
-            self.assertEqual(partner.x_oh_boy, partner.country_id.code)
-
-    def test_selection(self):
-        """ custom selection field """
-        Model = self.env[self.MODEL]
-        model = self.env['ir.model'].search([('model', '=', self.MODEL)])
-        field = self.env['ir.model.fields'].create({
-            'model_id': model.id,
-            'name': 'x_sel',
-            'field_description': "Custom Selection",
-            'ttype': 'selection',
-            'selection_ids': [
-                Command.create({'value': 'foo', 'name': 'Foo', 'sequence': 0}),
-                Command.create({'value': 'bar', 'name': 'Bar', 'sequence': 1}),
-            ],
-        })
-
-        x_sel = Model._fields['x_sel']
-        self.assertEqual(x_sel.type, 'selection')
-        self.assertEqual(x_sel.selection, [('foo', 'Foo'), ('bar', 'Bar')])
-
-        # add selection value 'baz'
-        field.selection_ids.create({
-            'field_id': field.id, 'value': 'baz', 'name': 'Baz', 'sequence': 2,
-        })
-        x_sel = Model._fields['x_sel']
-        self.assertEqual(x_sel.type, 'selection')
-        self.assertEqual(x_sel.selection, [('foo', 'Foo'), ('bar', 'Bar'), ('baz', 'Baz')])
-
-        # assign values to records
-        rec1 = Model.create({'name': 'Rec1', 'x_sel': 'foo'})
-        rec2 = Model.create({'name': 'Rec2', 'x_sel': 'bar'})
-        rec3 = Model.create({'name': 'Rec3', 'x_sel': 'baz'})
-        self.assertEqual(rec1.x_sel, 'foo')
-        self.assertEqual(rec2.x_sel, 'bar')
-        self.assertEqual(rec3.x_sel, 'baz')
-
-        # remove selection value 'foo'
-        field.selection_ids[0].unlink()
-        x_sel = Model._fields['x_sel']
-        self.assertEqual(x_sel.type, 'selection')
-        self.assertEqual(x_sel.selection, [('bar', 'Bar'), ('baz', 'Baz')])
-
-        self.assertEqual(rec1.x_sel, False)
-        self.assertEqual(rec2.x_sel, 'bar')
-        self.assertEqual(rec3.x_sel, 'baz')
-
-        # update selection value 'bar'
-        field.selection_ids[0].value = 'quux'
-        x_sel = Model._fields['x_sel']
-        self.assertEqual(x_sel.type, 'selection')
-        self.assertEqual(x_sel.selection, [('quux', 'Bar'), ('baz', 'Baz')])
-
-        self.assertEqual(rec1.x_sel, False)
-        self.assertEqual(rec2.x_sel, 'quux')
-        self.assertEqual(rec3.x_sel, 'baz')
+        get_empty_list_help.assert_called_once()
+        self.assertEqual(get_empty_list_help.call_args.args[0], '')  # help should be neutralized to an empty string

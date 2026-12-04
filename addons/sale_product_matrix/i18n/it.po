@@ -1,39 +1,71 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* sale_product_matrix
-# 
+# * sale_product_matrix
+#
 # Translators:
-# Martin Trigaux, 2021
-# 
+# Martin Trigaux, 2022
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Marianna Ciofani (cima)" <cima@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.4\n"
+"Project-Id-Version: Odoo Server 16.0beta\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-07-12 07:50+0000\n"
-"PO-Revision-Date: 2021-09-14 12:26+0000\n"
-"Last-Translator: Martin Trigaux, 2021\n"
-"Language-Team: Italian (https://app.transifex.com/odoo/teams/41243/it/)\n"
+"POT-Creation-Date: 2026-08-28 17:43+0000\n"
+"PO-Revision-Date: 2026-11-17 10:37+0000\n"
+"Last-Translator: \"Marianna Ciofani (cima)\" <cima@odoo.com>\n"
+"Language-Team: Italian <https://translate.odoo.com/projects/odoo-20/"
+"sale_product_matrix/it/>\n"
+"Language: it\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: it\n"
-"Plural-Forms: nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"Plural-Forms: nplurals=3; plural=(n == 1) ? 0 : ((n != 0 && n % 1000000 == "
+"0) ? 1 : 2);\n"
+"X-Generator: Weblate 2026.11.2\n"
 
 #. module: sale_product_matrix
-#: model:ir.model.fields,field_description:sale_product_matrix.field_product_product__product_add_mode
-#: model:ir.model.fields,field_description:sale_product_matrix.field_product_template__product_add_mode
-msgid "Add product mode"
-msgstr "Modalità aggiunta prodotto"
+#: model:ir.module.module,description:base.module_sale_product_matrix
+msgid ""
+"\n"
+"This module allows to fill Sales Order rapidly\n"
+"by choosing product variants quantity through a Grid Entry.\n"
+msgstr ""
+"\n"
+"Questo modulo permette una compilazione rapida di ordini di\n"
+"vendita scegliendo la quantità di varianti prodotto da una voce della "
+"griglia.\n"
+
+#. module: sale_product_matrix
+#: model:ir.module.module,summary:base.module_sale_product_matrix
+msgid "Add variants to Sales Order through a grid entry."
+msgstr "Aggiungi varianti all'ordine di vendite tramite una voce della griglia."
+
+#. module: sale_product_matrix
+#: model:ir.model.fields.selection,name:sale_product_matrix.selection__product_template__product_add_mode__configurator
+msgid "Configurator"
+msgstr "Configuratore"
 
 #. module: sale_product_matrix
 #: model:ir.model.fields,help:sale_product_matrix.field_product_product__product_add_mode
 #: model:ir.model.fields,help:sale_product_matrix.field_product_template__product_add_mode
+#: model:ir.model.fields,help:sale_product_matrix.field_sale_order_line__product_add_mode
 msgid ""
-"Configurator: choose attribute values to add the matching         product variant to the order.\n"
-"Grid: add several variants at once from the grid of attribute values"
+"Configurator: choose attribute values to add the matching product variant to "
+"the order.\n"
+"Matrix: add several variants at once from the grid of attribute values"
 msgstr ""
-"Configuratore: scelta dei valori attributo per l'aggiunta della         variante prodotto corrispondente all'ordine.\n"
-"Griglia: aggiunta contemporanea di alcune varianti dalla griglia dei valori attributo"
+"Configuratore: scegli i valori degli attributi per aggiungere all'ordine la "
+"variante prodotto corrispondente.\n"
+"Matrice: aggiungi contemporaneamente più varianti dalla griglia dei valori "
+"degli attributi"
+
+#. module: sale_product_matrix
+#: model:ir.model.fields,field_description:sale_product_matrix.field_product_template__display_name
+#: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order__display_name
+#: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order_line__display_name
+msgid "Display Name"
+msgstr "Nome visualizzato"
 
 #. module: sale_product_matrix
 #: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order__grid_product_tmpl_id
@@ -46,13 +78,16 @@ msgid "Grid Update"
 msgstr "Aggiornamento griglia"
 
 #. module: sale_product_matrix
-#: model:ir.model.fields,help:sale_product_matrix.field_sale_order__report_grids
-msgid ""
-"If set, the matrix of the products configurable by matrix will be shown on "
-"the report of the order."
-msgstr ""
-"Se impostato, la matrice dei prodotti configurabili viene mostrata nel "
-"resoconto dell'ordine."
+#: model:ir.model.fields,field_description:sale_product_matrix.field_product_template__id
+#: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order__id
+#: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order_line__id
+msgid "ID"
+msgstr "ID"
+
+#. module: sale_product_matrix
+#: model:ir.model.fields.selection,name:sale_product_matrix.selection__product_template__product_add_mode__matrix
+msgid "Matrix"
+msgstr "Matrice"
 
 #. module: sale_product_matrix
 #: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order__grid
@@ -60,24 +95,19 @@ msgid "Matrix local storage"
 msgstr "Memoria locale della matrice"
 
 #. module: sale_product_matrix
-#: model:ir.model.fields.selection,name:sale_product_matrix.selection__product_template__product_add_mode__matrix
-msgid "Order Grid Entry"
-msgstr "Voce griglia per ordine"
-
-#. module: sale_product_matrix
 #: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order__report_grids
 msgid "Print Variant Grids"
 msgstr "Stampa griglie variante"
 
 #. module: sale_product_matrix
-#: model:ir.model.fields.selection,name:sale_product_matrix.selection__product_template__product_add_mode__configurator
-msgid "Product Configurator"
-msgstr "Configuratore prodotto"
+#: model:ir.model,name:sale_product_matrix.model_product_template
+msgid "Product"
+msgstr "Prodotto"
 
 #. module: sale_product_matrix
-#: model:ir.model,name:sale_product_matrix.model_product_template
-msgid "Product Template"
-msgstr "Modello prodotto"
+#: model:ir.module.module,shortdesc:base.module_sale_product_matrix
+msgid "Sale Matrix"
+msgstr "Matrice vendite"
 
 #. module: sale_product_matrix
 #: model:ir.model,name:sale_product_matrix.model_sale_order
@@ -85,20 +115,15 @@ msgid "Sales Order"
 msgstr "Ordine di vendita"
 
 #. module: sale_product_matrix
-#: model_terms:ir.ui.view,arch_db:sale_product_matrix.product_template_grid_view_form
-msgid "Sales Variant Selection"
-msgstr "Selezione variante vendite"
-
-#. module: sale_product_matrix
-#: model:ir.model.fields,help:sale_product_matrix.field_sale_order__grid_product_tmpl_id
-msgid "Technical field for product_matrix functionalities."
-msgstr "Campo tecnico per le funzionalità product_matrix."
+#: model:ir.model,name:sale_product_matrix.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Riga ordine di vendita"
 
 #. module: sale_product_matrix
 #: model:ir.model.fields,help:sale_product_matrix.field_sale_order__grid
 msgid ""
 "Technical local storage of grid. \n"
-"If grid_update, will be loaded on the SO. \n"
+"If grid_update, will be loaded on the SO.\n"
 "If not, represents the matrix to open."
 msgstr ""
 "Memoria locale tecnica della griglia.\n"
@@ -106,13 +131,15 @@ msgstr ""
 "In caso contrario, rappresenta la matrice da aprire."
 
 #. module: sale_product_matrix
-#: model:ir.model.fields,help:sale_product_matrix.field_sale_order__grid_update
-msgid "Whether the grid field contains a new matrix to apply or not."
-msgstr "Indica se il campo griglia contiene una nuova matrice da applicare."
+#: model:ir.model.fields,field_description:sale_product_matrix.field_product_product__product_add_mode
+#: model:ir.model.fields,field_description:sale_product_matrix.field_product_template__product_add_mode
+#: model:ir.model.fields,field_description:sale_product_matrix.field_sale_order_line__product_add_mode
+msgid "Variant Selection"
+msgstr "Selezione variante"
 
 #. module: sale_product_matrix
+#. odoo-python
 #: code:addons/sale_product_matrix/models/sale_order.py:0
-#, python-format
 msgid ""
 "You cannot change the quantity of a product present in multiple sale lines."
 msgstr ""

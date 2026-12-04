@@ -1,96 +1,31 @@
-# -*- coding: utf-8 -*-
-from contextlib import closing
-from datetime import datetime
-from subprocess import Popen, PIPE
-import base64
+import functools
 import hashlib
-import itertools
-import json
+import io
 import logging
 import os
 import re
 import textwrap
 import uuid
+from collections import OrderedDict, defaultdict
+from subprocess import Popen, PIPE
 
-import psycopg2
-try:
-    import sass as libsass
-except ImportError:
-    # If the `sass` python library isn't found, we fallback on the
-    # `sassc` executable in the path.
-    libsass = None
+from lxml import etree
+from rjsmin import jsmin as rjsmin
 
-from odoo import release, SUPERUSER_ID
+from odoo import release
+from odoo.api import SUPERUSER_ID
 from odoo.http import request
-from odoo.modules.module import get_resource_path
-from odoo.tools import func, misc, transpile_javascript, is_odoo_module, SourceMapGenerator, profiler
-from odoo.tools.misc import file_open, html_escape as escape
-from odoo.tools.pycompat import to_text
+from odoo.tools import OrderedSet, misc, profiler
+from odoo.tools.constants import SCRIPT_EXTENSIONS, STYLE_EXTENSIONS, BINARY_EXTENSIONS
+from odoo.tools.json import scriptsafe as json
+from odoo.tools.misc import file_open, file_path
 
 _logger = logging.getLogger(__name__)
 
-EXTENSIONS = (".js", ".css", ".scss", ".sass", ".less")
+ANY_UNIQUE = '_' * 7
+EXTENSIONS = (".js", ".css", ".scss", ".sass", ".less", ".xml")
 
 class CompileError(RuntimeError): pass
-def rjsmin(script):
-    """ Minify js with a clever regex.
-    Taken from http://opensource.perlig.de/rjsmin (version 1.1.0)
-    Apache License, Version 2.0 """
-    def subber(match):
-        """ Substitution callback """
-        groups = match.groups()
-        return (
-            groups[0] or
-            groups[1] or
-            (groups[3] and (groups[2] + '\n')) or
-            groups[2] or
-            (groups[5] and "%s%s%s" % (
-                groups[4] and '\n' or '',
-                groups[5],
-                groups[6] and '\n' or '',
-            )) or
-            (groups[7] and '\n') or
-            (groups[8] and ' ') or
-            (groups[9] and ' ') or
-            (groups[10] and ' ') or
-            ''
-        )
-
-    result = re.sub(
-        r'([^\047"\140/\000-\040]+)|((?:(?:\047[^\047\\\r\n]*(?:\\(?:[^'
-        r'\r\n]|\r?\n|\r)[^\047\\\r\n]*)*\047)|(?:"[^"\\\r\n]*(?:\\(?:[^'
-        r'\r\n]|\r?\n|\r)[^"\\\r\n]*)*")|(?:\140[^\140\\]*(?:\\(?:[^\r\n'
-        r']|\r?\n|\r)[^\140\\]*)*\140))[^\047"\140/\000-\040]*)|(?<=[(,='
-        r':\[!&|?{};\r\n+*-])(?:[\000-\011\013\014\016-\040]|(?:/\*[^*]*'
-        r'\*+(?:[^/*][^*]*\*+)*/))*(?:(?:(?://[^\r\n]*)?[\r\n])(?:[\000-'
-        r'\011\013\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/))*)*('
-        r'(?:/(?![\r\n/*])[^/\\\[\r\n]*(?:(?:\\[^\r\n]|(?:\[[^\\\]\r\n]*'
-        r'(?:\\[^\r\n][^\\\]\r\n]*)*\]))[^/\\\[\r\n]*)*/))((?:[\000-\011'
-        r'\013\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/))*(?:(?:('
-        r'?://[^\r\n]*)?[\r\n])(?:[\000-\011\013\014\016-\040]|(?:/\*[^*'
-        r']*\*+(?:[^/*][^*]*\*+)*/))*)+(?=[^\000-\040&)+,.:;=?\]|}-]))?|'
-        r'(?<=[\000-#%-,./:-@\[-^\140{-~-]return)(?:[\000-\011\013\014\0'
-        r'16-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/))*(?:((?:(?://[^\r'
-        r'\n]*)?[\r\n]))(?:[\000-\011\013\014\016-\040]|(?:/\*[^*]*\*+(?'
-        r':[^/*][^*]*\*+)*/))*)*((?:/(?![\r\n/*])[^/\\\[\r\n]*(?:(?:\\[^'
-        r'\r\n]|(?:\[[^\\\]\r\n]*(?:\\[^\r\n][^\\\]\r\n]*)*\]))[^/\\\[\r'
-        r'\n]*)*/))((?:[\000-\011\013\014\016-\040]|(?:/\*[^*]*\*+(?:[^/'
-        r'*][^*]*\*+)*/))*(?:(?:(?://[^\r\n]*)?[\r\n])(?:[\000-\011\013'
-        r'\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/))*)+(?=[^\000'
-        r'-\040&)+,.:;=?\]|}-]))?|(?<=[^\000-!#%&(*,./:-@\[\\^{|~])(?:['
-        r'\000-\011\013\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)'
-        r')*(?:((?:(?://[^\r\n]*)?[\r\n]))(?:[\000-\011\013\014\016-\040'
-        r']|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/))*)+(?=[^\000-\040"#%-\047'
-        r')*,./:-@\\-^\140|-~])|(?<=[^\000-#%-,./:-@\[-^\140{-~-])((?:['
-        r'\000-\011\013\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)'
-        r'))+(?=[^\000-#%-,./:-@\[-^\140{-~-])|(?<=\+)((?:[\000-\011\013'
-        r'\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)))+(?=\+)|(?<'
-        r'=-)((?:[\000-\011\013\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]'
-        r'*\*+)*/)))+(?=-)|(?:[\000-\011\013\014\016-\040]|(?:/\*[^*]*\*'
-        r'+(?:[^/*][^*]*\*+)*/))+|(?:(?:(?://[^\r\n]*)?[\r\n])(?:[\000-'
-        r'\011\013\014\016-\040]|(?:/\*[^*]*\*+(?:[^/*][^*]*\*+)*/))*)+', subber, '\n%s\n' % script
-    ).strip()
-    return result
 
 class AssetError(Exception):
     pass
@@ -99,130 +34,152 @@ class AssetError(Exception):
 class AssetNotFound(AssetError):
     pass
 
+class XMLAssetError(Exception):
+    pass
 
 class AssetsBundle(object):
     rx_css_import = re.compile("(@import[^;{]+;?)", re.M)
     rx_preprocess_imports = re.compile(r"""(@import\s?['"]([^'"]+)['"](;?))""")
     rx_css_split = re.compile(r"\/\*\! ([a-f0-9-]+) \*\/")
 
-    TRACKED_BUNDLES = ['web.assets_common', 'web.assets_backend']
+    TRACKED_BUNDLES = ['web.assets_web']
 
-    def __init__(self, name, files, env=None, css=True, js=True):
+    def __init__(self, name, files, external_assets=(), env=None, css=True, js=True, binary=False, debug_assets=False, rtl=False, assets_params=None, autoprefix=False):
         """
         :param name: bundle name
         :param files: files to be added to the bundle
         :param css: if css is True, the stylesheets files are added to the bundle
         :param js: if js is True, the javascript files are added to the bundle
+        :param binary: if binary is True, the bundle IS the first file of the bundle
         """
         self.name = name
         self.env = request.env if env is None else env
         self.javascripts = []
+        self.templates = []
         self.stylesheets = []
+        self.binaries = []
         self.css_errors = []
         self.files = files
-        self.user_direction = self.env['res.lang']._lang_get(
-            self.env.context.get('lang') or self.env.user.lang
-        ).direction
+        self.rtl = rtl
+        self.assets_params = assets_params or {}
+        self.autoprefix = autoprefix
+        self.has_css = css
+        self.has_js = js
+        self.has_binary = binary
+        self._checksum_cache = {}
+        self.is_debug_assets = debug_assets
+        self.external_assets = [
+            url
+            for url in external_assets
+            if (css and url.rpartition('.')[2] in STYLE_EXTENSIONS) or (js and url.rpartition('.')[2] in SCRIPT_EXTENSIONS)
+        ]
+        css_urls = None
+
         # asset-wide html "media" attribute
         for f in files:
-            if css:
-                if f['atype'] == 'text/sass':
-                    self.stylesheets.append(SassStylesheetAsset(self, url=f['url'], filename=f['filename'], inline=f['content'], media=f['media'], direction=self.user_direction))
-                elif f['atype'] == 'text/scss':
-                    self.stylesheets.append(ScssStylesheetAsset(self, url=f['url'], filename=f['filename'], inline=f['content'], media=f['media'], direction=self.user_direction))
-                elif f['atype'] == 'text/less':
-                    self.stylesheets.append(LessStylesheetAsset(self, url=f['url'], filename=f['filename'], inline=f['content'], media=f['media'], direction=self.user_direction))
-                elif f['atype'] == 'text/css':
-                    self.stylesheets.append(StylesheetAsset(self, url=f['url'], filename=f['filename'], inline=f['content'], media=f['media'], direction=self.user_direction))
-            if js and f['atype'] == 'text/javascript':
-                self.javascripts.append(JavascriptAsset(self, url=f['url'], filename=f['filename'], inline=f['content']))
+            extension = f['url'].rpartition('.')[2]
+            params = {
+                'url': f['url'],
+                'filename': f['filename'],
+                'inline': f['content'],
+                'last_modified': None if self.is_debug_assets else f.get('last_modified'),
+            }
+            if css and not binary and extension in STYLE_EXTENSIONS:
+                if css_urls is None and self.binaries:
+                    # Required binaries must be BEFORE *css inside bundle
+                    css_urls = {}
+                    definition_bundles = defaultdict(list)
+                    for bin in self.binaries:
+                        definition_bundles[bin.definition_bundle].append(bin)
+                    for definition_bundle, bins in definition_bundles.items():
+                        links = self.env['ir.qweb'].with_context(**self.assets_params)._get_asset_links(definition_bundle, binary=True)
+                        for link, bin in zip(links, bins):
+                            css_urls.setdefault(bin.name, link)
 
-    def to_node(self, css=True, js=True, debug=False, async_load=False, defer_load=False, lazy_load=False):
+                css_params = {
+                    'rtl': self.rtl,
+                    'autoprefix': self.autoprefix,
+                    'css_urls': css_urls or {},
+                }
+
+                if extension == 'sass':
+                    self.stylesheets.append(SassStylesheetAsset(self, **params, **css_params))
+                elif extension == 'scss':
+                    self.stylesheets.append(ScssStylesheetAsset(self, **params, **css_params))
+                elif extension == 'less':
+                    self.stylesheets.append(LessStylesheetAsset(self, **params, **css_params))
+                elif extension == 'css':
+                    self.stylesheets.append(StylesheetAsset(self, **params, **css_params))
+            if js:
+                if extension == 'js':
+                    self.javascripts.append(JavascriptAsset(self, **params))
+                elif extension == 'xml':
+                    self.templates.append(XMLAsset(self, **params))
+            if (css or binary) and extension in BINARY_EXTENSIONS:
+                self.binaries.append(BinaryAsset(self, definition_bundle=f['definition_bundle'], **params))
+                # Mapping needs to be recomputed upon encountering new binaries
+                css_urls = None
+        if self.has_binary and not self.binaries:
+            _logger.warning("Binary asset bundles requires a binary file: %r", BINARY_EXTENSIONS)
+
+    def get_links(self):
         """
-        :returns [(tagName, attributes, content)] if the tag is auto close
+        :returns a list of tuple. a tuple can be (url, None) or (None, inlineContent)
         """
         response = []
-        is_debug_assets = debug and 'assets' in debug
-        if css and self.stylesheets:
-            css_attachments = self.css(is_minified=not is_debug_assets) or []
-            for attachment in css_attachments:
-                if is_debug_assets:
-                    href = self.get_debug_asset_url(extra='rtl/' if self.user_direction == 'rtl' else '',
-                                                    name=css_attachments.name,
-                                                    extension='')
-                else:
-                    href = attachment.url
-                attr = dict([
-                    ["type", "text/css"],
-                    ["rel", "stylesheet"],
-                    ["href", href],
-                    ['data-asset-bundle', self.name],
-                    ['data-asset-version', self.version],
-                ])
-                response.append(("link", attr, None))
-            if self.css_errors:
-                msg = '\n'.join(self.css_errors)
-                response.append(JavascriptAsset(self, inline=self.dialog_message(msg)).to_node())
-                response.append(StylesheetAsset(self, url="/web/static/lib/bootstrap/css/bootstrap.css").to_node())
 
-        if js and self.javascripts:
-            js_attachment = self.js(is_minified=not is_debug_assets)
-            src = self.get_debug_asset_url(name=js_attachment.name, extension='') if is_debug_assets else js_attachment[0].url
-            attr = dict([
-                ["async", "async" if async_load else None],
-                ["defer", "defer" if defer_load or lazy_load else None],
-                ["type", "text/javascript"],
-                ["data-src" if lazy_load else "src", src],
-                ['data-asset-bundle', self.name],
-                ['data-asset-version', self.version],
-            ])
-            response.append(("script", attr, None))
+        if self.has_binary:
+            for bin in self.binaries:
+                response.append(self.get_link(bin.extension))
+            return response
 
-        return response
+        if self.has_css and self.stylesheets:
+            response.append(self.get_link('css'))
 
-    @func.lazy_property
-    def last_modified(self):
-        """Returns last modified date of linked files"""
-        assets = [WebAsset(self, url=f['url'], filename=f['filename'], inline=f['content'])
-            for f in self.files
-            if f['atype'] in ['text/sass', "text/scss", "text/less", "text/css", "text/javascript"]]
-        return max(itertools.chain(
-            (asset.last_modified for asset in assets),
-        ))
+        if self.has_js and self.javascripts:
+            response.append(self.get_link('js'))
 
-    @func.lazy_property
-    def version(self):
-        return self.checksum[0:7]
+        return self.external_assets + response
 
-    @func.lazy_property
-    def checksum(self):
+    def get_link(self, asset_type):
+        use_debug = self.is_debug_assets and not self.has_binary
+        unique = self.get_version(asset_type) if not use_debug else 'debug'
+        extension = asset_type if use_debug else f'min.{asset_type}'
+        return self.get_asset_url(unique=unique, extension=extension)
+
+    def get_version(self, asset_type):
+        return self.get_checksum(asset_type)[0:7]
+
+    def get_checksum(self, asset_type):
         """
         Not really a full checksum.
-        We compute a SHA512/256 on the rendered bundle + max linked files last_modified date
+        We compute a SHA512/256 on the rendered bundle + combined linked files last_modified date
         """
-        check = u"%s%s" % (json.dumps(self.files, sort_keys=True), self.last_modified)
-        return hashlib.sha512(check.encode('utf-8')).hexdigest()[:64]
+        if asset_type not in self._checksum_cache:
+            if asset_type == 'css':
+                assets = self.stylesheets + self.binaries
+            elif asset_type == 'js':
+                assets = self.javascripts + self.templates
+            elif self.has_binary:
+                for binary in self.binaries:
+                    if binary.extension == asset_type:
+                        assets = [binary]
+                        break
+                else:
+                    assets = []
+            else:
+                raise ValueError(f'Asset type {asset_type} not known')
 
-    def _get_asset_template_url(self):
-        return "/web/assets/{id}-{unique}/{extra}{name}{sep}{extension}"
+            unique_descriptor = ','.join(asset.unique_descriptor for asset in assets)
 
-    def _get_asset_url_values(self, id, unique, extra, name, sep, extension):  # extra can contain direction or/and website
-        return {
-            'id': id,
-            'unique': unique,
-            'extra': extra,
-            'name': name,
-            'sep': sep,
-            'extension': extension,
-        }
+            self._checksum_cache[asset_type] = hashlib.sha512(unique_descriptor.encode()).hexdigest()[:64]
+        return self._checksum_cache[asset_type]
 
-    def get_asset_url(self, id='%', unique='%', extra='', name='%', sep="%", extension='%'):
-        return self._get_asset_template_url().format(
-            **self._get_asset_url_values(id=id, unique=unique, extra=extra, name=name, sep=sep, extension=extension)
-        )
-
-    def get_debug_asset_url(self, extra='', name='%', extension='%'):
-        return f"/web/assets/debug/{extra}{name}{extension}"
+    def get_asset_url(self, unique=ANY_UNIQUE, extension='%', ignore_params=False):
+        direction = '.rtl' if self.is_css(extension) and self.rtl else ''
+        autoprefixed = '.autoprefixed' if self.is_css(extension) and self.autoprefix else ''
+        bundle_name = f"{self.name}{direction}{autoprefixed}.{extension}"
+        return self.env['ir.asset']._get_asset_bundle_url(bundle_name, unique, self.assets_params, ignore_params)
 
     def _unlink_attachments(self, attachments):
         """ Unlinks attachments without actually calling unlink, so that the ORM cache is not cleared.
@@ -232,11 +189,16 @@ class AssetsBundle(object):
         Such a view would be website.layout when main_object is an ir.ui.view.
         """
         to_delete = set(attach.store_fname for attach in attachments if attach.store_fname)
-        self.env.cr.execute(f"DELETE FROM {attachments._table} WHERE id IN %s", [tuple(attachments.ids)])
-        for file_path in to_delete:
-            attachments._file_delete(file_path)
+        self.env.cr.execute(f"""DELETE FROM {attachments._table} WHERE id IN (
+            SELECT id FROM {attachments._table} WHERE id in %s FOR NO KEY UPDATE SKIP LOCKED
+        )""", [tuple(attachments.ids)])
+        for fpath in to_delete:
+            attachments._file_delete(fpath)
 
-    def clean_attachments(self, extension):
+    def is_css(self, extension):
+        return extension in ['css', 'min.css', 'css.map']
+
+    def _clean_attachments(self, extension, keep_url):
         """ Takes care of deleting any outdated ir.attachment records associated to a bundle before
         saving a fresh one.
 
@@ -247,24 +209,23 @@ class AssetsBundle(object):
         must exclude the current bundle.
         """
         ira = self.env['ir.attachment']
-        url = self.get_asset_url(
-            extra='%s' % ('rtl/' if extension in ['css', 'min.css'] and self.user_direction == 'rtl' else ''),
-            name=self.name,
-            sep='',
-            extension='.%s' % extension
+        to_clean_pattern = self.get_asset_url(
+            unique=ANY_UNIQUE,
+            extension=extension,
         )
-
         domain = [
-            ('url', '=like', url),
-            '!', ('url', '=like', self.get_asset_url(unique=self.version))
+            ('url', '=like', to_clean_pattern),
+            ('url', '!=', keep_url),
+            ('public', '=', True),
         ]
+
         attachments = ira.sudo().search(domain)
         # avoid to invalidate cache if it's already empty (mainly useful for test)
 
         if attachments:
+            _logger.info('Deleting attachments %s (matching %s) because it was replaced with %s', attachments.ids, to_clean_pattern, keep_url)
             self._unlink_attachments(attachments)
-            # force bundle invalidation on other workers
-            self.env['ir.qweb'].clear_caches()
+            # clear_cache was removed
 
         return True
 
@@ -277,31 +238,58 @@ class AssetsBundle(object):
         by file name and only return the one with the max id for each group.
 
         :param extension: file extension (js, min.js, css)
-        :param ignore_version: if ignore_version, the url contains a version => web/assets/%-%/name.extension
+        :param ignore_version: if ignore_version, the url contains a version => web/assets/%/name.extension
                                 (the second '%' corresponds to the version),
-                               else: the url contains a version equal to that of the self.version
-                                => web/assets/%-self.version/name.extension.
+                               else: the url contains a version equal to that of the self.get_version(type)
+                                => web/assets/self.get_version(type)/name.extension.
         """
-        unique = "%" if ignore_version else self.version
-
+        extension_type = extension.split('.')[-1]
+        unique = ANY_UNIQUE if ignore_version else self.get_version('css' if self.is_css(extension) else extension_type if extension_type in BINARY_EXTENSIONS else 'js')
         url_pattern = self.get_asset_url(
             unique=unique,
-            extra='%s' % ('rtl/' if extension in ['css', 'min.css'] and self.user_direction == 'rtl' else ''),
-            name=self.name,
-            sep='',
-            extension='.%s' % extension
+            extension=extension,
         )
-        self.env.cr.execute("""
+        query = """
              SELECT max(id)
                FROM ir_attachment
               WHERE create_uid = %s
                 AND url like %s
+                AND res_model = 'ir.ui.view'
+                AND res_id = 0
+                AND public = true
            GROUP BY name
            ORDER BY name
-         """, [SUPERUSER_ID, url_pattern])
+        """
+        self.env.cr.execute(query, [SUPERUSER_ID, url_pattern])
 
-        attachment_ids = [r[0] for r in self.env.cr.fetchall()]
-        return self.env['ir.attachment'].sudo().browse(attachment_ids)
+        attachment_id = [r[0] for r in self.env.cr.fetchall()]
+        if not attachment_id and not ignore_version:
+            fallback_url_pattern = self.get_asset_url(
+                unique=unique,
+                extension=extension,
+                ignore_params=True,
+            )
+            self.env.cr.execute(query, [SUPERUSER_ID, fallback_url_pattern])
+            similar_attachment_ids = [r[0] for r in self.env.cr.fetchall()]
+            if similar_attachment_ids:
+                similar = self.env['ir.attachment'].sudo().browse(similar_attachment_ids)
+                _logger.info('Found a similar attachment for %s, copying from %s', url_pattern, similar.url)
+                url = url_pattern
+                values = {
+                    'name': similar.name,
+                    'mimetype': similar.mimetype,
+                    'res_model': 'ir.ui.view',
+                    'res_id': False,
+                    'type': 'binary',
+                    'public': True,
+                    'raw': similar.raw,
+                    'url': url,
+                }
+                attachment = self.env['ir.attachment'].with_user(SUPERUSER_ID).create(values)
+                attachment_id = attachment.id
+                self._clean_attachments(extension, url)
+
+        return self.env['ir.attachment'].sudo().browse(attachment_id)
 
     def save_attachment(self, extension, content):
         """Record the given bundle in an ir.attachment and delete
@@ -312,7 +300,7 @@ class AssetsBundle(object):
 
         :return the ir.attachment records for a given bundle.
         """
-        assert extension in ('js', 'min.js', 'js.map', 'css', 'min.css', 'css.map')
+        assert self.has_binary or extension in ('js', 'min.js', 'js.map', 'css', 'min.css', 'css.map', 'xml', 'min.xml')
         ira = self.env['ir.attachment']
 
         # Set user direction in name to store two bundles
@@ -321,9 +309,20 @@ class AssetsBundle(object):
         # (this applies to css bundles only)
         fname = '%s.%s' % (self.name, extension)
         mimetype = (
-            'text/css' if extension in ['css', 'min.css'] else
-            'application/json' if extension in ['js.map', 'css.map'] else
+            'font/woff' if extension in ('woff', 'min.woff') else
+            'font/woff2' if extension in ('woff2', 'min.woff2') else
+            'text/css' if extension in ('css', 'min.css') else
+            'text/xml' if extension in ('xml', 'min.xml') else
+            'application/json' if extension in ('js.map', 'css.map') else
             'application/javascript'
+        )
+        unique = self.get_version(
+            extension.rsplit('.')[-1] if self.has_binary else
+            'css' if self.is_css(extension) else 'js'
+        )
+        url = self.get_asset_url(
+            unique=unique,
+            extension=extension,
         )
         values = {
             'name': fname,
@@ -332,26 +331,14 @@ class AssetsBundle(object):
             'res_id': False,
             'type': 'binary',
             'public': True,
-            'raw': content.encode('utf8'),
-        }
-        attachment = ira.with_user(SUPERUSER_ID).create(values)
-        url = self.get_asset_url(
-            id=attachment.id,
-            unique=self.version,
-            extra='%s' % ('rtl/' if extension in ['css', 'min.css'] and self.user_direction == 'rtl' else ''),
-            name=fname,
-            sep='',  # included in fname
-            extension=''
-        )
-        values = {
+            'raw': content if self.has_binary else content.encode('utf8'),
             'url': url,
         }
-        attachment.write(values)
+        attachment = ira.with_user(SUPERUSER_ID).create(values)
 
-        if self.env.context.get('commit_assetsbundle') is True:
-            self.env.cr.commit()
+        _logger.info('Generating a new asset bundle attachment %s (id:%s)', attachment.url, attachment.id)
 
-        self.clean_attachments(extension)
+        self._clean_attachments(extension, url)
 
         # For end-user assets (common and backend), send a message on the bus
         # to invite the user to refresh their browser
@@ -359,40 +346,59 @@ class AssetsBundle(object):
             self.env['bus.bus']._sendone('broadcast', 'bundle_changed', {
                 'server_version': release.version # Needs to be dynamically imported
             })
-            _logger.debug('Asset Changed: bundle: %s -- version: %s', self.name, self.version)
+            _logger.debug('Asset Changed: bundle: %s -- version: %s', self.name, unique)
 
         return attachment
 
-    def js(self, is_minified=True):
+    def js(self):
+        is_minified = not self.is_debug_assets
         extension = 'min.js' if is_minified else 'js'
-        attachments = self.get_attachments(extension)
+        js_attachment = self.get_attachments(extension)
 
-        if not attachments:
+        if not js_attachment:
+            template_bundle = ''
+            if self.templates:
+                templates = self.generate_xml_bundle()
+                template_bundle = textwrap.dedent(f"""
+
+                    /*******************************************
+                    *  Templates                               *
+                    *******************************************/
+
+                    odoo.define("{self.name}.bundle.xml", ["@web/core/templates"], function(require) {{
+                        "use strict";
+                        const {{ checkPrimaryTemplateParents, registerTemplate, registerTemplateExtension }} = require("@web/core/templates");
+                        /* {self.name} */
+                        {templates}
+                    }});
+                """)
+
             if is_minified:
-                content = ';\n'.join(asset.minify() for asset in self.javascripts)
-                return self.save_attachment(extension, content)
+                content_bundle = ';\n'.join(asset.minify() for asset in self.javascripts)
+                content_bundle += template_bundle
+                js_attachment = self.save_attachment(extension, content_bundle)
             else:
-                return self.js_with_sourcemap()
+                js_attachment = self.js_with_sourcemap(template_bundle=template_bundle)
 
-        return attachments[0]
+        return js_attachment[0]
 
-    def js_with_sourcemap(self):
+    def js_with_sourcemap(self, template_bundle=None):
         """Create the ir.attachment representing the not-minified content of the bundleJS
         and create/modify the ir.attachment representing the linked sourcemap.
 
         :return ir.attachment representing the un-minified content of the bundleJS
         """
+        from odoo.tools.sourcemap_generator import SourceMapGenerator  # noqa: PLC0415
         sourcemap_attachment = self.get_attachments('js.map') \
-                                or self.save_attachment('js.map', '')
+                        or self.save_attachment('js.map', '')
         generator = SourceMapGenerator(
             source_root="/".join(
-                [".." for i in range(0, len(self.get_debug_asset_url(name=self.name).split("/")) - 2)]
+                [".." for i in range(0, len(self.get_asset_url().split("/")) - 2)]
                 ) + "/",
         )
-
         content_bundle_list = []
         content_line_count = 0
-        line_header = 6  # number of lines added by with_header()
+        line_header = 5  # number of lines added by with_header()
         for asset in self.javascripts:
             if asset.is_transpiled:
                 # '+ 3' corresponds to the 3 lines added at the beginning of the file during transpilation.
@@ -405,7 +411,11 @@ class AssetsBundle(object):
             content_bundle_list.append(asset.with_header(asset.content, minimal=False))
             content_line_count += len(asset.content.split("\n")) + line_header
 
-        content_bundle = ';\n'.join(content_bundle_list) + "\n//# sourceMappingURL=" + sourcemap_attachment.url
+        content_bundle = ';\n'.join(content_bundle_list)
+        if template_bundle:
+            content_bundle += template_bundle
+
+        content_bundle += "\n\n//# sourceMappingURL=" + sourcemap_attachment.url
         js_attachment = self.save_attachment('js', content_bundle)
 
         generator._file = js_attachment.url
@@ -415,28 +425,148 @@ class AssetsBundle(object):
 
         return js_attachment
 
-    def css(self, is_minified=True):
+    def generate_xml_bundle(self):
+        content = []
+        blocks = []
+        try:
+            blocks = self.xml()
+        except XMLAssetError as e:
+            content.append(f'throw new Error({json.dumps(str(e))});')
+
+        def get_template(element):
+            element.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+            string = etree.tostring(element, encoding='unicode')
+            return string.replace("\\", "\\\\").replace("`", "\\`").replace("${", "\\${")
+
+        names = OrderedSet()
+        primary_parents = OrderedSet()
+        extension_parents = OrderedSet()
+        for block in blocks:
+            if block["type"] == "templates":
+                for (element, url, inherit_from) in block["templates"]:
+                    if inherit_from:
+                        primary_parents.add(inherit_from)
+                    name = element.get("t-name")
+                    names.add(name)
+                    template = get_template(element)
+                    content.append(f'registerTemplate("{name}", `{url}`, `{template}`);')
+            else:
+                for inherit_from, elements in block["extensions"].items():
+                    extension_parents.add(inherit_from)
+                    for (element, url) in elements:
+                        template = get_template(element)
+                        content.append(f'registerTemplateExtension("{inherit_from}", `{url}`, `{template}`);')
+
+        missing_names_for_primary = primary_parents - names
+        if missing_names_for_primary:
+            content.append(f'checkPrimaryTemplateParents({json.dumps(list(missing_names_for_primary))});')
+        missing_names_for_extension = extension_parents - names
+        if missing_names_for_extension:
+            content.append(f'console.error("Missing (extension) parent templates: {", ".join(missing_names_for_extension)}");')
+
+        return '\n'.join(content)
+
+    def xml(self):
+        """
+        Create a list of blocks. A block can have one of the two types "templates" or "extensions".
+        A template with no parent or template with t-inherit-mode="primary" goes in a block of type "templates".
+        A template with t-inherit-mode="extension" goes in a block of type "extensions".
+
+        Used parsed attributes:
+        * `t-name`: template name
+        * `t-inherit`: inherited template name.
+        * 't-inherit-mode':  'primary' or 'extension'.
+
+        :return a list of blocks
+        """
+        parser = etree.XMLParser(ns_clean=True, recover=True, remove_comments=True)
+
+        blocks = []
+        block = None
+        for asset in self.templates:
+            # Load content.
+            try:
+                content = asset.content.strip()
+                template = content if content.startswith('<odoo>') else f'<templates>{asset.content}</templates>'
+                io_content = io.BytesIO(template.encode('utf-8'))
+                content_templates_tree = etree.parse(io_content, parser=parser).getroot()
+            except etree.ParseError as e:
+                return asset.generate_error(f'Could not parse file: {e.msg}')
+            # Process every templates.
+            for template_tree in list(content_templates_tree):
+                template_name = template_tree.get("t-name")
+                inherit_from = template_tree.get("t-inherit")
+                inherit_mode = None
+                if inherit_from:
+                    inherit_mode = template_tree.get('t-inherit-mode', 'primary')
+                    if inherit_mode not in ['primary', 'extension']:
+                        addon = asset.url.split('/')[1]
+                        return asset.generate_error(self.env._(
+                            'Invalid inherit mode. Module "%(module)s" and template name "%(template_name)s"',
+                            module=addon,
+                            template_name=template_name,
+                        ))
+                if inherit_mode == "extension":
+                    if block is None or block["type"] != "extensions":
+                        block = {"type": "extensions", "extensions": OrderedDict()}
+                        blocks.append(block)
+                    block["extensions"].setdefault(inherit_from, [])
+                    block["extensions"][inherit_from].append((template_tree, asset.url))
+                elif template_name:
+                    if block is None or block["type"] != "templates":
+                        block = {"type": "templates", "templates": []}
+                        blocks.append(block)
+                    block["templates"].append((template_tree, asset.url, inherit_from))
+                else:
+                    return asset.generate_error(self.env._("Template name is missing."))
+        return blocks
+
+
+    def css(self):
+        is_minified = not self.is_debug_assets
         extension = 'min.css' if is_minified else 'css'
         attachments = self.get_attachments(extension)
-        if not attachments:
-            # get css content
-            css = self.preprocess_css()
-            if self.css_errors:
-                return self.get_attachments(extension, ignore_version=True)
+        if attachments:
+            return attachments
 
-            matches = []
-            css = re.sub(self.rx_css_import, lambda matchobj: matches.append(matchobj.group(0)) and '', css)
+        css = self.preprocess_css()
+        if self.css_errors:
+            error_message = '\n'.join(self.css_errors).replace('"', r'\"').replace('\n', r'\A').replace('*', r'\*')
+            previous_attachment = self.get_attachments(extension, ignore_version=True)
+            previous_css = previous_attachment.raw.decode() if previous_attachment else ''
+            css_error_message_header = '\n\n/* ## CSS error message ##*/'
+            previous_css = previous_css.split(css_error_message_header)[0]
+            css = css_error_message_header.join([
+                previous_css, """
+body::before {
+  font-weight: bold;
+  content: "A css error occurred, using an old style to render this page";
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 100000000000;
+  background-color: #C00;
+  color: #DDD;
+}
 
-            if is_minified:
-                # move up all @import rules to the top
-                matches.append(css)
-                css = u'\n'.join(matches)
+css_error_message {
+  content: "%s";
+}
+""" % error_message
+            ])
+            return self.save_attachment(extension, css)
 
-                self.save_attachment(extension, css)
-                attachments = self.get_attachments(extension)
-            else:
-                return self.css_with_sourcemap(u'\n'.join(matches))
-        return attachments
+        matches = []
+        css = re.sub(self.rx_css_import, lambda matchobj: matches.append(matchobj.group(0)) and '', css)
+
+        if is_minified:
+            # move up all @import rules to the top
+            matches.append(css)
+            css = u'\n'.join(matches)
+
+            return self.save_attachment(extension, css)
+        else:
+            return self.css_with_sourcemap(u'\n'.join(matches))
 
     def css_with_sourcemap(self, content_import_rules):
         """Create the ir.attachment representing the not-minified content of the bundleCSS
@@ -445,10 +575,10 @@ class AssetsBundle(object):
         :param content_import_rules: string containing all the @import rules to put at the beginning of the bundle
         :return ir.attachment representing the un-minified content of the bundleCSS
         """
+        from odoo.tools.sourcemap_generator import SourceMapGenerator  # noqa: PLC0415
         sourcemap_attachment = self.get_attachments('css.map') \
                                 or self.save_attachment('css.map', '')
-        debug_asset_url = self.get_debug_asset_url(name=self.name,
-                                                   extra='rtl/' if self.user_direction == 'rtl' else '')
+        debug_asset_url = self.get_asset_url(unique='debug')
         generator = SourceMapGenerator(
             source_root="/".join(
                 [".." for i in range(0, len(debug_asset_url.split("/")) - 2)]
@@ -468,7 +598,7 @@ class AssetsBundle(object):
                 content_bundle_list.append(content)
                 content_line_count += len(content.split("\n"))
 
-        content_bundle = '\n'.join(content_bundle_list) + f"\n//*# sourceMappingURL={sourcemap_attachment.url} */"
+        content_bundle = '\n'.join(content_bundle_list) + f"\n/*# sourceMappingURL={sourcemap_attachment.url} */"
         css_attachment = self.save_attachment('css', content_bundle)
 
         generator._file = css_attachment.url
@@ -477,111 +607,6 @@ class AssetsBundle(object):
         })
 
         return css_attachment
-
-    def dialog_message(self, message):
-        """
-        Returns a JS script which shows a warning to the user on page load.
-        TODO: should be refactored to be a base js file whose code is extended
-              by related apps (web/website).
-        """
-        return """
-            (function (message) {
-                'use strict';
-
-                if (window.__assetsBundleErrorSeen) {
-                    return;
-                }
-                window.__assetsBundleErrorSeen = true;
-
-                if (document.readyState !== 'loading') {
-                    onDOMContentLoaded();
-                } else {
-                    window.addEventListener('DOMContentLoaded', () => onDOMContentLoaded());
-                }
-
-                async function onDOMContentLoaded() {
-                    var odoo = window.top.odoo;
-                    if (!odoo || !odoo.define) {
-                        useAlert();
-                        return;
-                    }
-
-                    // Wait for potential JS loading
-                    await new Promise(resolve => {
-                        const noLazyTimeout = setTimeout(() => resolve(), 10); // 10 since need to wait for promise resolutions of odoo.define
-                        odoo.define('AssetsBundle.PotentialLazyLoading', function (require) {
-                            'use strict';
-
-                            const lazyloader = require('web.public.lazyloader');
-
-                            clearTimeout(noLazyTimeout);
-                            lazyloader.allScriptsLoaded.then(() => resolve());
-                        });
-                    });
-
-                    var alertTimeout = setTimeout(useAlert, 10); // 10 since need to wait for promise resolutions of odoo.define
-                    odoo.define('AssetsBundle.ErrorMessage', function (require) {
-                        'use strict';
-
-                        require('web.dom_ready');
-                        var core = require('web.core');
-                        var Dialog = require('web.Dialog');
-
-                        var _t = core._t;
-
-                        clearTimeout(alertTimeout);
-                        new Dialog(null, {
-                            title: _t("Style error"),
-                            $content: $('<div/>')
-                                .append($('<p/>', {text: _t("The style compilation failed, see the error below. Your recent actions may be the cause, please try reverting the changes you made.")}))
-                                .append($('<pre/>', {html: message})),
-                        }).open();
-                    });
-                }
-
-                function useAlert() {
-                    window.alert(message);
-                }
-            })("%s");
-        """ % message.replace('"', '\\"').replace('\n', '&NewLine;')
-
-    def _get_assets_domain_for_already_processed_css(self, assets):
-        """ Method to compute the attachments' domain to search the already process assets (css).
-        This method was created to be overridden.
-        """
-        return [('url', 'in', list(assets.keys()))]
-
-    def is_css_preprocessed(self):
-        preprocessed = True
-        old_attachments = self.env['ir.attachment'].sudo()
-        asset_types = [SassStylesheetAsset, ScssStylesheetAsset, LessStylesheetAsset]
-        if self.user_direction == 'rtl':
-            asset_types.append(StylesheetAsset)
-
-        for atype in asset_types:
-            outdated = False
-            assets = dict((asset.html_url, asset) for asset in self.stylesheets if isinstance(asset, atype))
-            if assets:
-                assets_domain = self._get_assets_domain_for_already_processed_css(assets)
-                attachments = self.env['ir.attachment'].sudo().search(assets_domain)
-                old_attachments += attachments
-                for attachment in attachments:
-                    asset = assets[attachment.url]
-                    if asset.last_modified > attachment['__last_update']:
-                        outdated = True
-                        break
-                    if asset._content is None:
-                        asset._content = (attachment.raw or b'').decode('utf8')
-                        if not asset._content and attachment.file_size > 0:
-                            asset._content = None # file missing, force recompile
-
-                if any(asset._content is None for asset in assets.values()):
-                    outdated = True
-
-                if outdated:
-                    preprocessed = False
-
-        return preprocessed, old_attachments
 
     def preprocess_css(self, debug=False, old_attachments=None):
         """
@@ -598,8 +623,11 @@ class AssetsBundle(object):
                     source = '\n'.join([asset.get_source() for asset in assets])
                     compiled += self.compile_css(assets[0].compile, source)
 
+            if self.autoprefix:
+                compiled = self.autoprefix_css(compiled)
+
             # We want to run rtlcss on normal css, so merge it in compiled
-            if self.user_direction == 'rtl':
+            if self.rtl:
                 stylesheet_assets = [asset for asset in self.stylesheets if not isinstance(asset, (SassStylesheetAsset, ScssStylesheetAsset, LessStylesheetAsset))]
                 compiled += '\n'.join([asset.get_source() for asset in stylesheet_assets])
                 compiled = self.run_rtlcss(compiled)
@@ -624,7 +652,7 @@ class AssetsBundle(object):
         """Sanitizes @import rules, remove duplicates @import rules, then compile"""
         imports = []
         def handle_compile_error(e, source):
-            error = self.get_preprocessor_error(e, source=source)
+            error = self.get_preprocessor_error(str(e), source=source)
             _logger.warning(error)
             self.css_errors.append(error)
             return ''
@@ -640,24 +668,26 @@ class AssetsBundle(object):
             return ''
         source = re.sub(self.rx_preprocess_imports, sanitize, source)
 
-        compiled = ''
         try:
             compiled = compiler(source)
         except CompileError as e:
             return handle_compile_error(e, source=source)
 
-        compiled = compiled.strip()
+        return compiled.strip()
+
+    def autoprefix_css(self, source):
+        compiled = source.strip()
 
         # Post process the produced css to add required vendor prefixes here
-        compiled = re.sub(r'(appearance: (\w+);)', r'-webkit-appearance: \2; -moz-appearance: \2; \1', compiled)
+        compiled = re.sub(r'[ \t]\b(appearance: (\w+);)', r'-webkit-appearance: \2; -moz-appearance: \2; \1', compiled)
 
         # Most of those are only useful for wkhtmltopdf (some for old PhantomJS)
-        compiled = re.sub(r'(display: ((?:inline-)?)flex((?: ?!important)?);)', r'display: -webkit-\2box\3; display: -webkit-\2flex\3; \1', compiled)
-        compiled = re.sub(r'(justify-content: flex-(\w+)((?: ?!important)?);)', r'-webkit-box-pack: \2\3; \1', compiled)
-        compiled = re.sub(r'(flex-flow: (\w+ \w+);)', r'-webkit-flex-flow: \2; \1', compiled)
-        compiled = re.sub(r'(flex-direction: (column);)', r'-webkit-box-orient: vertical; -webkit-box-direction: normal; -webkit-flex-direction: \2; \1', compiled)
-        compiled = re.sub(r'(flex-wrap: (\w+);)', r'-webkit-flex-wrap: \2; \1', compiled)
-        compiled = re.sub(r'(flex: ((\d)+ \d+ (?:\d+|auto));)', r'-webkit-box-flex: \3; -webkit-flex: \2; \1', compiled)
+        compiled = re.sub(r'[ \t]\b(display: ((?:inline-)?)flex((?: ?!important)?);)', r'display: -webkit-\2box\3; display: -webkit-\2flex\3; \1', compiled)
+        compiled = re.sub(r'[ \t]\b(justify-content: flex-(\w+)((?: ?!important)?);)', r'-webkit-box-pack: \2\3; \1', compiled)
+        compiled = re.sub(r'[ \t]\b(flex-flow: (\w+ \w+);)', r'-webkit-flex-flow: \2; \1', compiled)
+        compiled = re.sub(r'[ \t]\b(flex-direction: (column);)', r'-webkit-box-orient: vertical; -webkit-box-direction: normal; -webkit-flex-direction: \2; \1', compiled)
+        compiled = re.sub(r'[ \t]\b(flex-wrap: (\w+);)', r'-webkit-flex-wrap: \2; \1', compiled)
+        compiled = re.sub(r'[ \t]\b(flex: ((\d)+ \d+ (?:\d+|auto));)', r'-webkit-box-flex: \3; -webkit-flex: \2; \1', compiled)
 
         return compiled
 
@@ -669,10 +699,10 @@ class AssetsBundle(object):
             except IOError:
                 rtlcss = 'rtlcss'
 
-        cmd = [rtlcss, '-c', get_resource_path("base", "data/rtlcss.json"), '-']
+        cmd = [rtlcss, '-c', file_path("base/data/rtlcss.json"), '-']
 
         try:
-            rtlcss = Popen(cmd, stdin=PIPE, stdout=PIPE, stderr=PIPE)
+            rtlcss = Popen(cmd, stdin=PIPE, stdout=PIPE, stderr=PIPE, encoding='utf-8')
         except Exception:
 
             # Check the presence of rtlcss, if rtlcss not available then we should return normal less file
@@ -689,21 +719,20 @@ class AssetsBundle(object):
             self.css_errors.append(msg)
             return ''
 
-        result = rtlcss.communicate(input=source.encode('utf-8'))
-        if rtlcss.returncode:
-            cmd_output = ''.join(misc.ustr(result))
-            if not cmd_output:
-                cmd_output = "Process exited with return code %d\n" % rtlcss.returncode
-            error = self.get_rtlcss_error(cmd_output, source=source)
-            _logger.warning(error)
+        out, err = rtlcss.communicate(input=source)
+        if rtlcss.returncode or (source and not out):
+            if rtlcss.returncode:
+                error = self.get_rtlcss_error(err or f"Process exited with return code {rtlcss.returncode}", source=source)
+            else:
+                error = "rtlcss: error processing payload\n"
+            _logger.warning("%s", error)
             self.css_errors.append(error)
             return ''
-        rtlcss_result = result[0].strip().decode('utf8')
-        return rtlcss_result
+        return out.strip()
 
     def get_preprocessor_error(self, stderr, source=None):
         """Improve and remove sensitive information from sass/less compilator error messages"""
-        error = misc.ustr(stderr).split('Load paths')[0].replace('  Use --trace for backtrace.', '')
+        error = stderr.split('Load paths')[0].replace('  Use --trace for backtrace.', '')
         if 'Cannot load compass' in error:
             error += "Maybe you should install the compass gem using this extra argument:\n\n" \
                      "    $ sudo gem install compass --pre\n"
@@ -715,67 +744,80 @@ class AssetsBundle(object):
 
     def get_rtlcss_error(self, stderr, source=None):
         """Improve and remove sensitive information from sass/less compilator error messages"""
-        error = misc.ustr(stderr).split('Load paths')[0].replace('  Use --trace for backtrace.', '')
-        error += "This error occurred while compiling the bundle '%s' containing:" % self.name
+        error = stderr.split('Load paths')[0].replace('  Use --trace for backtrace.', '')
+        error = f"{error}This error occurred while compiling the bundle {self.name!r} containing:"
         return error
 
+    def bin(self, extension):
+        for binary in self.binaries:
+            base_ext = binary.extension
+            if base_ext != extension:
+                continue
+            is_minified = not self.is_debug_assets
+            extension = f'min.{base_ext}' if is_minified else base_ext
+            attachments = self.get_attachments(extension)
+            if attachments:
+                return attachments
+            return self.save_attachment(extension, binary._fetch_content())
+        return self.env['ir.attachment']
+
+
 class WebAsset(object):
-    html_url_format = '%s'
     _content = None
     _filename = None
     _ir_attach = None
     _id = None
 
-    def __init__(self, bundle, inline=None, url=None, filename=None):
+    def __init__(self, bundle, inline=None, url=None, filename=None, last_modified=None):
         self.bundle = bundle
         self.inline = inline
         self._filename = filename
         self.url = url
-        self.html_url_args = url
+        self._last_modified = last_modified
         if not inline and not url:
             raise Exception("An asset should either be inlined or url linked, defined in bundle '%s'" % bundle.name)
 
-    @func.lazy_property
+    def generate_error(self, msg):
+        msg = f'{msg!r} in file {self.url!r}'
+        _logger.error(msg)  # log it in the python console in all cases.
+        return msg
+
+    @functools.cached_property
     def id(self):
         if self._id is None: self._id = str(uuid.uuid4())
         return self._id
 
-    @func.lazy_property
-    def name(self):
-        name = '<inline asset>' if self.inline else self.url
-        return "%s defined in bundle '%s'" % (name, self.bundle.name)
+    @functools.cached_property
+    def unique_descriptor(self):
+        return f'{self.url or self.inline},{self.last_modified}'
 
-    @property
-    def html_url(self):
-        return self.html_url_format % self.html_url_args
+    @functools.cached_property
+    def name(self):
+        return '<inline asset>' if self.inline else self.url
 
     def stat(self):
         if not (self.inline or self._filename or self._ir_attach):
-            path = (segment for segment in self.url.split('/') if segment)
-            self._filename = get_resource_path(*path)
-            if self._filename:
-                return
             try:
                 # Test url against ir.attachments
-                attach = self.bundle.env['ir.attachment'].sudo().get_serve_attachment(self.url)
-                self._ir_attach = attach[0]
-            except Exception:
+                self._ir_attach = self.bundle.env['ir.attachment'].sudo()._get_serve_attachment(self.url)
+                self._ir_attach.ensure_one()
+            except ValueError:
                 raise AssetNotFound("Could not find %s" % self.name)
 
-    def to_node(self):
-        raise NotImplementedError()
-
-    @func.lazy_property
+    @property
     def last_modified(self):
-        try:
-            self.stat()
-            if self._filename:
-                return datetime.fromtimestamp(os.path.getmtime(self._filename))
+        if self._last_modified is None:
+            try:
+                self.stat()
+            except Exception:  # most likely nor a file or an attachment, skip it
+                pass
+            if self._filename and self.bundle.is_debug_assets:  # usually _last_modified should be set exept in debug=assets
+                self._last_modified = os.path.getmtime(self._filename)
             elif self._ir_attach:
-                return self._ir_attach['__last_update']
-        except Exception:
-            pass
-        return datetime(1970, 1, 1)
+                self._last_modified = self._ir_attach.write_date.timestamp()
+            if not self._last_modified:
+                self._last_modified = -1
+        return self._last_modified
 
     @property
     def content(self):
@@ -788,15 +830,15 @@ class WebAsset(object):
         try:
             self.stat()
             if self._filename:
-                with closing(file_open(self._filename, 'rb', filter_ext=EXTENSIONS)) as fp:
-                    return fp.read().decode('utf-8')
+                with file_open(self._filename, 'r', filter_ext=EXTENSIONS) as fp:
+                    return fp.read()
             else:
-                return base64.b64decode(self._ir_attach['datas']).decode('utf-8')
+                return self._ir_attach.raw.decode()
         except UnicodeDecodeError:
             raise AssetError('%s is not utf-8 encoded.' % self.name)
-        except IOError:
+        except OSError:
             raise AssetNotFound('File %s does not exist.' % self.name)
-        except:
+        except Exception:  # noqa: BLE001
             raise AssetError('Could not get content for %s.' % self.name)
 
     def minify(self):
@@ -810,44 +852,55 @@ class WebAsset(object):
 
 class JavascriptAsset(WebAsset):
 
-    def __init__(self, bundle, inline=None, url=None, filename=None):
-        super().__init__(bundle, inline, url, filename)
-        self.is_transpiled = is_odoo_module(super().content)
+    def __init__(self, bundle, **kwargs):
+        super().__init__(bundle, **kwargs)
+        self._is_transpiled = None
         self._converted_content = None
+
+    def generate_error(self, msg):
+        msg = super().generate_error(msg)
+        return f'console.error({json.dumps(msg)});'
+
+    @property
+    def bundle_version(self):
+        return self.bundle.get_version('js')
+
+    @property
+    def is_transpiled(self):
+        if self._is_transpiled is None:
+            from odoo.tools.js_transpiler import is_odoo_module  # noqa: PLC0415
+            self._is_transpiled = bool(is_odoo_module(self.url, super().content))
+        return self._is_transpiled
 
     @property
     def content(self):
         content = super().content
         if self.is_transpiled:
             if not self._converted_content:
+                from odoo.tools.js_transpiler import transpile_javascript  # noqa: PLC0415
                 self._converted_content = transpile_javascript(self.url, content)
             return self._converted_content
         return content
 
     def minify(self):
-        return self.with_header(rjsmin(self.content))
+        cache = self.bundle.env.cr.cache.setdefault('assets_js_transpiled', {})
+        cache_key = None
+        if self._filename and self.last_modified:
+            cache_key = (self._filename, self.last_modified)
+            content = cache.get(cache_key)
+            if content is not None:
+                return content
+        content = self.with_header(rjsmin(self.content))
+        if cache_key:
+            cache[cache_key] = content
+        return content
 
     def _fetch_content(self):
         try:
-            return super(JavascriptAsset, self)._fetch_content()
+            return super()._fetch_content()
         except AssetError as e:
-            return u"console.error(%s);" % json.dumps(to_text(e))
+            return self.generate_error(str(e))
 
-    def to_node(self):
-        if self.url:
-            return ("script", dict([
-                ["type", "text/javascript"],
-                ["src", self.html_url],
-                ['data-asset-bundle', self.bundle.name],
-                ['data-asset-version', self.bundle.version],
-            ]), None)
-        else:
-            return ("script", dict([
-                ["type", "text/javascript"],
-                ["charset", "utf-8"],
-                ['data-asset-bundle', self.bundle.name],
-                ['data-asset-version', self.bundle.version],
-            ]), self.with_header())
 
     def with_header(self, content=None, minimal=True):
         if minimal:
@@ -856,13 +909,12 @@ class JavascriptAsset(WebAsset):
         # format the header like
         #   /**************************
         #   *  Filepath: <asset_url>  *
-        #   *  Bundle: <name>         *
         #   *  Lines: 42              *
         #   **************************/
+        line_count = content.count('\n')
         lines = [
             f"Filepath: {self.url}",
-            f"Bundle: {self.bundle.name}",
-            f"Lines: {len(content.splitlines())}",
+            f"Lines: {line_count}",
         ]
         length = max(map(len, lines))
         return "\n".join([
@@ -874,31 +926,90 @@ class JavascriptAsset(WebAsset):
         ])
 
 
+class XMLAsset(WebAsset):
+    def _fetch_content(self):
+        try:
+            content = super()._fetch_content()
+        except AssetError as e:
+            return self.generate_error(str(e))
+
+        parser = etree.XMLParser(ns_clean=True, remove_comments=True, resolve_entities=False)
+        try:
+            root = etree.fromstring(content.encode('utf-8'), parser=parser)
+        except etree.XMLSyntaxError as e:
+            return self.generate_error(f'Invalid XML template: {e.msg}')
+        if root.tag in ('templates', 'template'):
+            return ''.join(etree.tostring(el, encoding='unicode') for el in root)
+        return etree.tostring(root, encoding='unicode')
+
+    def generate_error(self, msg):
+        msg = super().generate_error(msg)
+        raise XMLAssetError(msg)
+
+    @property
+    def bundle_version(self):
+        return self.bundle.get_version('js')
+
+    def with_header(self, content=None):
+        if content is None:
+            content = self.content
+
+        # format the header like
+        #   <!--=========================-->
+        #   <!--  Filepath: <asset_url>  -->
+        #   <!--  Bundle: <name>         -->
+        #   <!--  Lines: 42              -->
+        #   <!--=========================-->
+        line_count = content.count('\n')
+        lines = [
+            f"Filepath: {self.url}",
+            f"Lines: {line_count}",
+        ]
+        length = max(map(len, lines))
+        return "\n".join([
+            "",
+            "<!--  " + "=" * length + "  -->",
+            *(f"<!--  {line:<{length}}  -->" for line in lines),
+            "<!--  " + "=" * length + "  -->",
+            content,
+        ])
+
+
 class StylesheetAsset(WebAsset):
+    rx_full_url = re.compile(r"""\burl\(['"]?(.*?)['"]?\)""")
     rx_import = re.compile(r"""@import\s+('|")(?!'|"|/|https?://)""", re.U)
-    rx_url = re.compile(r"""url\s*\(\s*('|"|)(?!'|"|/|https?://|data:)""", re.U)
+    rx_url = re.compile(r"""(?<!")url\s*\(\s*('|"|)(?!'|"|/|https?://|data:|#{str)""", re.U)
     rx_sourceMap = re.compile(r'(/\*# sourceMappingURL=.*)', re.U)
     rx_charset = re.compile(r'(@charset "[^"]+";)', re.U)
 
-    def __init__(self, *args, **kw):
-        self.media = kw.pop('media', None)
-        self.direction = kw.pop('direction', None)
-        super(StylesheetAsset, self).__init__(*args, **kw)
-        if self.direction == 'rtl' and self.url:
-            self.html_url_args = self.url.rsplit('.', 1)
-            self.html_url_format = '%%s/%s/%s.%%s' % ('rtl', self.bundle.name)
-            self.html_url_args = tuple(self.html_url_args)
+    def __init__(self, *args, rtl=False, autoprefix=False, css_urls=None, **kw):
+        self.rtl = rtl
+        self.autoprefix = autoprefix
+        self.css_urls = css_urls
+        super().__init__(*args, **kw)
 
     @property
-    def content(self):
-        content = super(StylesheetAsset, self).content
-        if self.media:
-            content = '@media %s { %s }' % (self.media, content)
-        return content
+    def bundle_version(self):
+        return self.bundle.get_version('css')
+
+    @functools.cached_property
+    def unique_descriptor(self):
+        direction = (self.rtl and 'rtl') or 'ltr'
+        autoprefixed = (self.autoprefix and 'autoprefixed') or ''
+        return f'{self.url or self.inline},{self.last_modified},{direction},{autoprefixed}'
 
     def _fetch_content(self):
         try:
-            content = super(StylesheetAsset, self)._fetch_content()
+            content = super()._fetch_content()
+            if self.css_urls:
+                def map_url(matched):
+                    plain_url = matched[1].split('?')[0]
+                    asset_url = self.css_urls.get(plain_url)
+                    if asset_url:
+                        asset_url = asset_url.replace('"', '%22')
+                        return 'url("%s")' % asset_url
+                    return matched.group()
+                content = re.sub(self.rx_full_url, map_url, content)
             web_dir = os.path.dirname(self.url)
 
             if self.rx_import:
@@ -936,34 +1047,9 @@ class StylesheetAsset(WebAsset):
         content = re.sub(r' *([{}]) *', r'\1', content)
         return self.with_header(content)
 
-    def to_node(self):
-        if self.url:
-            attr = dict([
-                ["type", "text/css"],
-                ["rel", "stylesheet"],
-                ["href", self.html_url],
-                ["media", escape(to_text(self.media)) if self.media else None],
-                ['data-asset-bundle', self.bundle.name],
-                ['data-asset-version', self.bundle.version],
-            ])
-            return ("link", attr, None)
-        else:
-            attr = dict([
-                ["type", "text/css"],
-                ["media", escape(to_text(self.media)) if self.media else None],
-                ['data-asset-bundle', self.bundle.name],
-                ['data-asset-version', self.bundle.version],
-            ])
-            return ("style", attr, self.with_header())
-
 
 class PreprocessedCSS(StylesheetAsset):
     rx_import = None
-
-    def __init__(self, *args, **kw):
-        super(PreprocessedCSS, self).__init__(*args, **kw)
-        self.html_url_args = tuple(self.url.rsplit('/', 1))
-        self.html_url_format = '%%s/%s%s/%%s.css' % ('rtl/' if self.direction == 'rtl' else '', self.bundle.name)
 
     def get_command(self):
         raise NotImplementedError
@@ -972,17 +1058,17 @@ class PreprocessedCSS(StylesheetAsset):
         command = self.get_command()
         try:
             compiler = Popen(command, stdin=PIPE, stdout=PIPE,
-                             stderr=PIPE)
+                             stderr=PIPE, encoding='utf-8')
         except Exception:
             raise CompileError("Could not execute command %r" % command[0])
 
-        (out, err) = compiler.communicate(input=source.encode('utf-8'))
+        out, err = compiler.communicate(input=source)
         if compiler.returncode:
-            cmd_output = misc.ustr(out) + misc.ustr(err)
+            cmd_output = out + err
             if not cmd_output:
                 cmd_output = u"Process exited with return code %d\n" % compiler.returncode
             raise CompileError(cmd_output)
-        return out.decode('utf8')
+        return out
 
 class SassStylesheetAsset(PreprocessedCSS):
     rx_indent = re.compile(r'^( +|\t+)', re.M)
@@ -1023,14 +1109,24 @@ class SassStylesheetAsset(PreprocessedCSS):
 class ScssStylesheetAsset(PreprocessedCSS):
     @property
     def bootstrap_path(self):
-        return get_resource_path('web', 'static', 'lib', 'bootstrap', 'scss')
+        return file_path('web/static/lib/bootstrap/scss')
 
     precision = 8
     output_style = 'expanded'
 
     def compile(self, source):
-        if libsass is None:
-            return super(ScssStylesheetAsset, self).compile(source)
+        try:
+            import sass as libsass  # noqa: PLC0415
+        except ModuleNotFoundError:
+            return super().compile(source)
+
+        def scss_importer(path, *args):
+            *parent_path, file = os.path.split(path)
+            try:
+                parent_path = file_path(os.path.join(*parent_path))
+            except FileNotFoundError:
+                parent_path = file_path(os.path.join(self.bootstrap_path, *parent_path))
+            return [(os.path.join(parent_path, file),)]
 
         try:
             profiler.force_hook()
@@ -1039,6 +1135,7 @@ class ScssStylesheetAsset(PreprocessedCSS):
                 include_paths=[
                     self.bootstrap_path,
                 ],
+                importers=[(0, scss_importer)],
                 output_style=self.output_style,
                 precision=self.precision,
             )
@@ -1062,5 +1159,31 @@ class LessStylesheetAsset(PreprocessedCSS):
                 lessc = misc.find_in_path('lessc')
         except IOError:
             lessc = 'lessc'
-        lesspath = get_resource_path('web', 'static', 'lib', 'bootstrap', 'less')
-        return [lessc, '-', '--no-js', '--no-color', '--include-path=%s' % lesspath]
+        return [lessc, '-', '--no-js', '--no-color']
+
+
+class BinaryAsset(WebAsset):
+    def __init__(self, bundle, definition_bundle, **kwargs):
+        super().__init__(bundle, **kwargs)
+        self.extension = '' if '.' not in self._filename else self._filename.split('.')[-1]
+        self.definition_bundle = definition_bundle
+
+    def _fetch_content(self):
+        try:
+            self.stat()
+            if self._filename:
+                with file_open(self._filename, 'rb', filter_ext=BINARY_EXTENSIONS) as fp:
+                    return fp.read()
+            else:
+                return self._ir_attach.raw
+        except OSError as exc:
+            raise AssetNotFound('File %s does not exist.' % self.name) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise AssetError('Could not get content for %s.' % self.name) from exc
+
+    @property
+    def bundle_version(self):
+        return self.bundle.get_version('binary')
+
+    def with_header(self, content=None):
+        return content

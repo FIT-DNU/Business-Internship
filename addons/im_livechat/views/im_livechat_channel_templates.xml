@@ -14,11 +14,16 @@
                 <head>
                     <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
                     <meta http-equiv="content-type" content="text/html; charset=utf-8" />
-                    <title><t t-esc="channel_name"/> Livechat Support Page</title>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                    <title><t t-out="channel_name"/> Live Chat Support Page</title>
 
                     <!-- Call the external Bundle to render the css, js, and js loader tags -->
                     <t t-out="channel.script_external"/>
 
+                    <script>
+                        window.odoo ??= {};
+                        window.odoo.csrf_token = "<t t-out="request.csrf_token(None)"/>";
+                    </script>
                     <style type="text/css">
                         body {
                             height: 100%;
@@ -57,18 +62,20 @@
                             text-shadow: 0 1px 0 rgba(34, 52, 72, 0.2);
                             text-align: center;
                         }
-                        .main h1 {
-                            font-size: 54px;
+                        .channel_name {
+                            font-size: clamp(2.5rem, 6vw, 3.5rem);
+                            overflow-wrap: break-word;
                         }
                         .main div {
                             font-style: italic;
+                            font-size: 1rem;
                         }
                     </style>
                 </head>
 
                 <body>
                      <div class="main" style="opacity: 1;">
-                        <h1 class="channel_name"><t t-esc="channel.name"/></h1>
+                        <h1 class="channel_name"><t t-out="channel.name"/></h1>
                         <div>Website Live Chat Powered by <strong>Odoo</strong>.</div>
                     </div>
                 </body>
@@ -79,39 +86,26 @@
             Template rendering all the scripts required to execute the Livechat from an external page (which not contain Odoo)
         -->
         <template id="external_loader" name="Livechat : external_script field of livechat channel">
-            <!-- css style -->
-            <link t-attf-href="{{url}}/im_livechat/external_lib.css" rel="stylesheet"/>
-            <!-- js of all the required lib (internal and external) -->
-            <script t-attf-src="{{url}}/im_livechat/external_lib.js" type="text/javascript" />
             <!-- the loader -->
-            <script t-attf-src="{{url}}/im_livechat/loader/{{channel_id}}" type="text/javascript"/>
+            <script defer="defer" t-attf-src="{{url}}/im_livechat/loader/{{channel_id}}" type="text/javascript"/>
+            <!-- js of all the required lib (internal and external) -->
+            <script defer="defer" t-attf-src="{{url}}/im_livechat/assets_embed.js" type="text/javascript" />
         </template>
 
         <!-- the js code to initialize the LiveSupport object -->
         <template id="loader" name="Livechat : Javascript appending the livechat button">
             <t t-translation="off">
-                window.addEventListener('load', function () {
-                    <t t-if="web_session_required">
-                    odoo.define('web.session', function (require) {
-                        var Session = require('web.Session');
-                        var modules = odoo._modules;
-                        return new Session(undefined, "<t t-esc="info['server_url']"/>", {modules:modules, use_cors: true});
-                    });
-                    </t>
-
-                    odoo.define('im_livechat.livesupport', function (require) {
-            <t t-if="info['available']" t-translation="off">
-                        var rootWidget = require('root.widget');
-                        var im_livechat = require('im_livechat.legacy.im_livechat.im_livechat');
-                        var button = new im_livechat.LivechatButton(
-                            rootWidget,
-                            "<t t-esc="info['server_url']"/>",
-                            <t t-out="json.dumps(info.get('options', {}))"/>
-                        );
-                        button.appendTo(document.body);
-                        window.livechat_button = button;
-            </t>
-                    });
+                if (!window.odoo) {
+                    window.odoo = {};
+                }
+                odoo.__session_info__ = Object.assign(odoo.__session_info__ || {}, {
+                    ...<t t-out="json.dumps(info.get('session_info', {}))"/>,
+                    livechatData: {
+                        can_load_livechat: <t t-out="'true' if info['available'] else 'false'"/>,
+                        serverUrl: "<t t-out="info['server_url']"/>",
+                        options: <t t-out="json.dumps(info.get('options', {}))"/>,
+                    },
+                    test_mode: <t t-out="'true' if test_mode_enabled else 'false'"/>,
                 });
             </t>
         </template>

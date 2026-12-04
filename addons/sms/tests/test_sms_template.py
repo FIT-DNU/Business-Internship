@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
+from markupsafe import Markup
 
 from odoo.tests.common import TransactionCase, users
 from odoo.addons.mail.tests.common import mail_new_test_user
 from odoo.exceptions import AccessError
 from odoo.tests import tagged
-from odoo.tools import mute_logger
+from odoo.tools import mute_logger, convert_file
 
 
 @tagged('post_install', '-at_install')
@@ -51,7 +52,7 @@ class TestSmsTemplateAccessRights(TransactionCase):
                 sms_template.unlink()
 
     @users('user_system')
-    @mute_logger('odoo.models.unlink', 'odoo.addons.base.models.ir_model')
+    @mute_logger('odoo.models.unlink', 'odoo.addons.base.models.ir_access')
     def test_access_rights_system(self):
         admin = self.env.ref('base.user_admin')
         for sms_template in self.env['sms.template'].browse(self.sms_templates.ids):
@@ -71,8 +72,8 @@ class TestSmsTemplateAccessRights(TransactionCase):
 
     @users('user_employee')
     def test_sms_template_rendering_restricted(self):
-        self.env['ir.config_parameter'].sudo().set_param('mail.restrict.template.rendering', True)
-        self.basic_user.groups_id -= self.env.ref('mail.group_mail_template_editor')
+        self.env['ir.config_parameter'].sudo().set_bool('mail.restrict.template.rendering', True)
+        self.basic_user.group_ids -= self.env.ref('mail.group_mail_template_editor')
 
         sms_composer = self.env['sms.composer'].create({
             'composition_mode': 'comment',
@@ -95,7 +96,7 @@ class TestSmsTemplateAccessRights(TransactionCase):
 
     @users('user_system')
     def test_sms_template_rendering_unrestricted(self):
-        self.env['ir.config_parameter'].sudo().set_param('mail.restrict.template.rendering', True)
+        self.env['ir.config_parameter'].sudo().set_bool('mail.restrict.template.rendering', True)
 
         sms_composer = self.env['sms.composer'].create({
             'composition_mode': 'comment',
@@ -106,3 +107,30 @@ class TestSmsTemplateAccessRights(TransactionCase):
 
         body = sms_composer._prepare_body_values(self.partner)[self.partner.id]
         self.assertIn(self.partner.name, body, 'Template Editor should be able to write new Jinja code')
+
+
+@tagged('post_install', '-at_install')
+class TestSMSTemplateReset(TransactionCase):
+
+    def _load(self, module, filepath):
+        # pylint: disable=no-value-for-parameter
+        convert_file(self.env, module='sms', filename=filepath, idref={}, mode='init', noupdate=False)
+
+    def test_sms_template_reset(self):
+        self._load('sms', 'tests/test_sms_template.xml')
+
+        sms_template = self.env.ref('sms.sms_template_test').with_context(lang=self.env.user.lang)
+
+        sms_template.write({
+            'body': '<div>Hello</div>',
+            'name': 'SMS: SMS Template',
+        })
+
+        context = {'default_template_ids': sms_template.ids}
+        sms_template_reset = self.env['sms.template.reset'].with_context(context).create({})
+        reset_action = sms_template_reset.reset_template()
+        self.assertTrue(reset_action)
+
+        self.assertEqual(sms_template.body.strip(), Markup('<div>Hello Odoo</div>'))
+        # Name is not there in the data file template, so it should be set to False
+        self.assertFalse(sms_template.name, "Name should be set to False")

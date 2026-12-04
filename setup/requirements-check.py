@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 """
 Checks versions from the requirements files against distribution-provided
@@ -33,8 +33,6 @@ import re
 import shutil
 import tempfile
 
-import pkg_resources
-
 try:
     import ansitoimg
 except ImportError:
@@ -47,20 +45,22 @@ from typing import Dict, List, Optional, Tuple
 from urllib.request import HTTPError
 from urllib.request import urlopen as _urlopen
 
+from packaging.markers import Marker
+from packaging.requirements import Requirement
+from packaging.tags import mac_platforms  # noqa: PLC2701
+from packaging.utils import canonicalize_name
+from packaging.version import parse, InvalidVersion
+
 from pip._internal.index.package_finder import (
     LinkEvaluator,  # noqa: PLC2701
-    canonicalize_name,  # noqa: PLC2701
 )
 from pip._internal.models.link import Link  # noqa: PLC2701
 from pip._internal.models.target_python import TargetPython  # noqa: PLC2701
-from pip._vendor.packaging.markers import Marker
-from pip._vendor.packaging.tags import mac_platforms  # noqa: PLC2701
 
 Version = Tuple[int, ...]
 
 # shared beween debian and ubuntu
 SPECIAL = {
-    'pytz': 'tz',
     'libsass': 'libsass-python',
 }
 SUPPORTED_FORMATS = ('txt', 'ansi', 'svg', 'html', 'json')
@@ -76,13 +76,14 @@ def urlopen(url):
         response = _urlopen(url)
         with open(file_path, 'wb') as fw:
             fw.write(response.read())
-    return open(file_path, 'rb')
+    return open(file_path, 'rb')   # noqa: SIM115
 
 
 def parse_version(vstring: str) -> Optional[Version]:
-    if not vstring:
+    try:
+        return parse(vstring).release
+    except InvalidVersion:
         return None
-    return tuple(map(int, vstring.split('.')))
 
 
 def cleanup_debian_version(s: str) -> str:
@@ -169,7 +170,7 @@ class PipPackage:
                     ))
                     if is_candidate:
                         has_wheel_in_another_version = True
-                        print(f'WARNING: Wheel found for {self.name} ({python_version} {platform}) in {rel_version}')
+                        stderr.write(f'WARNING: Wheel found for {self.name} ({python_version} {platform}) in {rel_version}\n')
                         return (has_wheel_for_version, has_any_wheel, has_wheel_in_another_version)
 
         return (has_wheel_for_version, has_any_wheel, has_wheel_in_another_version)
@@ -260,6 +261,10 @@ class Ubuntu(Distribution):
         return None
 
 
+def _strip_comment(line):
+    return line.split('#', 1)[0].strip()
+
+
 def parse_requirements(reqpath: Path) -> Dict[str, List[Tuple[str, Marker]]]:
     """ Parses a requirement file to a dict of {package: [(version, markers)]}
 
@@ -267,12 +272,16 @@ def parse_requirements(reqpath: Path) -> Dict[str, List[Tuple[str, Marker]]]:
     """
     reqs = {}
     with reqpath.open('r', encoding='utf-8') as f:
-        for requirement in pkg_resources.parse_requirements(f):
+        for req_line in f:
+            req_line = _strip_comment(req_line)
+            if not req_line:
+                continue
+            requirement = Requirement(req_line)
             version = None
-            if requirement.specs:
-                if len(requirement.specs) > 1:
-                    raise NotImplementedError('mutli spec not supported yet')
-                version = requirement.specs[0][1]
+            if requirement.specifier:
+                if len(requirement.specifier) > 1:
+                    raise NotImplementedError('multi spec not supported yet')
+                version = next(iter(requirement.specifier)).version
             reqs.setdefault(requirement.name, []).append((version, requirement.marker))
     return reqs
 
@@ -413,7 +422,7 @@ def main(args):
     output_format = 'ansi'
     if args.format:
         output_format = args.format
-        assert format in SUPPORTED_FORMATS
+        assert output_format in SUPPORTED_FORMATS
     elif args.output:
         output_format = 'txt'
         ext = args.output.split('.')[-1]

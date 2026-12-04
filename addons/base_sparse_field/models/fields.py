@@ -3,6 +3,7 @@
 import json
 
 from odoo import fields
+from odoo.tools.json import json_default
 
 
 def monkey_patch(cls):
@@ -59,7 +60,7 @@ def _compute_sparse(self, records):
 def _inverse_sparse(self, records):
     for record in records:
         values = record[self.sparse]
-        value = self.convert_to_read(record[self.name], record, use_name_get=False)
+        value = self.convert_to_read(record[self.name], record, use_display_name=False)
         if value:
             if values.get(self.name) != value:
                 values[self.name] = value
@@ -81,12 +82,12 @@ class Serialized(fields.Field):
 
     prefetch = False                    # not prefetched by default
 
-    def convert_to_column(self, value, record, values=None, validate=True):
+    def convert_to_column_insert(self, value, record, values=None, validate=True):
         return self.convert_to_cache(value, record, validate=validate)
 
-    def convert_to_cache(self, value, record, validate=True):
+    def convert_to_cache(self, value, records, validate=True):
         # cache format: json.dumps(value) or None
-        return json.dumps(value) if isinstance(value, dict) else (value or None)
+        return json.dumps(value, default=json_default) if isinstance(value, dict) else (value or None)
 
     def convert_to_record(self, value, record):
         return json.loads(value or "{}")

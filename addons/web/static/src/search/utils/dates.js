@@ -1,41 +1,24 @@
-/** @odoo-module **/
-
-import { _lt } from "@web/core/l10n/translation";
+import { _t } from "@web/core/l10n/translation";
 import { Domain } from "@web/core/domain";
-import { serializeDate, serializeDateTime } from "@web/core/l10n/dates";
+import {
+    formatLocalWeekRange,
+    serializeDate,
+    serializeDateTime,
+    toLocaleDateString,
+    today,
+} from "@web/core/l10n/dates";
 import { localization } from "@web/core/l10n/localization";
-
-export const DEFAULT_PERIOD = "this_month";
+import { clamp, range } from "@web/core/utils/numbers";
+import { pick } from "@web/core/utils/objects";
+import { condition, connector } from "@web/core/tree_editor/condition_tree";
+import { domainFromTree } from "@web/core/tree_editor/domain_from_tree";
+import { getRelativeRangeBounds, makeRelativeRange } from "@web/core/tree_editor/virtual_operators";
 
 export const QUARTERS = {
-    1: { description: _lt("Q1"), coveredMonths: [1, 2, 3] },
-    2: { description: _lt("Q2"), coveredMonths: [4, 5, 6] },
-    3: { description: _lt("Q3"), coveredMonths: [7, 8, 9] },
-    4: { description: _lt("Q4"), coveredMonths: [10, 11, 12] },
-};
-
-export const MONTH_OPTIONS = {
-    this_month: {
-        id: "this_month",
-        groupNumber: 1,
-        format: "MMMM",
-        plusParam: {},
-        granularity: "month",
-    },
-    last_month: {
-        id: "last_month",
-        groupNumber: 1,
-        format: "MMMM",
-        plusParam: { months: -1 },
-        granularity: "month",
-    },
-    antepenultimate_month: {
-        id: "antepenultimate_month",
-        groupNumber: 1,
-        format: "MMMM",
-        plusParam: { months: -2 },
-        granularity: "month",
-    },
+    1: { description: _t("Q1"), coveredMonths: [1, 2, 3] },
+    2: { description: _t("Q2"), coveredMonths: [4, 5, 6] },
+    3: { description: _t("Q3"), coveredMonths: [7, 8, 9] },
+    4: { description: _t("Q4"), coveredMonths: [10, 11, 12] },
 };
 
 export const QUARTER_OPTIONS = {
@@ -69,64 +52,46 @@ export const QUARTER_OPTIONS = {
     },
 };
 
-export const YEAR_OPTIONS = {
-    this_year: {
-        id: "this_year",
-        groupNumber: 2,
-        format: "yyyy",
-        plusParam: {},
-        granularity: "year",
-    },
-    last_year: {
-        id: "last_year",
-        groupNumber: 2,
-        format: "yyyy",
-        plusParam: { years: -1 },
-        granularity: "year",
-    },
-    antepenultimate_year: {
-        id: "antepenultimate_year",
-        groupNumber: 2,
-        format: "yyyy",
-        plusParam: { years: -2 },
-        granularity: "year",
-    },
-};
-
-export const PERIOD_OPTIONS = Object.assign({}, MONTH_OPTIONS, QUARTER_OPTIONS, YEAR_OPTIONS);
-
 export const DEFAULT_INTERVAL = "month";
 
+// Relative offsets defining the range of month and year period options
+// generated for a date filter (used to be configurable from xml).
+const START_MONTH = -2;
+const END_MONTH = 0;
+const START_YEAR = -2;
+const END_YEAR = 0;
+
+/**
+ * Time interval options that users can select in the views.
+ */
 export const INTERVAL_OPTIONS = {
-    year: { description: _lt("Year"), id: "year", groupNumber: 1 },
-    quarter: { description: _lt("Quarter"), id: "quarter", groupNumber: 1 },
-    month: { description: _lt("Month"), id: "month", groupNumber: 1 },
-    week: { description: _lt("Week"), id: "week", groupNumber: 1 },
-    day: { description: _lt("Day"), id: "day", groupNumber: 1 },
+    year: { description: _t("Year"), id: "year", groupNumber: 1 },
+    quarter: { description: _t("Quarter"), id: "quarter", groupNumber: 1 },
+    month: { description: _t("Month"), id: "month", groupNumber: 1 },
+    week: { description: _t("Week"), id: "week", groupNumber: 1 },
+    day: { description: _t("Day"), id: "day", groupNumber: 1 },
 };
 
-// ComparisonMenu parameters
-export const COMPARISON_OPTIONS = {
-    previous_period: {
-        description: _lt("Previous Period"),
-        id: "previous_period",
-    },
-    previous_year: {
-        description: _lt("Previous Year"),
-        id: "previous_year",
-        plusParam: { years: -1 },
-    },
-};
-
-export const PER_YEAR = {
-    year: 1,
-    quarter: 4,
-    month: 12,
+/**
+ * Time interval options supported by the backend.
+ * These options are not available in the views UI, but can be used in dashboards.
+ */
+export const BACKEND_INTERVAL_OPTIONS = {
+    ...INTERVAL_OPTIONS,
+    hour: { description: _t("Hour"), id: "hour" },
 };
 
 //-------------------------------------------------------------------------
 // Functions
 //-------------------------------------------------------------------------
+
+/**
+ * Joins a period description (Aug) and its year respecting localization.
+ */
+function joinWithYear(description, year) {
+    const isRTL = localization.direction === "rtl";
+    return isRTL ? `${year} ${description}` : `${description} ${year}`;
+}
 
 /**
  * Constructs the string representation of a domain and its description. The
@@ -136,35 +101,30 @@ export const PER_YEAR = {
  *      ['&', [fieldName, >=, leftBound_i], [fieldName, <=, rightBound_i]]
  * where leftBound_i and rightBound_i are date or datetime computed accordingly
  * to the given options and reference moment.
+ * @see constructDateRange for the form taken by a filter spanning two fields.
  */
-export function constructDateDomain(
-    referenceMoment,
-    fieldName,
-    fieldType,
-    selectedOptionIds,
-    comparisonOptionId
-) {
+export function constructDateDomain(referenceMoment, searchItem, selectedOptionIds) {
     let plusParam;
-    let selectedOptions;
-    if (comparisonOptionId) {
-        [plusParam, selectedOptions] = getComparisonParams(
-            referenceMoment,
-            selectedOptionIds,
-            comparisonOptionId
-        );
-    } else {
-        selectedOptions = getSelectedOptions(referenceMoment, selectedOptionIds);
+    const selectedOptions = getSelectedOptions(referenceMoment, searchItem, selectedOptionIds);
+    if ("withDomain" in selectedOptions) {
+        return {
+            description: selectedOptions.withDomain[0].description,
+            domain: Domain.and([selectedOptions.withDomain[0].domain, searchItem.domain]),
+        };
     }
     const yearOptions = selectedOptions.year;
     const otherOptions = [...(selectedOptions.quarter || []), ...(selectedOptions.month || [])];
     sortPeriodOptions(yearOptions);
     sortPeriodOptions(otherOptions);
     const ranges = [];
+    const { fieldName, fieldType, endFieldName, endFieldType } = searchItem;
     for (const yearOption of yearOptions) {
         const constructRangeParams = {
             referenceMoment,
             fieldName,
             fieldType,
+            endFieldName,
+            endFieldType,
             plusParam,
         };
         if (otherOptions.length) {
@@ -188,10 +148,11 @@ export function constructDateDomain(
             ranges.push(range);
         }
     }
-    const domain = Domain.combine(
+    let domain = Domain.combine(
         ranges.map((range) => range.domain),
         "OR"
     );
+    domain = Domain.and([domain, searchItem.domain]);
     const description = ranges.map((range) => range.description).join("/");
     return { domain, description };
 }
@@ -200,11 +161,24 @@ export function constructDateDomain(
  * Constructs the string representation of a domain and its description. The
  * domain is a time range of the form:
  *      ['&', [fieldName, >=, leftBound],[fieldName, <=, rightBound]]
+ * or, when the filter spans two fields, the range they describe must overlap it:
+ *      ['&', [fieldName, <=, rightBound],
+ *       '|', [endFieldName, >=, leftBound],
+ *       '&', [endFieldName, =, false], [fieldName, >=, leftBound]]
  * where leftBound and rightBound are some date or datetime determined by setParam,
  * plusParam, granularity and the reference moment.
  */
 export function constructDateRange(params) {
-    const { referenceMoment, fieldName, fieldType, granularity, setParam, plusParam } = params;
+    const {
+        referenceMoment,
+        fieldName,
+        fieldType,
+        endFieldName,
+        endFieldType,
+        granularity,
+        setParam,
+        plusParam,
+    } = params;
     if ("quarter" in setParam) {
         // Luxon does not consider quarter key in setParam (like moment did)
         setParam.month = QUARTERS[setParam.quarter].coveredMonths[0];
@@ -214,96 +188,37 @@ export function constructDateRange(params) {
     // compute domain
     const leftDate = date.startOf(granularity);
     const rightDate = date.endOf(granularity);
-    let leftBound;
-    let rightBound;
-    if (fieldType === "date") {
-        leftBound = serializeDate(leftDate);
-        rightBound = serializeDate(rightDate);
+    const serialize = (date, type) =>
+        type === "date" ? serializeDate(date) : serializeDateTime(date);
+    let domain;
+    if (endFieldName) {
+        // The filter spans two fields: match the records overlapping the period,
+        // a record without an end date ending when it starts.
+        domain = new Domain([
+            "&",
+            [fieldName, "<=", serialize(rightDate, fieldType)],
+            "|",
+            [endFieldName, ">=", serialize(leftDate, endFieldType)],
+            "&",
+            [endFieldName, "=", false],
+            [fieldName, ">=", serialize(leftDate, fieldType)],
+        ]);
     } else {
-        leftBound = serializeDateTime(leftDate);
-        rightBound = serializeDateTime(rightDate);
+        domain = new Domain([
+            "&",
+            [fieldName, ">=", serialize(leftDate, fieldType)],
+            [fieldName, "<=", serialize(rightDate, fieldType)],
+        ]);
     }
-    const domain = new Domain(["&", [fieldName, ">=", leftBound], [fieldName, "<=", rightBound]]);
     // compute description
-    const descriptions = [date.toFormat("yyyy")];
-    const method = localization.direction === "rtl" ? "push" : "unshift";
+    const year = date.toFormat("yyyy");
+    let description = year;
     if (granularity === "month") {
-        descriptions[method](date.toFormat("MMMM"));
+        description = joinWithYear(date.toFormat("MMMM"), year);
     } else if (granularity === "quarter") {
-        const quarter = date.quarter;
-        descriptions[method](QUARTERS[quarter].description.toString());
+        description = joinWithYear(QUARTERS[date.quarter].description.toString(), year);
     }
-    const description = descriptions.join(" ");
     return { domain, description };
-}
-
-/**
- * Returns a version of the options in COMPARISON_OPTIONS with translated descriptions.
- * @see getOptionsWithDescriptions
- */
-export function getComparisonOptions() {
-    return getOptionsWithDescriptions(COMPARISON_OPTIONS);
-}
-
-/**
- * Returns the params plusParam and selectedOptions necessary for the computation
- * of a comparison domain.
- */
-export function getComparisonParams(referenceMoment, selectedOptionIds, comparisonOptionId) {
-    const comparisonOption = COMPARISON_OPTIONS[comparisonOptionId];
-    const selectedOptions = getSelectedOptions(referenceMoment, selectedOptionIds);
-    if (comparisonOption.plusParam) {
-        return [comparisonOption.plusParam, selectedOptions];
-    }
-    const plusParam = {};
-    let globalGranularity = "year";
-    if (selectedOptions.month) {
-        globalGranularity = "month";
-    } else if (selectedOptions.quarter) {
-        globalGranularity = "quarter";
-    }
-    const granularityFactor = PER_YEAR[globalGranularity];
-    const years = selectedOptions.year.map((o) => o.setParam.year);
-    const yearMin = Math.min(...years);
-    const yearMax = Math.max(...years);
-    let optionMin = 0;
-    let optionMax = 0;
-    if (selectedOptions.quarter) {
-        const quarters = selectedOptions.quarter.map((o) => o.setParam.quarter);
-        if (globalGranularity === "month") {
-            delete selectedOptions.quarter;
-            for (const quarter of quarters) {
-                for (const month of QUARTERS[quarter].coveredMonths) {
-                    const monthOption = selectedOptions.month.find(
-                        (o) => o.setParam.month === month
-                    );
-                    if (!monthOption) {
-                        selectedOptions.month.push({
-                            setParam: { month },
-                            granularity: "month",
-                        });
-                    }
-                }
-            }
-        } else {
-            optionMin = Math.min(...quarters);
-            optionMax = Math.max(...quarters);
-        }
-    }
-    if (selectedOptions.month) {
-        const months = selectedOptions.month.map((o) => o.setParam.month);
-        optionMin = Math.min(...months);
-        optionMax = Math.max(...months);
-    }
-    const num = -1 + granularityFactor * (yearMin - yearMax) + optionMin - optionMax;
-    const key =
-        globalGranularity === "year"
-            ? "years"
-            : globalGranularity === "month"
-            ? "months"
-            : "quarters";
-    plusParam[key] = num;
-    return [plusParam, selectedOptions];
 }
 
 /**
@@ -312,47 +227,6 @@ export function getComparisonParams(referenceMoment, selectedOptionIds, comparis
  */
 export function getIntervalOptions() {
     return getOptionsWithDescriptions(INTERVAL_OPTIONS);
-}
-
-/**
- * Returns a version of the options in PERIOD_OPTIONS with translated descriptions
- * and a key defautlYearId used in the control panel model when toggling a period option.
- */
-export function getPeriodOptions(referenceMoment) {
-    // adapt when solution for moment is found...
-    const options = [];
-    const originalOptions = Object.values(PERIOD_OPTIONS);
-    for (const option of originalOptions) {
-        const { id, groupNumber } = option;
-        let description;
-        let defaultYear;
-        switch (option.granularity) {
-            case "quarter":
-                description = option.description.toString();
-                defaultYear = referenceMoment.set(option.setParam).year;
-                break;
-            case "month":
-            case "year":
-                const date = referenceMoment.plus(option.plusParam);
-                description = date.toFormat(option.format);
-                defaultYear = date.year;
-                break;
-        }
-        const setParam = getSetParam(option, referenceMoment);
-        options.push({ id, groupNumber, description, defaultYear, setParam });
-    }
-    const periodOptions = [];
-    for (const option of options) {
-        const { id, groupNumber, description, defaultYear } = option;
-        const yearOption = options.find((o) => o.setParam && o.setParam.year === defaultYear);
-        periodOptions.push({
-            id,
-            groupNumber,
-            description,
-            defaultYearId: yearOption.id,
-        });
-    }
-    return periodOptions;
 }
 
 /**
@@ -369,19 +243,97 @@ export function getOptionsWithDescriptions(OPTIONS) {
 }
 
 /**
+ * Returns the period options relative to the referenceMoment for a date filter, with translated
+ * descriptions and a key defautlYearId used in the control panel model when toggling a period option.
+ */
+export function getPeriodOptions(referenceMoment, optionsParams) {
+    return [
+        ...getMonthPeriodOptions(referenceMoment),
+        ...getQuarterPeriodOptions(),
+        ...getYearPeriodOptions(referenceMoment),
+        ...getCustomPeriodOptions(optionsParams),
+    ];
+}
+
+export function toGeneratorId(unit, offset) {
+    if (!offset) {
+        return unit;
+    }
+    const sep = offset > 0 ? "+" : "-";
+    const val = Math.abs(offset);
+    return `${unit}${sep}${val}`;
+}
+
+function getMonthPeriodOptions(referenceMoment) {
+    return range(START_MONTH, END_MONTH + 1)
+        .map((months) => {
+            const date = referenceMoment.plus({ months });
+            const yearOffset = date.year - referenceMoment.year;
+            return {
+                id: toGeneratorId("month", months),
+                defaultYearId: toGeneratorId("year", clamp(yearOffset, START_YEAR, END_YEAR)),
+                description: date.toFormat("MMMM"),
+                granularity: "month",
+                groupNumber: 1,
+                plusParam: { months },
+            };
+        })
+        .reverse();
+}
+
+function getQuarterPeriodOptions() {
+    const defaultYearId = toGeneratorId("year", 0);
+    return Object.values(QUARTER_OPTIONS).map((quarter) => ({
+        ...quarter,
+        defaultYearId,
+    }));
+}
+
+function getYearPeriodOptions(referenceMoment) {
+    return range(START_YEAR, END_YEAR + 1)
+        .map((years) => {
+            const date = referenceMoment.plus({ years });
+            return {
+                id: toGeneratorId("year", years),
+                description: date.toFormat("yyyy"),
+                granularity: "year",
+                groupNumber: 2,
+                plusParam: { years },
+            };
+        })
+        .reverse();
+}
+
+function getCustomPeriodOptions(optionsParams) {
+    const { customOptions } = optionsParams;
+    return customOptions.map((option) => ({
+        id: option.id,
+        description: option.description,
+        granularity: "withDomain",
+        groupNumber: 3,
+        domain: option.domain,
+    }));
+}
+
+/**
  * Returns a partial version of the period options whose ids are in selectedOptionIds
  * partitioned by granularity.
  */
-export function getSelectedOptions(referenceMoment, selectedOptionIds) {
+export function getSelectedOptions(referenceMoment, searchItem, selectedOptionIds) {
     const selectedOptions = { year: [] };
+    const periodOptions = getPeriodOptions(referenceMoment, searchItem.optionsParams);
     for (const optionId of selectedOptionIds) {
-        const option = PERIOD_OPTIONS[optionId];
-        const setParam = getSetParam(option, referenceMoment);
+        const option = periodOptions.find((option) => option.id === optionId);
         const granularity = option.granularity;
         if (!selectedOptions[granularity]) {
             selectedOptions[granularity] = [];
         }
-        selectedOptions[granularity].push({ granularity, setParam });
+        if (option.domain) {
+            selectedOptions[granularity].push(pick(option, "domain", "description"));
+        } else {
+            const setParam = getSetParam(option, referenceMoment);
+            selectedOptions[granularity].push({ granularity, setParam });
+        }
     }
     return selectedOptions;
 }
@@ -426,5 +378,88 @@ export function sortPeriodOptions(options) {
  * Checks if a year id is among the given array of period option ids.
  */
 export function yearSelected(selectedOptionIds) {
-    return selectedOptionIds.some((optionId) => Object.keys(YEAR_OPTIONS).includes(optionId));
+    return selectedOptionIds.some((optionId) => optionId.startsWith("year"));
+}
+
+/**  ----------------------- RELATIVE DATE FILTERS -----------------------
+ * Relative filters are search bar menu filters, created from the xml with
+ * the syntax <filter ... date="invoice_date">, that can be toggled in the
+ * search bar itself, changing their domain dynamically (eg. with filter
+ * "Today", clicking `>` will change the domain to tomorrow)
+ *
+ * Their ids are part of the public arch API: they can be used in the
+ * `default_period` attribute of a date filter or as a `search_default_...`
+ * context value, just like the period option ids (`month`, `year-1`, ...).
+ */
+
+export const RELATIVE_FILTER_OPTIONS = {
+    today: { description: _t("Today"), granularity: "day" },
+    this_week: { description: _t("This Week"), granularity: "week" },
+    this_month: { description: _t("This Month"), granularity: "month" },
+    this_quarter: { description: _t("This Quarter"), granularity: "quarter" },
+    this_year: { description: _t("This Year"), granularity: "year" },
+};
+
+export function getRelativeFilterOptions() {
+    return Object.entries(RELATIVE_FILTER_OPTIONS).map(([id, option]) => ({ id, ...option }));
+}
+
+export function constructRelativeDateDomain(searchItem, option, offset) {
+    const { fieldName, fieldType, endFieldName, endFieldType } = searchItem;
+    const { granularity } = option;
+    if (endFieldName) {
+        // The filter spans two fields: match the records overlapping the period,
+        // a record without an end date ending when it starts.
+        const [lower, upper] = getRelativeRangeBounds(offset, granularity, fieldType);
+        const [endLower] = getRelativeRangeBounds(offset, granularity, endFieldType);
+        return domainFromTree(
+            connector("&", [
+                condition(fieldName, "<", upper),
+                connector("|", [
+                    condition(endFieldName, ">=", endLower),
+                    connector("&", [
+                        condition(endFieldName, "=", false),
+                        condition(fieldName, ">=", lower),
+                    ]),
+                ]),
+            ])
+        );
+    }
+    return domainFromTree(makeRelativeRange(fieldName, offset, granularity, fieldType));
+}
+
+/**
+ * Describes the period a relative filter option points at once shifted by
+ * `offset` periods, in terms of the dates it covers rather than of its distance
+ * from now (eg. "Aug 2 - Aug 8" instead of "2 weeks ago").
+ *
+ * @param {import("luxon").DateTime} referenceMoment
+ * @param {Object} option a relative filter option, @see RELATIVE_FILTER_OPTIONS
+ * @param {number} offset number of periods to shift, negative for the past
+ * @returns {TranslatedString}
+ */
+export function getRelativeDateLabel(referenceMoment, option, offset) {
+    const { granularity } = option;
+    const date = referenceMoment.plus({ [granularity]: offset });
+    const isCurrentYear = (date) => date.year === today().year;
+    switch (granularity) {
+        case "week":
+            return formatLocalWeekRange(date);
+        case "month":
+            return date.toLocaleString(
+                isCurrentYear(date) ? { month: "long" } : { month: "long", year: "numeric" }
+            );
+        case "quarter": {
+            const { description } = QUARTERS[date.quarter];
+            if (isCurrentYear(date)) {
+                return description.toString();
+            }
+            return joinWithYear(description.toString(), date.toFormat("yyyy"));
+        }
+        case "year":
+            return date.toFormat("yyyy");
+        case "day":
+        default:
+            return toLocaleDateString(date);
+    }
 }

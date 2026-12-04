@@ -23,7 +23,7 @@
         id="menu_crm_opportunities"
         name="My Pipeline"
         parent="crm_menu_sales"
-        action="crm.action_your_pipeline"
+        action="crm.crm_lead_action_pipeline"
         sequence="1"/>
     <menuitem
         id="crm_lead_menu_my_activities"
@@ -38,7 +38,6 @@
         name="Teams"
         parent="crm_menu_sales"
         action="sales_team.crm_team_action_pipeline"
-        groups="sales_team.group_sale_manager"
         sequence="4"/>
     <menuitem
         id="res_partner_menu_customer"
@@ -67,20 +66,19 @@
         id="crm_menu_forecast"
         name="Forecast"
         parent="crm_menu_report"
-        action="crm.action_opportunity_forecast"
+        action="crm.crm_lead_action_forecast"
         sequence="1"/>
-    <menuitem
-        id="crm_opportunity_report_menu_lead"
-        name="Leads"
-        parent="crm_menu_report"
-        action="crm.crm_opportunity_report_action_lead"
-        groups="crm.group_use_lead"
-        sequence="2"/>
     <menuitem
         id="crm_opportunity_report_menu" 
         name="Pipeline"
         parent="crm_menu_report"
         action="crm.crm_opportunity_report_action"
+        sequence="2"/>
+    <menuitem
+        id="crm_opportunity_report_menu_lead"
+        name="Leads"
+        parent="crm_menu_report"
+        action="crm.crm_opportunity_report_action_lead"
         sequence="3"/>
     <menuitem
         id="crm_activity_report_menu"
@@ -94,7 +92,7 @@
         id="crm_menu_config"
         name="Configuration"
         parent="crm_menu_root"
-        action="crm.action_your_pipeline"
+        action="crm.crm_lead_action_pipeline"
         sequence="25" groups="sales_team.group_sale_manager"/>
     <menuitem
         id="crm_config_settings_menu"
@@ -123,11 +121,24 @@
         sequence="6"
         groups="base.group_no_one"/>
     <menuitem
+        id="crm_team_menu_config_activities"
+        name="Activities"
+        parent="crm_menu_config"
+        sequence="8"/>
+    <menuitem
         id="crm_team_menu_config_activity_types"
         name="Activity Types"
-        parent="crm_menu_config"
+        parent="crm_team_menu_config_activities"
         action="sales_team.mail_activity_type_action_config_sales"
         sequence="10"/>
+    <menuitem
+        id="mail_activity_plan_menu_config_lead"
+        name="Activity Plans"
+        parent="crm_team_menu_config_activities"
+        action="mail_activity_plan_action_lead"
+        groups="sales_team.group_sale_manager"
+        sequence="11"
+    />
     <menuitem
         id="crm_recurring_plan_menu_config"
         name="Recurring Plans"
@@ -146,8 +157,7 @@
         name="Stages"
         sequence="0"
         parent="menu_crm_config_lead"
-        action="crm.crm_stage_action"
-        groups="base.group_no_one"/>
+        action="crm.crm_stage_action"/>
     <menuitem
         id="menu_crm_lead_categ"
         name="Tags"

@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
 from datetime import datetime
 
-from odoo.tests import tagged
 from odoo import fields
+from odoo.tests import tagged
 from .common import TestEsEdiCommon
 
 
 @tagged('external_l10n', 'post_install', '-at_install', '-standard', 'external')
 class TestEdiWebServices(TestEsEdiCommon):
 
+    _test_user_groups = None  # FIXME list needed groups
+
     @classmethod
-    def setUpClass(cls, chart_template_ref='l10n_es.account_chart_template_full', edi_format_ref='l10n_es_edi_sii.edi_es_sii'):
-        super().setUpClass(chart_template_ref=chart_template_ref, edi_format_ref=edi_format_ref)
+    def setUpClass(cls):
+        super().setUpClass()
 
         # Invoice name are tracked by the web-services so this constant tries to get a new unique invoice name at each
         # execution.
@@ -48,22 +50,20 @@ class TestEdiWebServices(TestEsEdiCommon):
         })
         cls.in_invoice.action_post()
 
-        cls.moves = cls.out_invoice + cls.in_invoice
-
     def test_edi_gipuzkoa(self):
-        self.env.company.l10n_es_edi_tax_agency = 'gipuzkoa'
+        self.env.company.l10n_es_sii_tax_agency = 'gipuzkoa'
 
-        self.moves.action_process_edi_web_services(with_commit=False)
-        generated_files = self._process_documents_web_services(self.moves, {'es_sii'})
-        self.assertTrue(generated_files)
-        self.assertRecordValues(self.out_invoice, [{'edi_state': 'sent'}])
-        self.assertRecordValues(self.in_invoice, [{'edi_state': 'sent'}])
+        self.out_invoice._send_l10n_es_sii_document()
+        self.in_invoice._send_l10n_es_sii_document()
+
+        self.assertEqual(self.out_invoice.l10n_es_edi_sii_state, 'sent')
+        self.assertEqual(self.in_invoice.l10n_es_edi_sii_state, 'sent')
 
     def test_edi_bizkaia(self):
-        self.env.company.l10n_es_edi_tax_agency = 'bizkaia'
+        self.env.company.l10n_es_sii_tax_agency = 'bizkaia'
 
-        self.moves.action_process_edi_web_services(with_commit=False)
-        generated_files = self._process_documents_web_services(self.moves, {'es_sii'})
-        self.assertTrue(generated_files)
-        self.assertRecordValues(self.out_invoice, [{'edi_state': 'sent'}])
-        self.assertRecordValues(self.in_invoice, [{'edi_state': 'sent'}])
+        self.out_invoice._send_l10n_es_sii_document()
+        self.in_invoice._send_l10n_es_sii_document()
+
+        self.assertEqual(self.out_invoice.l10n_es_edi_sii_state, 'sent')
+        self.assertEqual(self.in_invoice.l10n_es_edi_sii_state, 'sent')

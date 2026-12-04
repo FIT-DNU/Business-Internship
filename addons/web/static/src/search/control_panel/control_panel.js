@@ -1,118 +1,211 @@
-/** @odoo-module **/
-
+import { _t } from "@web/core/l10n/translation";
+import { browser } from "@web/core/browser/browser";
+import { Pager } from "@web/core/pager/pager";
 import { useService } from "@web/core/utils/hooks";
-import { ComparisonMenu } from "../comparison_menu/comparison_menu";
-import { FavoriteMenu } from "../favorite_menu/favorite_menu";
-import { FilterMenu } from "../filter_menu/filter_menu";
-import { GroupByMenu } from "../group_by_menu/group_by_menu";
-import { SearchBar } from "../search_bar/search_bar";
+import { Dropdown } from "@web/core/dropdown/dropdown";
+import { useCommand } from "@web/core/commands/command_hook";
+import { DropdownItem } from "@web/core/dropdown/dropdown_item";
+import { useHotkey } from "@web/core/hotkeys/hotkey_hook";
+import { Breadcrumbs } from "../breadcrumbs/breadcrumbs";
 
-const { Component } = owl;
+import {
+    Component,
+    onMounted,
+    onPatched,
+    onWillUnmount,
+    usePlugin,
+    proxy,
+    signal,
+    t,
+    useProps,
+} from "@odoo/owl";
+import { OfflinePlugin } from "@web/core/offline/offline_plugin";
+import { EmbeddedActionsPanel, useEmbeddedActions } from "./embedded_actions";
 
-const MAPPING = {
-    filter: FilterMenu,
-    groupBy: GroupByMenu,
-    comparison: ComparisonMenu,
-    favorite: FavoriteMenu,
+const STICKY_CLASS = "o_mobile_sticky";
+const DEFAULT_DISPLAY = {
+    actions: true,
+    buttons: true,
 };
 
 export class ControlPanel extends Component {
+    static template = "web.ControlPanel";
+    static components = {
+        Pager,
+        Dropdown,
+        DropdownItem,
+        Breadcrumbs,
+        EmbeddedActionsPanel,
+    };
+    props = useProps({
+        display: t.object().optional(DEFAULT_DISPLAY),
+    });
+
+    root = signal.ref();
+
     setup() {
+        this.embeddedPanelState = useEmbeddedActions();
         this.actionService = useService("action");
-    }
+        this.offlinePlugin = usePlugin(OfflinePlugin);
+        this.uiService = useService("ui");
+        this.pagerProps = this.env.config.pagerProps
+            ? proxy(this.env.config.pagerProps)
+            : undefined;
+        this.breadcrumbs = proxy(this.env.config.breadcrumbs);
 
-    /**
-     * !!! What follows is a hack, do not copy it !!!
-     *
-     * Duplicates the slots defined for the parent s.t. they are also available
-     * for the current control panel.
-     *
-     * This hack is necessary since Owl does not support manual slots
-     * assignment/transfer yet. This must be removed as soon as Owl implements
-     * such a system.
-     *
-     * @strongly_discouraged_override
-     */
-    __render() {
-        const { slots } = this.env.qweb.constructor;
-        const { __owl__ } = this;
-        const originalSlots = {};
-        const transferredSlotNames = [
-            "control-panel-top-left",
-            "control-panel-top-right",
-            "control-panel-bottom-left",
-            "control-panel-bottom-right",
-        ];
-        for (const slotName of transferredSlotNames) {
-            const parentSlotkey = `${__owl__.parent.__owl__.slotId}_${slotName}`;
-            if (parentSlotkey in slots) {
-                const cpSlotKey = `${__owl__.slotId}_${slotName}`;
-                originalSlots[cpSlotKey] = slots[cpSlotKey];
-                slots[cpSlotKey] = function (scope, extra) {
-                    slots[parentSlotkey].call(this, __owl__.parent.__owl__.scope, extra);
-                };
-            }
+        this.onScrollThrottledBound = this.onScrollThrottled.bind(this);
+
+        const { viewSwitcherEntries, viewType } = this.env.config;
+        for (const view of viewSwitcherEntries || []) {
+            useCommand(_t("Show %s view", view.name), () => this.switchView(view.type), {
+                category: "view_switcher",
+                isAvailable: () => view.type !== viewType,
+            });
         }
-        const res = super.__render(...arguments);
-        // Clean up
-        Object.assign(slots, originalSlots);
-        return res;
-    }
 
-    /**
-     * @returns {Object}
-     */
-    get display() {
-        const display = Object.assign(
-            {
-                "top-left": true,
-                "top-right": true,
-                "bottom-left": true,
-                "bottom-right": true,
-            },
-            this.props.display || this.env.searchModel.display.controlPanel
-        );
-        display.top = display["top-left"] || display["top-right"];
-        display.bottom = display["bottom-left"] || display["bottom-right"];
-        return display;
-    }
+        if (viewSwitcherEntries?.length > 1) {
+            useHotkey(
+                "alt+shift+v",
+                () => {
+                    this.cycleThroughViews();
+                },
+                {
+                    bypassEditableProtection: true,
+                    withOverlay: () => this.root().querySelector("nav.o_cp_switch_buttons"),
+                }
+            );
+        }
 
-    /**
-     * @returns {Component[]}
-     */
-    get searchMenus() {
-        const searchMenus = [];
-        for (const key of this.env.searchModel.searchMenuTypes) {
-            // look in display instead?
+        let stopWatchingScroll;
+        const watchScroll = () => {
+            stopWatchingScroll?.();
+            stopWatchingScroll = null;
             if (
-                key === "comparison" &&
-                this.env.searchModel.getSearchItems((i) => i.type === "comparison").length === 0
+                !this.uiService.isSmall ||
+                ("adaptToScroll" in this.display && !this.display.adaptToScroll)
             ) {
-                continue;
+                return;
             }
-            searchMenus.push({ Component: MAPPING[key], key });
+            const scrollingEl = this.getScrollingElement();
+            this.scrollingElementResizeObserver.observe(scrollingEl);
+            scrollingEl.addEventListener("scroll", this.onScrollThrottledBound);
+            this.root().style.top = "0px";
+            this.scrollingElementHeight = scrollingEl.scrollHeight;
+            stopWatchingScroll = () => {
+                this.scrollingElementResizeObserver.unobserve(scrollingEl);
+                scrollingEl.removeEventListener("scroll", this.onScrollThrottledBound);
+            };
+        };
+        onMounted(watchScroll);
+        onPatched(watchScroll);
+        onWillUnmount(() => stopWatchingScroll?.());
+
+        onMounted(() => {
+            if (
+                !this.uiService.isSmall ||
+                ("adaptToScroll" in this.display && !this.display.adaptToScroll)
+            ) {
+                return;
+            }
+            this.oldScrollTop = 0;
+            this.lastScrollTop = 0;
+            this.initialScrollTop = this.getScrollingElement().scrollTop;
+        });
+    }
+
+    scrollingElementResizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+            if (this.scrollingElementHeight !== entry.target.scrollingElementHeight) {
+                this.oldScrollTop +=
+                    entry.target.scrollingElementHeight - this.scrollingElementHeight;
+                this.scrollingElementHeight = entry.target.scrollingElementHeight;
+            }
         }
-        return searchMenus;
+    });
+
+    getScrollingElement() {
+        return this.root().parentElement;
     }
 
-    /**
-     * Called when an element of the breadcrumbs is clicked.
-     *
-     * @param {string} jsId
-     */
-    onBreadcrumbClicked(jsId) {
-        this.actionService.restore(jsId);
+    get display() {
+        return {
+            ...DEFAULT_DISPLAY,
+            ...this.props.display,
+        };
     }
 
-    /**
-     * Called when a view is clicked in the view switcher.
-     *
-     * @param {ViewType} viewType
-     */
-    onViewClicked(viewType) {
-        this.actionService.switchView(viewType);
+    onScrollThrottled() {
+        if (this.isScrolling) {
+            return;
+        }
+        this.isScrolling = true;
+        browser.requestAnimationFrame(() => (this.isScrolling = false));
+
+        const scrollTop = this.getScrollingElement().scrollTop;
+        const delta = Math.round(scrollTop - this.oldScrollTop);
+
+        if (scrollTop > this.initialScrollTop) {
+            this.root().classList.add(STICKY_CLASS);
+            if (delta <= 0) {
+                this.lastScrollTop = Math.min(0, this.lastScrollTop - delta);
+            } else {
+                this.lastScrollTop = Math.max(
+                    -this.root().offsetHeight,
+                    -this.root().offsetTop - delta
+                );
+            }
+            this.root().style.top = `${this.lastScrollTop}px`;
+        } else {
+            this.root().classList.remove(STICKY_CLASS);
+            this.lastScrollTop = 0;
+        }
+        this.oldScrollTop = scrollTop;
+    }
+
+    isViewAvailable(view) {
+        return (
+            !this.offlinePlugin.isOffline() ||
+            this.offlinePlugin.isAvailableOffline(this.env.config.actionId, view.type)
+        );
+    }
+
+    switchView(viewType, newWindow) {
+        this.actionService.switchView(viewType, {}, { newWindow });
+    }
+
+    cycleThroughViews() {
+        const currentViewType = this.env.config.viewType;
+        const viewSwitcherEntries = this.env.config.viewSwitcherEntries;
+        const currentIndex = viewSwitcherEntries.findIndex(
+            (entry) => entry.type === currentViewType
+        );
+        const nextIndex = (currentIndex + 1) % viewSwitcherEntries.length;
+        this.switchView(viewSwitcherEntries[nextIndex].type);
+    }
+
+    dropdownifyButtons() {
+        const adaptiveMenu = document.querySelector(
+            ".o-control-panel-adaptive-dropdown.dropdown-menu"
+        );
+        const meaningfulElements = this.getBoxedElements(adaptiveMenu.children);
+        for (const el of meaningfulElements) {
+            el.classList.add("dropdown-item");
+            el.classList.remove("btn");
+        }
+    }
+
+    getBoxedElements(elements) {
+        const boxed = [];
+        for (const el of [...elements]) {
+            const elStyles = el.ownerDocument.defaultView.getComputedStyle(el);
+            if (elStyles.getPropertyValue("display") === "contents") {
+                boxed.push(...this.getBoxedElements(el.children));
+            } else if (elStyles.getPropertyValue("display") === "none") {
+                continue;
+            } else {
+                boxed.push(el);
+            }
+        }
+        return boxed;
     }
 }
-
-ControlPanel.components = { ComparisonMenu, FavoriteMenu, FilterMenu, GroupByMenu, SearchBar };
-ControlPanel.template = "web.ControlPanel";

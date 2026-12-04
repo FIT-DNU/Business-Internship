@@ -1,7 +1,7 @@
 .editor_enable .s_website_form[data-vcss="001"] {
     // Hidden field is only partially hidden in editor
     .s_website_form_field_hidden {
-        display: block;
+        display: block !important;
         opacity: 0.5;
     }
     // Fields with conditional visibility are visible and identifiable in the editor
@@ -14,54 +14,67 @@
     .s_website_form_field select {
         pointer-events: none;
     }
-    // Display the editable select as a single big field
-    #editable_select.form-control {
-        height: auto;
-
-        .s_website_form_select_item {
-            &.selected {
-                font-weight: bold;
-            }
-            &:empty::before {
-                content: attr(data-empty-value);
-                pointer-events: none;
-                font-style: italic;
-                font-weight: normal;
-                opacity: 0.6;
-            }
-        }
-    }
 }
 
 .s_website_form[data-vcss="001"] {
+    %o-inline-description-field {
+        display: grid;
+        grid-template-columns: fit-content(0px) fit-content(100%);
+    }
+    @mixin s_website_form_field_description_position($position) {
+        @if $position == wrap {
+            .s_website_form_label {
+                display: block;
+            }
+            .s_website_form_field_description {
+                display: inline;
+            }
+            .form-check {
+                margin: 0;
+                float: inline-start;
+            }
+        } @else {
+            &:not(:has(div.col-sm)) {
+                @extend %o-inline-description-field;
+                align-items: $position;
+                .s_website_form_label {
+                    grid-column: 1 / -1;
+                }
+            }
+            .s_website_form_label + div.col-sm {
+                @extend %o-inline-description-field;
+                align-items: $position;
+            }
+            .s_website_form_field_description {
+                margin: auto 0;
+            }
+            .form-check {
+                margin: 0
+            }
+        }
+    };
+
     .s_website_form_label {
-        @include media-breakpoint-down(xs) {
+        @include media-breakpoint-down(sm) {
             width: auto !important;
         }
     }
 
     .s_website_form_field_hidden {
-        display: none;
+        display: none !important;
     }
 
     span.s_website_form_mark {
-        font-size: 0.85em;
+        @include font-size(0.85em);
         font-weight: 400;
+        color: var(--form-label-required-mark-color);
     }
 
     .s_website_form_dnone {
         display: none;
     }
 
-    // The snippet editor uses padding and not margin.
-    // This will include bootstrap margin in the dragable y axes
-    .s_website_form_rows > .form-group {
-        margin-bottom: 0;
-        padding-top: 0.5rem;
-        padding-bottom: 0.5rem;
-    }
-
-    .s_website_form_submit, .s_website_form_recaptcha {
+    .s_website_form_submit {
         .s_website_form_label {
             float: left;
             height: 1px;
@@ -72,11 +85,79 @@
             display: none;
         }
     }
-
-    .form-control-file.is-invalid {
-        padding-left: 3px;
-        border-left: 3px solid $form-feedback-invalid-color;
+    .s_website_form_field_description {
+        display: block;
     }
+
+    // File blocks.
+    div.o_files_zone {
+        div.o_file_wrap {
+            border: 1px solid $o-gray-400;
+            border-radius: 0.25rem;
+            @include font-size(0.9em);
+            line-height: normal;
+
+            div.o_file_name {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            i.o_file_delete {
+                max-width: 25%;
+                padding: 2px 4px 3px 4px;
+                color: $primary;
+                cursor: pointer;
+
+                &:hover {
+                    color: darken($primary, 7.5%);
+                }
+            }
+        }
+    }
+
+    .o_add_files_button {
+        background-color: $o-gray-200;
+        width: fit-content;
+
+        &:hover {
+            background-color: darken($o-gray-200, 4.5%);
+        }
+    }
+    // Set a marker (*) to the checkbox description when "required"
+    // and its label is hidden.
+    .s_website_form_field[data-type="boolean"] {
+        &.s_website_form_required, &.s_website_form_model_required {
+            &:has(.s_website_form_label.d-none, .s_website_form_label.invisible) {
+                .s_website_form_field_description::after {
+                    content: attr(data-description-mark);
+                }
+            }
+        }
+    }
+    // Field description layout style (currently used for checkbox fields). 
+    .s_website_form_description_top {
+        @include s_website_form_field_description_position(start);
+    }
+    .s_website_form_description_center {
+        @include s_website_form_field_description_position(center);
+    }
+    .s_website_form_description_wrap {
+        @include s_website_form_field_description_position(wrap);
+    }
+    @include media-breakpoint-down(md) {
+        .datetimepicker-input{
+            caret-color: transparent;
+        }
+    }
+}
+
+.o_datetime_picker {
+    --DateTimePicker__day-week-cell-bg: #{fade-currentColor(6%)};
+    --DateTimePicker__day-selected-color: #{$primary-text-emphasis};
+    --DateTimePicker__day-selected-bg: #{$primary-bg-subtle};
+    --DateTimePicker__day-range-bg: #{mix($primary, $primary-bg-subtle, 25%)};
+    --DateTimePicker__date-cell-border-color-active: #{fade-currentColor(60%)};
 }
 
 body:not(.editor_enable) .s_website_form[data-vcss="001"] {

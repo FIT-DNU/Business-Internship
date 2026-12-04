@@ -1,108 +1,109 @@
-/** @odoo-module **/
-
-import { useBus, useService } from "@web/core/utils/hooks";
+import { render, useSubEnv } from "@web/owl2/utils";
+import { Component, onWillStart, onWillUpdateProps, t, toRaw, useProps } from "@odoo/owl";
+import { CallbackRecorder, useSetupAction } from "@web/search/action_hook";
 import { SearchModel } from "@web/search/search_model";
-import { CallbackRecorder, useSetupAction } from "@web/webclient/actions/action_hook";
+import { useBus, useService } from "@web/core/utils/hooks";
 
-const { Component, hooks } = owl;
-const { useSubEnv } = hooks;
+export const SEARCH_KEYS = ["context", "domain", "groupBy", "orderBy"];
 
-export const SEARCH_KEYS = ["comparison", "context", "domain", "groupBy", "orderBy"];
-const OTHER_SEARCH_KEYS = ["irFilters", "searchViewArch", "searchViewFields", "searchViewId"];
+export const withSearchProps = {
+    slots: t.object(),
+    SearchModel: t.function().optional(),
+
+    resModel: t.string(),
+
+    globalState: t.object().optional(),
+    searchModelArgs: t.object().optional(),
+
+    display: t.object().optional(),
+
+    // search query elements
+    context: t.object().optional(),
+    domain: t.array(t.or([t.string(), t.array()])).optional(),
+    groupBy: t.array(t.string()).optional(),
+    orderBy: t.array(t.object()).optional(),
+
+    // search view description
+    searchViewArch: t.string().optional(),
+    searchViewFields: t.object().optional(),
+    searchViewId: t.or([t.number(), t.boolean()]).optional(),
+
+    irFilters: t.array(t.object()).optional(),
+    loadIrFilters: t.boolean().optional(),
+
+    // extra options
+    activateFavorite: t.boolean().optional(),
+    dynamicFilters: t.array(t.object()).optional(),
+    hideCustomGroupBy: t.boolean().optional(),
+    searchMenuTypes: t.array(t.string()).optional(),
+    canOrderByCount: t.boolean().optional(),
+    defaultGroupBy: t.array(t.string()).optional(),
+};
 
 export class WithSearch extends Component {
-    setup() {
-        this.Component = this.props.Component;
+    static template = "web.WithSearch";
+    props = useProps(withSearchProps);
 
+    setup() {
         if (!this.env.__getContext__) {
             useSubEnv({ __getContext__: new CallbackRecorder() });
         }
+        if (!this.env.__getOrderBy__) {
+            useSubEnv({ __getOrderBy__: new CallbackRecorder() });
+        }
 
-        const SearchModelClass = this.Component.SearchModel || SearchModel;
-        this.env.searchModel = new SearchModelClass(this.env, {
-            user: useService("user"),
-            orm: useService("orm"),
-            view: useService("view"),
-        });
-
-        useBus(this.env.searchModel, "update", this.render);
-        useSetupAction({
-            getGlobalState: () => {
-                return {
-                    searchModel: JSON.stringify(this.env.searchModel.exportState()),
-                };
+        const SearchModelClass = this.props.SearchModel || SearchModel;
+        this.searchModel = new SearchModelClass(
+            this.env,
+            {
+                orm: useService("orm"),
+                view: useService("view"),
+                field: useService("field"),
+                name: useService("name"),
+                dialog: useService("dialog"),
+                treeProcessor: useService("tree_processor"),
             },
+            this.props.searchModelArgs
+        );
+
+        const searchPanelState = this.props.globalState?.searchPanel
+            ? JSON.parse(this.props.globalState?.searchPanel)
+            : null;
+        useSubEnv({ searchModel: this.searchModel, searchPanelState });
+
+        useBus(this.searchModel, "update", () => render(this));
+        useSetupAction({
+            getGlobalState: () => ({
+                searchModel: JSON.stringify(this.searchModel.exportState()),
+            }),
         });
-    }
 
-    async willStart() {
-        const config = { ...this.props };
-        if (config.globalState && config.globalState.searchModel) {
-            config.state = JSON.parse(config.globalState.searchModel);
-            delete config.globalState;
-        }
-        await this.env.searchModel.load(config);
-    }
-
-    async willUpdateProps(nextProps) {
-        const config = {};
-        for (const key of SEARCH_KEYS) {
-            if (nextProps[key] !== undefined) {
-                config[key] = nextProps[key];
+        onWillStart(async () => {
+            // owl3 exposes every declared prop, including those the parent did
+            // not pass. Only forward the ones actually provided: the search
+            // model distinguishes a missing key from an undefined value (e.g.
+            // `"activateFavorite" in config`).
+            const config = {};
+            for (const [key, value] of Object.entries(toRaw(this.props))) {
+                if (value !== undefined) {
+                    config[key] = value;
+                }
             }
-        }
-        await this.env.searchModel.reload(config);
-    }
+            if (config.globalState && config.globalState.searchModel) {
+                config.state = JSON.parse(config.globalState.searchModel);
+                delete config.globalState;
+            }
+            await this.searchModel.load(config);
+        });
 
-    //-------------------------------------------------------------------------
-    // Getters
-    //-------------------------------------------------------------------------
-
-    get componentProps() {
-        const componentProps = { ...this.props.componentProps };
-        for (const key of SEARCH_KEYS) {
-            componentProps[key] = this.env.searchModel[key];
-        }
-        componentProps.info = componentProps.info || {};
-        for (const key of OTHER_SEARCH_KEYS) {
-            componentProps.info[key] = this.env.searchModel[key];
-        }
-        return componentProps;
+        onWillUpdateProps(async (nextProps) => {
+            const config = {};
+            for (const key of SEARCH_KEYS) {
+                if (nextProps[key] !== undefined) {
+                    config[key] = nextProps[key];
+                }
+            }
+            await this.searchModel.reload(config);
+        });
     }
 }
-
-WithSearch.defaultProps = {
-    componentProps: {},
-};
-WithSearch.props = {
-    Component: Function,
-    componentProps: { type: Object, optional: true },
-
-    resModel: String,
-
-    globalState: { type: Object, optional: true },
-
-    display: { type: Object, optional: true },
-
-    // search query elements
-    comparison: { validate: () => true, optional: true }, // fix problem with validation with type: [Object, null]
-    // Issue OWL: https://github.com/odoo/owl/issues/910
-    context: { type: Object, optional: true },
-    domain: { type: Array, element: [String, Array], optional: true },
-    groupBy: { type: Array, element: String, optional: true },
-    orderBy: { type: Array, element: String, optional: true },
-
-    // search view description
-    searchViewArch: { type: String, optional: true },
-    searchViewFields: { type: Object, optional: true },
-    searchViewId: { type: [Number, false], optional: true },
-
-    irFilters: { type: Array, element: Object, optional: true },
-    loadIrFilters: { type: Boolean, optional: true },
-
-    // extra options
-    activateFavorite: { type: Boolean, optional: true },
-    dynamicFilters: { type: Array, element: Object, optional: true },
-    searchMenuTypes: { type: Array, element: String, optional: true },
-};
-WithSearch.template = "web.WithSearch";

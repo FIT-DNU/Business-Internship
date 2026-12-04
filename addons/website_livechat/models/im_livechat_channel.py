@@ -1,23 +1,67 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import models, _
+from odoo import api, models
 
 
-class ImLivechatChannel(models.Model):
+class Im_LivechatChannel(models.Model):
     _inherit = 'im_livechat.channel'
 
-    def _get_livechat_mail_channel_vals(self, anonymous_name, operator, user_id=None, country_id=None):
-        mail_channel_vals = super(ImLivechatChannel, self)._get_livechat_mail_channel_vals(anonymous_name, operator, user_id=user_id, country_id=country_id)
-        visitor_sudo = self.env['website.visitor']._get_visitor_from_request()
+    def _get_livechat_discuss_channel_vals(self, /, *, chatbot_script=None, agent=None, operator_partner, operator_model, **kwargs):
+        discuss_channel_vals = super()._get_livechat_discuss_channel_vals(
+            agent=agent,
+            chatbot_script=chatbot_script,
+            operator_partner=operator_partner,
+            operator_model=operator_model,
+            **kwargs
+        )
+        if not discuss_channel_vals:
+            return False
+        visitor_sudo = self.env['ir.http']._get_visitor_from_request()
         if visitor_sudo:
-            mail_channel_vals['livechat_visitor_id'] = visitor_sudo.id
-            if not user_id:
-                mail_channel_vals['anonymous_name'] = visitor_sudo.display_name + (' (%s)' % visitor_sudo.country_id.name if visitor_sudo.country_id else '')
+            discuss_channel_vals['livechat_visitor_id'] = visitor_sudo.id
             # As chat requested by the visitor, delete the chat requested by an operator if any to avoid conflicts between two flows
             # TODO DBE : Move this into the proper method (open or init mail channel)
-            chat_request_channel = self.env['mail.channel'].sudo().search([('livechat_visitor_id', '=', visitor_sudo.id), ('livechat_active', '=', True)])
-            for mail_channel in chat_request_channel:
-                mail_channel._close_livechat_session(cancel=True, operator=operator.name)
+            pending_chats_domain = [
+                ("is_pending_chat_request", "=", True),
+                ("livechat_visitor_id", "=", visitor_sudo.id),
+                ("livechat_end_dt", "=", False),
+            ]
+            for discuss_channel in self.env["discuss.channel"].sudo().search(pending_chats_domain):
+                correspondents = (
+                    discuss_channel.livechat_agent_partner_ids
+                    or discuss_channel.livechat_bot_partner_ids
+                )
+                discuss_channel._close_livechat_session(
+                    message=discuss_channel._get_visitor_leave_message(
+                        cancel=True, correspondents=correspondents
+                    )
+                )
+                discuss_channel.is_pending_chat_request = False
 
-        return mail_channel_vals
+        return discuss_channel_vals
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        channels = super().create(vals_list)
+        if self.env.context.get("create_from_website"):
+            bot = self.env.ref("im_livechat.chatbot_script_welcome_bot", raise_if_not_found=False)
+            self.env.website.channel_id = channels[0].id
+            channel_rule_vals = []
+            for channel in channels:
+                if bot:
+                    channel_rule_vals.append({
+                        'channel_id': channel.id,
+                        'action': 'display_button',
+                        'chatbot_script_id': bot.id,
+                        'chatbot_enabled_condition': 'always',
+                    })
+                self.env.user._bus_send(
+                    "simple_notification",
+                    {
+                        "type": "success",
+                        "message": self.env._("Channel created: %(name)s", name=channel.name),
+                    },
+                )
+            if channel_rule_vals:
+                self.env["im_livechat.channel.rule"].create(channel_rule_vals)
+        return channels

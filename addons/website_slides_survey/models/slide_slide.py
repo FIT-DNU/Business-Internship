@@ -1,10 +1,10 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models
+from odoo.fields import Domain
 
 
-class SlidePartnerRelation(models.Model):
+class SlideSlidePartner(models.Model):
     _inherit = 'slide.slide.partner'
 
     user_input_ids = fields.One2many('survey.user_input', 'slide_partner_id', 'Certification attempts')
@@ -27,44 +27,94 @@ class SlidePartnerRelation(models.Model):
                 'completed': True
             })
 
-class Slide(models.Model):
+    def _recompute_completion(self):
+        super()._recompute_completion()
+        # Update certified partners
+        certification_success_slides = self.filtered(lambda slide: slide.survey_scoring_success)
+        if not certification_success_slides:
+            return
+        certified_channels_domain = Domain.OR(
+            Domain('partner_id', '=', slide.partner_id.id) & Domain('channel_id', '=', slide.channel_id.id)
+            for slide in certification_success_slides
+        )
+        self.env['slide.channel.partner'].search(
+            Domain("survey_certification_success", "=", False) & certified_channels_domain
+        ).survey_certification_success = True
+
+
+class SlideSlide(models.Model):
     _inherit = 'slide.slide'
 
-    slide_type = fields.Selection(selection_add=[
+    name = fields.Char(compute='_compute_name', readonly=False, store=True)
+    slide_category = fields.Selection(selection_add=[
         ('certification', 'Certification')
     ], ondelete={'certification': 'set default'})
-    survey_id = fields.Many2one('survey.survey', 'Certification')
+    slide_type = fields.Selection(selection_add=[
+        ('certification', 'Certification')
+    ], ondelete={'certification': 'set null'})
+    survey_id = fields.Many2one('survey.survey', 'Certification', index='btree_not_null')
     nbr_certification = fields.Integer("Number of Certifications", compute='_compute_slides_statistics', store=True)
+    # small override of 'is_preview' to uncheck it automatically for slides of type 'certification'
+    is_preview = fields.Boolean(compute='_compute_is_preview', readonly=False, store=True)
 
-    _sql_constraints = [
-        ('check_survey_id', "CHECK(slide_type != 'certification' OR survey_id IS NOT NULL)", "A slide of type 'certification' requires a certification."),
-        ('check_certification_preview', "CHECK(slide_type != 'certification' OR is_preview = False)", "A slide of type certification cannot be previewed."),
-    ]
+    _check_survey_id = models.Constraint(
+        "CHECK(slide_category != 'certification' OR survey_id IS NOT NULL)",
+        "A slide of type 'certification' requires a certification.",
+    )
+    _check_certification_preview = models.Constraint(
+        "CHECK(slide_category != 'certification' OR is_preview = False)",
+        'A slide of type certification cannot be previewed.',
+    )
 
-    @api.onchange('survey_id')
-    def _on_change_survey_id(self):
-        if self.survey_id:
-            self.slide_type = 'certification'
+    @api.depends('survey_id')
+    def _compute_name(self):
+        for slide in self:
+            if not slide.name and slide.survey_id:
+                slide.name = slide.survey_id.title
 
-    @api.model
-    def create(self, values):
-        rec = super(Slide, self).create(values)
-        if rec.survey_id:
-            rec.slide_type = 'certification'
-        if 'survey_id' in values:
-            rec._ensure_challenge_category()
-        return rec
+    def _compute_mark_complete_actions(self):
+        slides_certification = self.filtered(lambda slide: slide.slide_category == 'certification')
+        slides_certification.can_self_mark_uncompleted = False
+        slides_certification.can_self_mark_completed = False
+        super(SlideSlide, self - slides_certification)._compute_mark_complete_actions()
 
-    def write(self, values):
+    @api.depends('slide_category')
+    def _compute_is_preview(self):
+        for slide in self:
+            if slide.slide_category == 'certification' or not slide.is_preview:
+                slide.is_preview = False
+
+    @api.depends('slide_type')
+    def _compute_slide_icon_class(self):
+        certification = self.filtered(lambda slide: slide.slide_type == 'certification')
+        certification.slide_icon_class = 'trophy'
+        super(SlideSlide, self - certification)._compute_slide_icon_class()
+
+    @api.depends('slide_category', 'source_type')
+    def _compute_slide_type(self):
+        super()._compute_slide_type()
+        for slide in self:
+            if slide.slide_category == 'certification':
+                slide.slide_type = 'certification'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        slides = super().create(vals_list)
+        slides_with_survey = slides.filtered('survey_id')
+        slides_with_survey.slide_category = 'certification'
+        slides_with_survey._ensure_challenge_category()
+        return slides
+
+    def write(self, vals):
         old_surveys = self.mapped('survey_id')
-        result = super(Slide, self).write(values)
-        if 'survey_id' in values:
+        result = super().write(vals)
+        if 'survey_id' in vals:
             self._ensure_challenge_category(old_surveys=old_surveys - self.mapped('survey_id'))
         return result
 
     def unlink(self):
         old_surveys = self.mapped('survey_id')
-        result = super(Slide, self).unlink()
+        result = super().unlink()
         self._ensure_challenge_category(old_surveys=old_surveys, unlink=True)
         return result
 
@@ -76,7 +126,7 @@ class Slide(models.Model):
             old_certification_challenges = old_surveys.mapped('certification_badge_id').challenge_ids
             old_certification_challenges.write({'challenge_category': 'certification'})
         if not unlink:
-            certification_challenges = self.mapped('survey_id').mapped('certification_badge_id').challenge_ids
+            certification_challenges = self.survey_id.certification_badge_id.challenge_ids
             certification_challenges.write({'challenge_category': 'slides'})
 
     def _generate_certification_url(self):
@@ -90,7 +140,7 @@ class Slide(models.Model):
             course can be enrolled multiple times.
         """
         certification_urls = {}
-        for slide in self.filtered(lambda slide: slide.slide_type == 'certification' and slide.survey_id):
+        for slide in self.filtered(lambda slide: slide.slide_category == 'certification' and slide.survey_id):
             if slide.channel_id.is_member:
                 user_membership_id_sudo = slide.user_membership_id.sudo()
                 if user_membership_id_sudo.user_input_ids:

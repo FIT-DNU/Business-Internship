@@ -2,22 +2,41 @@
 <odoo>
     <data noupdate="1">
 
-        <record id="test_model_publish" model="ir.rule">
-            <field name="name">Public user: read only website published</field>
-            <field name="model_id" ref="test_website.model_test_model"/>
-            <field name="groups" eval="[(4, ref('base.group_public'))]"/>
-            <field name="domain_force">[('website_published','=', True)]</field>
-            <field name="perm_read" eval="True"/>
+        <!-- SOME DEFAULT TEST.MODEL RECORDS WITH DIFFERENT WEBSITE_ID -->
+        <record id="test_tag_generic" model="test.tag">
+            <field name="name">Test Tag</field>
         </record>
-
+        <record id="test_tag_2" model="test.tag">
+            <field name="name">Test Tag #2</field>
+        </record>
+        <record id="test_tag_3" model="test.tag">
+            <field name="name">Test Tag #3</field>
+        </record>
+        <record id="test_model_generic" model="test.model">
+            <field name="name">Test Model</field>
+            <field name="tag_id" ref="test_website.test_tag_generic"/>
+        </record>
+        <record id="test_submodel_generic" model="test.submodel">
+            <field name="name">Test Submodel</field>
+            <field name="test_model_id" ref="test_website.test_model_generic"/>
+            <field name="tag_id" ref="test_website.test_tag_generic"/>
+        </record>
+        <record id="test_model_multi_generic" model="test.model.multi.website">
+            <field name="name">Test Multi Model Generic</field>
+        </record>
+        <record id="test_model_multi_website_1" model="test.model.multi.website">
+            <field name="name">Test Multi Model Website 1</field>
+            <field name="website_id" ref="base.default_website"/>
+        </record>
 
         <!-- RECORDS FOR RESET VIEWS TESTS -->
         <record id="test_view" model="ir.ui.view">
             <field name="name">Test View</field>
             <field name="type">qweb</field>
             <field name="key">test_website.test_view</field>
+            <field name="priority">29</field>
             <field name="arch" type="xml">
-                <t name="Test View" priority="29" t-name="test_website.test_view">
+                <t name="Test View" t-name="test_website.test_view">
                     <t t-call="website.layout">
                         <p>Test View</p>
                         <p>placeholder</p>
@@ -29,8 +48,9 @@
             <field name="name">Test Page View</field>
             <field name="type">qweb</field>
             <field name="key">test_website.test_page_view</field>
+            <field name="priority">29</field>
             <field name="arch" type="xml">
-                <t name="Test Page View" priority="29" t-name="test_website.test_page_view">
+                <t name="Test Page View" t-name="test_website.test_page_view">
                     <t t-call="website.layout">
                         <div id="oe_structure_test_website_page" class="oe_structure oe_empty"/>
                         <p>Test Page View</p>
@@ -51,9 +71,9 @@
                         <div class="row">
                             <ul class="list-group http_error col-6">
                                 <li class="list-group-item list-group-item-primary"><h2>http Errors</h2></li>
-                                <li class="list-group-item"><a href="/test_user_error_http">http UserError (400)</a></li>
-                                <li class="list-group-item"><a href="/test_validation_error_http">http ValidationError (400)</a></li>
-                                <li class="list-group-item"><a href="/test_missing_error_http">http MissingError (400)</a></li>
+                                <li class="list-group-item"><a href="/test_user_error_http">http UserError (422)</a></li>
+                                <li class="list-group-item"><a href="/test_validation_error_http">http ValidationError (422)</a></li>
+                                <li class="list-group-item"><a href="/test_missing_error_http">http MissingError (404)</a></li>
                                 <li class="list-group-item"><a href="/test_access_error_http">http AccessError (403)</a></li>
                                 <li class="list-group-item"><a href="/test_access_denied_http">http AccessDenied (403)</a></li>
                                 <li class="list-group-item"><a href="/test_internal_error_http">http InternalServerError (500)</a></li>
@@ -85,8 +105,9 @@
             <field name="name">Test View To Be t-called</field>
             <field name="type">qweb</field>
             <field name="key">test_website.test_view_to_be_t_called</field>
+            <field name="priority">29</field>
             <field name="arch" type="xml">
-                <t name="Test View To Be t-called" priority="29" t-name="test_website.test_view_to_be_t_called">
+                <t name="Test View To Be t-called" t-name="test_website.test_view_to_be_t_called">
                     <p>Test View To Be t-called</p>
                     <p>placeholder</p>
                 </t>
@@ -98,6 +119,9 @@
                 <p>placeholder</p>
             </xpath>
         </template>
+        <template id="test_view_access_error">
+            <p><t t-out="record.name"/></p>
+        </template>
 
         <!-- RECORDS FOR MODULE OPERATION TESTS -->
         <template id="update_module_base_view">
@@ -106,10 +130,10 @@
 
         <!-- RECORDS FOR REDIRECT TESTS -->
         <template id="test_redirect_view">
-            <t t-esc="country.name"/>
-            <t t-if="not request.env.user._is_public()" t-esc="'Logged In'"/>
+            <t t-out="country.name"/>
+            <t t-if="not env.user._is_public()" t-out="'Logged In'"/>
             <!-- `href` is send through `url_for` for non editor users -->
-            <a href="/test_website/country/andorra-1">I am a link</a>
+            <a t-attf-href="/test_website/country/andorra-{{ env.ref('base.ad').id }}">I am a link</a>
         </template>
         <template id="test_redirect_view_qs">
             <a href="/empty_controller_test?a=a">Home</a>
@@ -122,14 +146,23 @@
             <field name="key">test_website.test_image_progress</field>
             <field name="arch" type="xml">
                 <t t-call="website.layout">
-                    <t t-set="head">
-                        <script defer="defer" type="text/javascript" src="/test_website/static/src/js/mock_image_widget.js"></script>
-                    </t>
                     <div id="wrap" class="oe_structure oe_empty"/>
                 </t>
             </field>
             <field name="website_indexed" eval="False"/>
         </record>
 
+        <!-- Test model record -->
+        <record id="test_model_record" model="test.model">
+            <field name="name">Test Model Record</field>
+        </record>
+        <record id="test_model_exposed_record_published" model="test.model">
+            <field name="name">Test Model Exposed Record (published)</field>
+            <field name="website_published">True</field>
+        </record>
+        <record id="test_model_exposed_record_not_published" model="test.model">
+            <field name="name">Test Model Exposed Record (not published)</field>
+            <field name="website_published">False</field>
+        </record>
     </data>
 </odoo>

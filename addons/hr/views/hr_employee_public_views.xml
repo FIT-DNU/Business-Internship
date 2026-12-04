@@ -7,23 +7,42 @@
             <field name="model">hr.employee.public</field>
             <field name="arch" type="xml">
                 <search string="Employees">
-                    <field name="name" string="Employees" filter_domain="['|',('work_email','ilike',self),('name','ilike',self)]"/>
-                    <field name="job_title" string="Job Title"/>
-                    <field name="department_id" string="Department"/>
-                    <field name="company_id" string="Company"/>
+                    <field name="name" string="Employees" filter_domain="['|', ('work_email','ilike',self), ('name','ilike',self)]"/>
+                    <searchpanel view_types="kanban,list,graph,pivot,hierarchy">
+                        <field name="company_id" icon="business" enable_counters="1" hierarchize="0"/>
+                        <field name="department_id" icon="group" icon_class="oi-filled" enable_counters="1"/>
+                    </searchpanel>
+                    <field name="parent_id" string="Manager" domain="[('company_id', 'in', allowed_company_ids)]"/>
+                    <field name="job_title"/>
+                    <field name="job_id" invisible="1"/>
                     <separator/>
                     <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
-                    <group expand="0" string="Group By">
+                    <group>
                         <filter name="group_manager" string="Manager" domain="[]" context="{'group_by':'parent_id'}"/>
                         <filter name="group_department" string="Department" domain="[]" context="{'group_by':'department_id'}"/>
+                        <filter name="group_job" string="Job" domain="[]" context="{'group_by':'job_id'}"/>
                         <filter name="group_company" string="Company" domain="[]" context="{'group_by':'company_id'}"/>
                     </group>
-                    <searchpanel>
-                        <field name="company_id" groups="base.group_multi_company" icon="fa-building" enable_counters="1"/>
-                        <field name="department_id" icon="fa-users" enable_counters="1"/>
-                    </searchpanel>
                 </search>
              </field>
+        </record>
+
+        <record id="action_hr_employee_public_org_chart" model="ir.actions.act_window">
+            <field name="name">Org Chart</field>
+            <field name="res_model">hr.employee.public</field>
+            <field name="path">org-chart-public</field>
+            <field name="view_mode">hierarchy,kanban,list,form,graph,pivot</field>
+            <field name="mobile_view_mode">hierarchy</field>
+            <field name="domain">[]</field>
+            <field name="context">{'chat_icon': True}</field>
+            <field name="view_id" eval="False"/>
+            <field name="help" type="html">
+                <p class="o_view_nocontent_smiling_face">
+                    Create an employee.
+                </p><p>
+                    Find all the information on employees.
+                </p>
+            </field>
         </record>
 
         <record id="hr_employee_public_view_form" model="ir.ui.view">
@@ -31,59 +50,93 @@
             <field name="model">hr.employee.public</field>
             <field name="arch" type="xml">
                 <form string="Employee" create="0" write="0" js_class="hr_employee_form">
-                    <field name="image_128" invisible="1" />
                     <header/>
                     <sheet>
-                        <field name="user_id" invisible="1"/>
-                        <field name="user_partner_id" invisible="1"/>
-                        <field name="active" invisible="1"/>
                         <div class="oe_button_box" name="button_box">
                             <!-- Used by other modules-->
                         </div>
-                        <widget name="web_ribbon" title="Archived" bg_color="bg-danger" attrs="{'invisible': [('active', '=', True)]}"/>
-                        <field name="avatar_1920" widget='image' class="oe_avatar" options='{"zoom": true, "preview_image":"avatar_128"}'/>
-                            <div class="oe_title">
-                                <label for="name" string="Employee Name"/>
-                                <h1>
-                                    <field name="name" placeholder="e.g. John Doe" required="True"/>
-                                    <a title="Chat" icon="fa-comments" href="#" class="ml8 o_employee_chat_btn" invisible="not context.get('chat_icon')" attrs="{'invisible': [('user_id','=', False)]}" role="button"><i class="fa fa-comments"/></a>
-                                </h1>
-                                <h2>
-                                    <field name="job_title" placeholder="Job Title" />
-                                </h2>
+                        <div class="d-flex flex-column flex-md-row align-items-center gap-3">
+                            <div class="o_employee_avatar ms-2 p-0 h-100">
+                                <field name="hr_icon_display" invisible="not show_hr_icon_display or not id or not active" widget="hr_presence_status"/>
+                                <field name="image_1920" widget="image" class="m-0" options="{'size': [140,140], 'zoom': true, 'preview_image':'avatar_128', 'img_class': 'border rounded h-100 object-fit-contain'}"/>
+                                <field name="show_hr_icon_display" invisible="1" />
                             </div>
-                            <group>
-                                <group>
-                                    <field name="mobile_phone" widget="phone" options="{'enable_sms': false}"/>
-                                    <field name="work_phone" widget="phone" options="{'enable_sms': false}"/>
-                                    <field name="work_email" widget="email"/>
-                                </group>
-                                <group>
-                                    <field name="department_id"/>
-                                    <field name="employee_type"/>
-                                    <field name="company_id" groups="base.group_multi_company"/>
-                                    <field name="parent_id"/>
-                                    <field name="coach_id"/>
-                                </group>
+                            <group class="d-flex flex-column gap-md-0 w-100">
+                                <label for="name" class="d-md-none"/>
+                                <h1>
+                                    <field name="name" placeholder="Employee's Name"
+                                        required="True" style="font-size: min(4vw, 2.6rem);"/>
+                                </h1>
+                                <label for="work_email" class="d-md-none"/>
+                                <div class="d-flex align-items-baseline w-md-50 gap-2">
+                                    <i class="oi oi-filled d-none d-md-block" data-icon="mail" title="Work Email" invisible="not work_email"/>
+                                    <field name="work_email" widget="email" placeholder="e.g. johndoe@example.com" string="Work Email"/>
+                                </div>
+                                <label for="work_phone" class="d-md-none"/>
+                                <div class="d-flex align-items-baseline w-md-50 gap-2">
+                                    <i class="oi oi-filled d-none d-md-block" data-icon="phone" title="Work Phone" invisible="not work_phone"/>
+                                    <field name="work_phone_sanitized" invisible="1"/>
+                                    <field name="work_phone_formatted" invisible="1"/>
+                                    <field name="work_phone" widget="phone" placeholder="Work Phone" string="Work Phone"/>
+                                </div>
+                                <label for="mobile_phone" class="d-md-none"/>
+                                <div class="d-flex align-items-baseline w-md-50 gap-2">
+                                    <i class="oi d-none d-md-block" data-icon="smartphone" title="Work Mobile" invisible="not mobile_phone"/>
+                                    <field name="mobile_phone_sanitized" invisible="1"/>
+                                    <field name="mobile_phone_formatted" invisible="1"/>
+                                    <field name="mobile_phone" widget="phone" placeholder="Work Mobile" string="Work Mobile"/>
+                                </div>
                             </group>
+                        </div>
+                        <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
                         <notebook>
-                            <page name="public" string="Work Information">
-                                <div id="o_work_employee_container"> <!-- These two div are used to position org_chart -->
-                                    <div id="o_work_employee_main">
+                            <page name="work_information" string="Work">
+                                <div id="o_work_employee_container" class="row"> <!-- These two div are used to position org_chart -->
+                                    <div id="o_work_employee_main" class="col-lg-7 d-flex flex-column">
+                                        <group string="work">
+                                            <field name="company_id" groups="base.group_multi_company"/>
+                                            <field name="department_id"/>
+                                            <field name="job_title" string="Job Title"/>
+                                            <field name="job_id" string="Job Position" context="{'default_no_of_recruitment': 0, 'default_is_favorite': False}" placeholder="e.g. Sales Manager" invisible="1"/>
+                                            <field name="parent_id" widget="many2one_avatar_employee"/>
+                                        </group>
                                         <group string="Location" name="location">
                                             <field name="address_id"
                                                 context="{'show_address': 1}"
-                                                options='{"always_reload": True, "highlight_first_line": True}'/>
+                                                options='{"highlight_first_line": True}'/>
                                             <field name="work_location_id"/>
                                         </group>
-                                        <group name="managers" string="Approvers" invisible="1">
-                                            <!-- overridden in other modules -->
-                                        </group>
-                                        <group string="Schedule" groups="base.group_no_one">
-                                            <field name="resource_calendar_id"/>
-                                        </group>
+                                    </div>
+                                    <div id="o_employee_org_chart" class="col-lg-5">
+                                        <div invisible="not subordinate_ids and (not parent_id or parent_id == id)">
+                                            <div class="d-flex flex-column align-items-start mt-0 pt-4 w-100" style="cursor: default;">
+                                                <div class="d-flex justify-content-between w-100 mb-0">
+                                                    <span class="text-uppercase fw-bolder" style="font-size: 13px">Organization Chart</span>
+                                                    <a name="%(hr.action_hr_employee_public_org_chart)d"
+                                                        type="action"
+                                                        role="button"
+                                                        context="{'hierarchy_res_id': id}">
+                                                        <i class="oi me-1 mt-1" data-icon="account_tree"/>
+                                                        <span class="fw-bolder">Zoom</span>
+                                                    </a>
+                                                </div>
+                                                <div class="w-100 border-top border-1 mt-0 mb-3"></div>
+                                            </div>
+                                        </div>
+                                        <div invisible="subordinate_ids or (parent_id and not parent_id == id)">
+                                            <div class="d-flex flex-column align-items-start mt-0 pt-4" style="cursor: default;">
+                                                <div class="d-flex align-items-left mb-0">
+                                                    <span class="text-uppercase fw-bolder" style="font-size: 13px">Organization Chart</span>
+                                                </div>
+                                                <div class="w-100 border-top border-1 mt-0 mb-3"></div>
+                                            </div>
+                                        </div>
+                                        <field name="child_ids" class="position-relative" widget="hr_org_chart" readonly="1" nolabel="1"/>
                                     </div>
                                 </div>
+                            </page>
+                            <page name="resume" string="Resume">
+                                <!-- overridden in other modules -->
                             </page>
                         </notebook>
                     </sheet>
@@ -92,19 +145,21 @@
         </record>
 
         <record id="hr_employee_public_view_tree" model="ir.ui.view">
-            <field name="name">hr.employee.tree</field>
+            <field name="name">hr.employee.list</field>
             <field name="model">hr.employee.public</field>
             <field name="arch" type="xml">
-                <tree string="Employees" sample="1">
+                <list string="Employees" sample="1" expand="context.get('expand', False)">
                     <field name="name"/>
-                    <field name="work_phone" class="o_force_ltr"/>
+                    <field name="work_phone_sanitized" column_invisible="1"/>
+                    <field name="work_phone_formatted" column_invisible="1"/>
+                    <field name="work_phone" widget="phone" class="o_force_ltr"/>
                     <field name="work_email"/>
                     <field name="company_id" groups="base.group_multi_company"/>
                     <field name="department_id"/>
-                    <field name="job_title"/>
-                    <field name="parent_id"/>
-                    <field name="coach_id" invisible="1"/>
-                </tree>
+                    <field name="job_id" options="{'no_open': True}"/>
+                    <field name="parent_id" widget="many2one_avatar_employee"/>
+                    <field name="coach_id" widget="many2one_avatar_employee" optional="show"/>
+                </list>
             </field>
         </record>
 
@@ -113,96 +168,122 @@
             <field name="model">hr.employee.public</field>
             <field name="priority">10</field>
             <field name="arch" type="xml">
-                <kanban class="o_hr_employee_kanban" js_class="hr_employee_kanban" sample="1">
-                    <field name="id"/>
-                    <field name="hr_presence_state"/>
-                    <field name="user_id"/>
-                    <field name="user_partner_id"/>
-                    <field name="last_activity"/>
-                    <field name="hr_icon_display"/>
-                    <field name="image_128" />
+                <kanban class="o_hr_employee_kanban" sample="1">
+                    <field name="show_hr_icon_display"/>
+                    <field name="image_256" />
+                    <field name="work_phone_sanitized"/>
+                    <field name="work_phone_formatted"/>
                     <templates>
-                        <t t-name="kanban-box">
-                        <div class="oe_kanban_global_click o_kanban_record_has_image_fill o_hr_kanban_record">
-                            <field name="avatar_128" widget="image" class="o_kanban_image_fill_left" options="{'zoom': true, 'zoom_delay': 1000, 'background': true, 'preventClicks': false}"/>
-
-                            <div class="oe_kanban_details">
-                                <div class="o_kanban_record_top">
-                                    <div class="o_kanban_record_headings">
-                                        <strong class="o_kanban_record_title">
-                                            <div class="float-right"
-                                                 t-if="record.hr_icon_display.raw_value == 'presence_present'">
-                                                <!-- Employee is present/connected and it is normal according to his work schedule  -->
-                                                <span class="fa fa-circle text-success" role="img" aria-label="Present"
-                                                      title="Present" name="presence_present">
-                                                </span>
-                                            </div>
-                                            <div class="float-right"
-                                                 t-if="record.hr_icon_display.raw_value == 'presence_absent'">
-                                                <!-- Employee is absent and it is normal according to his work schedule  -->
-                                                <span class="fa fa-circle-o text-muted" role="img" aria-label="Absent"
-                                                      title="Absent" name="presence_absent">
-                                                </span>
-                                            </div>
-                                            <div class="float-right"
-                                                 t-if="record.hr_icon_display.raw_value == 'presence_absent_active'">
-                                                <!-- Employee is connected but according to his work schedule, he should not work for now  -->
-                                                <span class="fa fa-circle-o text-success" role="img"
-                                                      aria-label="Present but not active"
-                                                      title="Present but not active" name="presence_absent_active">
-                                                </span>
-                                            </div>
-                                            <!-- Employee is not here but according to his work schedule, he should be connected -->
-                                            <div class="float-right"
-                                                 t-if="record.hr_icon_display.raw_value == 'presence_to_define'">
-                                                <span class="fa fa-circle text-warning" role="img"
-                                                      aria-label="To define" title="To define"
-                                                      name="presence_to_define">
-                                                </span>
-                                            </div>
-                                            <field name="name"/>
-                                        </strong>
-                                        <span t-if="record.job_title.raw_value" class="o_kanban_record_subtitle"><field name="job_title"/></span>
+                        <t t-name="card" class="flex-row">
+                            <aside class="o_card_aside_full">
+                                <t t-if="!record.image_1024.raw_value">
+                                    <field name="avatar_256" class="d-block position-relative"
+                                        widget="background_image" options="{'zoom': true, 'zoom_delay': 1000}"/>
+                                </t>
+                                <t t-else="">
+                                    <field name="image_1024" class="d-block position-relative"
+                                        widget="background_image" options="{'preview_image': 'image_256', 'zoom': true, 'zoom_delay': 1000}"/>
+                                </t>
+                            </aside>
+                            <main class="ms-2">
+                                <div>
+                                    <div t-if="record.show_hr_icon_display.raw_value" class="float-end">
+                                        <field name="hr_icon_display" widget="hr_presence_status" />
+                                    </div>
+                                    <field class="fw-bolder" name="name" placeholder="Employee's Name"/>
+                                </div>
+                                <field t-if="record.job_title.raw_value" name="job_title"/>
+                                <field t-elif="record.job_id.raw_value" name="job_id"/>
+                                <div t-if="record.work_email.raw_value" class="text-truncate">
+                                    <i class="oi oi-fw oi-filled me-2 text-primary" data-icon="mail" title="Email"/>
+                                    <field name="work_email"/>
+                                </div>
+                                <div t-if="record.work_phone.raw_value" class="d-flex align-items-baseline">
+                                    <i class="oi oi-fw oi-filled me-2 text-primary" data-icon="phone" title="Phone"/>
+                                    <field name="work_phone" widget="phone"/>
+                                </div>
+                                <div class="d-flex">
+                                    <div invisible="birthday_public_display_string == 'hidden'">
+                                        <i class="oi oi-fw me-2 text-primary" data-icon="cake" title="Birthday"/>
+                                        <field name="birthday_public_display_string"/>
                                     </div>
                                 </div>
-                                <ul>
-                                    <li id="last_login"/>
-                                    <li t-if="record.work_email.raw_value"><field name="work_email" /></li>
-                                    <li t-if="record.work_phone.raw_value" class="o_force_ltr"><field name="work_phone" /></li>
-                                </ul>
-                                <div class="oe_kanban_content position-absolute fixed-bottom mr-2">
-                                    <div class="o_kanban_record_bottom">
-                                        <div class="oe_kanban_bottom_left"/>
-                                        <div class="oe_kanban_bottom_right">
-                                            <a title="Chat" icon="fa-comments" href="#" class="ml8 o_employee_chat_btn" attrs="{'invisible': [('user_id','=', False)]}" role="button"><i class="fa fa-comments"/></a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                            </main>
                         </t>
                     </templates>
                 </kanban>
             </field>
         </record>
 
+        <record id="hr_employee_public_hierarchy_view" model="ir.ui.view">
+            <field name="name">hr.employee.public.hierarchy.view</field>
+            <field name="model">hr.employee.public</field>
+            <field name="arch" type="xml">
+                <hierarchy child_field="child_ids" js_class="hr_employee_hierarchy" avatar_field="image_128" label="people" draggable="0">
+                    <field name="name" />
+                    <field name="job_id" />
+                    <field name="department_color" />
+                    <field name="hr_icon_display" />
+                    <field name="department_id" />
+                    <templates>
+                        <t t-name="hierarchy-box">
+                            <div t-attf-class="o_hierarchy_node_header d-flex justify-content-center pb-4 o_hierarchy_node_color_{{ record.department_color.raw_value }}"
+                                t-att-title="record.department_id.value"
+                            >
+                                <field name="image_1024" preview_image="image_128" options="{'zoom': true, 'zoom_delay': 1000}" widget="background_image" />
+                            </div>
+                            <div class="d-flex flex-column text-center">
+                                <div class="d-flex">
+                                    <field class="fw-bold w-100" name="name" />
+                                    <field name="hr_icon_display" class="flex-shrink-0" widget="hr_presence_status" />
+                                </div>
+                                <field name="job_id" invisible="1"/>
+                                <field name="job_title"/>
+                            </div>
+                        </t>
+                    </templates>
+                </hierarchy>
+            </field>
+        </record>
+
         <record id="hr_employee_public_action" model="ir.actions.act_window">
             <field name="name">Employees</field>
             <field name="res_model">hr.employee.public</field>
-            <field name="view_mode">kanban,tree,form</field>
-            <field name="domain">[]</field>
-            <field name="context">{}</field>
+            <field name="view_mode">kanban,list,form</field>
+            <field name="context">{'chat_icon': True}</field>
             <field name="view_id" eval="False"/>
             <field name="search_view_id" ref="hr_employee_public_view_search"/>
             <field name="help" type="html">
-              <p class="o_view_nocontent_smiling_face">
-                Add a new employee
-              </p><p>
-                With just a quick glance on the Odoo employee screen, you
-                can easily find all the information you need for each person;
-                contact data, job position, availability, etc.
-              </p>
+                <p class="o_view_nocontent_smiling_face">
+                    Create an employee
+                </p><p>
+                    Find all the information on employees
+                </p>
             </field>
+        </record>
+
+        <record id="act_hr_employee_public_kanban_view" model="ir.actions.act_window.view">
+            <field name="sequence" eval="10"/>
+            <field name="view_mode">kanban</field>
+            <field name="act_window_id" ref="hr.hr_employee_public_action"/>
+        </record>
+
+        <record id="act_hr_employee_public_tree_view" model="ir.actions.act_window.view">
+            <field name="sequence" eval="15"/>
+            <field name="view_mode">list</field>
+            <field name="act_window_id" ref="hr.hr_employee_public_action"/>
+        </record>
+
+        <record id="act_hr_employee_public_hierarchy_view" model="ir.actions.act_window.view">
+            <field name="sequence" eval="16"/>
+            <field name="view_mode">hierarchy</field>
+            <field name="act_window_id" ref="hr.hr_employee_public_action"/>
+        </record>
+
+        <record id="act_hr_employee_public_form_view" model="ir.actions.act_window.view">
+            <field name="sequence" eval="20"/>
+            <field name="view_mode">form</field>
+            <field name="act_window_id" ref="hr.hr_employee_public_action"/>
         </record>
 
     </data>

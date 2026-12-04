@@ -1,13 +1,11 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import re
 import logging
 from odoo import api, fields, models
-from odoo.osv import expression
 from odoo.exceptions import UserError
-from psycopg2 import IntegrityError
-from odoo.tools.translate import _
+from odoo.fields import Domain
+
 _logger = logging.getLogger(__name__)
 
 
@@ -24,20 +22,47 @@ FLAG_MAPPING = {
 }
 
 NO_FLAG_COUNTRIES = [
-    "AQ", #Antarctica
-    "SJ", #Svalbard + Jan Mayen : separate jurisdictions : no dedicated flag
+    "AQ",  # Antarctica
+    "SJ",  # Svalbard + Jan Mayen : separate jurisdictions : no dedicated flag
+    "XI",  # Nothern Ireland
+]
+
+EUROPEAN_ECONOMIC_AREA_COUNTRY_CODES = {
+    # EU Member States
+    'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE',
+    'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+
+    # EFTA Countries in the EEA
+    'IS', 'LI', 'NO',
+}
+
+# France and its overseas territories (DOM-TOM/DROM-COM)
+FR_AND_OVERSEAS_TERRITORIES = [
+    'FR', 'BL', 'GF', 'GP', 'MF', 'MQ', 'NC', 'PF', 'PM', 'RE', 'TF', 'WF', 'YT',
+]
+
+SEPA_COUNTRIES = [
+    'AD', 'AT', 'AX', 'BE', 'BG', 'BL', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR',
+    'UK', 'GF', 'GG', 'GI', 'GP', 'GR', 'HR', 'HU', 'IE', 'IM', 'IS', 'IT', 'JE', 'LI', 'LT',
+    'LU', 'LV', 'MC', 'MF', 'MQ', 'MT', 'NL', 'NO', 'PL', 'PM', 'PT', 'RE', 'RO', 'SE', 'SI',
+    'SK', 'SM', 'VA', 'YT',
 ]
 
 
-class Country(models.Model):
+class ResCountry(models.CachedModel):
     _name = 'res.country'
     _description = 'Country'
-    _order = 'name'
+    _explanation = "Represents a nation or territory. Used for addressing, tax rules (fiscal positions), and localization settings."
+    _order = 'name, id'
+    _rec_names_search = ('name', 'code')
+    _cached_data_fields = ('code', 'currency_id', 'phone_code')
 
     name = fields.Char(
-        string='Country Name', required=True, translate=True, help='The full name of the country.')
+        string='Country Name', required=True, translate=True)
     code = fields.Char(
-        string='Country Code', size=2,
+        string='Country Code',
+        size=2,
+        required=True,
         help='The ISO country code in two chars. \nYou can use this field for quick search.')
     address_format = fields.Text(string="Layout in Reports",
         help="Display format to use for addresses belonging to this country.\n\n"
@@ -60,53 +85,81 @@ class Country(models.Model):
         compute="_compute_image_url", string="Flag",
         help="Url of static flag image",
     )
-    phone_code = fields.Integer(string='Country Calling Code')
+    phone_code = fields.Integer(string="Phone Prefix")
     country_group_ids = fields.Many2many('res.country.group', 'res_country_res_country_group_rel',
                          'res_country_id', 'res_country_group_id', string='Country Groups')
+    country_group_codes = fields.Json(compute="_compute_country_group_codes")
     state_ids = fields.One2many('res.country.state', 'country_id', string='States')
     name_position = fields.Selection([
             ('before', 'Before Address'),
             ('after', 'After Address'),
         ], string="Customer Name Position", default="before",
         help="Determines where the customer/company name should be placed, i.e. after or before the address.")
-    vat_label = fields.Char(string='Vat Label', translate=True, help="Use this field if you want to change vat label.")
+    vat_label = fields.Char(string='Vat Label', translate=True, prefetch=True, help="Use this field if you want to change vat label.")
 
     state_required = fields.Boolean(default=False)
-    zip_required = fields.Boolean(default=True)
+    zip_applicability = fields.Selection(
+        string="Zip",
+        selection=[("required", "Required"), ("optional", "Optional"), ("not_applicable", "Not Applicable")],
+        default="required",
+        required=True,
+    )
 
-    _sql_constraints = [
-        ('name_uniq', 'unique (name)',
-            'The name of the country must be unique !'),
-        ('code_uniq', 'unique (code)',
-            'The code of the country must be unique !')
-    ]
+    _name_uniq = models.Constraint(
+        'unique (name)',
+        "The name of the country must be unique!",
+    )
+    _code_uniq = models.Constraint(
+        'unique (code)',
+        "The code of the country must be unique!",
+    )
+    _code_check = models.Constraint(
+        'check (length(code) = 2 and upper(code) = code)',
+        "The code of the country must be 2 letters and uppercase.",
+    )
 
-    def _name_search(self, name='', args=None, operator='ilike', limit=100, name_get_uid=None):
-        if args is None:
-            args = []
+    @api.model
+    def name_search(self, name='', domain=None, operator='ilike', limit=100):
+        result = []
+        domain = Domain(domain or Domain.TRUE)
+        # first search by code
+        if not operator in Domain.NEGATIVE_OPERATORS and name and len(name) == 2:
+            countries = self.search_fetch(domain & Domain('code', operator, name), ['display_name'], limit=limit)
+            result.extend((country.id, country.display_name) for country in countries.sudo())
+            domain &= Domain('id', 'not in', countries.ids)
+            if limit is not None:
+                limit -= len(countries)
+                if limit <= 0:
+                    return result
+        # normal search
+        result.extend(super().name_search(name, domain, operator, limit))
+        return result
 
-        ids = []
-        if len(name) == 2:
-            ids = list(self._search([('code', 'ilike', name)] + args, limit=limit))
-
-        search_domain = [('name', operator, name)]
-        if ids:
-            search_domain.append(('id', 'not in', ids))
-        ids += list(self._search(search_domain + args, limit=limit))
-
-        return ids
+    @api.model
+    @api.ormcache('code', cache='stable')
+    def _phone_code_for(self, code):
+        data = self._cached_data()
+        for country_code, phone_code in zip(data['code'], data['phone_code']):
+            if country_code == code:
+                return phone_code
+        return False
 
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if vals.get('code'):
                 vals['code'] = vals['code'].upper()
-        return super(Country, self).create(vals_list)
+        return super().create(vals_list)
 
     def write(self, vals):
         if vals.get('code'):
             vals['code'] = vals['code'].upper()
-        return super(Country, self).write(vals)
+        res = super().write(vals)
+        if 'address_view_id' in vals:
+            # Changing the address view of the company must invalidate the view cached for res.partner
+            # because of _view_get_address
+            self.env.transaction.invalidate_ormcache('templates')
+        return res
 
     def get_address_fields(self):
         self.ensure_one()
@@ -125,86 +178,121 @@ class Country(models.Model):
     def _check_address_format(self):
         for record in self:
             if record.address_format:
-                address_fields = self.env['res.partner']._formatting_address_fields() + ['state_code', 'state_name', 'country_code', 'country_name', 'company_name']
+                address_fields = self.env['res.partner']._formatting_address_fields() + ['state_code', 'state_name', 'country_code', 'country_name', 'parent_name']
                 try:
                     record.address_format % {i: 1 for i in address_fields}
                 except (ValueError, KeyError):
-                    raise UserError(_('The layout contains an invalid format key'))
+                    raise UserError(self.env._('The layout contains an invalid format key'))
 
-    @api.constrains('code')
-    def _check_country_code(self):
-        for record in self:
-            if not record.code:
-                raise UserError(_('Country code cannot be empty'))
+    @api.depends('country_group_ids')
+    def _compute_country_group_codes(self):
+        '''If a country has no associated country groups, assign [''] to country_group_codes.
+        This prevents storing [] as False, which helps avoid iteration over a False value and
+        maintains a valid structure.
+        '''
+        for country in self:
+            country.country_group_codes = [g.code for g in country.country_group_ids if g.code] or ['']
 
-class CountryGroup(models.Model):
-    _description = "Country Group"
+
+class ResCountryGroup(models.Model):
     _name = 'res.country.group'
+    _description = "Country Group"
 
     name = fields.Char(required=True, translate=True)
+    code = fields.Char(string="Code")
     country_ids = fields.Many2many('res.country', 'res_country_res_country_group_rel',
                                    'res_country_group_id', 'res_country_id', string='Countries')
 
+    _check_code_uniq = models.Constraint(
+        'unique(code)',
+        'The country group code must be unique!',
+    )
 
-class CountryState(models.Model):
-    _description = "Country state"
+    def _sanitize_vals(self, vals):
+        if code := vals.get('code'):
+            vals['code'] = code.upper()
+        return vals
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        return super().create([self._sanitize_vals(vals) for vals in vals_list])
+
+    def write(self, vals):
+        return super().write(self._sanitize_vals(vals))
+
+
+class ResCountryState(models.Model):
     _name = 'res.country.state'
-    _order = 'code'
+    _description = "Country state"
+    _explanation = "Represents a sub-division of a country, such as a state, province, or region."
+    _order = 'code, id'
+    _rec_names_search = ('name', 'code')
 
-    country_id = fields.Many2one('res.country', string='Country', required=True)
+    country_id = fields.Many2one('res.country', string='Country', required=True, index=True)
     name = fields.Char(string='State Name', required=True,
-               help='Administrative divisions of a country. E.g. Fed. State, Departement, Canton')
+               help='Administrative divisions of a country. E.g. Fed. State, Department, Canton')
     code = fields.Char(string='State Code', help='The state code.', required=True)
 
-    _sql_constraints = [
-        ('name_code_uniq', 'unique(country_id, code)', 'The code of the state must be unique by country !')
-    ]
+    _name_code_uniq = models.Constraint(
+        'unique(country_id, code)',
+        "The code of the state must be unique by country!",
+    )
 
     @api.model
-    def _name_search(self, name, args=None, operator='ilike', limit=100, name_get_uid=None):
-        args = args or []
-        if self.env.context.get('country_id'):
-            args = expression.AND([args, [('country_id', '=', self.env.context.get('country_id'))]])
+    def name_search(self, name='', domain=None, operator='ilike', limit=100):
+        result = []
+        domain = Domain(domain or Domain.TRUE)
+        # accepting 'in' as operator (see odoo/addons/base/tests/test_res_country.py)
+        if operator == 'in':
+            if limit is None:
+                limit = 100  # force a limit
+            for item in name:
+                result.extend(self.name_search(item, domain, operator='=', limit=limit - len(result)))
+                if len(result) == limit:
+                    break
+            return result
+        # first search by code (with =ilike)
+        if not operator in Domain.NEGATIVE_OPERATORS and name:
+            states = self.search_fetch(domain & Domain('code', '=like', name), ['display_name'], limit=limit)
+            result.extend((state.id, state.display_name) for state in states.sudo())
+            domain &= Domain('id', 'not in', states.ids)
+            if limit is not None:
+                limit -= len(states)
+                if limit <= 0:
+                    return result
+        # normal search
+        result.extend(super().name_search(name, domain, operator, limit))
+        return result
 
-        if operator == 'ilike' and not (name or '').strip():
-            first_domain = []
-            domain = []
-        else:
-            first_domain = [('code', '=ilike', name)]
-            domain = [('name', operator, name)]
-
-        fallback_domain = None
-        if name and operator in ['ilike', '=']:
-            fallback_domain = self._get_name_search_domain(name, operator)
-
-        if name and operator in ['in', 'any']:
-            fallback_domain = expression.OR([self._get_name_search_domain(n, '=') for n in name])
-
-        first_state_ids = self._search(expression.AND([first_domain, args]), limit=limit, access_rights_uid=name_get_uid) if first_domain else []
-        return list(first_state_ids) + [
-            state_id
-            for state_id in self._search(expression.AND([domain, args]),
-                                         limit=limit, access_rights_uid=name_get_uid)
-            if state_id not in first_state_ids
-        ] or (
-            list(self._search(expression.AND([fallback_domain, args]), limit=limit))
-            if fallback_domain
-            else []
-        )
+    @api.model
+    def _search_display_name(self, operator, value):
+        domain = super()._search_display_name(operator, value)
+        if value and not operator in Domain.NEGATIVE_OPERATORS:
+            if operator in ('ilike', '='):
+                domain |= self._get_name_search_domain(value, operator)
+            elif operator == 'in':
+                domain |= Domain.OR(
+                    self._get_name_search_domain(name, '=') for name in value
+                )
+        if country_id := self.env.context.get('country_id'):
+            domain &= Domain('country_id', '=', country_id)
+        return domain
 
     def _get_name_search_domain(self, name, operator):
         m = re.fullmatch(r"(?P<name>.+)\((?P<country>.+)\)", name)
         if m:
-            return [
+            return Domain([
                 ('name', operator, m['name'].strip()),
                 '|', ('country_id.name', 'ilike', m['country'].strip()),
                 ('country_id.code', '=', m['country'].strip()),
-            ]
-        return None
+            ])
+        return Domain.FALSE
 
-
-    def name_get(self):
-        result = []
+    @api.depends('country_id')
+    @api.depends_context('formatted_display_name')
+    def _compute_display_name(self):
         for record in self:
-            result.append((record.id, "{} ({})".format(record.name, record.country_id.code)))
-        return result
+            if self.env.context.get('formatted_display_name'):
+                record.display_name = f"{record.name} \t --{record.country_id.code}--"
+            else:
+                record.display_name = f"{record.name} ({record.country_id.code})"

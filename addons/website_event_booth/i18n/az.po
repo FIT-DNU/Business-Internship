@@ -1,37 +1,55 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
 # 	* website_event_booth
-# 
-# Translators:
-# Jumshud Sultanov <cumshud@gmail.com>, 2022
-# erpgo translator <jumshud@erpgo.az>, 2022
-# 
+#
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 19.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 12:27+0000\n"
-"Last-Translator: erpgo translator <jumshud@erpgo.az>, 2022\n"
-"Language-Team: Azerbaijani (https://app.transifex.com/odoo/teams/41243/az/)\n"
+"POT-Creation-Date: 2026-08-28 17:43+0000\n"
+"PO-Revision-Date: 2026-08-31 18:13+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Azerbaijani <https://translate.odoo.com/projects/odoo-s19-4/"
+"website_event_booth/az/>\n"
+"Language: az\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: az\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.8.1\n"
+
+#. module: website_event_booth
+#: model:ir.module.module,description:base.module_website_event_booth
+msgid ""
+"\n"
+"Display your booths on your website for the users to register.\n"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
+msgid "<i class=\"oi me-1\" data-icon=\"map\"/>\"View Plan"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
+msgid ""
+"<i class=\"oi me-2\" data-icon=\"warning\" role=\"img\" aria-label=\"Error\" "
+"title=\"Error\"/>\n"
+"                    <span class=\"o_wbooth_registration_error_message\"/>"
+msgstr ""
 
 #. module: website_event_booth
 #: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
 msgid ""
-"<i class=\"fa fa-exclamation-triangle\"/>\n"
-"                                    <span>Sorry, several booths are now sold out. Please change your choices before validating again.</span>"
+"<i class=\"oi\" data-icon=\"warning\"/>\n"
+"                                        <span>Sorry, several booths are now "
+"sold out. Please change your choices before validating again.</span>"
 msgstr ""
 
 #. module: website_event_booth
 #: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
 msgid ""
-"<i class=\"fa fa-gear mr-1\" role=\"img\" aria-label=\"Configure\" "
-"title=\"Configure event booths\"/><em>Configure Booths</em>"
+"<span class=\"oi oi-filled me-1\" data-icon=\"settings\"/> Configure Booths"
 msgstr ""
 
 #. module: website_event_booth
@@ -41,7 +59,24 @@ msgstr ""
 
 #. module: website_event_booth
 #: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
+msgid "<span>Book my Booth<small>(s)</small></span>"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
 msgid "<span>Book my Booths</span>"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_order_progress
+msgid ""
+"<span>Booth Selection</span><span class=\"oi d-inline-block align-middle "
+"mx-2 mx-lg-3 opacity-75\" data-icon=\"keyboard_arrow_right\"/>"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_order_progress
+msgid "<span>Confirmed</span>"
 msgstr ""
 
 #. module: website_event_booth
@@ -59,20 +94,9 @@ msgid ""
 msgstr ""
 
 #. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
-msgid ""
-"<span>This event is finished. It's no longer possible to book a "
-"booth.</span>"
-msgstr ""
-
-#. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
-msgid "<strong>Contact Details</strong>"
-msgstr ""
-
-#. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
-msgid "Book my Booths"
+#. odoo-python
+#: code:addons/website_event_booth/models/event_event.py:0
+msgid "Become exhibitor"
 msgstr ""
 
 #. module: website_event_booth
@@ -86,19 +110,15 @@ msgid "Booth Register"
 msgstr ""
 
 #. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_complete
+#. odoo-javascript
+#: code:addons/website_event_booth/static/src/xml/event_booth_registration_templates.xml:0
 msgid "Booth Registration completed!"
 msgstr ""
 
 #. module: website_event_booth
-#: code:addons/website_event_booth/controllers/event_booth.py:0
-#, python-format
-msgid "Booth registration failed. Please try again."
-msgstr ""
-
-#. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
-msgid "Booths"
+#. odoo-javascript
+#: code:addons/website_event_booth/static/src/interactions/booth_registration.js:0
+msgid "Booth registration failed."
 msgstr ""
 
 #. module: website_event_booth
@@ -107,20 +127,46 @@ msgid "Booths on Website"
 msgstr ""
 
 #. module: website_event_booth
-#: code:addons/website_event_booth/controllers/event_booth.py:0
-#, python-format
-msgid "Booths should belong to the same category."
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
+msgid ""
+"Check our <a class=\"o_translate_inline\" href=\"/event\" title=\"List of "
+"Future Events\" aria-label=\"Link to list of future events\">list of future "
+"events</a>."
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
+msgid "Choose your type of booth"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
+msgid "Contact Details"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_order_progress
+msgid ""
+"Contact Details<span class=\"oi d-inline-block align-middle mx-2 mx-lg-3 "
+"opacity-75\" data-icon=\"keyboard_arrow_right\"/>"
 msgstr ""
 
 #. module: website_event_booth
 #: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
 msgid "Contact Us"
-msgstr "Bizimlə Əlaqə Saxlayın"
+msgstr ""
+
+#. module: website_event_booth
+#: model:ir.model.fields,field_description:website_event_booth.field_event_event__display_name
+#: model:ir.model.fields,field_description:website_event_booth.field_event_type__display_name
+#: model:ir.model.fields,field_description:website_event_booth.field_website_event_menu__display_name
+msgid "Display Name"
+msgstr ""
 
 #. module: website_event_booth
 #: model:ir.model,name:website_event_booth.model_event_event
 msgid "Event"
-msgstr "Tədbir"
+msgstr ""
 
 #. module: website_event_booth
 #: model:ir.model.fields.selection,name:website_event_booth.selection__website_event_menu__menu_type__booth
@@ -133,8 +179,18 @@ msgid "Event Booths Menus"
 msgstr ""
 
 #. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
+msgid "Event Finished"
+msgstr ""
+
+#. module: website_event_booth
 #: model:ir.model,name:website_event_booth.model_event_type
 msgid "Event Template"
+msgstr ""
+
+#. module: website_event_booth
+#: model:ir.module.module,summary:base.module_website_event_booth
+msgid "Events, display your booths on your website"
 msgstr ""
 
 #. module: website_event_booth
@@ -143,10 +199,37 @@ msgid "Exhibition Map"
 msgstr ""
 
 #. module: website_event_booth
-#: code:addons/website_event_booth/models/event_event.py:0
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
-#, python-format
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
 msgid "Get A Booth"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
+msgid "Go back"
+msgstr ""
+
+#. module: website_event_booth
+#: model:ir.model.fields,field_description:website_event_booth.field_event_event__id
+#: model:ir.model.fields,field_description:website_event_booth.field_event_type__id
+#: model:ir.model.fields,field_description:website_event_booth.field_website_event_menu__id
+msgid "ID"
+msgstr ""
+
+#. module: website_event_booth
+#. odoo-javascript
+#: code:addons/website_event_booth/static/src/interactions/booth_registration.js:0
+msgid "It looks like your email is already in our system."
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
+msgid "It's no longer possible to book a booth."
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
+msgid "Location"
 msgstr ""
 
 #. module: website_event_booth
@@ -155,14 +238,30 @@ msgid "Menu Type"
 msgstr ""
 
 #. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
-msgid "Mobile"
-msgstr "Mobil"
+#: model:ir.module.module,shortdesc:base.module_website_event_booth
+msgid "Online Event Booths"
+msgstr ""
 
 #. module: website_event_booth
 #: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
 msgid "Phone"
-msgstr "Telefon"
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration_details
+msgid "Please Sign In or Create an Account."
+msgstr ""
+
+#. module: website_event_booth
+#. odoo-javascript
+#: code:addons/website_event_booth/static/src/interactions/booth_registration.js:0
+msgid "Please fill out the form correctly."
+msgstr ""
+
+#. module: website_event_booth
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
+msgid "Registration Not Open."
+msgstr ""
 
 #. module: website_event_booth
 #: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
@@ -170,13 +269,14 @@ msgid "Sorry, all the booths are sold out."
 msgstr ""
 
 #. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
-msgid "This event is not open to exhibitors registration,"
+#. odoo-javascript
+#: code:addons/website_event_booth/static/src/interactions/booth_registration.js:0
+msgid "The booth category doesn't exist."
 msgstr ""
 
 #. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
-msgid "View Floor Plan"
+#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
+msgid "This event is not open to exhibitors registration at this time."
 msgstr ""
 
 #. module: website_event_booth
@@ -185,26 +285,6 @@ msgid "Website Event Menu"
 msgstr ""
 
 #. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
-msgid "check our"
-msgstr ""
-
-#. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
-msgid "for this event."
-msgstr ""
-
-#. module: website_event_booth
 #: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_registration
 msgid "if you have any question."
-msgstr ""
-
-#. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
-msgid "list of future events"
-msgstr ""
-
-#. module: website_event_booth
-#: model_terms:ir.ui.view,arch_db:website_event_booth.event_booth_layout
-msgid "you can"
 msgstr ""

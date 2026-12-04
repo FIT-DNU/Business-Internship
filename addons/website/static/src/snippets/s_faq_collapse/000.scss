@@ -1,4 +1,4 @@
-.s_faq_collapse {
+.s_faq_collapse:not([data-vcss]) {
     .accordion .card {
         .card-header {
             cursor: pointer;
@@ -10,14 +10,14 @@
             border-radius: 0;
             outline: none;
             &:before {
-                content: '\f056';
-                font-family: 'FontAwesome';
+                content: 'remove_circle';
+                font-family: var(--icon-font-family, "Material Symbols Outlined");
                 color: $gray-600;
                 position: absolute;
                 margin-left: -1.5em;
             }
             &.collapsed:before {
-                content: '\f055';
+                content: 'remove_circle';
             }
             &:hover,
             &:focus {
@@ -72,7 +72,7 @@
             border: 0;
             .card-header {
                 background-color: transparent;
-                font-size: $font-size-lg * 1.5;
+                @include font-size($font-size-lg * 1.5);
                 &:before {
                     content:'\f068';
                 }

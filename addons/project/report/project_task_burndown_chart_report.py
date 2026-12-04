@@ -1,197 +1,189 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from psycopg2 import sql
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+from odoo.tools import SQL
 
-from odoo import api, fields, models, tools
-from odoo.osv import expression
-from odoo.tools import OrderedSet
+from odoo.addons.resource.models.utils import filter_map_domain
 
 
-class ReportProjectTaskBurndownChart(models.Model):
+class ProjectTaskBurndownChartReport(models.AbstractModel):
     _name = 'project.task.burndown.chart.report'
     _description = 'Burndown Chart'
     _auto = False
     _order = 'date'
 
-    project_id = fields.Many2one('project.project', readonly=True)
-    display_project_id = fields.Many2one('project.project', readonly=True)
-    stage_id = fields.Many2one('project.task.type', readonly=True)
+    allocated_hours = fields.Float(string='Allocated Time', readonly=True)
     date = fields.Datetime('Date', readonly=True)
-    user_ids = fields.Many2many('res.users', relation='project_task_user_rel', column1='task_id', column2='user_id',
-                                string='Assignees', readonly=True)
     date_assign = fields.Datetime(string='Assignment Date', readonly=True)
     date_deadline = fields.Date(string='Deadline', readonly=True)
+    date_last_stage_update = fields.Date(string='Last Stage Update', readonly=True)
+    state = fields.Selection([
+        ('01_in_progress', 'In Progress'),
+        ('1_done', 'Done'),
+        ('04_waiting_normal', 'Waiting'),
+        ('03_approved', 'Approved'),
+        ('1_canceled', 'Cancelled'),
+        ('02_changes_requested', 'Changes Requested'),
+    ], string='State', readonly=True)
+    is_open = fields.Boolean(string='Open', readonly=True)
+    is_done = fields.Boolean(string='Done', readonly=True)
+    is_canceled = fields.Boolean(string='Cancelled', readonly=True)
+    milestone_id = fields.Many2one('project.milestone', readonly=True)
     partner_id = fields.Many2one('res.partner', string='Customer', readonly=True)
-    nb_tasks = fields.Integer('# of Tasks', readonly=True, group_operator="sum")
-    date_group_by = fields.Selection(
-        [
-            ('day', 'By Day'),
-            ('month', 'By Month'),
-            ('quarter', 'By quarter'),
-            ('year', 'By Year')
-        ], string="Date Group By", readonly=True)
+    project_id = fields.Many2one('project.project', readonly=True)
+    stage_id = fields.Many2one('project.task.type', readonly=True)
+    tag_ids = fields.Many2many('project.tags', relation='project_tags_project_task_rel',
+                               column1='project_task_id', column2='project_tags_id',
+                               string='Tags', readonly=True)
+    user_ids = fields.Many2many('res.users', relation='project_task_user_rel', column1='task_id', column2='user_id',
+                                string='Assignees', readonly=True)
+
+    # This variable is used in order to distinguish conditions that can be set on `project.task` and thus being used
+    # at a lower level than the "usual" query made by the `read_group_raw`. Indeed, the domain applied on those fields
+    # will be performed on a `CTE` that will be later use in the `SQL` in order to limit the subset of data that is used
+    # in the successive `GROUP BY` statements.
+    @property
+    def task_specific_fields(self):
+        return [
+            'date_assign',
+            'date_deadline',
+            'date_last_stage_update',
+            'state',
+            'milestone_id',
+            'partner_id',
+            'project_id',
+            'stage_id',
+            'tag_ids',
+            'user_ids',
+        ]
 
     @api.model
-    def read_group(self, domain, fields, groupby, offset=0, limit=None, orderby=False, lazy=True):
-        date_group_bys = []
-        groupby = [groupby] if isinstance(groupby, str) else list(OrderedSet(groupby))
-        for gb in groupby:
-            if gb.startswith('date:'):
-                date_group_bys.append(gb.split(':')[-1])
+    def _search(self, domain, offset=0, limit=None, order=None, **kwargs):
+        burndown_specific_domain, task_specific_domain = self._determine_domains(domain)
+        main_query = super()._search(
+            burndown_specific_domain, offset=offset, limit=limit, order=order, **kwargs)
 
-        date_domains = []
-        for gb in date_group_bys:
-            date_domains = expression.OR([date_domains, [('date_group_by', '=', gb)]])
-        domain = expression.AND([domain, date_domains])
+        # Build the query on `project.task` with the domain fields that are linked to that model. This is done in order
+        # to be able to reduce the number of treated records in the query by limiting them to the one corresponding to
+        # the ids that are returned from this sub query.
+        project_task_query = self.env['project.task']._search(task_specific_domain, **kwargs)
 
-        res = super().read_group(domain, fields, groupby, offset=offset, limit=limit, orderby=orderby, lazy=lazy)
-        return res
+        burndown_chart_sql = SQL("""
+        (
+         WITH task_ids AS %(task_query_subselect)s,
+             project_task_tracking AS (
+                SELECT
+                       t.id,
+                       now() - (SUM(step.duration::int) OVER (PARTITION BY t.id ORDER BY s.sequence desc)) * interval '1 minute' as date,
+                       s.id as stage_id,
+                       t.allocated_hours as hours,
+                       s.sequence
+                  FROM project_task t
+            CROSS JOIN lateral jsonb_each(
+                       (t.duration_tracking - 'd' - 's') || jsonb_build_object(t.duration_tracking->>'s',
+                        (EXTRACT(EPOCH FROM (now() - (t.duration_tracking->>'d')::timestamptz)) / 60)::int + coalesce(t.duration_tracking->>(t.duration_tracking->>'s'), '0')::int
+                       )) AS step(stage_id, duration)
+             LEFT JOIN project_task_type s ON s.id=step.stage_id::int
+                 WHERE t.active=true AND t.id IN (SELECT id from task_ids)
+                  AND t.duration_tracking IS NOT NULL
+                  AND t.duration_tracking ? 's'
+                  AND t.duration_tracking ? 'd'
+        ), project_task_tracking_by_end AS (
+                SELECT
+                       id,
+                       date,
+                       stage_id,
+                       1 as count,
+                       hours
+                  FROM project_task_tracking
+            UNION
+                SELECT
+                       id,
+                       date,
+                       LAG(stage_id) OVER (PARTITION BY id ORDER BY sequence) AS stage_id,
+                       -1 as count,
+                       hours * -1
+                FROM project_task_tracking
+        )
+        SELECT ptt.id,
+               ptt.date,
+               ptt.stage_id,
+               ptt.count as __count,
+               ptt.hours as allocated_hours,
+               CASE WHEN t.state = '1_done' THEN true ELSE false END as is_done,
+               CASE WHEN t.state = '1_canceled' THEN true ELSE false END as is_canceled,
+               CASE WHEN t.state NOT IN ('1_done', '1_canceled') THEN true ELSE false END as is_open,
+               t.project_id
+        FROM project_task_tracking_by_end ptt
+        JOIN project_task t ON t.id = ptt.id
+         WHERE ptt.stage_id IS NOT NULL
+      ORDER BY ptt.id, ptt.stage_id, ptt.date
+      )""", task_query_subselect=project_task_query.subselect())
 
-    def init(self):
-        query = """
-WITH all_moves_stage_task AS (
-    -- Here we compute all previous stage in tracking values
-    -- We're missing the last reached stage
-    -- And the tasks without any stage change (which, by definition, are at the last stage)
-    SELECT pt.project_id,
-           pt.id as task_id,
-           pt.display_project_id,
-           COALESCE(LAG(mm.date) OVER (PARTITION BY mm.res_id ORDER BY mm.id), pt.create_date) as date_begin,
-           mm.date as date_end,
-           mtv.old_value_integer as stage_id,
-           pt.date_assign,
-           pt.date_deadline,
-           pt.partner_id
-      FROM project_task pt
-      JOIN mail_message mm ON mm.res_id = pt.id
-                          AND mm.message_type = 'notification'
-                          AND mm.model = 'project.task'
-      JOIN mail_tracking_value mtv ON mm.id = mtv.mail_message_id
-      JOIN ir_model_fields imf ON mtv.field = imf.id
-                              AND imf.model = 'project.task'
-                              AND imf.name = 'stage_id'
-      JOIN project_task_type_rel pttr ON pttr.type_id = mtv.old_value_integer
-                              AND pttr.project_id = pt.project_id
-     WHERE pt.active
+        # hardcode 'project_task_burndown_chart_report' as the query above
+        # (with its own parameters)
+        main_query._joins['project_task_burndown_chart_report'] = (SQL(), burndown_chart_sql, SQL())
 
-    --We compute the last reached stage
-    UNION ALL
+        return main_query
 
-    SELECT pt.project_id,
-           pt.id as task_id,
-           pt.display_project_id,
-           COALESCE(md.date, pt.create_date) as date_begin,
-           (CURRENT_DATE + interval '1 month')::date as date_end,
-           pt.stage_id,
-           pt.date_assign,
-           pt.date_deadline,
-           pt.partner_id
-      FROM project_task pt
-      LEFT JOIN LATERAL (SELECT mm.date
-                      FROM mail_message mm
-                      JOIN mail_tracking_value mtv ON mm.id = mtv.mail_message_id
-                      JOIN ir_model_fields imf ON mtv.field = imf.id
-                                              AND imf.model = 'project.task'
-                                              AND imf.name = 'stage_id'
-                     WHERE mm.res_id = pt.id
-                       AND mm.message_type = 'notification'
-                       AND mm.model = 'project.task'
-                  ORDER BY mm.id DESC
-                     FETCH FIRST ROW ONLY) md ON TRUE
-     WHERE pt.active
-)
-SELECT (task_id*10^7 + 10^6 + to_char(d, 'YYMMDD')::integer)::bigint as id,
-       project_id,
-       task_id,
-       display_project_id,
-       stage_id,
-       d as date,
-       date_assign,
-       date_deadline,
-       partner_id,
-       'day' AS date_group_by,
-       1 AS nb_tasks
-  FROM all_moves_stage_task t
-  JOIN LATERAL generate_series(t.date_begin, t.date_end-interval '1 day', '1 day') d ON TRUE
+    @api.model
+    def _validate_group_by(self, groupby):
+        """ Check that the both `date` and `stage_id` are part of `group_by`, otherwise raise a `UserError`.
 
-UNION ALL
-
-SELECT (task_id*10^7 + 2*10^6 + to_char(d, 'YYMMDD')::integer)::bigint as id,
-       project_id,
-       task_id,
-       display_project_id,
-       stage_id,
-       date_trunc('week', d) as date,
-       date_assign,
-       date_deadline,
-       partner_id,
-       'week' AS date_group_by,
-       1 AS nb_tasks
-  FROM all_moves_stage_task t
-  JOIN LATERAL generate_series(t.date_begin, t.date_end, '1 week') d ON TRUE
- WHERE date_trunc('week', t.date_begin) <= date_trunc('week', d)
-   AND date_trunc('week', t.date_end) > date_trunc('week', d)
-
-UNION ALL
-
-SELECT (task_id*10^7 + 3*10^6 + to_char(d, 'YYMMDD')::integer)::bigint as id,
-       project_id,
-       task_id,
-       display_project_id,
-       stage_id,
-       date_trunc('month', d) as date,
-       date_assign,
-       date_deadline,
-       partner_id,
-       'month' AS date_group_by,
-       1 AS nb_tasks
-  FROM all_moves_stage_task t
-  JOIN LATERAL generate_series(t.date_begin, t.date_end, '1 month') d ON TRUE
- WHERE date_trunc('month', t.date_begin) <= date_trunc('month', d)
-   AND date_trunc('month', t.date_end) > date_trunc('month', d)
-
-UNION ALL
-
-SELECT (task_id*10^7 + 4*10^6 + to_char(d, 'YYMMDD')::integer)::bigint as id,
-       project_id,
-       task_id,
-       display_project_id,
-       stage_id,
-       date_trunc('quarter', d) as date,
-       date_assign,
-       date_deadline,
-       partner_id,
-       'quarter' AS date_group_by,
-       1 AS nb_tasks
-  FROM all_moves_stage_task t
-  JOIN LATERAL generate_series(t.date_begin, t.date_end, '3 month') d ON TRUE
- WHERE date_trunc('quarter', t.date_begin) <= date_trunc('quarter', d)
-   AND date_trunc('quarter', t.date_end) > date_trunc('quarter', d)
-
-UNION ALL
-
-SELECT (task_id*10^7 + 5*10^6 + to_char(d, 'YYMMDD')::integer)::bigint as id,
-       project_id,
-       task_id,
-       display_project_id,
-       stage_id,
-       date_trunc('year', d) as date,
-       date_assign,
-       date_deadline,
-       partner_id,
-       'year' AS date_group_by,
-       1 AS nb_tasks
-  FROM all_moves_stage_task t
-  JOIN LATERAL generate_series(t.date_begin, t.date_end, '1 year') d ON TRUE
- WHERE date_trunc('year', t.date_begin) <= date_trunc('year', d)
-   AND date_trunc('year', t.date_end) > date_trunc('year', d)
+        :param groupby: List of group by fields.
         """
 
-        tools.drop_view_if_exists(self.env.cr, self._table)
-        self.env.cr.execute(
-            sql.SQL("CREATE or REPLACE VIEW {} as ({})").format(
-                sql.Identifier(self._table),
-                sql.SQL(query)
-            )
+        stage_in_groupby = False
+        date_in_groupby = False
+        for gb in groupby:
+            if gb.startswith('date'):
+                date_in_groupby = True
+            elif gb == 'stage_id':
+                stage_in_groupby = True
+
+        if not date_in_groupby or not stage_in_groupby:
+            raise UserError(_('The view must be grouped by date and by Stage - Burndown chart'))
+
+    @api.model
+    def _determine_domains(self, domain):
+        """ Compute two separated domain from the provided one:
+        * A domain that only contains fields that are specific to `project.task.burndown.chart.report`
+        * A domain that only contains fields that are specific to `project.task`
+
+        See `filter_map_domain` for more details on the new domains.
+
+        :param domain: The domain that has been passed to the read_group.
+        :return: A tuple containing the non `project.task` specific domain and the `project.task` specific domain.
+        """
+        burndown_chart_specific_fields = list(set(self._fields) - set(self.task_specific_fields))
+        task_specific_domain = filter_map_domain(
+            domain,
+            lambda condition: (
+                None
+                if condition.field_expr in burndown_chart_specific_fields
+                else condition
+            ),
+        )
+        non_task_specific_domain = filter_map_domain(
+            domain,
+            lambda condition: (
+                None
+                if condition.field_expr in self.task_specific_fields
+                else condition
+            ),
+        )
+        return non_task_specific_domain, task_specific_domain
+
+    def _read_group_select(self, table, aggregate_spec):
+        if aggregate_spec == '__count':
+            return SQL("SUM(%s)", SQL.identifier(self._table, '__count'))
+        return super()._read_group_select(table, aggregate_spec)
+
+    def _read_group(self, domain, groupby=(), aggregates=(), having=(), offset=0, limit=None, order=None):
+        self._validate_group_by(groupby)
+
+        return super()._read_group(
+            domain=domain, groupby=groupby, aggregates=aggregates,
+            having=having, offset=offset, limit=limit, order=order,
         )

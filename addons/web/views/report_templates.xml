@@ -13,18 +13,20 @@
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="initial-scale=1"/>
-                <title><t t-esc="title or 'Odoo Report'"/></title>
-                <t t-call-assets="web.report_assets_common" t-js="false"/>
-                <!--The following is kind of a hack-->
-                <!--in an iframe, we don't want the session to perform qweb_templates rpc-->
+                <title><t t-out="title or 'Odoo Report'"/></title>
+                <t t-call-assets="web.report_assets_common" t-autoprefix="true"/>
+                <!-- Temporary code: only used to maintain CSS for legacy HTML reports (full width...) -->
+                <!-- Should be removed once the reports are fully converted. -->
                 <script type="text/javascript">
-                    window.odoo = {};
-                    window.odoo.__session_info__ = {is_report: true};
+                    document.addEventListener('DOMContentLoaded', () =&gt; {
+                        if (window.self !== window.top) {
+                            document.body.classList.add("o_in_iframe", "container-fluid");
+                            document.body.classList.remove("container");
+                        }
+                    });
                 </script>
-                <t t-call-assets="web.assets_common" t-css="false"/>
-                <t t-call-assets="web.report_assets_common" t-css="false"/>
             </head>
-            <body t-att-class="'container' if not full_width else 'container-fluid'">
+            <body t-attf-class="o_body_html {{'container' if not full_width else 'container-fluid'}} overflow-x-hidden" t-att-dir="env['res.lang']._get_data(code=lang or env.user.lang).direction or 'ltr'">
                 <div id="wrapwrap">
                     <main>
                         <t t-out="0"/>
@@ -45,9 +47,8 @@
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="initial-scale=1"/>
-                <title><t t-esc="title or 'Odoo Report'"/></title>
+                <title><t t-out="title or 'Odoo Report'"/></title>
                 <t t-call-assets="web.report_assets_common" t-js="false"/>
-                <t t-call-assets="web.assets_common" t-css="false"/>
                 <style>
                     <t t-out="preview_css"/>
 
@@ -57,46 +58,34 @@
                         complicated to have an almost exact replica of the pdf report.
                         This changes down here are hacks to make the preview look as good as possible.
                     **/
-
-                    /** The footers are not at the bottom of the page, so we push them down. **/
-                    .o_background_footer  {
-                        margin-top: 295px !important;
-                        font-size: 0.8rem
-                    }
-                    .o_standard_footer {
-                        margin-top: 200px !important;
-                        font-size: 0.8rem
-                    }
-                    .o_boxed_footer {
-                         margin-top: 270px !important;
-                         font-size: 0.8rem
-                    }
-                    .o_clean_footer {
-                         margin-top: 175px !important;
-                         font-size: 0.8rem
+                    .article {
+                        z-index: -2;
                     }
 
-                    /** Avoid image overflowing and creating a scrollbar **/
-                    .o_background_header {
-                        min-width: initial !important;
+                    .loading-spinner {
+                        position: absolute;
+                        top: 50%;
+                        left: 50%;
+                        transform: translate(-50%, -50%);
+                        border-top: 8px solid #e3e3e3;
+                        border-radius: 50%;
+                        width: 60px;
+                        height: 60px;
+                        animation: spin 1s linear infinite;
                     }
 
-                    /** This rule is overridden in web/report.scss to hack around whtml2pdf
-                        Simply set it to its default value so it works properly in preview **/
-                    .col-auto{
-                        -webkit-box-flex: 0 !important;
-                        -webkit-flex: 0 0 auto !important;
-                        flex: 0 0 auto !important;
-                        width: auto !important;
-                        max-width: 100% !important;
+                    @keyframes spin {
+                        0% { transform: rotate(0deg); }
+                        100% { transform: rotate(360deg); }
                     }
-
                 </style>
             </head>
-            <body t-att-class="'container' if not full_width else 'container-fluid'" style="overflow:hidden">
-                <div id="wrapwrap">
-                        <t t-out="0"/>
+            <body class="o_body_html container-fluid" style="overflow:hidden" t-att-dir="env['res.lang']._get_data(code=lang or env.user.lang).direction or 'ltr'">
+                <!-- display a spinner instead of the iframe content until the stylesheet is loaded -->
+                <div id="wrapwrap" class="d-block d-flex flex-column h-100" style="display:none;">
+                    <t t-out="0"/>
                 </div>
+                <div class="loading-spinner d-none"/>
             </body>
         </html>
     </template>
@@ -109,7 +98,6 @@
     </template>
 
     <template id="html_preview_container">
-        <t t-set="body_classname" t-value="'container'"/>
         <t t-call="web.report_preview_layout">
             <t t-out="0"/>
         </t>
@@ -117,127 +105,182 @@
 
 
     <template id="report_invoice_wizard_preview">
+        <t t-set="is_preview" t-value="True"/>
         <t t-call="web.html_preview_container">
-           <t t-call="web.external_layout">
-                   <div class="pt-5">
-                       <div class="address row">
-                           <div name="address" class="col-5" style="margin-left: auto">
-                               <address>
-                                   <address class="mb-0" itemscope="itemscope"
-                                            itemtype="http://schema.org/Organization">
-                                       <div>
-                                           <span itemprop="name">Deco Addict</span>
-                                       </div>
-                                       <div itemprop="address" itemscope="itemscope"
-                                            itemtype="http://schema.org/PostalAddress">
-                                           <div class="d-flex align-items-baseline">
-                                               <span class="w-100 o_force_ltr" itemprop="streetAddress">77 Santa Barbara
-                                                   Rd<br/>Pleasant Hill CA 94523<br/>United States</span>
-                                           </div>
-                                       </div>
-                                   </address>
-                               </address>
-                           </div>
-                       </div>
-                   </div>
-                   <div class="page">
-                       <h2>
-                           <span>Invoice</span>
-                           <span>INV/2020/07/0003</span>
-                       </h2>
-                       <div id="informations" class="row mt32 mb32">
-                           <div class="col-auto mw-100 mb-2" name="invoice_date">
-                               <strong>Invoice Date:</strong>
-                               <p class="m-0">07/08/2020</p>
-                           </div>
-                           <div class="col-auto mw-100 mb-2" name="due_date">
-                               <strong>Due Date:</strong>
-                               <p class="m-0">08/07/2020</p>
-                           </div>
-                       </div>
-                       <table class="table table-sm o_main_table" name="invoice_line_table">
-                           <thead>
-                               <tr>
-                                   <th name="th_description" class="text-left"><span>Description</span></th>
-                                   <th name="th_quantity" class="text-right"><span>Quantity</span></th>
-                                   <th name="th_priceunit" class="text-right d-md-table-cell"><span>Unit Price</span></th>
-                                   <th name="th_taxes" class="text-left d-md-table-cell"><span>Taxes</span></th>
-                                   <th name="th_subtotal" class="text-right">
-                                       <span>Amount</span>
-                                   </th>
-                               </tr>
-                           </thead>
-                           <tbody class="invoice_tbody">
-                               <tr>
-                                   <td name="account_invoice_line_name"><span>[FURN_8999] Three-Seat Sofa<br/>
-                                       Three Seater Sofa with Lounger in Steel Grey Colour</span></td>
-                                   <td class="text-right">
-                                       <span>5.000</span>
-                                   </td>
-                                   <td class="text-right d-md-table-cell">
-                                       <span class="text-nowrap">1,500.00</span>
-                                   </td>
-                                   <td class="text-left d-md-table-cell">
-                                       <span id="line_tax_ids">15.00%</span>
-                                   </td>
-                                   <td class="text-right o_price_total">
-                                       <span class="text-nowrap">$ <span class="oe_currency_value">7,500.00</span></span>
-                                   </td>
-                               </tr>
-                               <tr>
-                                   <td name="account_invoice_line_name"><span>[FURN_8220] Four Person Desk<br/>
-                                       Four person modern office workstation</span></td>
-                                   <td class="text-right">
-                                       <span>5.000</span>
-                                   </td>
-                                   <td class="text-right d-md-table-cell">
-                                       <span class="text-nowrap">2,350.00</span>
-                                   </td>
-                                   <td class="text-left d-md-table-cell">
-                                       <span id="line_tax_ids">15.00%</span>
-                                   </td>
-                                   <td class="text-right o_price_total">
-                                       <span class="text-nowrap">$ <span class="oe_currency_value">11,750.00</span></span>
-                                   </td>
-                               </tr>
-                           </tbody>
-                       </table>
-                       <div class="clearfix">
-                           <div id="total" class="row">
-                               <div class="col-7 ml-auto">
-                                   <table class="table table-sm" style="page-break-inside: avoid; position:relative;">
-                                       <tbody><tr class="border-black o_subtotal" style="">
-                                           <td><strong>Subtotal</strong></td>
-                                           <td class="text-right">
-                                               <span>$ <span class="oe_currency_value">19,250.00</span></span>
-                                           </td>
-                                       </tr>
-                                           <tr style="">
-                                               <td><span class="text-nowrap">Tax 15%</span></td>
-                                               <td class="text-right o_price_total">
-                                                   <span class="text-nowrap">$ 2,887.50</span>
-                                               </td>
-                                           </tr>
-                                           <tr class="border-black o_total">
-                                               <td><strong>Total</strong></td>
-                                               <td class="text-right">
-                                                   <span class="text-nowrap">$ <span class="oe_currency_value">
-                                                       22,137.50</span></span>
-                                               </td>
-                                           </tr>
-                                       </tbody></table>
-                               </div>
-                           </div>
-                       </div>
-                       <p>
-                           Please use the following communication for your payment : <b><span>
-                           INV/2020/07/0003</span></b>
-                       </p>
-                       <p name="payment_term">
-                           <span>Payment terms: 30 Days</span>
-                       </p>
-                   </div>
-           </t>
+            <t t-set="address">
+                <address class="mb-0" itemscope="itemscope"
+                        itemtype="http://schema.org/Organization">
+                    <div>
+                        <span itemprop="name">Acme Corporation</span>
+                    </div>
+                    <div itemprop="address" itemscope="itemscope"
+                        itemtype="http://schema.org/PostalAddress">
+                        <div class="d-flex align-items-baseline">
+                            <span class="w-100 o_force_ltr" itemprop="streetAddress">77 Santa Barbara
+                                Rd<br/>Pleasant Hill CA 94523<br/>United States</span>
+                        </div>
+                    </div>
+                </address>
+            </t>
+            <t t-set="layout_document_title">
+                <span>Invoice</span>
+                <span>INV/2023/00003</span>
+            </t>
+            <t
+                t-call="web.external_layout"
+                address="address"
+                layout_document_title="layout_document_title"
+            >
+                <div class="page">
+                    <div id="informations" class="row mb-4">
+                        <div class="col" name="invoice_date">
+                            <strong>Invoice Date</strong>
+                            <div>07/08/2020</div>
+                        </div>
+                        <div class="col" name="due_date">
+                            <strong>Due Date</strong>
+                            <div>08/07/2020</div>
+                        </div>
+                    </div>
+                    <table class="o_has_total_table table o_main_table table-borderless" name="invoice_line_table">
+                        <thead>
+                            <tr>
+                                <th name="th_description" class="text-start"><span>Description</span></th>
+                                <th name="th_quantity" class="text-end"><span>Quantity</span></th>
+                                <th name="th_priceunit" class="text-end d-md-table-cell text-nowrap"><span>Unit Price</span></th>
+                                <th name="th_taxes" class="text-end d-md-table-cell"><span>Taxes</span></th>
+                                <th name="th_subtotal" class="text-end">
+                                    <span>Amount</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody class="invoice_tbody">
+                            <tr>
+                                <td class="w-100" name="account_invoice_line_name">
+                                    <span>
+                                        [FURN_8999] Three-Seat Sofa<br/>
+                                        Three Seater Sofa with Lounger in Steel Grey Colour
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <span>5.00</span>
+                                </td>
+                                <td class="text-end d-md-table-cell">
+                                    <span class="text-nowrap">1,500.00</span>
+                                </td>
+                                <td class="text-end d-md-table-cell">
+                                    <span id="line_tax_ids">15%</span>
+                                </td>
+                                <td class="text-end o_price_total">
+                                    <span class="text-nowrap">$ <span class="oe_currency_value">7,500.00</span></span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td name="account_invoice_line_name"><span>[FURN_8220] Four Person Desk<br/>
+                                    Four person modern office workstation</span></td>
+                                <td class="text-end">
+                                    <span>5.00</span>
+                                </td>
+                                <td class="text-end d-md-table-cell">
+                                    <span class="text-nowrap">2,350.00</span>
+                                </td>
+                                <td class="text-end d-md-table-cell">
+                                    <span id="line_tax_ids">15%</span>
+                                </td>
+                                <td class="text-end o_price_total">
+                                    <span class="text-nowrap">$ <span class="oe_currency_value">11,750.00</span></span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="w-100" name="account_invoice_line_name">
+                                    <span>
+                                        [FURN_7777] Office Chair<br/>
+                                        Comfortable yellow chair for daily work
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <span>20.00</span>
+                                </td>
+                                <td class="text-end">
+                                    <span class="text-nowrap">70.00</span>
+                                </td>
+                                <td class="text-end">
+                                    <span id="line_tax_ids">15%</span>
+                                </td>
+                                <td class="o_price_total text-end">
+                                    <span class="text-nowrap">$ <span class="oe_currency_value">1,400.00</span></span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="w-100" name="account_invoice_line_name">
+                                    <span>
+                                        Chair floor protection<br/>
+                                        Office chairs can harm your floor: protect it
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <span>20.00</span>
+                                </td>
+                                <td class="text-end">
+                                    <span class="text-nowrap">12.00</span>
+                                </td>
+                                <td class="text-end">
+                                    <span id="line_tax_ids">15%</span>
+                                </td>
+                                <td class="o_price_total text-end">
+                                    <span class="text-nowrap">$ <span class="oe_currency_value">240.00</span></span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div id="right-elements" class="float-end ms-auto">
+                        <div id="total" class="clearfix row mt-n3">
+                            <div class="ms-auto">
+                                <table class="o_total_table table table-borderless">
+                                    <tbody>
+                                        <tr class="o_subtotal">
+                                            <td>
+                                                <strong>Untaxed Amount</strong>
+                                            </td>
+                                            <td class="text-end">
+                                                <span>$ <span class="oe_currency_value">24,090.00</span></span>
+                                            </td>
+                                        </tr>
+                                        <tr class="o_taxes">
+                                            <td>
+                                                <span class="text-nowrap">Tax 15%</span>
+                                            </td>
+                                            <td class="text-end o_price_total">
+                                                <span class="text-nowrap">$ 3,613.50</span>
+                                            </td>
+                                        </tr>
+                                        <tr class="o_total">
+                                            <td>
+                                                <strong>Total</strong>
+                                            </td>
+                                            <td class="text-end">
+                                                <strong class="text-nowrap">
+                                                    $ <span class="oe_currency_value">27,703.50</span>
+                                                </strong>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="payment_term" class="mt-4">
+                        <div class="mb-3">
+                            <p name="payment_term">
+                                <span>Payment terms: 30 Days</span>
+                            </p>
+                            <p name="payment_communication">
+                                Payment Communication: <b><span>INV/2023/00003</span></b>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </t>
         </t>
     </template>
 
@@ -246,8 +289,8 @@
         <html style="height: 0;">
             <head>
                 <base t-att-href="base_url"/>
-                <t t-call-assets="web.report_assets_pdf" t-js="false"/>
-                <t t-call-assets="web.report_assets_common" t-js="false"/>
+                <t t-call-assets="web.report_assets_pdf" t-js="false" t-autoprefix="true"/>
+                <t t-call-assets="web.report_assets_common" t-js="false" t-autoprefix="true"/>
                 <t t-call-assets="web.report_assets_pdf" t-css="false"/>
                 <meta charset="utf-8"/>
                 <script t-if="subst">
@@ -282,7 +325,7 @@
                     }
                 </script>
             </head>
-            <body class="container" t-att-data-report-id="report_xml_id" t-att-onload="subst and 'subst()'" style="overflow:hidden">
+            <body t-attf-class="o_body_pdf {{env['ir.actions.report'].get_paperformat_by_xmlid(report_xml_id).css_margins and 'o_css_margins'}} container overflow-hidden" t-att-data-report-id="report_xml_id" t-att-onload="subst and 'subst()'" t-att-dir="env['res.lang']._get_data(code=lang or env.user.lang).direction or 'ltr'">
                 <t t-out="body"/>
             </body>
         </html>
@@ -291,210 +334,451 @@
     <!-- External layouts styles -->
 
     <template id="address_layout">
-        <t t-set="colclass" t-value="('col-sm-5' if report_type == 'html' else 'col-5') + ' ml-auto'"/>
-        <t t-if="address">
-            <div class="address row">
-                <t t-if="information_block">
-                    <t t-set="colclass" t-value="'col-5 offset-1'"/>
-                    <div name="information_block" class="col-6">
-                        <t t-out="information_block"/>
+        <t t-set="colclass" t-value="('col-sm-5' if report_type == 'html' else 'col-5') + ' ms-auto'"/>
+        <div t-if="address" t-attf-class="address row {{custom_address_spacing or 'mb-4'}}" title="This block is not always present depending on the printed document.">
+            <t t-if="information_block">
+                <t t-set="colclass" t-value="'col-5' + ('' if custom_layout_address else ' offset-1')"/>
+                <t t-set="information_block_content">
+                    <div name="information_block" t-att-class="'col-6' + (' offset-1' if custom_layout_address else '')">
+                        <t t-out="information_block or None">
+                            <div class="bg-light border-1 rounded h-100 d-flex flex-column align-items-center justify-content-center p-4 opacity-75 text-muted text-center">
+                                <strong>Information block</strong>
+                                <div>Usually contains a source address or a complementary address.</div>
+                            </div>
+                        </t>
                     </div>
                 </t>
-                <div name="address" t-att-class="colclass">
-                    <t t-esc="address"/>
-                </div>
-            </div>
-        </t>
-    </template>
+            </t>
 
-    <template id="external_layout_striped">
-        <div t-attf-class="o_company_#{company.id}_layout header" t-att-style="report_header_style">
-            <div class="o_background_header">
-            <div class="float-right">
-                <h3 class="mt0 text-right" t-field="company.report_header"/>
-            </div>
-            <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" class="float-left" alt="Logo"/>
-            <div class="float-left company_address">
-                <ul class="list-unstyled" t-if="company.company_details or forced_vat">
-                    <li t-if="company.company_details"> <t t-esc="company.company_details"/></li>
-                    <li t-if="forced_vat">
-                        <t t-esc="company.country_id.vat_label or 'Tax ID'"/>:
-                        <span t-esc="forced_vat"/>
-                    </li>
-                </ul>
-            </div>
-            <div class="clearfix mb8"/>
-            </div>
-        </div>
+            <t t-if="not custom_layout_address" t-out="information_block_content"/>
 
-        <div t-attf-class="o_company_#{company.id}_layout article o_report_layout_striped {{  'o_layout_background' if company.layout_background in ['Geometric', 'Custom']  else  '' }}" t-attf-style="background-image: url({{ 'data:image/png;base64,%s' % company.layout_background_image.decode('utf-8') if company.layout_background_image and company.layout_background == 'Custom' else '/base/static/img/bg_background_template.jpg' if company.layout_background == 'Geometric' else ''}});" t-att-data-oe-model="o and o._name" t-att-data-oe-id="o and o.id" t-att-data-oe-lang="o and o.env.context.get('lang')">
-            <t t-call="web.address_layout"/>
-            <t t-out="0"/>
-        </div>
-
-        <div t-attf-class="o_company_#{company.id}_layout footer o_background_footer">
-            <div class="text-center">
-                <ul class="list-inline">
-                    <div t-field="company.report_footer"/>
-                </ul>
-                <div t-if="report_type == 'pdf'" class="text-muted">
-                    Page:
-                    <span class="page"/>
-                    of
-                    <span class="topage"/>
-                </div>
-                <div t-if="report_type == 'pdf' and display_name_in_footer" class="text-muted">
-                    <span t-field="o.name"/>
-                </div>
-            </div>
-        </div>
-    </template>
-
-    <template id="external_layout_boxed">
-        <div t-attf-class="header o_company_#{company.id}_layout" t-att-style="report_header_style">
-            <div class="o_boxed_header">
-            <div class="row mb8">
-                <div class="col-6">
-                    <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
-                </div>
-                <div class="col-6 text-right mb4">
-                    <h4 class="mt0" t-field="company.report_header"/>
-                    <div name="company_address" class="float-right mb4">
-                        <ul class="list-unstyled" t-if="company.company_details or forced_vat">
-                            <li t-if="company.company_details"> <t t-esc="company.company_details"/></li>
-                            <li t-if="forced_vat">
-                                <t t-esc="company.country_id.vat_label or 'Tax ID'"/>:
-                                <span t-esc="forced_vat"/>
-                            </li>
-                        </ul>
+            <div name="address" t-att-class="not custom_layout_address and colclass or information_block and colclass">
+                <t t-out="address or None">
+                    <div class="bg-light border-1 rounded h-100 d-flex flex-column align-items-center justify-content-center p-4 opacity-75 text-muted text-center">
+                        <strong>Address block</strong>
+                        <div>Usually contains the address of the document's recipient.</div>
                     </div>
-                </div>
+                </t>
             </div>
-            </div>
-        </div>
 
-        <div t-attf-class="article o_report_layout_boxed o_company_#{company.id}_layout {{  'o_layout_background' if company.layout_background in ['Geometric', 'Custom']  else  '' }}" t-attf-style="background-image: url({{ 'data:image/png;base64,%s' % company.layout_background_image.decode('utf-8') if company.layout_background_image and company.layout_background == 'Custom' else '/base/static/img/bg_background_template.jpg' if company.layout_background == 'Geometric' else ''}});" t-att-data-oe-model="o and o._name" t-att-data-oe-id="o and o.id" t-att-data-oe-lang="o and o.env.context.get('lang')">
-            <div class="pt-5">
-                <!-- This div ensures that the address is not cropped by the header. -->
-                <t t-call="web.address_layout"/>
-            </div>
-            <t t-out="0"/>
+            <t t-if="custom_layout_address" t-out="information_block_content"/>
         </div>
+        <div class="oe_structure" t-else=""></div>
+    </template>
 
-        <div t-attf-class="footer o_boxed_footer o_company_#{company.id}_layout">
-            <div class="text-center">
-                <div t-field="company.report_footer"/>
-                <div t-if="report_type == 'pdf'">
-                    Page: <span class="page"/> / <span class="topage"/>
-                </div>
-                <div t-if="report_type == 'pdf' and display_name_in_footer" class="text-muted">
-                    <span t-field="o.name"/>
-                </div>
-            </div>
+    <template id="company_address_list">
+        <ul class="list-unstyled" name="company_address_list">
+            <li t-if="company.is_company_details_empty">
+                <span t-field="company.partner_id" t-options='{"widget": "contact", "fields": ["address", "name"], "no_marker": true}'>
+                    <div class="bg-light border-1 rounded h-100 d-flex flex-column align-items-center justify-content-center p-4 w-100 opacity-75 text-muted text-center">
+                        <strong>Company address block</strong>
+                        <div>Contains the company address.</div>
+                    </div>
+                </span>
+            </li>
+            <li t-else="">
+                <span t-field="company.company_details">
+                    <div class="bg-light border-1 rounded h-100 d-flex flex-column align-items-center justify-content-center p-4 w-100 opacity-75 text-muted text-center">
+                        <strong>Company details block</strong>
+                        <div>Contains the company details.</div>
+                    </div>
+                </span>
+            </li>
+            <li t-if="not forced_vat">
+                <t t-if="company.vat">
+                    <span t-field="company.country_id.vat_label">Tax ID</span>:
+                    <span t-out="company.vat">US12345671</span>
+                </t>
+            </li>
+            <li t-else="">
+                <span t-field="company.country_id.vat_label">Tax ID</span>:
+                <span t-out="forced_vat">US12345671</span>
+            </li>
+        </ul>
+    </template>
+
+    <template id="external_layout_footer_content">
+        <div t-attf-class="o_footer_content {{footer_content_classes}}">
+            <table class="table-borderless w-100">
+                <t t-set="footer_additionnal_content">
+                    <strong
+                        t-if="not is_html_empty(company.report_header) and is_tagline_footer"
+                        t-field="company.report_header"
+                        class="o_company_tagline"
+                        t-attf-class="{{is_centered_footer and 'w-100' or 'text-nowrap'}}"
+                    >
+                        Company tagline
+                    </strong>
+                    <div t-if="report_type == 'pdf' and display_name_in_footer" t-out="o.name">(document name)</div>
+                </t>
+                <t t-set="footer_pager">
+                    <div t-if="report_type == 'pdf'" class="o_footer_pager o_footer_pager_pdf text-nowrap text-muted">Page <span class="page"/> / <span class="topage"/></div>
+                    <div t-if="is_preview" class="o_footer_pager text-nowrap text-muted">Page 1 / 1</div>
+                </t>
+                <tr>
+                    <td class="o_footer_content_text align-top" t-att-rowspan="not is_centered_footer and 2">
+                        <div t-field="company.report_footer"/>
+                    </td>
+                    <td t-if="not is_centered_footer" class="align-top text-end ps-3">
+                        <t t-out="footer_additionnal_content"/>
+                    </td>
+                </tr>
+                <tr t-if="not hide_footer_pager and not is_centered_footer and (is_preview or report_type == 'pdf')">
+                    <td class="align-bottom text-end ps-3">
+                        <t t-out="footer_pager"/>
+                    </td>
+                </tr>
+                <tr t-elif="is_centered_footer">
+                    <td class="align-top text-center">
+                        <t t-out="footer_additionnal_content"/>
+                        <t t-if="not hide_footer_pager">
+                            <t t-out="footer_pager"/>
+                        </t>
+                    </td>
+                </tr>
+            </table>
         </div>
     </template>
 
-    <template id="external_layout_bold">
-        <div t-attf-class="header o_company_#{company.id}_layout" t-att-style="report_header_style">
-            <div class="o_clean_header">
-            <div class="row">
-                <div class="col-6">
-                    <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
-                </div>
-                <div class="col-5 offset-1" name="company_address">
-                    <ul class="list-unstyled">
-                        <strong><li t-if="company.name"><span t-field="company.name"/></li></strong>
-                        <li t-if="forced_vat or company.vat">
-                            <t t-esc="company.country_id.vat_label or 'Tax ID'"/>:
-                            <span t-if="forced_vat" t-esc="forced_vat"/>
-                            <span t-else="" t-field="company.vat"/>
-                        </li>
-                        <li t-if="company.phone">Tel: <span class="o_force_ltr" t-field="company.phone"/></li>
-                        <li t-if="company.email"><span t-field="company.email"/></li>
-                        <li t-if="company.website"><span t-field="company.website"/></li>
-                    </ul>
-                </div>
-            </div>
-            </div>
-        </div>
+    <template id="external_layout_body">
+        <t
+            t-set="external_layout_body_style_classes"
+            t-value="
+                company.report_tables_id == 'light' and 'o_report_layout_standard o_table_standard' or
+                company.report_tables_id == 'bold' and 'o_report_layout_bold o_table_bold' or
+                company.report_tables_id == 'boxed' and 'o_report_layout_boxed o_table_boxed' or
+                company.report_tables_id == 'striped' and 'o_report_layout_striped o_table_striped' or
+                company.report_tables_id == 'bubble' and 'o_report_layout_bubble o_table_boxed-rounded' or
+                company.report_tables_id == 'column' and 'o_report_layout_column o_table_column' or
+                company.report_tables_id == 'compact' and 'o_report_layout_compact o_table_compact' or ''
+            "
+        />
+        <div
+            t-attf-class="o_company_#{company.id}_layout article {{external_layout_body_style_classes}} {{snail_mail_compatible and 'o_snail_mail' or ''}}"
+            t-att-data-oe-model="o and o._name"
+            t-att-data-oe-id="o and o.id"
+            t-att-data-oe-lang="o and o.env.context.get('lang')"
+        >
+            <t t-if="customized_address_layout" t-out="customized_address_layout"/>
+            <t t-elif="not hide_recipient_address" t-call="web.address_layout"/>
 
-        <div t-attf-class="article o_report_layout_bold o_company_#{company.id}_layout {{  'o_layout_background' if company.layout_background in ['Geometric', 'Custom']  else  '' }}" t-attf-style="background-image: url({{ 'data:image/png;base64,%s' % company.layout_background_image.decode('utf-8') if company.layout_background_image and company.layout_background == 'Custom' else ('/base/static/img/bg_background_template.jpg' if company.layout_background == 'Geometric' else '') }});" t-att-data-oe-model="o and o._name" t-att-data-oe-id="o and o.id" t-att-data-oe-lang="o and o.env.context.get('lang')">
-            <t t-call="web.address_layout"/>
+            <!-- Required for multiple invoice sending, the heading tag in the
+                body is used to identify invoices -->
+            <h3 t-if="report_type == 'pdf'" t-out="layout_document_title or ' '" class="opacity-0 mb-0 h-0"/>
+            <h2 t-if="not hide_title" t-out="layout_document_title"/>
             <t t-out="0"/>
-        </div>
-
-        <div t-attf-class="footer o_clean_footer o_company_#{company.id}_layout">
-            <div class="row">
-                <div class="col-4">
-                    <span t-field="company.report_footer"/>
-                </div>
-                <div class="col-4">
-                    <span t-if="company.company_details" t-field="company.company_details"/>
-                </div>
-                <div class="col-3">
-                    <h5 class="mt0 mb0" t-field="company.report_header"/>
-                </div>
-                <div class="col-1">
-                    <ul t-if="report_type == 'pdf'" class="list-inline pagenumber float-right text-center">
-                        <li class="list-inline-item"><strong><span class="page"/></strong></li>
-                    </ul>
-                </div>
-            </div>
         </div>
     </template>
 
     <template id="external_layout_standard">
-        <div t-attf-class="header o_company_#{company.id}_layout" t-att-style="report_header_style">
-            <div class="row">
-                <div class="col-3 mb4">
-                    <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" style="max-height: 45px;" alt="Logo"/>
-                </div>
-                <div class="col-9 text-right" style="margin-top:22px;" t-field="company.report_header" name="moto"/>
-            </div>
-            <div t-if="company.logo or company.report_header" class="row zero_min_height">
-                <div class="col-12">
-                    <div style="border-bottom: 1px solid black;"/>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-6" name="company_address">
-                    <ul class="list-unstyled" t-if="company.company_details or forced_vat">
-                        <li t-if="company.company_details"> <t t-esc="company.company_details"/></li>
-                        <li t-if="forced_vat">
-                            <t t-esc="company.country_id.vat_label or 'Tax ID'"/>:
-                            <span t-esc="forced_vat"/>
-                        </li>
-                    </ul>
-                </div>
-            </div>
+        <div t-attf-class="o_company_#{company.id}_layout header">
+            <table class="table-borderless w-100">
+                <tr>
+                    <td t-if="company.logo" class="align-top pe-3">
+                        <img class="o_company_logo_big" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                    </td>
+                    <td class="align-top text-start w-100">
+                        <t t-call="web.company_address_list"/>
+                    </td>
+                </tr>
+            </table>
         </div>
-
-        <div t-attf-class="article o_report_layout_standard o_company_#{company.id}_layout {{  'o_layout_background' if company.layout_background in ['Geometric', 'Custom']  else  '' }}" t-attf-style="background-image: url({{ 'data:image/png;base64,%s' % company.layout_background_image.decode('utf-8') if company.layout_background_image and company.layout_background == 'Custom' else '/base/static/img/bg_background_template.jpg' if company.layout_background == 'Geometric' else ''}});" t-att-data-oe-model="o and o._name" t-att-data-oe-id="o and o.id" t-att-data-oe-lang="o and o.env.context.get('lang')">
-            <div class="pt-5">
-                <!-- This div ensures that the address is not cropped by the header. -->
-                <t t-call="web.address_layout"/>
-            </div>
+        <t t-call="web.external_layout_body" snail_mail_compatible="True">
             <t t-out="0"/>
+        </t>
+        <div t-attf-class="footer o_company_#{company.id}_layout {{report_type != 'pdf' and 'mt-auto'}}">
+            <t
+                t-call="web.external_layout_footer_content"
+                is_tagline_footer="True"
+                is_centered_footer="True"
+                footer_content_classes="'border-top pt-2 text-center'"
+            />
         </div>
+    </template>
 
-        <div t-attf-class="footer o_standard_footer o_company_#{company.id}_layout">
-            <div class="text-center" style="border-top: 1px solid black;">
-                <ul class="list-inline mb4">
-                    <div t-field="company.report_footer"/>
-                </ul>
+    <template id="external_layout_wave">
+        <t t-set="header_shape_height" t-value="'230'"/>
 
-                <div t-if="report_type == 'pdf'" class="text-muted">
-                    Page: <span class="page"/> / <span class="topage"/>
+        <div t-attf-class="o_company_#{company.id}_layout header {{report_type != 'pdf' and 'h-0'}}">
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="{{report_type == 'pdf' and 'position-fixed' or 'position-absolute'}} start-0 top-0 w-100 z-n1" preserveAspectRatio="none" t-att-height="header_shape_height" viewBox="0 0 1000 240" fill="none">
+                <path d="M1000 230.734C937.384 240.621 803.83 250.266 562.185 220.602C311.343 189.809 104.626 201.375 0 211.598V0.5H1000V230.734Z" t-att-fill="company.primary_color" fill-opacity=".1"/>
+            </svg>
+
+            <div class="d-flex justify-content-between">
+                <div class="w-50">
+                    <img t-if="company.logo" class="o_company_logo mb-2" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                    <div t-if="company.report_header" t-field="company.report_header" class="o_company_tagline fw-bold">Company tagline</div>
                 </div>
-                <div t-if="report_type == 'pdf' and display_name_in_footer" class="text-muted">
-                    <span t-field="o.name"/>
+                <div name="company_address" class="w-50 text-end">
+                    <t t-call="web.company_address_list"/>
                 </div>
             </div>
+        </div>
+        <t t-call="web.external_layout_body" custom_layout_address="True">
+            <t t-out="0"/>
+        </t>
+        <div t-attf-class="footer o_company_#{company.id}_layout {{report_type != 'pdf' and 'position-relative mt-auto mx-n5'}}">
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="{{report_type == 'pdf' and 'position-fixed start-0'}} w-100" preserveAspectRatio="none" t-att-height="report_type == 'pdf' and '180'" viewBox="0 0 1000 180" fill="none">
+                <path d="M427.731 19.757C686.904 51.3469 898.971 38.039 1000 27.6922V180H0V8.20934C66.363 -0.991089 198.347 -8.20218 427.731 19.757Z" t-att-fill="company.secondary_color" fill-opacity=".1"/>
+            </svg>
+            <t
+                t-call="web.external_layout_footer_content"
+                is_centered_footer="True"
+                footer_content_classes="(report_type != 'pdf' and 'position-absolute end-0 start-0 bottom-0 mx-5 ' or '') + 'pt-5 text-center'"
+            />
+        </div>
+    </template>
+
+    <template id="external_layout_bubble">
+        <div t-attf-class="o_company_#{company.id}_layout header {{report_type == 'pdf' and 'pt-5'}}">
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="o_shape_bubble_1 z-n1 {{report_type == 'pdf' and 'position-fixed' or 'position-absolute'}}" width="1100" height="1100">
+                <circle cx="550" cy="550" r="550" t-att-fill="company.primary_color" fill-opacity=".1"/>
+            </svg>
+            <table class="o_ignore_layout_styling table table-borderless mb-0">
+                <tbody>
+                    <tr>
+                        <td t-if="company.report_header" class="o_company_tagline fw-bold p-0 pe-2">
+                            <span t-field="company.report_header">
+                                Company tagline
+                            </span>
+                        </td>
+                        <td class="p-0 text-end">
+                            <img t-if="company.logo" class="o_company_logo_xs mb-1" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                            <div name="company_address" class="w-50 ms-auto">
+                                <t t-call="web.company_address_list"/>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <t t-set="customized_address_layout">
+            <table class="o_ignore_layout_styling table table-borderless mb-0">
+                <tbody>
+                    <tr>
+                        <td class="p-0">
+                            <t t-call="web.address_layout" custom_layout_address="True"/>
+                        </td>
+                        <td t-if="not information_block" class="align-bottom p-0 ps-2">
+                            <h2 class="mb-4 text-nowrap text-end" t-out="layout_document_title"/>
+                        </td>
+                    </tr>
+                    <tr t-if="information_block">
+                        <td colspan="2" class="align-bottom p-0">
+                            <h2 class="text-nowrap text-end" t-out="layout_document_title"/>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </t>
+        <t t-call="web.external_layout_body"
+            hide_title="True"
+            customized_address_layout="customized_address_layout">
+            <t t-out="0"/>
+        </t>
+        <div t-attf-class="footer o_company_#{company.id}_layout {{report_type != 'pdf' and 'position-relative mt-auto mx-n5'}}">
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="{{report_type == 'pdf' and 'position-fixed start-0'}}" width="500" height="228" viewBox="0 0 500 228" fill="none">
+                <path d="M500 228H0V6.52743C26.3323 2.23278 53.3561 0 80.9008 0C256.522 0 410.969 90.7656 500 228Z" t-att-fill="company.secondary_color" fill-opacity=".1"/>
+            </svg>
+            <t
+                t-call="web.external_layout_footer_content"
+                is_centered_footer="True"
+                footer_content_classes="(report_type != 'pdf' and 'position-absolute end-0 start-0 bottom-0 mx-5' or '') + ' pt-4 text-center'"
+            />
+        </div>
+    </template>
+
+    <template id="external_layout_folder">
+        <t t-set="header_shape_height" t-value="'174'"/>
+        <t t-set="is_rtl" t-value="env['res.lang']._get_data(code=lang or env.user.lang).direction == 'rtl'"/>
+
+        <div t-attf-class="o_company_#{company.id}_layout header {{report_type != 'pdf' and 'h-0'}}">
+            <div class="o_folder_header_container position-absolute start-0 top-0 z-n1 w-100">
+                <svg xmlns="http://www.w3.org/2000/svg" width="100%" t-att-height="header_shape_height" fill="none" preserveAspectRatio="none">
+                    <rect width="100%" t-att-height="header_shape_height"/>
+                </svg>
+                <div class="o_folder_adaptative_shape d-flex flex-start position-relative">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="d-block flex-grow-1" fill="none" height="100%">
+                        <rect width="100%" height="100%"/>
+                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="o_folder_angle_shape position-relative" width="80" height="100%" viewBox="0 0 80 48" fill="none">
+                        <path t-if="is_rtl" d="M74.296 48H80V0.001H6.46L0 0C5.7973 0.665925 11.2584 3.06708 15.668 6.889L54.648 40.67C60.1026 45.3976 67.0778 48.0001 74.296 48Z" fill="black"/>
+                        <path t-else="" d="M5.70364 48H0V0.00100806H73.5404L80 0C74.2028 0.665869 68.7417 3.06684 64.332 6.88852L25.3513 40.6709C19.8969 45.3979 12.9212 48 5.70364 48Z"/>
+                    </svg>
+                    <h2 t-attf-class="{{layout_document_title and 'o_folder_title mt-2 text-nowrap' or 'w-25'}}">
+                        <t t-out="layout_document_title"/>
+                    </h2>
+                </div>
+            </div>
+            <div class="o_folder_company_info d-flex justify-content-between">
+                <div class="w-50">
+                    <img t-if="company.logo" class="o_company_logo_big mb-2" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                    <div t-if="company.report_header" t-field="company.report_header" class="o_company_tagline fw-bold">Company tagline</div>
+                </div>
+                <div name="company_address" class="w-50 text-end">
+                    <t t-call="web.company_address_list"/>
+                </div>
+            </div>
+        </div>
+        <t t-set="customized_address_layout">
+            <div class="pt-2">
+                <t t-call="web.address_layout" custom_layout_address="True"/>
+            </div>
+        </t>
+        <t t-call="web.external_layout_body"
+            hide_title="True"
+            customized_address_layout="customized_address_layout">
+            <t t-out="0"/>
+        </t>
+        <div t-attf-class="footer o_company_#{company.id}_layout {{report_type != 'pdf' and 'mt-auto'}}">
+            <t t-call="web.external_layout_footer_content" footer_content_classes="'border-top pt-2'"/>
+        </div>
+    </template>
+
+    <template id="external_layout_center">
+        <div t-attf-class="o_company_#{company.id}_layout header">
+            <div class="o_layout_center_header">
+                <table class="w-100 table-borderless">
+                    <tr>
+                        <td class="align-top" style="width: 33.33%;">
+                            <t t-call="web.company_address_list"/>
+                        </td>
+                        <td class="align-top text-center" style="width: 33.33%;">
+                            <img t-if="company.logo" class="o_company_logo_mid mb-2" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                            <div t-if="company.report_header" t-field="company.report_header" class="o_company_tagline fw-bold">Company tagline</div>
+                        </td>
+                        <td class="align-top text-end" style="width: 33.33%;">
+                            <t t-call="web.address_layout" custom_layout_address="True" information_block="False" custom_address_spacing="'mb-0'"/>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+        <t t-call="web.external_layout_body" hide_recipient_address="True" hide_title="True">
+            <div class="mb-3" t-if="information_block" t-out="information_block"/>
+            <h2 t-out="layout_document_title"/>
+            <t t-out="0"/>
+        </t>
+        <div t-attf-class="footer o_company_#{company.id}_layout {{report_type != 'pdf' and 'mt-auto'}}">
+            <t t-call="web.external_layout_footer_content" is_centered_footer="True" footer_content_classes="'text-center'"/>
+        </div>
+    </template>
+
+
+    <template id="external_layout_dual">
+        <div t-attf-class="o_company_#{company.id}_layout o_layout_dual_header header">
+            <svg xmlns="http://www.w3.org/2000/svg" class="position-absolute start-0 top-0 z-n1" width="100%" height="60" preserveAspectRatio="none" viewBox="0 0 1000 60" fill="none">
+                <path d="M0 0h1000v16L0 60z" t-att-fill="company.primary_color" fill-opacity=".15"/>
+            </svg>
+            <svg xmlns="http://www.w3.org/2000/svg" class="position-absolute start-0 top-0 z-n1" width="70" height="140" preserveAspectRatio="none" viewBox="0 0 80 160" fill="none">
+                <path d="M0 0h80L0 160z" t-att-fill="company.secondary_color" fill-opacity=".15"/>
+            </svg>
+            <table class="w-100 table-borderless">
+                <tr>
+                    <td class="align-top pe-2">
+                        <img t-if="company.logo" class="o_company_logo_big" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                    </td>
+                    <td class="align-top ps-2 text-end">
+                        <t t-call="web.company_address_list"/>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <t t-call="web.external_layout_body" custom_layout_address="True">
+            <t t-out="0"/>
+        </t>
+        <div t-attf-class="o_company_#{company.id}_layout o_layout_dual_footer footer position-relative {{report_type != 'pdf' and 'position-relative mt-auto mx-n5'}}">
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="{{report_type == 'pdf' and 'position-fixed o_dual_shape_1' or 'position-absolute bottom-0'}} start-0" width="100%" height="60" preserveAspectRatio="none" viewBox="0 0 1000 60" fill="none">
+                <path d="M0 0h1000v16L0 60z" t-att-fill="company.primary_color" fill-opacity=".15" transform="rotate(180 500 30)"/>
+            </svg>
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="{{report_type == 'pdf' and 'position-fixed' or 'position-absolute bottom-0'}} end-0" width="70" height="140" preserveAspectRatio="none" viewBox="0 0 80 160" fill="none">
+                <path d="M0 0h80L0 160z" t-att-fill="company.secondary_color" fill-opacity=".15" transform="rotate(180 40 80)"/>
+            </svg>
+            <t
+                t-call="web.external_layout_footer_content"
+                footer_content_classes="(report_type != 'pdf' and 'mx-5' or '')"
+                is_tagline_footer="True"
+            />
+        </div>
+    </template>
+
+    <template id="external_layout_lines">
+        <div t-attf-class="o_company_#{company.id}_layout o_layout_lines_header header">
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="{{report_type == 'pdf' and 'position-fixed' or 'position-absolute'}} z-n1" t-attf-style="{{report_type == 'pdf' and 'top: -50mm; right: -108mm;' or 'top: -142mm; right: -110mm'}}" t-att-width="report_type == 'pdf' and '1064' or '100%'" t-att-height="report_type == 'pdf' and '748' or '100%'" viewBox="0 0 1423 1061" fill="none">
+                <path class="o_lines_path_1" d="M1422.5 907h-210c-168.64-9.078-185.42-238.3-199-382C999.921 381.3 860.195 256 657 256c-119.89 0-341.722-.532-405.5-111-8.833-15-28-52.5-28-145"/>
+                <path class="o_lines_path_2" d="M1397.72 924.056h-210c-168.64-9.078-185.42-238.3-198.997-382-13.579-143.7-153.305-269-356.5-269-119.891 0-341.722-.533-405.5-111-8.834-15-28-52.5-28-145"/>
+                <path class="o_lines_path_3" d="M1372.94 941.111h-210c-168.64-9.077-185.417-238.3-198.996-382-13.578-143.7-153.305-269-356.5-269-119.89 0-341.721-.532-405.5-111-8.833-15-28-52.5-28-145"/>
+                <path class="o_lines_path_4" d="M1348.17 958.167h-210c-168.648-9.078-185.424-238.3-199.003-382-13.579-143.701-153.305-269-356.5-269-119.89 0-341.722-.533-405.5-111-8.833-15-28-52.5-28-145"/>
+                <path class="o_lines_path_5" d="M1323.39 975.222h-210c-168.646-9.077-185.423-238.3-199.001-382s-153.305-269-356.5-269c-119.891 0-341.722-.532-405.5-111-8.834-15-28-52.5-28-145"/>
+                <path class="o_lines_path_6" d="M1298.61 992.278h-210c-168.643-9.078-185.42-238.3-198.999-382-13.578-143.7-153.305-269-356.5-269-119.89 0-341.721-.533-405.5-111-8.833-15-28-52.5-28-145"/>
+                <path class="o_lines_path_7" d="M1273.83 1009.33h-210c-168.642-9.07-185.418-238.296-198.997-381.997-13.579-143.7-153.305-269-356.5-269-119.89 0-341.722-.532-405.5-111-8.833-15-28-52.5-28-145"/>
+                <path class="o_lines_path_8" d="M1249.06 1026.39h-210c-168.649-9.08-185.426-238.301-199.004-382.001s-153.305-269-356.5-269c-119.891 0-341.722-.533-405.5-111-8.834-15-28-52.5-28-145"/>
+                <path class="o_lines_path_9" d="M1224.28 1043.44h-210c-168.647-9.07-185.424-238.296-199.003-381.996s-153.305-269-356.5-269c-119.89 0-341.721-.532-405.5-111-8.833-15-28-52.5-28-145"/>
+                <path class="o_lines_path_10" d="M1199.5 1060.5h-210c-168.645-9.08-185.421-238.3-199-382s-153.305-269-356.5-269c-119.89 0-341.721-.532-405.5-111-8.833-15-28-52.5-28-145"/>
+            </svg>
+            <table class="w-100 table-borderless">
+                <tr>
+                    <td class="align-top text-start">
+                        <t t-call="web.company_address_list"/>
+                    </td>
+                    <td class="align-top text-end">
+                        <img t-if="company.logo" class="o_company_logo_big" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <t t-call="web.external_layout_body" hide_recipient_address="True" hide_title="True">
+            <h2 t-attf-class="text-center {{'mb-4' if information_block else ''}}" t-out="layout_document_title"/>
+            <t t-call="web.address_layout" custom_layout_address="True"/>
+            <t t-out="0"/>
+        </t>
+        <div t-attf-class="o_company_#{company.id}_layout footer position-relative {{report_type != 'pdf' and 'position-relative mt-auto mx-n5'}}">
+            <svg xmlns="http://www.w3.org/2000/svg" t-attf-class="{{report_type == 'pdf' and 'position-fixed' or 'position-absolute bottom-0'}} start-0" style="top: -4mm" width="100%" height="206" viewBox="0 0 1508 206" fill="none">
+                <path class="o_lines_path_1" d="M1 144C476.147 225.333 1031.85 225.333 1507 144"/>
+                <path class="o_lines_path_2" d="M1 123.571C476.147 204.905 1031.85 204.905 1507 123.571"/>
+                <path class="o_lines_path_3" d="M1 103.143C476.147 184.476 1031.85 184.476 1507 103.143"/>
+                <path class="o_lines_path_4" d="M1 82.7144C476.147 164.048 1031.85 164.048 1507 82.7144"/>
+                <path class="o_lines_path_5" d="M1 62.2856C476.147 143.619 1031.85 143.619 1507 62.2856"/>
+                <path class="o_lines_path_6" d="M1 41.8569C476.147 123.19 1031.85 123.19 1507 41.8569"/>
+                <path class="o_lines_path_7" d="M1 21.4287C476.147 102.762 1031.85 102.762 1507 21.4287"/>
+                <path class="o_lines_path_8" d="M1 1C476.147 82.3333 1031.85 82.3333 1507 1"/>
+            </svg>
+            <t
+                t-call="web.external_layout_footer_content"
+                is_tagline_footer="True"
+                footer_content_classes="(report_type != 'pdf' and 'mx-5' or '')"
+            />
+        </div>
+    </template>
+
+    <template id="external_layout_compact">
+        <div t-attf-class="o_company_#{company.id}_layout header">
+            <table class="w-100 table-borderless">
+                <tr>
+                    <td class="align-top" style="width: 33.33%;">
+                        <t t-call="web.company_address_list"/>
+                    </td>
+                    <td class="align-top text-center" style="width: 33.33%;">
+                        <img t-if="company.logo" class="o_company_logo_mid mb-2" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                        <div t-if="company.report_header" t-field="company.report_header" class="o_company_tagline fw-bold">Company tagline</div>
+                    </td>
+                    <td class="align-top text-end" style="width: 33.33%;">
+                        <t t-call="web.address_layout" custom_layout_address="True" information_block="False" custom_address_spacing="'mb-0'"/>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <t t-call="web.external_layout_body" hide_recipient_address="True" hide_title="True">
+            <div class="mb-2" t-if="information_block" t-out="information_block"/>
+            <h2 t-out="layout_document_title"/>
+            <t t-out="0"/>
+        </t>
+        <div t-attf-class="footer o_company_#{company.id}_layout {{report_type != 'pdf' and 'mt-auto'}}">
+            <t t-call="web.external_layout_footer_content" footer_content_classes="'border-top pt-2'"/>
         </div>
     </template>
 
     <!-- Public api: layout to t-call from reports -->
-
     <template id="external_layout">
         <t t-if="not o" t-set="o" t-value="doc"/>
 
@@ -511,9 +795,15 @@
             </t>
         </t>
 
-        <t t-if="company.external_report_layout_id" t-call="{{company.external_report_layout_id.sudo().key}}"><t t-out="0"/></t>
-        <t t-else="else" t-call="web.external_layout_standard"><t t-out="0"/></t>
-
+        <t
+            t-if="company.external_report_layout_id"
+            t-call="{{company.external_report_layout_id.sudo().key}}"
+        >
+            <t t-out="0"/>
+        </t>
+        <t t-else="" t-call="web.external_layout_standard">
+            <t t-out="0"/>
+        </t>
     </template>
 
     <template id="internal_layout">
@@ -535,12 +825,12 @@
         <div class="header">
             <div class="row">
                 <div class="col-3">
-                    <span t-esc="context_timestamp(datetime.datetime.now()).strftime('%Y-%m-%d %H:%M')"/>
+                    <span t-out="context_timestamp(datetime.datetime.now()).strftime('%Y-%m-%d %H:%M')"/>
                 </div>
                 <div class="col-2 offset-2 text-center">
-                    <span t-esc="company.name"/>
+                    <span t-out="company.name"/>
                 </div>
-                <div class="col-2 offset-3 text-right">
+                <div class="col-2 offset-3 text-end">
                     <ul class="list-inline">
                         <li class="list-inline-item"><span class="page"/></li>
                         <li class="list-inline-item">/</li>
@@ -600,128 +890,190 @@
         <t t-foreach="company_ids" t-as="company" t-translation="off">
             <t t-set="forced_vat" t-value="False"/>
             <t t-set="font" t-value="company.font or 'Lato'" />
-            <t t-set="primary" t-value="company.primary_color or 'black'" />
-            <t t-set="secondary" t-value="company.secondary_color or 'black'" />
+            <t t-set="primary" t-value="company.primary_color or '#212529'" />
+            <t t-set="secondary" t-value="company.secondary_color or '#212529'" />
             <t t-set="layout" t-value="company.external_report_layout_id.key or 'web.external_layout_standard'" />
-                .o_company_<t t-esc='company.id'/>_layout {
-                font-family: <t t-esc="font" />;
-            <t t-if="layout == 'web.external_layout_striped'">
-                &amp;.o_report_layout_striped {
-                   strong {
-                        color: <t t-esc='secondary'/>;
-                    }
-                    h2 {
-                        color: <t t-esc='primary'/>;
-                    }
-                    thead tr th {
-                        color: <t t-esc='secondary'/>;
-                    }
+            // Simplified color-contrast function to replicate bootstrap in report preview.
+            @function preview-color-contrast($background) {
+                @if (lightness($background) &gt; 50) {
+                    @return black;
+                } @else {
+                    @return white;
                 }
-                .row > div > table,
-                div#total table {
-                    &amp;:first-child,
-                    &amp;:last-child,
-                    &amp;.o_subtotal,
-                    &amp;.o_total {
-                        strong {
-                            color: <t t-esc='primary'/>;
-                        }
-                    }
+            }
+
+            .o_border_color {
+                border-color: #000000;
+            }
+
+            .o_bg_color {
+                background-color: #000000;
+            }
+
+            .o_bg_color_15 {
+                background-color: rgba(0, 0, 0, .15);
+            }
+
+            .o_color_company_<t t-out='company.id'/> {
+                .o_border_color {
+                    border-color: <t t-out='primary'/>;
                 }
-            </t>
-            <t t-elif="layout == 'web.external_layout_boxed'">
-                &amp;.o_report_layout_boxed {
-                    #total strong {
-                        color: <t t-esc='primary'/>;
-                    }
-                    #informations strong {
-                        color: <t t-esc='secondary'/>;
-                    }
-                    h2 span {
-                        color: <t t-esc='primary'/>;
-                    }
-                    table {
-                        thead {
-                            tr th {
-                                color: <t t-esc='secondary'/>;
+
+                &amp;.o_bg_color, .o_bg_color {
+                    background-color: <t t-out='primary'/>;
+                }
+
+                .o_bg_color_15 {
+                    background-color: rgba(<t t-out='primary'/>, .15);
+                }
+            }
+
+            .o_company_<t t-out='company.id'/>_layout {
+                font-family: <t t-out="font" />;
+
+                h2 {
+                    color: <t t-out='primary'/>;
+                }
+
+                #informations strong {
+                    color: <t t-out='secondary'/>;
+                }
+
+                .o_total strong {
+                    color: <t t-out='primary'/>;
+                }
+
+                .o_company_tagline {
+                    color: <t t-out='primary'/>
+                }
+
+                <t t-if="company.report_tables_id == 'boxed'">
+                    &amp;.o_report_layout_boxed {
+                        #total .o_total td {
+                            background-color: <t t-out='primary'/>;
+
+                            strong {
+                                color: preview-color-contrast(<t t-out='primary'/>);
                             }
                         }
-                        tbody tr td {
-                            &amp;.o_line_section td {
-                                    background-color: rgba(<t t-esc='primary'/>, 0.7);
+                    }
+                </t>
+                <t t-elif="company.report_tables_id == 'bold'" >
+                    &amp;.o_report_layout_bold {
+                        th {
+                            color: <t t-out='primary'/>;
+                            border-color: <t t-out='primary'/>;
+                        }
+
+                        td, table {
+                            border-color: mix(white, <t t-out='primary'/>, 40%) !important;
+                        }
+                    }
+                </t>
+                <t t-elif="company.report_tables_id == 'striped'" >
+                    &amp;.o_report_layout_striped {
+                        table:not(.o_ignore_layout_styling) {
+                            th {
+                                color: <t t-out='secondary'/> !important;
+                            }
+                            tbody tr {
+                                &amp;:first-child, &amp;:last-child {
+                                    border-color: <t t-out='secondary'/>;
                                 }
-                            &amp;.is-subtotal,
-                                td.o_price_total {
-                                    background-color: rgba(<t t-esc='secondary'/>, 0.1);
+                                &amp;.o_line_section td {
+                                    background-color: <t t-out='secondary'/> !important;
+                                    color: preview-color-contrast(<t t-out='secondary'/>) !important;
                                 }
-                        }
-                    }
-                }
-                .row > div > table,
-                div#total table {
-                    tr {
-                        &amp;.o_total td {
-                            background-color: rgba(<t t-esc='primary'/>, 0.9);
-                        }
-                    }
-                }
-            </t>
-            <t t-elif="layout == 'web.external_layout_bold'" >
-                &amp;.o_clean_footer {
-                    border-top: 3px solid <t t-esc='secondary'/>;
-                    h4 {
-                        color: <t t-esc='secondary'/>;
-                    }
-                    .pagenumber {
-                        border: 3px solid <t t-esc='primary'/>;
-                        background-color: <t t-esc='secondary'/>;
-                    }
-                }
-                &amp;.o_report_layout_bold {
-                    h1, h2, h3 {
-                        color: <t t-esc='primary'/>;
-                    }
-                    strong {
-                        color: <t t-esc='secondary'/>;
-                    }
-                    table {
-                       thead {
-                           color: <t t-esc='secondary'/>;
-                           tr th {
-                                border-top: 3px solid <t t-esc='secondary'/> !important;
+
+                                &amp;.o_line_subsection td {
+                                    background-color: mix(white, <t t-out='secondary'/>, 40%) !important;
+                                    color: preview-color-contrast(mix(white, <t t-out='secondary'/>, 40%)) !important;
+                                }
+
+                                &amp;:nth-child(odd) td {
+                                    background-color: mix(white, <t t-out='secondary'/>, 90%);
+                                }
                             }
                         }
-                        tbody {
-                            tr:last-child td {
-                                border-bottom: 3px solid <t t-esc='secondary'/>;
+
+                        .o_total_table:not(.o_ignore_layout_styling) {
+                            tr:first-child {
+                                border-color: transparent;
+                            }
+                            tr:nth-child(odd) td {
+                                background-color: mix(white, <t t-out='secondary'/>, 90%);
                             }
                         }
                     }
-                    #total {
-                        strong {
-                            color: <t t-esc='secondary'/>;
+                </t>
+                <t t-elif="company.report_tables_id == 'bubble'">
+                    &amp;.o_report_layout_bubble {
+                        #informations {
+                            border-color: <t t-out='secondary'/>;
+                            background-color: mix(white, <t t-out='secondary'/>, 92%);
+                        }
+
+                        table:not(.o_ignore_layout_styling) {
+                            thead th, tbody:first-child tr:first-child td {
+                                border-top-color: <t t-out='primary'/>;
+                            }
+
+                            tbody:last-child tr:last-child td {
+                                border-bottom-color: <t t-out='primary'/>;
+                            }
+
+                            th:first-child, td:first-child {
+                                border-left-color: <t t-out='primary'/>;
+                            }
+
+                            th:last-child, td:last-child {
+                                border-right-color: <t t-out='primary'/>;
+                            }
+                        }
+
+                        thead th, #total .o_total td {
+                            background-color: <t t-out='primary'/>;
+                            color: preview-color-contrast(<t t-out='primary'/>);
+
+                            strong {
+                                color: preview-color-contrast(<t t-out='primary'/>);
+                            }
                         }
                     }
-                }
-            </t>
-            <t t-elif="layout == 'web.external_layout_standard'">
-                &amp;.o_report_layout_standard {
-                    h2 {
-                        color: <t t-esc='primary'/>;
-                    }
-                    #informations strong {
-                        color: <t t-esc='secondary'/>;
-                    }
-                    #total strong{
-                        color: <t t-esc='primary'/>;
-                    }
-                    table {
-                        thead {
-                            color: <t t-esc='secondary'/>;
+                </t>
+                <t t-elif="company.report_tables_id == 'column'" >
+                    &amp;.o_report_layout_column {
+                        table:not(.o_ignore_layout_styling) {
+                            th {
+                                background-color: <t t-out='secondary'/>;
+                                color: preview-color-contrast(<t t-out='secondary'/>);
+                            }
+                        }
+
+                        #informations &gt; div.col {
+                            border-color: <t t-out='secondary'/>;
                         }
                     }
-                }
-            </t>
+                </t>
+                <t t-if="layout == 'web.external_layout_folder'">
+                    &amp; .o_folder_header_container {
+                        rect, path {
+                            fill: mix(white, <t t-out='primary'/>, 92%);
+                        }
+                    }
+                </t>
+                <t t-elif="layout == 'web.external_layout_center'">
+                    &amp; .o_layout_center_header {
+                        background-color: mix(white, <t t-out='primary'/>, 90%);
+                    }
+                </t>
+                <t t-elif="layout == 'web.external_layout_lines'">
+                    @for $i from 1 through 10 {
+                        .o_lines_path_#{$i} {
+                            stroke: mix(white, <t t-out='primary'/>, $i * 8%);
+                        }
+                    }
+                </t>
             }
         </t>
     </template>
@@ -731,7 +1083,6 @@
         <field name="model">res.company</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">web.preview_internalreport</field>
-        <field name="report_file">web.preview_internalreport</field>
         <field name="binding_model_id" ref="model_res_company"/>
         <field name="binding_type">report</field>
     </record>
@@ -740,7 +1091,6 @@
         <field name="model">res.company</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">web.preview_externalreport</field>
-        <field name="report_file">web.preview_externalreport</field>
         <field name="binding_model_id" ref="model_res_company"/>
         <field name="binding_type">report</field>
     </record>
@@ -749,7 +1099,6 @@
         <field name="model">res.company</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">web.preview_layout_report</field>
-        <field name="report_file">web.preview_layout_report</field>
         <field name="binding_model_id" ref="model_res_company"/>
         <field name="binding_type">report</field>
     </record>

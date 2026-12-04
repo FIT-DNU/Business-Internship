@@ -1,104 +1,110 @@
-odoo.define('test_website_modules.tour.configurator_flow', function (require) {
-'use strict';
+import { registry } from "@web/core/registry";
 
-const tour = require('web_tour.tour');
+const themeSelectionCard =
+    ".o_theme_selection_screen:not(.o_wsale_configurator_screen) .theme_preview .button_area";
 
-tour.register('configurator_flow', {
-    test: true,
-    url: '/web#action=website.action_website_configuration',
-},
-[
-    {
-        content: "click on create new website",
-        trigger: 'button[name="action_website_create_new"]',
-    }, {
-        content: "insert website name",
-        trigger: 'input[name="name"]',
-        run: 'text Website Test',
-    }, {
-        content: "validate the website creation modal",
-        trigger: 'button.btn-primary',
-    },
-    // Configurator first screen
-    {
-        content: "click next",
-        trigger: 'button.o_configurator_show',
-    },
-    // Description screen
-    {
-        content: "select a website type",
-        trigger: 'a.o_change_website_type',
-    }, {
-        content: "insert a website industry",
-        trigger: '.o_configurator_industry input',
-        run: 'text ab',
-    }, {
-        content: "select a website industry from the autocomplete",
-        trigger: '.o_configurator_industry ul li a',
-    }, {
-        content: "select an objective",
-        trigger: '.o_configurator_purpose_dd a',
-    }, {
-        content: "choose from the objective list",
-        trigger: 'a.o_change_website_purpose',
-    },
-    // Palette screen
-    {
-        content: "chose a palette card",
-        trigger: '.palette_card',
-    },
-    // Features screen
-    {
-        content: "select Pricing",
-        trigger: '.card:contains("Pricing")',
-    }, {
-        content: "Events should be selected (module already installed)",
-        extra_trigger: '.card.border-success:contains("Pricing")',
-        trigger: '.card.card_installed:contains("Events")',
-        run: function () {}, // it's a check
-    }, {
-        content: "Slides should be selected (module already installed)",
-        trigger: '.card.card_installed:contains("eLearning")',
-        run: function () {}, // it's a check
-    }, {
-        content: "Success Stories (Blog) and News (Blog) should be selected (module already installed)",
-        extra_trigger: '.card.card_installed:contains("Success Stories")',
-        trigger: '.card.card_installed:contains("News")',
-        run: function () {}, // it's a check
-    }, {
-        content: "Click on build my website",
-        trigger: 'button.btn-primary',
-    }, {
-        content: "Loader should be shown",
-        trigger: '.o_theme_install_loader_container',
-        run: function () {}, // it's a check
-    }, {
-        content: "Wait untill the configurator is finished",
-        trigger: 'body.editor_started',
-        timeout: 30000,
-    }, {
-        content: "exit edit mode",
-        trigger: '.o_we_website_top_actions button.btn-primary:contains("Save")',
-    }, {
-        content: "check menu and footer links are correct",
-        trigger: '#oe_main_menu_navbar', // edit mode left and landed on regular frontend
-        run: function () {
-            for (const menu of ['Home', 'Events', 'Courses', 'Pricing', 'News', 'Success Stories', 'Contact us']) {
-                if (!$(`#top_menu a:contains(${menu})`).length) {
-                    console.error(`Missing ${menu} menu. It should have been created by the configurator.`);
-                }
-            }
-            for (const url of ['/', '/event', '/slides', '/pricing', '/blog/', '/blog/', '/contactus']) {
-                if (!$(`#top_menu a[href^='${url}']`).length) {
-                    console.error(`Missing ${url} menu URL. It should have been created by the configurator.`);
-                }
-            }
-            for (const link of ['Privacy Policy', 'Contact us']) {
-                if (!$(`#footer ul a:contains(${link})`).length) {
-                    console.error(`Missing ${link} footer link. It should have been created by the configurator.`);
-                }
-            }
+registry.category("web_tour.tours").add("configurator_flow", {
+    steps: () => [
+        {
+            content: "click on create new website",
+            trigger: 'button[name="action_website_create_new"]',
+            run: "click",
         },
-    },
-]);
+        {
+            content: "insert website name",
+            trigger: '[name="name"] input',
+            run: "edit Website Test",
+        },
+        {
+            content: "validate the website creation modal",
+            trigger: 'button.btn-primary:contains("Create")',
+            run: "click",
+            expectUnloadPage: true,
+        },
+        // Description screen
+        {
+            content: "select a website type",
+            trigger: "button.o_change_website_type",
+            run: "click",
+            timeout: 20000 /* previous step create a new website, this could take a long time */,
+        },
+        {
+            content: "insert a website industry",
+            trigger: ".o_configurator_industry input",
+            run: "edit ab",
+        },
+        {
+            content: "select a website industry from the autocomplete",
+            trigger: ".o_configurator_industry ul li a",
+            run: "click",
+        },
+        {
+            content: "choose from the positioning list",
+            trigger: "button.o_change_website_purpose",
+            run: "click",
+        },
+        // Palette screen
+        {
+            content: "chose a palette card",
+            trigger: ".palette_card",
+            run: "click",
+        },
+        {
+            content: "Wait for theme selection or shop page style",
+            trigger: `.o_configurator_screen:contains(online catalog) .button_area, ${themeSelectionCard}`,
+            timeout: 60000,
+        },
+        {
+            content: "Choose a theme",
+            trigger: themeSelectionCard,
+            run: "click",
+            isActive: [themeSelectionCard],
+        },
+        // Online catalog screen
+        {
+            content: "Choose a shop page style",
+            trigger: ".o_configurator_screen:contains(online catalog) .button_area",
+            run: "click",
+        },
+        // Product page Screen
+        {
+            content: "Choose a product page style",
+            trigger: ".o_configurator_screen:contains(product page) .button_area",
+            run: "click",
+        },
+        {
+            content: "Loader should be shown",
+            trigger: ".o_website_loader_container",
+        },
+        {
+            content: "Wait for the website to be built",
+            trigger: ".o_website_loader_container:not(:has([data-icon='autorenew']))",
+            timeout: 60000,
+            expectUnloadPage: true,
+        },
+        {
+            content: "Wait for the editor to load after redirect",
+            trigger: ":iframe [data-view-xmlid='website.homepage']",
+            timeout: 30000,
+        },
+        {
+            content: "check menu and footer links are correct",
+            trigger: "body:not(.editor_enable)", // edit mode left
+        },
+        ...["Contact us", "Privacy Policy"].map((menu) => ({
+            content: `Check footer menu ${menu} is there`,
+            trigger: `:iframe footer a:contains(${menu})`,
+        })),
+        ...["Home", "Events", "Courses", "Blog"].map((menu) => ({
+            content: `Check menu ${menu} is there`,
+            trigger: `:iframe .top_menu a:contains(${menu}):not(:visible)`,
+        })),
+        ...["/", "/event", "/slides", "/blog"].map((url) => ({
+            content: `Check url ${url} is there`,
+            trigger: `:iframe .top_menu a[href^='${url}']:not(:visible)`,
+        })),
+        {
+            trigger: ":iframe .oe_structure > [data-snippet]",
+        },
+    ],
 });

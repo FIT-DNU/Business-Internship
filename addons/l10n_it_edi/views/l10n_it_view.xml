@@ -1,37 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <record id="fetchmail_server_form_l10n_it" model="ir.ui.view">
-        <field name="name">fetchmail.server.form.l10n.it</field>
-        <field name="model">fetchmail.server</field>
-        <field name="priority">20</field>
-        <field name="inherit_id" ref="fetchmail.view_email_server_form"/>
-        <field name="arch" type="xml">
-        <data>
-            <xpath expr="//field[@name='date']" position="after">
-                <field name="l10n_it_is_pec"/>
-            </xpath>
-        </data>
-        </field>
-    </record>
 
-    <record id="account_tax_form_l10n_it" model="ir.ui.view">
-        <field name="name">account.tax.form.l10n.it</field>
-        <field name="model">account.tax</field>
-        <field name="priority">20</field>
-        <field name="inherit_id" ref="account.view_tax_form"/>
+    <record id="res_partner_tree_l10n_it" model="ir.ui.view">
+        <field name="name">res.partner.list.l10n.it</field>
+        <field name="mode">primary</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_tree"/>
         <field name="arch" type="xml">
-        <data>
-            <xpath expr="//page[@name='advanced_options']" position="inside">
-                <group attrs="{'invisible': [('country_code', '!=', 'IT')]}">
-                    <group>
-                        <field name="l10n_it_vat_due_date"/>
-                        <field name="l10n_it_has_exoneration"/>
-                        <field name="l10n_it_kind_exoneration" attrs="{'invisible': [('l10n_it_has_exoneration', '=', False)]}"/>
-                        <field name="l10n_it_law_reference"/>
-                    </group>
-                </group>
+            <xpath expr="//field[@name='vat']" position="after">
+                <field name="l10n_it_codice_fiscale"/>
+                <field name="l10n_it_pa_index"/>
             </xpath>
-        </data>
         </field>
     </record>
 
@@ -39,13 +18,13 @@
         <field name="name">res.partner.form.l10n.it</field>
         <field name="model">res.partner</field>
         <field name="priority">20</field>
-        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="inherit_id" ref="account.view_partner_property_form"/>
         <field name="arch" type="xml">
         <data>
             <xpath expr="//field[@name='category_id']" position="after">
-                <field name="l10n_it_pec_email" attrs="{'invisible': [('parent_id', '!=', False)]}"/>
-                <field name="l10n_it_codice_fiscale" attrs="{'invisible': [('parent_id', '!=', False)]}"/>
-                <field name="l10n_it_pa_index" attrs="{'invisible': [('parent_id', '!=', False)]}"/>
+                <field name="l10n_it_pec_email" invisible="'IT' not in fiscal_country_codes or parent_id"/>
+                <field name="l10n_it_codice_fiscale" invisible="'IT' not in fiscal_country_codes or parent_id"/>
+                <field name="l10n_it_pa_index" invisible="'IT' not in fiscal_country_codes or parent_id"/>
             </xpath>
         </data>
         </field>
@@ -58,17 +37,12 @@
         <field name="inherit_id" ref="base.view_company_form"/>
         <field name="arch" type="xml">
         <data>
-            <xpath expr="//div[hasclass('o_address_format')]" position="after">
-                <field name="l10n_it_mail_pec_server_id" attrs="{'invisible': [('country_code', '!=', 'IT')]}"/>
-                <field name="l10n_it_address_send_fatturapa" attrs="{'invisible': [('country_code', '!=', 'IT')]}"/>
-                <field name="l10n_it_address_recipient_fatturapa" attrs="{'invisible': [('country_code', '!=', 'IT')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='vat']" position="after">
-                <field name="l10n_it_codice_fiscale" attrs="{'invisible': [('country_code', '!=', 'IT')]}"/>
-                <field name="l10n_it_tax_system" attrs="{'invisible': [('country_code', '!=', 'IT')]}"/>
+            <xpath expr="//div[@name='identifiers']" position="after">
+                <field name="l10n_it_codice_fiscale" invisible="country_code != 'IT'"/>
+                <field name="l10n_it_tax_system" invisible="country_code != 'IT'"/>
             </xpath>
             <xpath expr="//page" position="after">
-                <page string="Electronic Invoicing" name="electronic_invoicing" attrs="{'invisible': [('country_code', '!=', 'IT')]}">
+                <page string="Electronic Invoicing" name="electronic_invoicing" invisible="country_code != 'IT'">
                     <group>
                         <separator string="Economic and Administrative Index" colspan="4"/>
                         <div colspan="4">
@@ -78,11 +52,11 @@
                         </div>
                         <group>
                             <field name="l10n_it_has_eco_index" string="Company listed on the register of companies"/>
-                            <field name="l10n_it_eco_index_office" attrs="{'invisible': [('l10n_it_has_eco_index', '=', False)]}"/>
-                            <field name="l10n_it_eco_index_number" attrs="{'invisible': [('l10n_it_has_eco_index', '=', False)]}"/>
-                            <field name="l10n_it_eco_index_share_capital" attrs="{'invisible': [('l10n_it_has_eco_index', '=', False)]}"/>
-                            <field name="l10n_it_eco_index_sole_shareholder" attrs="{'invisible': [('l10n_it_has_eco_index', '=', False)]}"/>
-                            <field name="l10n_it_eco_index_liquidation_state" attrs="{'invisible': [('l10n_it_has_eco_index', '=', False)]}"/>
+                            <field name="l10n_it_eco_index_office" invisible="not l10n_it_has_eco_index"/>
+                            <field name="l10n_it_eco_index_number" invisible="not l10n_it_has_eco_index"/>
+                            <field name="l10n_it_eco_index_share_capital" invisible="not l10n_it_has_eco_index"/>
+                            <field name="l10n_it_eco_index_sole_shareholder" invisible="not l10n_it_has_eco_index"/>
+                            <field name="l10n_it_eco_index_liquidation_state" invisible="not l10n_it_has_eco_index"/>
                         </group>
                     </group>
                     <group>
@@ -93,7 +67,7 @@
                         </div>
                         <group>
                             <field name="l10n_it_has_tax_representative" string="Company have a tax representative"/>
-                            <field name="l10n_it_tax_representative_partner_id" attrs="{'invisible': [('l10n_it_has_tax_representative', '=', False)]}"/>
+                            <field name="l10n_it_tax_representative_partner_id" invisible="not l10n_it_has_tax_representative"/>
                         </group>
                     </group>
                 </page>
@@ -102,43 +76,47 @@
         </field>
     </record>
 
-    <record id="invoice_supplier_tree_l10n_it" model="ir.ui.view">
-        <field name="name">account.invoice.supplier.tree.l10n.it</field>
+    <record id="view_invoice_tree_inherit" model="ir.ui.view">
+        <field name="name">account.move.list.inherit</field>
         <field name="model">account.move</field>
-        <field name="priority">20</field>
-        <field name="inherit_id" ref="account.view_move_tree"/>
+        <field name="inherit_id" ref="account.view_invoice_tree" />
         <field name="arch" type="xml">
-        <data>
-            <xpath expr="//field[@name='currency_id']" position="after">
-                <field name="l10n_it_send_state" invisible="1" widget="label_selection" options="{'classes': {'to_send': 'default', 'invalid': 'danger', 'sent': 'warning',
-                                            'delivered': 'success', 'delivered_accepted': 'success', 'delivered_refused': 'success', 'delivered_expired': 'success', 'failed_delivery': 'success'}}"/>
-
-                <button icon="fa-paper-plane-o" class="btn-outline-warning disabled" aria-label="Sent" title="Sent" attrs="{'invisible': [('l10n_it_send_state', '!=', 'sent')]}"/>
-                <button icon="fa-exclamation-triangle" class="btn-outline-danger disabled" aria-label="Error" title="Error" attrs="{'invisible': [('l10n_it_send_state', '!=', 'invalid')]}"/>
-                <button icon="fa-check" class="btn-outline-success disabled" aria-label="Delivered" title="Delivered" attrs="{'invisible': [('l10n_it_send_state', 'not in', ['delivered', 'delivered_accepted', 'delivered_refused', 'delivered_expired', 'failed_delivery'])]}"/>
-            </xpath>
-        </data>
+            <field name="status_in_payment" position="before">
+                <field name="l10n_it_edi_transaction" optional="hide"/>
+                <field name="l10n_it_edi_attachment_name" optional="hide"/>
+                <field name="l10n_it_edi_state"
+                       optional="show"
+                       invisible="not l10n_it_edi_state"
+                       widget="account_review_state_selection_badge"
+                       options="{
+                           'false': {'can_edit': false},
+                           'being_sent': {'decoration': 'muted', 'icon': 'send', 'fill': true},
+                           'processing': {'decoration': 'muted', 'icon': 'refresh', 'fill': true},
+                           'forward_attempt': {'decoration': 'success', 'icon': 'check_circle', 'icon_class': 'oi-filled', 'fill': true},
+                           'forwarded': {'decoration': 'success', 'icon': 'check_circle', 'icon_class': 'oi-filled', 'fill': true},
+                           'accepted_by_pa_partner': {'decoration': 'success', 'icon': 'check', 'fill': true},
+                           'forward_failed': {'decoration': 'success', 'icon': 'check_circle', 'icon_class': 'oi-filled', 'fill': true},
+                           'accepted_by_pa_partner_after_expiry': {'decoration': 'success', 'icon': 'check', 'fill': true},
+                           'rejected': {'decoration': 'danger', 'icon': 'cancel', 'icon_class': 'oi-filled', 'fill': true},
+                           'rejected_by_pa_partner': {'decoration': 'danger', 'icon': 'close', 'fill': true},
+                       }"/>
+            </field>
         </field>
     </record>
 
-    <record id="invoice_kanban_l10n_it" model="ir.ui.view">
-        <field name="name">account.invoice.kanban.l10n.it</field>
+    <record id="view_account_invoice_filter" model="ir.ui.view">
+        <field name="name">account.invoice.select.inherit</field>
         <field name="model">account.move</field>
-        <field name="priority">20</field>
-        <field name="inherit_id" ref="account.view_account_move_kanban"/>
+        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
         <field name="arch" type="xml">
-        <data>
-            <xpath expr="//field[@name='currency_id']" position="after">
-                <field name="l10n_it_send_state"/>
+            <xpath expr="//search/field[@name='journal_id']" position="after">
+                <field name="l10n_it_edi_transaction" groups="base.group_no_one"/>
+                <field name="l10n_it_edi_attachment_name" groups="base.group_no_one"/>
+                <field name="l10n_it_edi_state" groups="base.group_no_one"/>
             </xpath>
-
-            <xpath expr="//div[hasclass('o_kanban_record_headings')]" position="inside">
-                <i class="text-success fa fa-plus-circle" aria-label="New" t-if="record.l10n_it_send_state.raw_value == 'new'"/>
-                <i class="text-warning fa fa-paper-plane-o" aria-label="Sent, waiting for response" t-if="record.l10n_it_send_state.raw_value == 'sent'"/>
-                <i class="text-danger fa fa-exclamation-triangle" aria-label="Sent, but invalid" t-if="record.l10n_it_send_state.raw_value == 'invalid'"/>
-                <i class="text-success fa fa-check" aria-label="Delivered Invoice" t-if="['delivered', 'delivered_accepted', 'delivered_refused', 'delivered_expired', 'failed_delivery'].indexOf(record.l10n_it_send_state.raw_value) >= 0" />
+            <xpath expr="//filter[@name='group_by_company']" position="after">
+                <filter string="SDI State" name="group_by_sdi_state" context="{'group_by': 'l10n_it_edi_state'}"/>
             </xpath>
-        </data>
         </field>
     </record>
 
@@ -148,53 +126,70 @@
         <field name="priority">20</field>
         <field name="inherit_id" ref="account.view_move_form"/>
         <field name="arch" type="xml">
-        <data>
-            <xpath expr="//field[@name='move_type']" position="before">
-                <div class="alert alert-success" role="alert"
-                     attrs="{'invisible': ['|', ('move_type', 'not in', ('out_invoice', 'out_refund')), ('l10n_it_send_state', 'not in', ['delivered', 'delivered_accepted', 'delivered_refused', 'delivered_expired', 'failed_delivery'])]}">
-                    <i class="fa fa-check" aria-label="Delivered" title="Delivered"></i> <field name="l10n_it_send_state" readonly="1"/>
-                </div>
-                <div class="alert alert-warning" role="alert"
-                     attrs="{'invisible': ['|', ('move_type', 'not in', ('out_invoice', 'out_refund')), ('l10n_it_send_state', '!=', 'sent')]}">
-                    <i class="fa fa-paper-plane-o"/> E-Invoice sent, waiting for a response
-                </div>
-                <div class="alert alert-danger" role="alert"
-                     attrs="{'invisible': ['|', ('move_type', 'not in', ('out_invoice', 'out_refund')), ('l10n_it_send_state', '!=', 'invalid')]}">
-                    <i class="fa fa-exclamation-triangle"/> E-Invoice check failed. You can modify the invoice, and resend it.
-                </div>
-            </xpath>
-            <xpath expr="//page[@name='other_info']" position="after">
-                <page string="Electronic Invoicing"
-                    name="electronic_invoicing"
-                    attrs="{'invisible': ['|', ('move_type', 'not in', ('out_invoice', 'out_refund', 'in_invoice', 'in_refund')), ('country_code', '!=', 'IT')]}">
-                    <group>
+            <data>
+                <xpath expr="//header" position="inside">
+                    <button name="action_l10n_it_edi_send"
+                            type="object"
+                            string="Send to SDI"
+                            invisible="state != 'posted' or not l10n_it_edi_is_self_invoice or is_move_sent or country_code != 'IT' or l10n_it_edi_state in ('rejected', 'rejected_by_pa_partner')"
+                            data-hotkey="y"/>
+                </xpath>
+                <xpath expr="//sheet" position="before">
+                    <field name="l10n_it_edi_is_self_invoice" invisible="1"/>
+                </xpath>
+                <xpath expr="//button[@name='action_invoice_sent']" position="before">
+                    <button
+                        name="action_check_l10n_it_edi"
+                        type="object"
+                        string="Check Sending"
+                        class="oe_highlight"
+                        data-hotkey="shift+K"
+                        invisible="l10n_it_edi_state not in ('being_sent', 'processing', 'forward_attempt', 'forwarded')
+                                   or (l10n_it_edi_state == 'forwarded' and not l10n_it_partner_is_public_administration)"
+                    />
+                </xpath>
+                <xpath expr="//button[@name='action_invoice_sent']" position="inside">
+                    <!-- Make it clear in the button text when we are not in production (e.g., 'Send (Demo)') -->
+                    <field name="l10n_it_edi_button_label" widget="char"/>
+                </xpath>
+                <xpath expr="//sheet/field[@name='id']" position="before">
+                    <widget name="web_ribbon" title="Rejected" bg_color="text-bg-danger"
+                        invisible="l10n_it_edi_state not in ['rejected_by_pa_partner', 'rejected']"/>
+                </xpath>
+                <xpath expr="//page[@name='other_info']" position="after">
+                    <page string="SDI"
+                        name="electronic_invoicing"
+                        invisible="move_type not in ('out_invoice', 'out_refund', 'in_invoice', 'in_refund') or country_code != 'IT'">
                         <group>
-                            <field name="l10n_it_stamp_duty"/>
-                            <field name="l10n_it_ddt_id"
-                                   attrs="{'invisible': [('move_type', 'not in', ('out_invoice', 'out_refund'))]}"/>
+                            <group string="Sistema di interscambio">
+                                <field name="l10n_it_edi_attachment_name" invisible="1"/>
+                                <field name="l10n_it_edi_attachment_file" widget="binary" filename="l10n_it_edi_attachment_name" groups="base.group_no_one" readonly="1"/>
+                                <field name="l10n_it_edi_transaction" string="Transaction ID" groups="base.group_no_one" readonly="1"/>
+                                <field name="l10n_it_document_type"
+                                       string="Document Type"
+                                       domain="[('id', 'in', l10n_it_available_document_type_ids)]"/>
+                                <field name="l10n_it_payment_method" string="Payment Method"/>
+                                <field name="l10n_it_stamp_duty" widget="monetary" options="{'currency_field': 'currency_id'}" readonly="state != 'draft'"/>
+                                <field name="l10n_it_ddt_id" readonly="state != 'draft'" invisible="move_type not in ('out_invoice', 'out_refund')"/>
+                            </group>
+                            <group string="Reference Document">
+                                <field name="l10n_it_origin_document_name" string="Number" readonly="state != 'draft'"/>
+                                <field name="l10n_it_origin_document_type" string="Type" readonly="state != 'draft'"/>
+                                <field name="l10n_it_origin_document_date" string="Issue Date" readonly="state != 'draft'"/>
+                                <field name="l10n_it_convention_code" readonly="state != 'draft'"/>
+                                <field name="l10n_it_cig" readonly="state != 'draft'"/>
+                                <field name="l10n_it_cup" readonly="state != 'draft'"/>
+                            </group>
+                            <group string="Document Reason">
+                                <field name="l10n_it_invoice_cause"
+                                       colspan="2"
+                                       placeholder="Insert your note for sdi here"
+                                       nolabel="1"/>
+                            </group>
                         </group>
-                    </group>
-                </page>
-            </xpath>
-        </data>
-        </field>
-    </record>
-
-    <record id="view_account_invoice_filter_l10n_it" model="ir.ui.view">
-        <field name="name">account.invoice.select.l10n.it</field>
-        <field name="model">account.move</field>
-        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
-        <field name="arch" type="xml">
-            <xpath expr="//filter[@name='late']" position="after">
-                <separator/>
-                <filter name="error" string="E-invoice error" domain="[('l10n_it_send_state', '=', 'invalid')]"/>
-                <filter name="sent" string="E-invoice sent" domain="[('l10n_it_send_state', '=', 'sent')]"/>
-                <filter name="no_sent" string="E-invoice to send" domain="[('l10n_it_send_state', 'in', ['to_send',False])]"/>
-                <filter name="delivered" string="E-invoice delivered" domain="[('l10n_it_send_state', 'in', ['delivered', 'delivered_accepted', 'delivered_refused', 'delivered_expired', 'failed_delivery'])]"/>
-            </xpath>
-            <xpath expr="//filter[@name='status']" position="after">
-                <filter name="send_status" string="Send status" context="{'group_by':'l10n_it_send_state'}"/>
-            </xpath>
+                    </page>
+                </xpath>
+            </data>
         </field>
     </record>
 
@@ -215,17 +210,17 @@
       <field name="name">l10n_it.ddt.list.view</field>
       <field name="model">l10n_it.ddt</field>
       <field name="arch" type="xml">
-        <tree>
+        <list>
           <field name="name"/>
           <field name="date"/>
-        </tree>
+        </list>
       </field>
     </record>
 
     <record id="action_ddt_account" model="ir.actions.act_window">
         <field name="name">Transport Document</field>
         <field name="res_model">l10n_it.ddt</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="l10n_it_ddt_list_view"/>
     </record>
 

@@ -1,2 +1,4 @@
-# -*- coding: utf-8 -*-
-from . import models, wizard
+from . import controllers
+from . import demo
+from . import models
+from . import wizard

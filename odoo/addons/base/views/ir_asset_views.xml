@@ -14,7 +14,7 @@
                             <field name="active" widget="boolean_toggle"/>
                         </group>
                         <group>
-                            <field name="target" attrs="{ 'invisible': [('directive', '!=', 'replace')] }"/>
+                            <field name="target" invisible="directive not in ('after', 'before', 'replace')"/>
                             <field name="path"/>
                         </group>
                     </group>
@@ -26,12 +26,12 @@
     <record id="asset_view_tree" model="ir.ui.view">
         <field name="model">ir.asset</field>
         <field name="arch" type="xml">
-            <tree string="Assets">
+            <list string="Assets">
                 <field name="name"/>
                 <field name="bundle"/>
                 <field name="sequence"/>
                 <field name="active"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -51,11 +51,9 @@
 
     <record id="action_asset" model="ir.actions.act_window">
         <field name="name">Assets</field>
-        <field name="type">ir.actions.act_window</field>
         <field name="res_model">ir.asset</field>
         <field name="view_id" ref="asset_view_tree"/>
         <field name="context">{'search_default_active': 1}</field>
     </record>
 
-    <menuitem action="action_asset" id="menu_action_asset" parent="base.next_id_9"/>
 </odoo>

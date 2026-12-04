@@ -1,22 +1,23 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
+import hashlib
+from collections import defaultdict
 from datetime import datetime, timedelta
-import uuid
-import pytz
 
-from odoo import fields, models, api, _
+from odoo import api, fields, models
 from odoo.addons.base.models.res_partner import _tz_get
 from odoo.exceptions import UserError
+from odoo.fields import Domain
+from odoo.tools import _, SQL
+from odoo.tools.date_utils import all_timezones
 from odoo.tools.misc import _format_time_ago
 from odoo.http import request
-from odoo.osv import expression
 
 
 class WebsiteTrack(models.Model):
     _name = 'website.track'
-    _description = 'Visited Pages'
-    _order = 'visit_datetime DESC'
+    _description = 'Visited Page'
+    _order = 'visit_datetime DESC, id DESC'
     _log_access = False
 
     visitor_id = fields.Many2one('website.visitor', ondelete="cascade", index=True, required=True, readonly=True)
@@ -28,17 +29,33 @@ class WebsiteTrack(models.Model):
 class WebsiteVisitor(models.Model):
     _name = 'website.visitor'
     _description = 'Website Visitor'
-    _order = 'last_connection_datetime DESC'
+    _order = 'id DESC'
 
-    name = fields.Char('Name')
-    access_token = fields.Char(required=True, default=lambda x: uuid.uuid4().hex, index=False, copy=False, groups='website.group_website_publisher')
-    active = fields.Boolean('Active', default=True)
+    def _get_access_token(self):
+        """ Either the user's partner.id or a hash. """
+        if not request:
+            raise ValueError("Visitors can only be created through the frontend.")
+
+        if not request.env.user._is_public():
+            return request.env.user.partner_id.id
+
+        msg = repr((
+            request.httprequest.remote_addr,
+            request.httprequest.environ.get('HTTP_USER_AGENT'),
+            request.session.sid,
+        )).encode('utf-8')
+        # Keep same length (32) as before, it will ease the migration without
+        # any real downside
+        return hashlib.sha1(msg).hexdigest()[:32]
+
+    name = fields.Char('Name', related='partner_id.name')
+    access_token = fields.Char(required=True, default=_get_access_token, copy=False)
     website_id = fields.Many2one('website', "Website", readonly=True)
-    partner_id = fields.Many2one('res.partner', string="Contact", help="Partner of the last logged in user.")
+    partner_id = fields.Many2one('res.partner', string="Contact", help="Partner of the last logged in user.", compute='_compute_partner_id', store=True, index='btree_not_null')
     partner_image = fields.Binary(related='partner_id.image_1920')
 
     # localisation and info
-    country_id = fields.Many2one('res.country', 'Country', readonly=True)
+    country_id = fields.Many2one('res.country', 'Country', readonly=True, index='btree_not_null')
     country_flag = fields.Char(related="country_id.image_url", string="Country Flag")
     lang_id = fields.Many2one('res.lang', string='Language', help="Language from the website when visitor has been created")
     timezone = fields.Selection(_tz_get, string='Timezone')
@@ -57,70 +74,106 @@ class WebsiteVisitor(models.Model):
     create_date = fields.Datetime('First Connection', readonly=True)
     last_connection_datetime = fields.Datetime('Last Connection', default=fields.Datetime.now, help="Last page view date", readonly=True)
     time_since_last_action = fields.Char('Last action', compute="_compute_time_statistics", help='Time since last page view. E.g.: 2 minutes ago')
-    is_connected = fields.Boolean('Is connected ?', compute='_compute_time_statistics', help='A visitor is considered as connected if his last page view was within the last 5 minutes.')
+    is_connected = fields.Boolean('Is connected?', compute='_compute_time_statistics', help='A visitor is considered as connected if his last page view was within the last 5 minutes.')
 
-    _sql_constraints = [
-        ('access_token_unique', 'unique(access_token)', 'Access token should be unique.'),
-        ('partner_uniq', 'unique(partner_id)', 'A partner is linked to only one visitor.'),
-    ]
+    _access_token_unique = models.Constraint(
+        'unique(access_token)',
+        'Access token should be unique.',
+    )
 
-    @api.depends('name')
-    def name_get(self):
-        res = []
+    @api.depends('partner_id')
+    def _compute_display_name(self):
         for record in self:
-            res.append((
-                record.id,
-                record.name or _('Website Visitor #%s', record.id)
-            ))
-        return res
+            # Accessing name of partner through sudo to avoid infringing
+            # record rule if partner belongs to another company.
+            record.display_name = record.partner_id.sudo().name or _('Website Visitor #%s', record.id)
 
-    @api.depends('partner_id.email_normalized', 'partner_id.mobile', 'partner_id.phone')
+    @api.depends('access_token')
+    def _compute_partner_id(self):
+        # The browse in the loop is fine, there is no SQL Query on partner here
+        for visitor in self:
+            if not visitor.id:
+                visitor.partner_id = visitor._origin.partner_id
+                continue
+            # If the access_token is not a 32 length hexa string, it means that
+            # the visitor is linked to a logged in user, in which case its
+            # partner_id is used instead as the token.
+            partner_id = len(visitor.access_token) != 32 and int(visitor.access_token)
+            visitor.partner_id = self.env['res.partner'].browse(partner_id)
+
+    @api.depends('partner_id.email_normalized', 'partner_id.phone')
     def _compute_email_phone(self):
         results = self.env['res.partner'].search_read(
             [('id', 'in', self.partner_id.ids)],
-            ['id', 'email_normalized', 'mobile', 'phone'],
+            ['id', 'email_normalized', 'phone'],
         )
         mapped_data = {
             result['id']: {
                 'email_normalized': result['email_normalized'],
-                'mobile': result['mobile'] if result['mobile'] else result['phone']
+                'phone': result['phone']
             } for result in results
         }
 
         for visitor in self:
             visitor.email = mapped_data.get(visitor.partner_id.id, {}).get('email_normalized')
-            visitor.mobile = mapped_data.get(visitor.partner_id.id, {}).get('mobile')
+            visitor.mobile = mapped_data.get(visitor.partner_id.id, {}).get('phone')
 
     @api.depends('website_track_ids')
     def _compute_page_statistics(self):
-        results = self.env['website.track'].read_group(
-            [('visitor_id', 'in', self.ids), ('url', '!=', False)], ['visitor_id', 'page_id', 'url'], ['visitor_id', 'page_id', 'url'], lazy=False)
+        results = self.env['website.track']._read_group(
+            [('visitor_id', 'in', self.ids), ('url', '!=', False)], ['visitor_id', 'page_id'], ['__count'])
         mapped_data = {}
-        for result in results:
-            visitor_info = mapped_data.get(result['visitor_id'][0], {'page_count': 0, 'visitor_page_count': 0, 'page_ids': set()})
-            visitor_info['visitor_page_count'] += result['__count']
+        for visitor, page, count in results:
+            visitor_info = mapped_data.get(visitor.id, {'page_count': 0, 'visitor_page_count': 0, 'page_ids': set()})
+            visitor_info['visitor_page_count'] += count
             visitor_info['page_count'] += 1
-            if result['page_id']:
-                visitor_info['page_ids'].add(result['page_id'][0])
-            mapped_data[result['visitor_id'][0]] = visitor_info
+            if page:
+                visitor_info['page_ids'].add(page.id)
+            mapped_data[visitor.id] = visitor_info
 
         for visitor in self:
             visitor_info = mapped_data.get(visitor.id, {'page_count': 0, 'visitor_page_count': 0, 'page_ids': set()})
-            visitor.page_ids = [(6, 0, visitor_info['page_ids'])]
+            # sudo - website.visitor: access to page_ids is restricted to group_website_designer
+            visitor.sudo().page_ids = [(6, 0, visitor_info['page_ids'])]
             visitor.visitor_page_count = visitor_info['visitor_page_count']
             visitor.page_count = visitor_info['page_count']
 
+    def _get_visitor_statistics(self, track_field, record_domain=None):
+        """
+        Return the records visited by each visitor, along with their number of
+        visits, for one of the relations of `website.track`.
+
+        :param track_field: the `website.track` field holding the visited record.
+        :param record_domain: an optional domain on the visited records.
+        :return: a defaultdict {visitor id: {'ids': [visited record ids],
+                                             'count': number of visits}}
+        """
+        domain = Domain([('visitor_id', 'in', self.ids), (track_field, '!=', False)])
+        if record_domain:
+            domain &= Domain(track_field, 'any', record_domain)
+
+        results = self.env['website.track']._read_group(
+            domain=domain,
+            groupby=['visitor_id'],
+            aggregates=[f'{track_field}:array_agg_distinct', '__count'],
+        )
+        return defaultdict(lambda: {'ids': [], 'count': 0}, {
+            visitor.id: {'ids': record_ids, 'count': count}
+            for visitor, record_ids, count in results
+        })
+
     def _search_page_ids(self, operator, value):
-        if operator not in ('like', 'ilike', 'not like', 'not ilike', '=like', '=ilike', '=', '!='):
-            raise ValueError(_('This operator is not supported'))
+        if operator in Domain.NEGATIVE_OPERATORS:
+            return NotImplemented
         return [('website_track_ids.page_id.name', operator, value)]
 
     @api.depends('website_track_ids.page_id')
     def _compute_last_visited_page_id(self):
-        results = self.env['website.track'].read_group([('visitor_id', 'in', self.ids)],
-                                                       ['visitor_id', 'page_id', 'visit_datetime:max'],
-                                                       ['visitor_id', 'page_id'], lazy=False)
-        mapped_data = {result['visitor_id'][0]: result['page_id'][0] for result in results if result['page_id']}
+        results = self.env['website.track']._read_group(
+            [('visitor_id', 'in', self.ids), ('page_id', '!=', False)],
+            ['visitor_id', 'page_id'],
+            order='visit_datetime:max')
+        mapped_data = {visitor.id: page.id for visitor, page in results}
         for visitor in self:
             visitor.last_visited_page_id = mapped_data.get(visitor.id, False)
 
@@ -139,7 +192,7 @@ class WebsiteVisitor(models.Model):
     def _prepare_message_composer_context(self):
         return {
             'default_model': 'res.partner',
-            'default_res_id': self.partner_id.id,
+            'default_res_ids': self.partner_id.ids,
             'default_partner_ids': [self.partner_id.id],
         }
 
@@ -150,7 +203,6 @@ class WebsiteVisitor(models.Model):
         visitor_composer_ctx = self._prepare_message_composer_context()
         compose_form = self.env.ref('mail.email_compose_message_wizard_form', False)
         compose_ctx = dict(
-            default_use_template=False,
             default_composition_mode='comment',
         )
         compose_ctx.update(**visitor_composer_ctx)
@@ -165,137 +217,134 @@ class WebsiteVisitor(models.Model):
             'context': compose_ctx,
         }
 
-    def _get_visitor_from_request(self, force_create=False):
-        """ Return the visitor as sudo from the request if there is a visitor_uuid cookie.
-            It is possible that the partner has changed or has disconnected.
-            In that case the cookie is still referencing the old visitor and need to be replaced
-            with the one of the visitor returned !!!. """
+    def _upsert_visitor(self, token_or_partner_id, website_id, lang_id=None, country_code=None, timezone=None, url=None, **kwargs):
+        """ Based on the given `access_token`, either create or return the
+        related visitor if exists, through a single raw SQL UPSERT Query.
 
-        # This function can be called in json with mobile app.
-        # In case of mobile app, no uid is set on the jsonRequest env.
-        # In case of multi db, _env is None on request, and request.env unbound.
-        if not request:
-            return None
-        Visitor = self.env['website.visitor'].sudo()
-        visitor = Visitor
-        access_token = request.httprequest.cookies.get('visitor_uuid')
-        if access_token:
-            visitor = Visitor.with_context(active_test=False).search([('access_token', '=', access_token)])
-            # Prefetch access_token and other fields. Since access_token has a restricted group and we access
-            # a non restricted field (partner_id) first it is not fetched and will require an additional query to be retrieved.
-            visitor.access_token
+        It will also create a tracking record if requested, in the same query.
 
-        if not self.env.user._is_public():
-            partner_id = self.env.user.partner_id
-            if not visitor or visitor.partner_id and visitor.partner_id != partner_id:
-                # Partner and no cookie or wrong cookie
-                visitor = Visitor.with_context(active_test=False).search([('partner_id', '=', partner_id.id)])
-        elif visitor and visitor.partner_id:
-            # Cookie associated to a Partner
-            visitor = Visitor
-
-        if visitor and not visitor.timezone:
-            tz = self._get_visitor_timezone()
-            if tz:
-                visitor._update_visitor_timezone(tz)
-        if not visitor and force_create:
-            visitor = self._create_visitor()
-
-        return visitor
-
-    def _handle_webpage_dispatch(self, response, website_page):
-        # get visitor. Done here to avoid having to do it multiple times in case of override.
-        visitor_sudo = self._get_visitor_from_request(force_create=True)
-        if request.httprequest.cookies.get('visitor_uuid', '') != visitor_sudo.access_token:
-            expiration_date = datetime.now() + timedelta(days=365)
-            response.set_cookie('visitor_uuid', visitor_sudo.access_token, expires=expiration_date)
-        self._handle_website_page_visit(website_page, visitor_sudo)
-
-    def _handle_website_page_visit(self, website_page, visitor_sudo):
-        """ Called on dispatch. This will create a website.visitor if the http request object
-        is a tracked website page or a tracked view. Only on tracked elements to avoid having
-        too much operations done on every page or other http requests.
-        Note: The side effect is that the last_connection_datetime is updated ONLY on tracked elements."""
-        url = request.httprequest.url
-        website_track_values = {
-            'url': url,
-            'visit_datetime': datetime.now(),
-        }
-        if website_page:
-            website_track_values['page_id'] = website_page.id
-            domain = [('page_id', '=', website_page.id)]
-        else:
-            domain = [('url', '=', url)]
-        visitor_sudo._add_tracking(domain, website_track_values)
-        if visitor_sudo.lang_id.id != request.lang.id:
-            visitor_sudo.write({'lang_id': request.lang.id})
-
-    def _add_tracking(self, domain, website_track_values):
-        """ Add the track and update the visitor"""
-        domain = expression.AND([domain, [('visitor_id', '=', self.id)]])
-        last_view = self.env['website.track'].sudo().search(domain, limit=1)
-        if not last_view or last_view.visit_datetime < datetime.now() - timedelta(minutes=30):
-            website_track_values['visitor_id'] = self.id
-            self.env['website.track'].create(website_track_values)
-        self._update_visitor_last_visit()
-
-    def _create_visitor(self):
-        """ Create a visitor. Tracking is added after the visitor has been created."""
-        country_code = request.session.get('geoip', {}).get('country_code', False)
-        country_id = request.env['res.country'].sudo().search([('code', '=', country_code)], limit=1).id if country_code else False
-        vals = {
-            'lang_id': request.lang.id,
-            'country_id': country_id,
-            'website_id': request.website.id,
-        }
-
-        tz = self._get_visitor_timezone()
-        if tz:
-            vals['timezone'] = tz
-
-        if not self.env.user._is_public():
-            vals['partner_id'] = self.env.user.partner_id.id
-            vals['name'] = self.env.user.partner_id.name
-        return self.sudo().create(vals)
-
-    def _link_to_partner(self, partner, update_values=None):
-        """ Link visitors to a partner. This method is meant to be overridden in
-        order to propagate, if necessary, partner information to sub records.
-
-        :param partner: partner used to link sub records;
-        :param update_values: optional values to update visitors to link;
+        :param token_or_partner_id: token (or partner id) to be used to identify the visitor
+        :param website_id: every visit is typically for a particular website
+        :param lang_id: visitors language id
+        :param country_code: visitors country code
+        :param timezone: visitors time zone
+        :param url: optional url to create a track record at the same time
+        :param kwargs: additional values to include in the track record, including
+            page_id: the id of the page visited
+        :return: a tuple containing the visitor id and the upsert result (either
+            `inserted` or `updated).
         """
-        vals = {'name': partner.name}
-        if update_values:
-            vals.update(update_values)
-        self.write(vals)
+        create_values = {
+            'access_token': token_or_partner_id,
+            'lang_id': lang_id,
+            'country_code': country_code,
+            'website_id': website_id,
+            'timezone': timezone,
+            'write_uid': self.env.uid,
+            'create_uid': self.env.uid,
+            # If the access_token is not a 32 length hexa string, it means that the
+            # visitor is linked to a logged in user, in which case its partner_id is
+            # used instead as the token.
+            'partner_id': None if len(str(token_or_partner_id)) == 32 else token_or_partner_id,
+        }
+        query = SQL("""
+            INSERT INTO website_visitor (
+                partner_id, access_token, last_connection_datetime, visit_count, lang_id,
+                website_id, timezone, write_uid, create_uid, write_date, create_date, country_id)
+            VALUES (
+                %(partner_id)s, %(access_token)s, now() at time zone 'UTC', 1, %(lang_id)s,
+                %(website_id)s, %(timezone)s, %(create_uid)s, %(write_uid)s,
+                now() at time zone 'UTC', now() at time zone 'UTC', (
+                    SELECT id FROM res_country WHERE code = %(country_code)s
+                )
+            )
+            ON CONFLICT (access_token)
+            DO UPDATE SET
+                last_connection_datetime=excluded.last_connection_datetime,
+                write_date = excluded.write_date,
+                visit_count = CASE WHEN website_visitor.last_connection_datetime < NOW() AT TIME ZONE 'UTC' - INTERVAL '8 hours'
+                                    THEN website_visitor.visit_count + 1
+                                    ELSE website_visitor.visit_count
+                                END
+            RETURNING id, CASE WHEN create_date = write_date THEN 'inserted' ELSE 'updated' END AS upsert
+        """, **create_values)
 
-    def _link_to_visitor(self, target, keep_unique=True):
-        """ Link visitors to target visitors, because they are linked to the
-        same identity. Purpose is mainly to propagate partner identity to sub
-        records to ease database update and decide what to do with "duplicated".
-        THis method is meant to be overridden in order to implement some specific
-        behavior linked to sub records of duplicate management.
+        if url:
+            cols_extra, vals_extra = self._get_additional_track_query_parts(**kwargs)
+            query = SQL("""
+                WITH visitor AS (
+                    %(query)s
+                ), track AS (
+                    INSERT INTO website_track (visitor_id, url, visit_datetime %(cols_extra)s)
+                    SELECT id, %(url)s, now() at time zone 'UTC' %(vals_extra)s FROM visitor
+                )
+                SELECT id, upsert from visitor;
+                """,
+                query=query,
+                url=url,
+                cols_extra=cols_extra,
+                vals_extra=vals_extra,
+            )
+
+        [result] = self.env.execute_query(query)
+        return result
+
+    def _get_additional_track_query_parts(self, **kwargs):
+        TrackModel = self.env['website.track']
+        cols, vals = [], []
+        for fname, val in kwargs.items():
+            if fname in TrackModel._fields and val:
+                cols.append(SQL(", %s", SQL.identifier(fname)))
+                vals.append(SQL(", %s", val))
+        return SQL().join(cols), SQL().join(vals)
+
+    def _merge_visitor(self, target):
+        """ Merge an anonymous visitor data to a partner visitor then unlink
+        that anonymous visitor.
+        Purpose is to try to aggregate as much sub-records (tracked pages,
+        leads, ...) as possible.
+        It is especially useful to aggregate data from the same user on
+        different devices.
+
+        This method is meant to be overridden for other modules to merge their
+        own anonymous visitor data to the partner visitor before unlink.
+
+        This method is only called after the user logs in.
 
         :param target: main visitor, target of link process;
-        :param keep_unique: if True, find a way to make target unique;
         """
-        # Link sub records of self to target partner
-        if target.partner_id:
-            self._link_to_partner(target.partner_id)
-        # Link sub records of self to target visitor
-        self.website_track_ids.write({'visitor_id': target.id})
+        if not target.partner_id:
+            raise ValueError("The `target` visitor should be linked to a partner.")
+        self.website_track_ids.visitor_id = target.id
+        self.unlink()
 
-        if keep_unique:
-            self.unlink()
+    def _cron_unlink_old_visitors(self, batch_size=1000):
+        """ Unlink inactive visitors (see '_inactive_visitors_domain' for
+        details).
 
-        return target
+        Visitors were previously archived but we came to the conclusion that
+        archived visitors have very little value and bloat the database for no
+        reason. """
+        domain = self._inactive_visitors_domain()
+        visitors = self.env['website.visitor'].sudo().search(domain, limit=batch_size)
+        visitors.unlink()
+        self.env['ir.cron']._commit_progress(
+            processed=len(visitors),
+            remaining=0 if len(visitors) < batch_size else visitors.search_count(domain),
+        )
 
-    def _cron_archive_visitors(self):
-        delay_days = int(self.env['ir.config_parameter'].sudo().get_param('website.visitor.live.days', 30))
+    def _inactive_visitors_domain(self):
+        """ This method defines the domain of visitors that can be cleaned. By
+        default visitors not linked to any partner and not active for
+        'website.visitor.live.days' days (default being 60) are considered as
+        inactive.
+
+        This method is meant to be overridden by sub-modules to further refine
+        inactivity conditions. """
+
+        delay_days = self.env['ir.config_parameter'].sudo().get_int('website.visitor.live.days') or 60
         deadline = datetime.now() - timedelta(days=delay_days)
-        visitors_to_archive = self.env['website.visitor'].sudo().search([('last_connection_datetime', '<', deadline)])
-        visitors_to_archive.write({'active': False})
+        return Domain('last_connection_datetime', '<', deadline) & Domain('partner_id', '=', False)
 
     def _update_visitor_timezone(self, timezone):
         """ We need to do this part here to avoid concurrent updates error. """
@@ -310,28 +359,22 @@ class WebsiteVisitor(models.Model):
         self.env.cr.execute(query, (timezone, self.id))
 
     def _update_visitor_last_visit(self):
-        """ We need to do this part here to avoid concurrent updates error. """
-        try:
-            with self.env.cr.savepoint():
-                query_lock = "SELECT * FROM website_visitor where id = %s FOR NO KEY UPDATE NOWAIT"
-                self.env.cr.execute(query_lock, (self.id,), log_exceptions=False)
-
-                date_now = datetime.now()
-                query = "UPDATE website_visitor SET "
-                if self.last_connection_datetime < (date_now - timedelta(hours=8)):
-                    query += "visit_count = visit_count + 1,"
-                query += """
-                    active = True,
-                    last_connection_datetime = %s
-                    WHERE id = %s
-                """
-                self.env.cr.execute(query, (date_now, self.id), log_exceptions=False)
-        except Exception:
-            pass
+        date_now = datetime.now()
+        query = "UPDATE website_visitor SET "
+        if self.last_connection_datetime < (date_now - timedelta(hours=8)):
+            query += "visit_count = visit_count + 1,"
+        query += """
+            last_connection_datetime = %s
+            WHERE id IN (
+                SELECT id FROM website_visitor WHERE id = %s
+                FOR NO KEY UPDATE SKIP LOCKED
+            )
+        """
+        self.env.cr.execute(query, (date_now, self.id), log_exceptions=False)
 
     def _get_visitor_timezone(self):
-        tz = request.httprequest.cookies.get('tz') if request else None
-        if tz in pytz.all_timezones:
+        tz = request.cookies.get('tz') if request else None
+        if tz in all_timezones:
             return tz
         elif not self.env.user._is_public():
             return self.env.user.tz

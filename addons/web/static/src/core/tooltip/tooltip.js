@@ -1,11 +1,11 @@
-/** @odoo-module **/
+import { Component, t, useProps } from "@odoo/owl";
 
-const { Component } = owl;
-
-export class Tooltip extends Component {}
-Tooltip.template = "web.Tooltip";
-Tooltip.props = {
-    tooltip: { type: String, optional: true },
-    template: { type: String, optional: true },
-    info: { optional: true },
-};
+export class Tooltip extends Component {
+    static template = "web.Tooltip";
+    props = useProps({
+        close: t.function(),
+        tooltip: t.string().optional(),
+        template: t.string().optional(),
+        info: t.any().optional(),
+    });
+}

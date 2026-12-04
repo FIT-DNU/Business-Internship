@@ -1,8 +1,16 @@
-/** @odoo-module **/
-
-import { SERVICES_METADATA } from "@web/env";
-
-const { onMounted, onWillPatch, onPatched, onWillUnmount, useComponent } = owl.hooks;
+import {
+    onMounted,
+    onPatched,
+    onWillUnmount,
+    proxy,
+    t,
+    toRaw,
+    useOnChange,
+    useScope,
+} from "@odoo/owl";
+import { hasTouch, isMobileOS } from "@web/core/browser/feature_detection";
+import { router } from "@web/core/browser/router";
+import { useEnv } from "@web/owl2/utils";
 
 /**
  * This file contains various custom hooks.
@@ -19,45 +27,73 @@ const { onMounted, onWillPatch, onPatched, onWillUnmount, useComponent } = owl.h
  * }
  */
 
+/**
+ * @typedef {import("@odoo/owl").Signal<HTMLElement> | (() => HTMLElement | null)} Ref
+ */
+
 // -----------------------------------------------------------------------------
 // useAutofocus
 // -----------------------------------------------------------------------------
 
+/** Params accepted by {@link useAutofocus}. */
+export const autofocusParamsType = t.object({
+    mobile: t.boolean().optional(),
+    ref: t.signal(t.instanceOf(HTMLElement)).optional(),
+    selectAll: t.boolean().optional(),
+});
+
 /**
- * Focus a given selector as soon as it appears in the DOM and if it was not
- * displayed before. If the selected target is an input|textarea, set the selection
- * at the end.
- *
- * @param {Object} [params]
- * @param {string} [params.selector='autofocus'] default: select the first element
- *                 with an `autofocus` attribute.
- * @returns {Function} function that forces the focus on the next update if visible.
+ * Focus an element referenced by a t-ref="autofocus" in the active component
+ * as soon as it appears in the DOM and if it was not displayed before.
+ * If it is an input/textarea, set the selection at the end.
+ * @param {Object} params
+ * @param {import("@odoo/owl").Signal<HTMLElement>} params.ref the ref to focus
+ * @param {boolean} [params.selectAll] if true, will select the entire text value.
+ * @param {boolean} [params.mobile] if true, will force autofocus on touch devices.
+ * @returns {import("@odoo/owl").Signal<HTMLElement>} the element reference
  */
-export function useAutofocus(params = {}) {
-    const comp = useComponent();
-    // Prevent autofocus in mobile
-    if (comp.env.isSmall) {
-        return () => {};
+export function useAutofocus({ ref, selectAll, mobile }) {
+    const uiService = useService("ui");
+
+    // Prevent autofocus on touch devices to avoid the virtual keyboard from popping up unexpectedly
+    if (!mobile && hasTouch()) {
+        return ref;
     }
-    const selector = params.selector || "[autofocus]";
-    let forceFocusCount = 0;
-    useEffect(
-        function autofocus() {
-            const target = comp.el.querySelector(selector);
-            if (target) {
-                target.focus();
-                if (["INPUT", "TEXTAREA"].includes(target.tagName) && target.type !== 'number') {
-                    const inputEl = target;
-                    inputEl.selectionStart = inputEl.selectionEnd = inputEl.value.length;
+    // LEGACY
+    if (!mobile && isMobileOS()) {
+        return ref;
+    }
+    function isFocusable(el) {
+        if (!el) {
+            return;
+        }
+        if (!uiService.activeElement || uiService.activeElement.contains(el)) {
+            return true;
+        }
+        const rootNode = el.getRootNode();
+        return rootNode instanceof ShadowRoot && uiService.activeElement.contains(rootNode.host);
+    }
+    // `useOnChange` tracks the dependencies in a computation of its own, so the
+    // ref read subscribes to the ref and to nothing else: the element is focused
+    // no matter which render writes it (e.g. a <Dialog> rendering its slot
+    // content), and this component is never subscribed, as its re-render would
+    // reset an input bound with t-att-value (e.g. calendar quick-create title).
+    // The callback itself is untracked: `el.focus()` synchronously runs the
+    // focus handlers, and the signals they read must not become dependencies,
+    // or any later change to them would steal the focus back.
+    useOnChange(
+        () => [ref()],
+        (el) => {
+            if (isFocusable(el)) {
+                el.focus();
+                if (["INPUT", "TEXTAREA"].includes(el.tagName) && el.type !== "number") {
+                    el.selectionEnd = el.value.length;
+                    el.selectionStart = selectAll ? 0 : el.value.length;
                 }
             }
-        },
-        () => [forceFocusCount]
+        }
     );
-
-    return function focusOnUpdate() {
-        forceFocusCount++; // force the effect to rerun on next patch
-    };
+    return ref;
 }
 
 // -----------------------------------------------------------------------------
@@ -67,200 +103,279 @@ export function useAutofocus(params = {}) {
 /**
  * Ensures a bus event listener is attached and cleared the proper way.
  *
- * @param {EventBus} bus
- * @param {string} eventName
- * @param {Callback} callback
+ * @template {EventTarget} T
+ * @param {T} target
+ * @param {Parameters<T["addEventListener"]>[0]} type
+ * @param {Parameters<T["addEventListener"]>[1]} listener
  */
-export function useBus(bus, eventName, callback) {
-    const component = useComponent();
-    useEffect(
-        () => {
-            bus.on(eventName, component, callback);
-            return () => bus.off(eventName, component);
-        },
-        () => []
-    );
-}
-
-// -----------------------------------------------------------------------------
-// useEffect
-// -----------------------------------------------------------------------------
-
-const NO_OP = () => {};
-/**
- * @callback Effect
- * @param {...any} dependencies the dependencies computed by computeDependencies
- * @returns {void|(()=>void)} a cleanup function that reverses the side
- *      effects of the effect callback.
- */
-
-/**
- * This hook will run a callback when a component is mounted and patched, and
- * will run a cleanup function before patching and before unmounting the
- * the component.
- *
- * @param {Effect} effect the effect to run on component mount and/or patch
- * @param {()=>any[]} [computeDependencies=()=>[NaN]] a callback to compute
- *      dependencies that will decide if the effect needs to be cleaned up and
- *      run again. If the dependencies did not change, the effect will not run
- *      again. The default value returns an array containing only NaN because
- *      NaN !== NaN, which will cause the effect to rerun on every patch.
- */
-export function useEffect(effect, computeDependencies = () => [NaN]) {
-    let cleanup, dependencies;
-    onMounted(() => {
-        dependencies = computeDependencies();
-        cleanup = effect(...dependencies) || NO_OP;
-    });
-
-    let shouldReapplyOnPatch = false;
-    onWillPatch(() => {
-        const newDeps = computeDependencies();
-        shouldReapplyOnPatch = newDeps.some((val, i) => val !== dependencies[i]);
-        if (shouldReapplyOnPatch) {
-            cleanup();
-            dependencies = newDeps;
-        }
-    });
-    onPatched(() => {
-        if (shouldReapplyOnPatch) {
-            cleanup = effect(...dependencies) || NO_OP;
-        }
-    });
-
-    onWillUnmount(() => cleanup());
-}
-
-// -----------------------------------------------------------------------------
-// useListener
-// -----------------------------------------------------------------------------
-
-/**
- * The useListener hook offers an alternative to Owl's classical event
- * registration mechanism (with attribute 't-on-eventName' in xml).
- *
- * It is especially useful for abstract components, meant to be extended by
- * specific ones. If those abstract components need to define event handlers,
- * but don't have any template (because the template completely depends on
- * specific cases), then using the 't-on' mechanism isn't adequate, as the
- * handlers would be lost by the template override. In this case, using this
- * hook instead is more convenient.
- *
- * Usage: like all Owl hooks, this function has to be called in the
- * constructor of an Owl component:
- *
- *   useListener('click', () => { console.log('clicked'); });
- *
- * It also allows to do event delegation, by specifying a native query selector
- * as second argument. In this case, the handler is only called if the event
- * is triggered on an element matching the given selector.
- *
- *   useListener('click', 'button', () => { console.log('clicked'); });
- *
- * Note: components that alter the event's target (e.g. Portal) are not
- * expected to behave as expected with event delegation.
- *
- * @param {string} eventName the name of the event
- * @param {string} [querySelector] a JS native selector for event delegation
- * @param {function} handler the event handler (will be bound to the component)
- * @param {Object} [options] to be passed to addEventListener as options.
- *   Useful for listening in the capture phase
- */
-export function useListener(eventName, querySelector, handler, options = {}) {
-    if (typeof arguments[1] !== "string") {
-        querySelector = null;
-        handler = arguments[1];
-        options = arguments[2] || {};
-    }
-    if (typeof handler !== "function") {
-        throw new Error("The handler must be a function");
-    }
-
-    const comp = useComponent();
-    let boundHandler;
-    if (querySelector) {
-        boundHandler = function (ev) {
-            let el = ev.target;
-            let target;
-            while (el && !target) {
-                if (el.matches(querySelector)) {
-                    target = el;
-                } else if (el === comp.el) {
-                    el = null;
-                } else {
-                    el = el.parentElement;
-                }
-            }
-            if (el) {
-                handler.call(comp, ev);
-            }
-        };
-    } else {
-        boundHandler = handler.bind(comp);
-    }
-    useEffect(
-        () => {
-            comp.el.addEventListener(eventName, boundHandler, options);
-            return () => {
-                comp.el.removeEventListener(eventName, boundHandler, options);
-            };
-        },
-        () => []
-    );
+export function useBus(target, type, listener) {
+    onMounted(() => target.addEventListener(type, listener));
+    onWillUnmount(() => target.removeEventListener(type, listener));
 }
 
 // -----------------------------------------------------------------------------
 // useService
 // -----------------------------------------------------------------------------
 
-function _protectMethod(component, caller, fn) {
-    return async (...args) => {
-        if (component.__owl__.status === 5 /* DESTROYED */) {
-            throw new Error("Component is destroyed");
+/**
+ * @param {any} reason
+ */
+function handleAbortError(reason) {
+    if (reason?.name === "AbortError") {
+        return new Promise(() => {});
+    } else {
+        throw reason;
+    }
+}
+
+/**
+ * @template {(...args: any[]) => any} T
+ * @param {import("@odoo/owl").Scope} scope
+ * @param {T} fn
+ * @returns {T}
+ */
+function protectMethod(scope, fn) {
+    return function protectedMethod(...args) {
+        if (scope.status >= 2) {
+            return useService.handleCallWhenDestroyed();
         }
-        const result = await fn.call(caller, ...args);
-        return component.__owl__.status === 5 ? new Promise(() => {}) : result;
+        const promise = fn.call(this, ...args);
+        const protectedPromise = scope.run(() => promise).catch(handleAbortError);
+        return Object.assign(protectedPromise, promise);
     };
 }
+
+export const SERVICES_METADATA = {};
 
 /**
  * Import a service into a component
  *
- * @param {string} serviceName
- * @returns {any}
+ * @template {keyof import("services").ServiceFactories} K
+ * @param {K} serviceName
+ * @returns {import("services").ServiceFactories[K]}
  */
 export function useService(serviceName) {
-    const component = useComponent();
-    const { services } = component.env;
+    const { services } = useEnv();
     if (!(serviceName in services)) {
         throw new Error(`Service ${serviceName} is not available`);
     }
+    const scope = useScope();
     const service = services[serviceName];
-    if (serviceName in SERVICES_METADATA) {
-        if (service instanceof Function) {
-            return _protectMethod(component, null, service);
+    if (SERVICES_METADATA[serviceName]) {
+        if (typeof service === "function") {
+            return protectMethod(scope, service);
         } else {
-            const methods = SERVICES_METADATA[serviceName];
+            const methods = SERVICES_METADATA[serviceName] ?? [];
             const result = Object.create(service);
-            for (let method of methods) {
-                result[method] = _protectMethod(component, service, service[method]);
+            for (const method of methods) {
+                result[method] = protectMethod(scope, service[method]);
             }
             return result;
         }
     }
+    if (toRaw(service) !== service) {
+        return proxy(service);
+    }
     return service;
 }
 
+useService.handleCallWhenDestroyed = function handleCallWhenDestroyed() {
+    return Promise.reject(new Error("Component is destroyed"));
+};
+
+// -----------------------------------------------------------------------------
+// useSpellCheck
+// -----------------------------------------------------------------------------
+
 /**
- * Executes "callback" when the component is being destroyed
- * @param  {Function} callback
+ * To avoid elements to keep their spellcheck appearance when they are no
+ * longer in focus. We only add this attribute when needed. To disable this
+ * behavior, use the spellcheck attribute on the element.
  */
-export function onDestroyed(callback) {
-    const component = useComponent();
-    const _destroy = component.__destroy;
-    component.__destroy = (...args) => {
-        _destroy.call(component, ...args);
-        // callback is called after super to guarantee the component is actually destroyed
-        callback();
+export function useSpellCheck({ ref } = {}) {
+    const elements = [];
+    function toggleSpellcheck(ev) {
+        ev.target.spellcheck = document.activeElement === ev.target;
+    }
+    useOnChange(
+        () => [ref()],
+        (el) => {
+            if (el) {
+                const inputs =
+                    ["INPUT", "TEXTAREA"].includes(el.nodeName) || el.isContentEditable
+                        ? [el]
+                        : el.querySelectorAll("input, textarea, [contenteditable=true]");
+                inputs.forEach((input) => {
+                    if (input.spellcheck !== false) {
+                        elements.push(input);
+                        input.addEventListener("focus", toggleSpellcheck);
+                        input.addEventListener("blur", toggleSpellcheck);
+                    }
+                });
+            }
+            return () => {
+                elements.forEach((input) => {
+                    input.removeEventListener("focus", toggleSpellcheck);
+                    input.removeEventListener("blur", toggleSpellcheck);
+                });
+            };
+        }
+    );
+}
+
+/**
+ * Use the dialog service while also automatically closing the dialogs opened
+ * by the current component when it is unmounted.
+ *
+ * @returns {import("@web/core/dialog/dialog_plugin").DialogPlugin["add"]}
+ */
+export function useOwnedDialogs(options = {}) {
+    const scope = useScope();
+    const dialogService = useService("dialog");
+    const cbs = [];
+    onWillUnmount(() => {
+        cbs.forEach((cb) => cb());
+    });
+    const addDialog = (component, props, dialogOptions = {}) => {
+        const newOptions = Object.create(dialogOptions);
+        if (options.withScope) {
+            newOptions.scope = scope;
+        }
+        const close = dialogService.add(component, props, newOptions);
+        cbs.push(close);
+        return close;
     };
+    return addDialog;
+}
+
+/**
+ * By using the back button feature the default back button behavior from the
+ * app is actually overridden so it is important to keep count to restore the
+ * default when no custom listener are remaining.
+ */
+export class BackButtonManager {
+    _boundOnPopstate = this._onPopstate.bind(this);
+    _boundOnNavigate = this._onNavigate.bind(this);
+    _boundPerformLatestBackAction = this._performLatestBackAction.bind(this);
+    _cleanupPending = false;
+    _listeners = new Map();
+    _navigating = false;
+    _trapState = {
+        nextState: router.current,
+        skipRouteChange: true,
+        trapState: true,
+    };
+
+    /**
+     * Enables the func listener, overriding default back button behavior.
+     *
+     * @param {import("@odoo/owl").Scope} scope
+     * @param {function} func
+     */
+    addListener(scope, func) {
+        if (this._listeners.has(scope)) {
+            return;
+        }
+        this._listeners.set(scope, func);
+        if (this._listeners.size === 1) {
+            this._activate();
+        }
+    }
+
+    /**
+     * Disables the func listener, restoring the default back button behavior if
+     * no other listeners are present.
+     *
+     * @param {import("@odoo/owl").Scope} scope
+     */
+    removeListener(scope) {
+        if (!this._listeners.has(scope)) {
+            return;
+        }
+        this._listeners.delete(scope);
+        if (this._listeners.size === 0) {
+            this._deactivate();
+        }
+    }
+
+    _activate() {
+        this._cleanupPending = false;
+        this._navigating = false;
+        window.addEventListener("popstate", this._boundOnPopstate);
+        window.navigation?.addEventListener("navigate", this._boundOnNavigate);
+        if (!history.state?.trapState) {
+            router.skipLoad = true;
+            history.pushState(this._trapState, "");
+        }
+    }
+
+    _deactivate() {
+        this._cleanupPending = true;
+        // Defer cleanup so that if we are swapping between two components that both use
+        // the hook, we don't destroy and recreate the trap history entry unnecessarily,
+        // as this may lead to flickering and/or extra unwanted history entries.
+        Promise.resolve().then(() => {
+            if (!this._cleanupPending) {
+                return;
+            }
+            this._cleanupPending = false;
+            window.removeEventListener("popstate", this._boundOnPopstate);
+            window.navigation?.removeEventListener("navigate", this._boundOnNavigate);
+            // Do not go back while the page is reloading or leaving to another page.
+            if (history.state?.trapState && !this._navigating) {
+                router.skipLoad = true;
+                history.back();
+            }
+        });
+    }
+
+    _performLatestBackAction(...args) {
+        if (!this._listeners.size) {
+            return;
+        }
+        const fn = [...this._listeners.values()].at(-1);
+        fn(...args);
+    }
+
+    _onNavigate(ev) {
+        if (!ev.destination.sameDocument && ev.downloadRequest === null) {
+            this._navigating = true;
+        }
+    }
+
+    _onPopstate() {
+        this._performLatestBackAction();
+        if (this._listeners.size > 0) {
+            router.skipLoad = true;
+            history.pushState(this._trapState, "");
+        }
+    }
+}
+
+const backButtonManager = new BackButtonManager();
+
+/**
+ * Hook to override default back button behavior.
+ * @param {Function} handler - The function to run when back is pressed.
+ * @param {Function} [shouldEnable] - Optional callback returning boolean.
+ */
+export function useBackButton(handler, shouldEnable) {
+    if (!isMobileOS()) {
+        return;
+    }
+
+    const register = () => backButtonManager.addListener(scope, handler);
+
+    const unregister = () => backButtonManager.removeListener(scope);
+
+    const updateRegistration = () => {
+        const isActive = shouldEnable ? shouldEnable() : true;
+        isActive ? register() : unregister();
+    };
+
+    const scope = useScope();
+
+    onMounted(updateRegistration);
+    onPatched(updateRegistration);
+    onWillUnmount(unregister);
 }

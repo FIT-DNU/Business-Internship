@@ -3,68 +3,103 @@
 
 <!-- Event -->
 <template id="layout" name="Event">
-    <t t-call="website.layout">
+    <t t-call="website.layout"
+        opt_events_list_categories="is_view_active('website_event.opt_events_list_categories')">
         <!-- Options -->
-        <t t-set="opt_events_list_categories" t-value="is_view_active('website_event.opt_events_list_categories')"/>
-        <div id="wrap" t-attf-class="o_wevent_event js_event #{'o_wevent_hide_sponsors' if hide_sponsors else ''}">
-            <t t-if="not event.menu_id">
-                <nav class="navbar navbar-light border-top shadow-sm d-print-none">
-                    <div class="container align-items-baseline justify-content-start">
-                        <a href="/event" class="navbar-brand h4 my-0 mr-0 mr-md-4">
-                            <i class="fa fa-long-arrow-left text-primary mr-2"/>
-                            <span>All Events</span>
-                        </a>
-                        <ul class="navbar-nav flex-row ml-md-auto ml-0">
-                            <li t-if="opt_events_list_categories" class="nav-item mr-3">
-                                <a t-attf-href="/event?type=#{event.event_type_id.id}" t-if="event.event_type_id" class="nav-link">
-                                    <i class="fa fa-folder-open text-primary mr-2"/><span t-field="event.event_type_id"/>
-                                </a>
-                            </li>
-                            <li t-if="event.country_id" class="nav-item mr-3">
-                                <a t-attf-href="/event?country=#{event.country_id.id}" class="nav-link">
-                                    <i class="fa fa-map-marker text-primary mr-2"/><span t-field="event.country_id"/>
-                                </a>
-                            </li>
-                        </ul>
-                        <div class="d-flex align-items-centerflex-wrap pl-sm-3 pr-0">
-                            <t t-call="website_event.events_search_box_input">
-                                <t t-set="_classes" t-valuef="ml-auto"/>
-                            </t>
-                        </div>
-                    </div>
-                </nav>
-            </t>
-            <t t-else="">
-                <nav class="navbar navbar-light border-top shadow-sm navbar-expand-md">
-                    <div class="container align-items-baseline">
-                        <a t-att-href="event.website_url" t-field="event.name" class="navbar-brand h4 my-0 mr-0"/>
-                        <button class="navbar-toggler ml-auto" type="button" data-toggle="collapse" data-target="#o_wevent_event_submenu" aria-controls="o_wevent_event_submenu" aria-expanded="false" aria-label="Toggle navigation">
-                            <span class="navbar-toggler-icon"></span>
-                        </button>
-                        <div id="o_wevent_event_submenu" class="collapse navbar-collapse">
-                            <ul class="navbar-nav w-100 flex-md-wrap" t-att-data-menu_name="editable and 'Event Menu'" t-att-data-content_menu_id="editable and event.menu_id.id">
-                                <t t-foreach="event.menu_id.child_id" t-as="submenu">
-                                    <t t-call="website.submenu">
-                                        <t t-set="item_class" t-value="'nav-item'"/>
-                                        <t t-set="link_class" t-value="'nav-link'"/>
-                                    </t>
-                                </t>
-                            </ul>
-                            <!-- Add Register additional CTA button, in addition to menus -->
-                            <a t-if="event.menu_register_cta and not event.is_participating"
-                                t-att-href="'/event/%s/register' % (slug(event))"
-                                class="btn btn-primary ml-auto">
-                                Register
-                            </a>
-                        </div>
-                    </div>
-                </nav>
-            </t>
+        <div id="wrap" t-attf-class="o_wevent_event js_event d-flex flex-column h-100 #{'o_wevent_hide_sponsors' if hide_sponsors else ''}">
+            <t t-set="editor_message">Drag blocks here to add them on all events</t>
+            <div class="oe_structure oe_empty" id="oe_structure_website_event_layout_0" t-att-data-editor-message="editor_message"/>
+            <t t-if="not hide_submenu" t-call="website_event.navbar"/>
             <t t-out="0"/>
-            <t t-set="editor_sub_message">Following content will appear on all events.</t>
-            <div class="oe_structure oe_empty" id="oe_structure_website_event_layout_1" t-att-data-editor-sub-message="editor_sub_message"/>
+            <div class="oe_structure oe_empty" id="oe_structure_website_event_layout_1" t-att-data-editor-message="editor_message"/>
         </div>
+
+        <!-- The registration modal is available in any event page  -->
+        <t t-if="event.is_multi_slots" t-call="website_event.modal_slot_registration"/>
+        <t t-else="" t-call="website_event.modal_ticket_registration"/>
     </t>
+</template>
+
+<template id="navbar" name="Event Navbar">
+    <t t-set="is_rendering_cta" t-value="event.event_registrations_open and not hide_register_cta"/>
+
+    <section id="o_wevent_event_submenu">
+        <!-- Mobile -->
+        <div id="o_wevent_submenu_mobile" class="container d-flex d-lg-none align-items-center py-3 pb-lg-2">
+            <a t-if="navbar_back_url" t-att-href="navbar_back_url" t-att-title="navbar_back_title or 'Go back'">
+                <i class="oi" data-icon="chevron_backward"/>
+                <span t-out="navbar_back_text or 'Go back'"/>
+            </a>
+            <a t-else="" href="/event" title="All Events">
+                <i class="oi" data-icon="chevron_backward"/>
+                <span>All Events</span>
+            </a>
+            <!-- Add Register additional CTA button, in addition to menus -->
+            <a t-if="is_rendering_cta"
+                t-att-href="'/event/%s/register' % (slug(event))"
+                t-attf-class="btn btn-primary ms-auto"
+                title="Registration">
+                Registration
+            </a>
+
+            <t t-call="website_event.navbar_dropdown"/>
+        </div>
+
+        <!-- Desktop -->
+        <div id="o_wevent_submenu_desktop" class="d-none d-lg-block mt-1 py-3 py-lg-2">
+            <div class="container">
+                <div class="d-flex align-items-center justify-content-between">
+                    <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 flex-grow-1">
+                        <ul class="breadcrumb p-0 m-0">
+                            <li class="breadcrumb-item" t-if="event.header_visible">
+                                <a href="/event" title="Back to All Events">All Events</a>
+                            </li>
+                            <t t-if="navbar_back_url">
+                                <li class="breadcrumb-item">
+                                    <a t-attf-href="/event/{{slug(event)}}" t-attf-title="Back to {{event.name}}" t-field="event.name"/>
+                                </li>
+                                <li class="breadcrumb-item">
+                                    <a t-att-href="navbar_back_url" t-att-title="navbar_back_title" t-out="navbar_back_text"/>
+                                </li>
+                            </t>
+                            <t t-else="">
+                                <li t-attf-class="breadcrumb-item active #{'fw-bold' if not event.header_visible else ''}" aria-current="page"><span class="pe-3" t-field="event.name"/></li>
+                            </t>
+                        </ul>
+                        <ul t-if="not navbar_back_url" class="nav" t-att-data-menu_name="editable and 'Event Menu'" t-att-data-content_menu_id="editable and event.menu_id.id">
+                            <t t-foreach="event.menu_id.child_id" t-as="submenu">
+                                <t t-call="website.submenu" item_class.f="nav-item" link_class.f="nav-link text-nowrap"/>
+                            </t>
+                        </ul>
+                    </nav>
+
+                    <!-- Workaround to avoid flickering while navigating between pages with and without CTA -->
+                    <span t-if="not is_rendering_cta" aria-hidden="true" class="btn invisible w-0 px-0"> </span>
+
+                    <div t-else="" class="ms-3">
+                        <t t-call="website_event.registration_template"/>
+                    </div>
+
+                    <t t-if="navbar_back_url" t-call="website_event.navbar_dropdown"/>
+                </div>
+            </div>
+        </div>
+    </section>
+</template>
+
+<template id="navbar_dropdown" name="Event Navbar Dropdown">
+   <div t-if="len(event.menu_id.child_id) &gt; 1" t-attf-class="dropdown o-dropdown--no-caret {{not is_rendering_cta and 'ms-auto' or 'ms-2'}}">
+        <button class="dropdown-toggle o-no-caret btn btn-light" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="oi" data-icon="menu" role="img"/>
+        </button>
+        <ul class="dropdown-menu" t-att-data-menu_name="editable and 'Event Menu'" t-att-data-content_menu_id="editable and event.menu_id.id" role="menu">
+            <li><span class="h6-fs dropdown-header" t-field="event.name"/></li>
+
+            <t t-foreach="event.menu_id.child_id" t-as="submenu">
+                <t t-call="website.submenu" link_class.f="dropdown-item ps-4"/>
+            </t>
+        </ul>
+    </div>
 </template>
 
 </odoo>

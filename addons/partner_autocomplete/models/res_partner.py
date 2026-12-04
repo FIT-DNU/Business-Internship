@@ -1,27 +1,18 @@
-# -*- coding: utf-8 -*-
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
-
-import base64
-import json
 import logging
-import requests
 import re
 
 from stdnum.eu.vat import check_vies
 
-from odoo import api, fields, models, tools, _
+from odoo import api, models, _
+from odoo.fields import Domain
+from odoo.tools.mail import email_domain_extract, url_domain_extract
+from odoo.addons.iap.tools import iap_tools
 
 _logger = logging.getLogger(__name__)
 
-PARTNER_AC_TIMEOUT = 5
-
 
 class ResPartner(models.Model):
-    _name = 'res.partner'
     _inherit = 'res.partner'
-
-    partner_gid = fields.Integer('Company database ID')
-    additional_info = fields.Char('Additional info')
 
     @api.model
     def _iap_replace_location_codes(self, iap_data):
@@ -43,101 +34,112 @@ class ResPartner(models.Model):
                 state = self.env['res.country.state'].search([
                     ('country_id', '=', country.id), ('name', '=ilike', state_name)
                 ], limit=1)
-        else:
-            _logger.info('Country code not found: %s', country_code)
 
         if country:
             iap_data['country_id'] = {'id': country.id, 'display_name': country.display_name}
         if state:
             iap_data['state_id'] = {'id': state.id, 'display_name': state.display_name}
 
+        # Handle base_address_extended
+        if 'base_address_extended' in self.env['ir.module.module']._installed():
+            city_zip, city_name = iap_data.get('zip'), iap_data.get('city')
+            if (city_zip or city_name) and country and country.enforce_cities:
+                domain = Domain('country_id', '=', country.id)
+                if state:
+                    domain &= Domain('state_id', '=', state.id)
+                city = self.env['res.city']
+                if city_zip:
+                    city = self.env['res.city'].search(domain & Domain('zipcode', '=', city_zip), limit=1)
+                if not city and city_name:
+                    city = self.env['res.city'].search(domain & Domain('name', '=ilike', city_name), limit=1)
+                if city:
+                    iap_data['city_id'] = {'id': city.id, 'display_name': city.display_name}
+                    iap_data['state_id'] = {'id': city.state_id.id, 'display_name': city.state_id.display_name}
+                    iap_data.pop('city', False)
+
         return iap_data
 
     @api.model
-    def _iap_replace_logo(self, iap_data):
-        if iap_data.get('logo'):
-            try:
-                iap_data['image_1920'] = base64.b64encode(
-                    requests.get(iap_data['logo'], timeout=PARTNER_AC_TIMEOUT).content
-                )
-            except Exception:
-                iap_data['image_1920'] = False
-            finally:
-                iap_data.pop('logo')
-            # avoid keeping falsy images (may happen that a blank page is returned that leads to an incorrect image)
-            if iap_data['image_1920']:
-                try:
-                    tools.base64_to_image(iap_data['image_1920'])
-                except Exception:
-                    iap_data.pop('image_1920')
+    def _iap_replace_industry_code(self, iap_data):
+        if industry_code := iap_data.pop('industry_code', False):
+            if industry := self.env.ref(f'base.res_partner_industry_{industry_code}', raise_if_not_found=False):
+                iap_data['industry_id'] = {'id': industry.id, 'display_name': industry.display_name}
+        return iap_data
+
+    @api.model
+    def _iap_replace_language_codes(self, iap_data):
+        if lang := iap_data.pop('preferred_language', False):
+            if installed_lang := (
+                self.env['res.lang'].search([('code', '=', lang), ('iso_code', '=', lang)])  # specific lang (e.g.: fr_BE)
+                or
+                self.env['res.lang'].search([('code', 'ilike', lang[:2]), ('iso_code', 'ilike', lang[:2])], limit=1)  # fallback to generic lang (e.g. fr)
+            ):
+                iap_data['lang'] = installed_lang.code
         return iap_data
 
     @api.model
     def _format_data_company(self, iap_data):
         self._iap_replace_location_codes(iap_data)
-
-        if iap_data.get('child_ids'):
-            child_ids = []
-            for child in iap_data.get('child_ids'):
-                child_ids.append(self._iap_replace_location_codes(child))
-            iap_data['child_ids'] = child_ids
-
-        if iap_data.get('additional_info'):
-            iap_data['additional_info'] = json.dumps(iap_data['additional_info'])
-
+        self._iap_replace_industry_code(iap_data)
+        self._iap_replace_language_codes(iap_data)
         return iap_data
 
     @api.model
-    def autocomplete(self, query, timeout=15):
-        suggestions, _ = self.env['iap.autocomplete.api']._request_partner_autocomplete('search', {
+    def autocomplete_by_field(self, fieldName, query, query_country_id, timeout=15):
+        match fieldName:
+            case "name":
+                results = []
+                # A name that looks like a VAT number may be either: search both, the exact VAT match first
+                if len(re.findall(r'\d', query)) >= 4:
+                    results = self.autocomplete_by_vat(query, query_country_id)
+                return results + self.autocomplete_by_name(query, query_country_id)
+            case "duns":
+                return self.autocomplete_by_duns(query, query_country_id)
+            case _:
+                return self.autocomplete_by_vat(query, query_country_id)
+
+    @api.model
+    def autocomplete_by_name(self, query, query_country_id, timeout=15):
+        if query_country_id is False:  # If it's 0, we purposely do not want to filter on the country
+            query_country_id = self.env.company.country_id.id
+        query_country_code = self.env['res.country'].browse(query_country_id).code
+        response, _ = self.env['iap.autocomplete.api']._request_partner_autocomplete('search_by_name', {
             'query': query,
+            'query_country_code': query_country_code,
         }, timeout=timeout)
-        if suggestions:
+        if response and not response.get("error"):
             results = []
-            for suggestion in suggestions:
+            for suggestion in response.get("data"):
                 results.append(self._format_data_company(suggestion))
             return results
         else:
             return []
 
     @api.model
-    def enrich_company(self, company_domain, partner_gid, vat, timeout=15):
-        response, error = self.env['iap.autocomplete.api']._request_partner_autocomplete('enrich', {
-            'domain': company_domain,
-            'partner_gid': partner_gid,
-            'vat': vat,
+    def autocomplete_by_vat(self, vat, query_country_id, timeout=15):
+        # Without country, or searching worldwide, the VAT number may come from any country
+        query_country = self.env['res.country'].browse(query_country_id).exists() or self.env.company.country_id
+        if (
+            query_country
+            and not self._run_vat_checks(query_country, vat, validation='setnull')[0]
+        ):
+            return []
+        query_country_code = query_country.code
+        response, _ = self.env['iap.autocomplete.api']._request_partner_autocomplete('search_by_vat', {
+            'query': vat,
+            'query_country_code': query_country_code,
         }, timeout=timeout)
-        if response and response.get('company_data'):
-            result = self._format_data_company(response.get('company_data'))
-        else:
-            result = {}
-
-        if response and response.get('credit_error'):
-            result.update({
-                'error': True,
-                'error_message': 'Insufficient Credit'
-            })
-        elif error:
-            result.update({
-                'error': True,
-                'error_message': error
-            })
-
-        return result
-
-    @api.model
-    def read_by_vat(self, vat, timeout=15):
-        vies_vat_data, _ = self.env['iap.autocomplete.api']._request_partner_autocomplete('search_vat', {
-            'vat': vat,
-        }, timeout=timeout)
-        if vies_vat_data:
-            return [self._format_data_company(vies_vat_data)]
+        if response and not response.get("error"):
+            results = []
+            for suggestion in response.get("data"):
+                results.append(self._format_data_company(suggestion))
+            return results
         else:
             vies_result = None
             try:
-                vies_result = check_vies(vat)
+                vies_result = check_vies(vat, timeout=timeout)
             except Exception:
-                _logger.exception("Failed VIES VAT check.")
+                _logger.warning("Failed VIES VAT check.", exc_info=True)
             if vies_result:
                 name = vies_result['name']
                 if vies_result['valid'] and name != '---':
@@ -154,56 +156,247 @@ class ResPartner(models.Model):
                         'city': zip_city[1],
                         'zip': zip_city[0],
                         'country_code': vies_result['countryCode'],
-                        'skip_enrich': True,
                     })]
             return []
 
     @api.model
-    def _is_company_in_europe(self, country_code):
-        country = self.env['res.country'].search([('code', '=ilike', country_code)])
-        if country:
-            country_id = country.id
-            europe = self.env.ref('base.europe')
-            if not europe:
-                europe = self.env["res.country.group"].search([('name', '=', 'Europe')], limit=1)
-            if not europe or country_id not in europe.country_ids.ids:
-                return False
-        return True
+    def autocomplete_by_duns(self, duns, query_country_id, timeout=15):
+        query_country_id = query_country_id or self.env.company.country_id.id
+        query_country_code = self.env['res.country'].browse(query_country_id).code
+        response, _ = self.env['iap.autocomplete.api']._request_partner_autocomplete('search_by_duns', {
+            'query': duns,
+            'query_country_code': query_country_code,
+        }, timeout=timeout)
+        if not response or response.get("error"):
+            return []
 
-    def _is_vat_syncable(self, vat):
-        vat_country_code = vat[:2]
-        partner_country_code = self.country_id.code if self.country_id else ''
-        return self._is_company_in_europe(vat_country_code) and (partner_country_code == vat_country_code or not partner_country_code)
+        results = []
+        for suggestion in response.get("data"):
+            results.append(self._format_data_company(suggestion))
+        return results
 
-    def _is_synchable(self):
-        already_synched = self.env['res.partner.autocomplete.sync'].search([('partner_id', '=', self.id), ('synched', '=', True)])
-        return self.is_company and self.partner_gid and not already_synched
+    @api.model
+    def _process_enriched_response(self, response, error):
+        if response and response.get('data'):
+            result = self._format_data_company(response.get('data'))
+        else:
+            result = {}
 
-    def _update_autocomplete_data(self, vat):
+        if response and response.get('credit_error'):
+            result.update({
+                'error': True,
+                'error_message': 'Insufficient Credit'
+            })
+        elif response and response.get('error'):
+            result.update({
+                'error': True,
+                'error_message': _('Unable to enrich company (no credit was consumed).'),
+            })
+        elif error:
+            result.update({
+                'error': True,
+                'error_message': error
+            })
+        return self._validate_partner_autocomplete_response(result)
+
+    @api.model
+    def _validate_partner_autocomplete_response(self, autocomplete_response):
+        company_data = self.env.context.get('enriched_company_data')
+        if company_data:
+            country = self.env['res.country'].browse((company_data.get('country_id') or {}).get('id')).exists()
+            if vat_number := autocomplete_response.get('vat'):
+                autocomplete_response['vat'] = self._run_vat_checks(country, vat_number, validation='setnull')[0]
+            elif (query := company_data.get('query')) and country and self._get_vat_validation_method(country.code):
+                # The company may have been found from its VAT number, which the enrichment data does not hold.
+                vat_number, vat_country_code = self._run_vat_checks(country, query, validation='setnull')
+                if vat_number and vat_country_code == country.code:
+                    autocomplete_response['vat'] = vat_number
+        if identifiers := autocomplete_response.get('additional_identifiers'):
+            autocomplete_response['additional_identifiers'] = {
+                key: valid_value
+                for key, value in identifiers.items()
+                if (valid_value := self._validate_identifier(key, value, validation='setnull')['value'])
+            }
+        return autocomplete_response
+
+    @api.model
+    def enrich_by_duns(self, duns, timeout=15):
+        response, error = self.env['iap.autocomplete.api']._request_partner_autocomplete('enrich_by_duns', {
+            'duns': duns,
+        }, timeout=timeout)
+        return self._process_enriched_response(response, error)
+
+    @api.model
+    def enrich_by_vat(self, vat, timeout=15):
+        response, error = self.env['iap.autocomplete.api']._request_partner_autocomplete('enrich_by_vat', {
+            'vat': vat,
+        }, timeout=timeout)
+        return self._process_enriched_response(response, error)
+
+    @api.model
+    def enrich_by_gst(self, gst, timeout=15):
+        response, error = self.env['iap.autocomplete.api']._request_partner_autocomplete('enrich_by_gst', {
+            'gst': gst,
+        }, timeout=timeout)
+        return self._process_enriched_response(response, error)
+
+    @api.model
+    def enrich_by_domain(self, domain, timeout=15):
+        response, error = self.env['iap.autocomplete.api']._request_partner_autocomplete('enrich_by_domain', {
+            'domain': domain,
+        }, timeout=timeout)
+        return self._process_enriched_response(response, error)
+
+    @api.model
+    def _get_view(self, view_id=None, view_type='form', **options):
+        arch, view = super()._get_view(view_id, view_type, **options)
+
+        if view_type == 'form':
+            for node in arch.xpath("//field[@name='name' or @name='vat' or @name='duns']"):
+                node.set('widget', 'field_partner_autocomplete')
+
+        return arch, view
+
+    def enrich_company_message_post(self, data):
+        """
+         Post a chatter note containing company enrichment data received from IAP
+        """
+        template = self.env.ref('iap_mail.enrich_company_by_dnb', raise_if_not_found=False)
+        if not template:
+            return
+        company = {
+            'phone': self.phone,
+            'name': self.name,
+            'email': self.email,
+            'company_type': data.get('entity_type', ''),
+            'vat': self.vat,
+            'website': self.website,
+            'logo': self.image_1920,
+            'street': self.street,
+            'street2': self.street2,
+            'zip_code': self.zip,
+            'city': self.city,
+            'country': self.country_id.name,
+            'state': self.state_id.code,
+            'tags': data.get('unspsc_codes', ''),
+        }
+        self.message_post_with_source(
+            'iap_mail.enrich_company_by_dnb',
+            render_values=company,
+            subtype_xmlid='mail.mt_note',
+        )
+
+    def action_enrich_partner(self):
+        empty_partner_data = []
+        errors = []
+
+        partner_fields = {'image_1920', 'additional_identifiers'}
+        for partner in self:
+            partner = partner.with_prefetch()
+
+            field_to_check = partner._get_field_to_check()
+            if not field_to_check:
+                continue
+
+            partner_data = {}
+            field_type, value = field_to_check
+            # Allow commiting the partner datas even if the main transaction is rolled back since we don't want to
+            # use credit from the user.
+            with self.env.registry.cursor() as cr:
+                partner = partner.with_env(partner.env(cr=cr))
+
+                if field_type == 'duns':
+                    partner_data = partner.enrich_by_duns(duns=value)
+                elif field_type == 'identifier':
+                    partner_data = partner.enrich_by_vat(vat=value)
+                elif field_type == 'domain':
+                    partner_data = partner.enrich_by_domain(domain=value)
+
+                if partner_data.get("error"):
+                    errors.append(partner_data['error_message'])
+                    if partner_data['error_message'] == 'Insufficient Credit':
+                        # This would break the loop and display the notif of errors
+                        break
+
+                if not partner_data:
+                    empty_partner_data.append(partner.name)
+                    continue
+
+                partner_data = {
+                    field: value for field, value in partner_data.items()
+                    if field in partner._fields and value and (field in partner_fields or not partner[field])
+                }
+                if additional_identifiers := partner_data.get('additional_identifiers'):
+                    # additional_identifiers will be updated by the new values but we don't modify the existing ones.
+                    partner_data['additional_identifiers'] = {
+                        **additional_identifiers,
+                        **(partner.additional_identifiers or {}),
+                    }
+                partner.write(partner_data)
+
+        if errors:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': self.env._("Enrich notification"),
+                    'type': 'warning',
+                    'message': self.env._("Some errors occurred during the enrich: %s", ','. join(errors)),
+                    'next': {'type': 'ir.actions.act_window_close'},
+                }
+            }
+
+        if empty_partner_data:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': self.env._("Enrich notification"),
+                    'type': 'info',
+                    'message': self.env._("It seems that we didn't found some information for the following partners: %s", ','. join(empty_partner_data)),
+                    'next': {'type': 'ir.actions.act_window_close'},
+                }
+            }
+        return {'type': 'ir.actions.act_window_close'}
+
+    def _get_field_to_check(self):
         self.ensure_one()
-        if vat and self._is_synchable() and self._is_vat_syncable(vat):
-            self.env['res.partner.autocomplete.sync'].sudo().add_to_queue(self.id)
 
-    @api.model_create_multi
-    def create(self, vals_list):
-        partners = super(ResPartner, self).create(vals_list)
-        if len(vals_list) == 1:
-            partners._update_autocomplete_data(vals_list[0].get('vat', False))
-            if partners.additional_info:
-                template_values = json.loads(partners.additional_info)
-                template_values['flavor_text'] = _("Partner created by Odoo Partner Autocomplete Service")
-                partners.message_post_with_view(
-                    'iap_mail.enrich_company',
-                    values=template_values,
-                    subtype_id=self.env.ref('mail.mt_note').id,
-                )
-                partners.write({'additional_info': False})
+        if duns := (self.additional_identifiers or {}).get('DUNS'):
+            return 'duns', duns
 
-        return partners
+        # So that we can put localization identifier here, on the iap side they are treated like vat
+        for field_name in self._get_identifier_fields():
+            if field_name == 'vat' and self.vat and self.vat != '/':
+                return 'identifier', self.vat
 
-    def write(self, values):
-        res = super(ResPartner, self).write(values)
-        if len(self) == 1:
-            self._update_autocomplete_data(values.get('vat', False))
+            # additional identifiers are dealt like vat number on the iap side
+            if value := (self.additional_identifiers or {}).get(field_name):
+                return 'identifier', value
 
-        return res
+        if partner_domain := self._get_partner_domain():
+            return 'domain', partner_domain
+
+        return None
+
+    def _get_partner_domain(self):
+        """ Extract the partner domain to be used by IAP services.
+
+        The domain is extracted from the website or the email information.
+
+        >>> partner.email, partner._get_partner_domain()
+        ("info@proximus.be", "proximus.be")
+        >>> partner.website, partner._get_partner_domain()
+        ("www.info.proximus.be", "proximus.be")
+        """
+        self.ensure_one()
+
+        partner_domain = email_domain_extract(self.email) if self.email else False
+        if partner_domain and partner_domain not in iap_tools._MAIL_PROVIDERS:
+            return partner_domain
+
+        partner_domain = url_domain_extract(self.website) if self.website else False
+        if not partner_domain or partner_domain in ['localhost', 'example.com']:
+            return False
+
+        return partner_domain

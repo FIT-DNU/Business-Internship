@@ -1,14 +1,15 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from datetime import datetime, time
-import pytz
+import re
+from datetime import datetime, time, UTC
+from zoneinfo import ZoneInfo
 
 from dateutil import rrule
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
+from odoo.tools.misc import clean_context
 
 from odoo.addons.base.models.res_partner import _tz_get
 
@@ -89,21 +90,22 @@ def weekday_to_field(weekday_index):
     return RRULE_WEEKDAY_TO_FIELD.get(weekday_index)
 
 
-class RecurrenceRule(models.Model):
+class CalendarRecurrence(models.Model):
     _name = 'calendar.recurrence'
     _description = 'Event Recurrence Rule'
 
     name = fields.Char(compute='_compute_name', store=True)
     base_event_id = fields.Many2one(
-        'calendar.event', ondelete='set null', copy=False)  # store=False ?
+        'calendar.event', ondelete='set null', index='btree', copy=False)  # store=False ?
     calendar_event_ids = fields.One2many('calendar.event', 'recurrence_id')
+    calendar_id = fields.Many2one(related='base_event_id.calendar_id', string='Calendar')
     event_tz = fields.Selection(
         _tz_get, string='Timezone',
         default=lambda self: self.env.context.get('tz') or self.env.user.tz)
     rrule = fields.Char(compute='_compute_rrule', inverse='_inverse_rrule', store=True)
     dtstart = fields.Datetime(compute='_compute_dtstart')
     rrule_type = fields.Selection(RRULE_TYPE_SELECTION, default='weekly')
-    end_type = fields.Selection(END_TYPE_SELECTION, default='count')
+    end_type = fields.Selection(END_TYPE_SELECTION, default='forever')
     interval = fields.Integer(default=1)
     count = fields.Integer(default=1)
     mon = fields.Boolean()
@@ -118,56 +120,89 @@ class RecurrenceRule(models.Model):
     weekday = fields.Selection(WEEKDAY_SELECTION, string='Weekday')
     byday = fields.Selection(BYDAY_SELECTION, string='By day')
     until = fields.Date('Repeat Until')
+    # TODO master: remove, it is not set anymore (see _setup_alarms)
+    trigger_id = fields.Many2one('ir.cron.trigger')
 
-    _sql_constraints = [
-        ('month_day',
-         "CHECK (rrule_type != 'monthly' "
-                "OR month_by != 'day' "
-                "OR day >= 1 AND day <= 31 "
-                "OR weekday in %s AND byday in %s)"
-                % (tuple(wd[0] for wd in WEEKDAY_SELECTION), tuple(bd[0] for bd in BYDAY_SELECTION)),
-         "The day must be between 1 and 31"),
-    ]
+    _month_day = models.Constraint("""CHECK (
+        rrule_type != 'monthly'
+        OR month_by != 'day'
+        OR day >= 1 AND day <= 31
+        OR weekday IN %s AND byday IN %s)""" % (
+            tuple(wd[0] for wd in WEEKDAY_SELECTION),
+            tuple(bd[0] for bd in BYDAY_SELECTION),
+        ),
+        "The day must be between 1 and 31",
+    )
+
+    def _get_daily_recurrence_name(self):
+        if self.end_type == 'count':
+            return _("Every %(interval)s Days for %(count)s events", interval=self.interval, count=self.count)
+        if self.end_type == 'end_date':
+            return _("Every %(interval)s Days until %(until)s", interval=self.interval, until=self.until)
+        return _("Every %(interval)s Days", interval=self.interval)
+
+    def _get_weekly_recurrence_name(self):
+        weekday_selection = dict(self._fields['weekday']._description_selection(self.env))
+        weekdays = self._get_week_days()
+        # Convert Weekday object
+        weekdays = [str(w) for w in weekdays]
+        # We need to get the day full name from its three first letters.
+        week_map = {v: k for k, v in RRULE_WEEKDAYS.items()}
+        weekday_short = [week_map[w] for w in weekdays]
+        day_strings = [weekday_selection[day] for day in weekday_short]
+        days = ", ".join(day_strings)
+
+        if self.end_type == 'count':
+            return _("Every %(interval)s Weeks on %(days)s for %(count)s events", interval=self.interval, days=days, count=self.count)
+        if self.end_type == 'end_date':
+            return _("Every %(interval)s Weeks on %(days)s until %(until)s", interval=self.interval, days=days, until=self.until)
+        return _("Every %(interval)s Weeks on %(days)s", interval=self.interval, days=days)
+
+    def _get_monthly_recurrence_name(self):
+        if self.month_by == 'day':
+            weekday_selection = dict(self._fields['weekday']._description_selection(self.env))
+            byday_selection = dict(self._fields['byday']._description_selection(self.env))
+            position_label = byday_selection[self.byday]
+            weekday_label = weekday_selection[self.weekday]
+
+            if self.end_type == 'count':
+                return _("Every %(interval)s Months on the %(position)s %(weekday)s for %(count)s events", interval=self.interval, position=position_label, weekday=weekday_label, count=self.count)
+            if self.end_type == 'end_date':
+                return _("Every %(interval)s Months on the %(position)s %(weekday)s until %(until)s", interval=self.interval, position=position_label, weekday=weekday_label, until=self.until)
+            return _("Every %(interval)s Months on the %(position)s %(weekday)s", interval=self.interval, position=position_label, weekday=weekday_label)
+        else:
+            if self.end_type == 'count':
+                return _("Every %(interval)s Months day %(day)s for %(count)s events", interval=self.interval, day=self.day, count=self.count)
+            if self.end_type == 'end_date':
+                return _("Every %(interval)s Months day %(day)s until %(until)s", interval=self.interval, day=self.day, until=self.until)
+            return _("Every %(interval)s Months day %(day)s", interval=self.interval, day=self.day)
+
+    def _get_yearly_recurrence_name(self):
+        if self.end_type == 'count':
+            return _("Every %(interval)s Years for %(count)s events", interval=self.interval, count=self.count)
+        if self.end_type == 'end_date':
+            return _("Every %(interval)s Years until %(until)s", interval=self.interval, until=self.until)
+        return _("Every %(interval)s Years", interval=self.interval)
+
+    def get_recurrence_name(self):
+        if self.rrule_type == 'daily':
+            return self._get_daily_recurrence_name()
+        if self.rrule_type == 'weekly':
+            return self._get_weekly_recurrence_name()
+        if self.rrule_type == 'monthly':
+            return self._get_monthly_recurrence_name()
+        if self.rrule_type == 'yearly':
+            return self._get_yearly_recurrence_name()
 
     @api.depends('rrule')
     def _compute_name(self):
         for recurrence in self:
-            period = dict(RRULE_TYPE_SELECTION)[recurrence.rrule_type]
-            every = _("Every %(count)s %(period)s", count=recurrence.interval, period=period)
-
-            if recurrence.end_type == 'count':
-                end = _("for %s events", recurrence.count)
-            elif recurrence.end_type == 'end_date':
-                end = _("until %s", recurrence.until)
-            else:
-                end = ''
-
-            if recurrence.rrule_type == 'weekly':
-                weekdays = recurrence._get_week_days()
-                # Convert Weekday object
-                weekdays = [str(w) for w in weekdays]
-                # We need to get the day full name from its three first letters.
-                week_map = {v: k for k, v in RRULE_WEEKDAYS.items()}
-                weekday_short = [week_map[w] for w in weekdays]
-                day_strings = [d[1] for d in WEEKDAY_SELECTION if d[0] in weekday_short]
-                on = _("on %s") % ", ".join([day_name for day_name in day_strings])
-            elif recurrence.rrule_type == 'monthly':
-                if recurrence.month_by == 'day':
-                    weekday_label = dict(BYDAY_SELECTION)[recurrence.byday]
-                    on = _("on the %(position)s %(weekday)s", position=recurrence.byday, weekday=weekday_label)
-                else:
-                    on = _("day %s", recurrence.day)
-            else:
-                on = ''
-            recurrence.name = ' '.join(filter(lambda s: s, [every, on, end]))
+            recurrence.name = recurrence.get_recurrence_name()
 
     @api.depends('calendar_event_ids.start')
     def _compute_dtstart(self):
-        groups = self.env['calendar.event'].read_group([('recurrence_id', 'in', self.ids)], ['start:min'], ['recurrence_id'])
-        start_mapping = {
-            group['recurrence_id'][0]: group['start']
-            for group in groups
-        }
+        groups = self.env['calendar.event']._read_group([('recurrence_id', 'in', self.ids)], ['recurrence_id'], ['start:min'])
+        start_mapping = {recurrence.id: start_min for recurrence, start_min in groups}
         for recurrence in self:
             recurrence.dtstart = start_mapping.get(recurrence.id)
 
@@ -176,13 +211,20 @@ class RecurrenceRule(models.Model):
         'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun', 'day', 'weekday')
     def _compute_rrule(self):
         for recurrence in self:
-            recurrence.rrule = recurrence._rrule_serialize()
+            current_rule = recurrence._rrule_serialize()
+            if recurrence.rrule != current_rule:
+                recurrence.write({'rrule': current_rule})
 
     def _inverse_rrule(self):
         for recurrence in self:
             if recurrence.rrule:
                 values = self._rrule_parse(recurrence.rrule, recurrence.dtstart)
-                recurrence.write(values)
+                until = values.get('until')
+                if until and until.tzinfo:
+                    # UNTIL=...Z is parsed as an aware UTC datetime; convert it to the
+                    # recurrence timezone so the stored date is the right local boundary day.
+                    values['until'] = until.astimezone(recurrence._get_timezone())
+                recurrence.with_context(dont_notify=True).write(values)
 
     def _reconcile_events(self, ranges):
         """
@@ -239,8 +281,40 @@ class RecurrenceRule(models.Model):
 
         events = self.calendar_event_ids - keep
         detached_events = self._detach_events(events)
-        self.env['calendar.event'].with_context(no_mail_to_attendees=True, mail_create_nolog=True).create(event_vals)
+        context = {
+            **clean_context(self.env.context),
+            **{'no_mail_to_attendees': True, 'mail_create_nolog': True},
+        }
+        self.env['calendar.event'].with_context(context).create(event_vals)
         return detached_events
+
+    def _setup_alarms(self, recurrence_update=False):
+        """ Schedule cron triggers for future events
+        Create one ir.cron.trigger per recurrence.
+        :param recurrence_update: boolean: if true, update all recurrences in self, else only the recurrences
+               without trigger
+        """
+        now = self.env.context.get('date') or fields.Datetime.now()
+        # get next events
+        self.env['calendar.event'].flush_model(fnames=['recurrence_id', 'start'])
+        if not self.calendar_event_ids.ids:
+            return
+
+        self.env.cr.execute("""
+            SELECT DISTINCT ON (recurrence_id) id event_id, recurrence_id
+                    FROM calendar_event 
+                   WHERE start > %s
+                     AND id IN %s
+                ORDER BY recurrence_id,start ASC;
+        """, (now, tuple(self.calendar_event_ids.ids)))
+        result = self.env.cr.dictfetchall()
+        if not result:
+            return
+        events = self.env['calendar.event'].browse(value['event_id'] for value in result)
+        # Do not link the trigger to the recurrence: when run by the reminder cron, writing
+        # trigger_id waits on the lock taken by the cron runner when it deletes the fired
+        # trigger, and the job deadlocks.
+        events._setup_alarms()
 
     def _split_from(self, event, recurrence_values=None):
         """Stops the current recurrence at the given event and creates a new one starting
@@ -283,7 +357,7 @@ class RecurrenceRule(models.Model):
             until = self._get_start_of_period(event.start_date)
         else:
             until_datetime = self._get_start_of_period(event.start)
-            until_timezoned = pytz.utc.localize(until_datetime).astimezone(self._get_timezone())
+            until_timezoned = until_datetime.replace(tzinfo=UTC).astimezone(self._get_timezone())
             until = until_timezoned.date()
         self.write({
             'end_type': 'end_date',
@@ -293,9 +367,9 @@ class RecurrenceRule(models.Model):
 
     @api.model
     def _detach_events(self, events):
-        events.write({
+        events.with_context(dont_notify=True).write({
             'recurrence_id': False,
-            'recurrency': False,
+            'recurrency': True,
         })
         return events
 
@@ -326,8 +400,17 @@ class RecurrenceRule(models.Model):
         data = {}
         day_list = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
+        # Skip X-named RRULE extensions
+        # TODO Remove patch when dateutils contains the fix
+        # HACK https://github.com/dateutil/dateutil/pull/1374
+        # Optional parameters starts with X- and they can be placed anywhere in the RRULE string.
+        # RRULE:FREQ=MONTHLY;INTERVAL=3;X-RELATIVE=1
+        # RRULE;X-EVOLUTION-ENDDATE=20200120:FREQ=WEEKLY;COUNT=3;BYDAY=MO
+        # X-EVOLUTION-ENDDATE=20200120:FREQ=WEEKLY;COUNT=3;BYDAY=MO
+        rule_str = re.sub(r';?X-[-\w]+=[^;:]*', '', rule_str).replace(":;", ":").lstrip(":;")
+
         if 'Z' in rule_str and date_start and not date_start.tzinfo:
-            date_start = pytz.utc.localize(date_start)
+            date_start = date_start.replace(tzinfo=UTC)
         rule = rrule.rrulestr(rule_str, dtstart=date_start)
 
         data['rrule_type'] = freq_to_select(rule._freq)
@@ -350,14 +433,9 @@ class RecurrenceRule(models.Model):
             data['month_by'] = 'day'
             data['rrule_type'] = 'monthly'
 
-        if rule._bymonthday:
+        if rule._bymonthday and data['rrule_type'] == 'monthly':
             data['day'] = list(rule._bymonthday)[0]
             data['month_by'] = 'date'
-            data['rrule_type'] = 'monthly'
-
-        # Repeat yearly but for odoo it's monthly, take same information as monthly but interval is 12 times
-        if rule._bymonth:
-            data['interval'] *= 12
 
         if data.get('until'):
             data['end_type'] = 'end_date'
@@ -368,7 +446,7 @@ class RecurrenceRule(models.Model):
         return data
 
     def _get_lang_week_start(self):
-        lang = self.env['res.lang']._lang_get(self.env.user.lang)
+        lang = self.env['res.lang']._get_data(code=self.env.user.lang)
         week_start = int(lang.week_start)  # lang.week_start ranges from '1' to '7'
         return rrule.weekday(week_start - 1) # rrule expects an int from 0 to 6
 
@@ -386,8 +464,8 @@ class RecurrenceRule(models.Model):
         # This is a hack to avoid duplication of events (for example on google calendar).
         if isinstance(dt, datetime):
             timezone = self._get_timezone()
-            dst_dt = timezone.localize(dt).dst()
-            dst_start = timezone.localize(start).dst()
+            dst_dt = dt.replace(tzinfo=timezone, fold=1).dst()
+            dst_start = start.replace(tzinfo=timezone, fold=1).dst()
             if dst_dt != dst_start:
                 start = dt
         return start
@@ -436,7 +514,7 @@ class RecurrenceRule(models.Model):
         return ((start, start + event_duration) for start in starts)
 
     def _get_timezone(self):
-        return pytz.timezone(self.event_tz or self.env.context.get('tz') or 'UTC')
+        return ZoneInfo(self.event_tz or self.env.context.get('tz') or 'UTC')
 
     def _get_occurrences(self, dtstart):
         """
@@ -447,11 +525,12 @@ class RecurrenceRule(models.Model):
         self.ensure_one()
         dtstart = self._get_start_of_period(dtstart)
         if self._is_allday():
-            return self._get_rrule(dtstart=dtstart)
+            yield from self._get_rrule(dtstart=dtstart)
+            return
 
         timezone = self._get_timezone()
         # Localize the starting datetime to avoid missing the first occurrence
-        dtstart = pytz.utc.localize(dtstart).astimezone(timezone)
+        dtstart = dtstart.replace(tzinfo=UTC).astimezone(timezone)
         # dtstart is given as a naive datetime, but it actually represents a timezoned datetime
         # (rrule package expects a naive datetime)
         occurences = self._get_rrule(dtstart=dtstart.replace(tzinfo=None))
@@ -471,7 +550,13 @@ class RecurrenceRule(models.Model):
         # What should be stored is:
         # 2019/02/01 11:00 - 2019/03/01 11:00 - 2019/04/01 10:00 - 2019/05/01 10:00 (UTC)
         #                                                  *****              *****
-        return (timezone.localize(occurrence, is_dst=False).astimezone(pytz.utc).replace(tzinfo=None) for occurrence in occurences)
+        for occurence in occurences:
+            # emulate pytz's `is_dst=False` semantics on std
+            yield min(
+                occurence.replace(tzinfo=timezone, fold=0),
+                occurence.replace(tzinfo=timezone, fold=1),
+                key=lambda d: d.utcoffset(),
+            ).astimezone(UTC).replace(tzinfo=None)
 
     def _get_events_from(self, dtstart):
         return self.env['calendar.event'].search([
@@ -520,12 +605,49 @@ class RecurrenceRule(models.Model):
             rrule_params['byweekday'] = weekdays
             rrule_params['wkst'] = self._get_lang_week_start()
 
+        # Limit the number of years to avoid creating recurrent events for up to hundreds of years
+        limit_years = self.env['ir.config_parameter'].sudo().get_int('calendar.max_recurrence_years', 15)
         if self.end_type == 'count':  # e.g. stop after X occurence
             rrule_params['count'] = min(self.count, MAX_RECURRENT_EVENT)
         elif self.end_type == 'forever':
-            rrule_params['count'] = MAX_RECURRENT_EVENT
+            if freq == 'yearly':
+                rrule_params['count'] = min(limit_years, MAX_RECURRENT_EVENT)
+            elif freq == 'monthly':
+                rrule_params['count'] = min(limit_years * 12, MAX_RECURRENT_EVENT)
+            elif freq == 'weekly':
+                # A weekly recurrence yields one occurrence per selected weekday,
+                # every `interval` weeks. Keep the horizon bounded by `limit_years`
+                # (like yearly/monthly) instead of always generating the hard cap.
+                # ~52 weeks per standard year (365 // 7).
+                weekdays = len(self._get_week_days())  # always >= 1 for weekly (validated above)
+                weeks = limit_years * 365 // 7
+                rrule_params['count'] = min(weeks * weekdays // max(self.interval, 1),
+                                            MAX_RECURRENT_EVENT)
+            else:  # daily
+                rrule_params['count'] = min(limit_years * 365 // max(self.interval, 1),
+                                            MAX_RECURRENT_EVENT)
         elif self.end_type == 'end_date':  # e.g. stop after 12/10/2020
             rrule_params['until'] = datetime.combine(self.until, time.max)
         return rrule.rrule(
             freq_to_rrule(freq), **rrule_params
         )
+
+    def _is_event_over(self):
+        """Check if all events in this recurrence are in the past.
+        :return: True if all events are over, False otherwise
+        """
+        self.ensure_one()
+        if not self.calendar_event_ids:
+            return False
+
+        now = fields.Datetime.now()
+        today = fields.Date.context_today(self)
+
+        return all(
+            (event.stop_date < today if event.allday else event.stop < now)
+            for event in self.calendar_event_ids
+        )
+
+    def _before_calendar_cascade_unlink(self):
+        """Override this method to perform actions before the cascade unlink of the recurrence when deleting a calendar."""
+        return

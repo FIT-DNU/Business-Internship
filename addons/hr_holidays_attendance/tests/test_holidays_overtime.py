@@ -2,244 +2,200 @@
 
 from datetime import datetime
 
-from odoo.tests import new_test_user
-from odoo.tests.common import TransactionCase, tagged
+from odoo import Command
+from odoo.tests import new_test_user, tagged
+from odoo.tests.common import HttpCase, TransactionCase
 
-from odoo.exceptions import AccessError, ValidationError
-import time
 
-@tagged('post_install', '-at_install', 'holidays_attendance')
-class TestHolidaysOvertime(TransactionCase):
+class HrHolidaysOvertimeCommon(TransactionCase):
+    """Shared setup for overtime time-rule tests."""
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company = cls.env['res.company'].create({
-            'name': 'SweatChipChop Inc.',
-            'hr_attendance_overtime': True,
-            'overtime_start_date': datetime(2021, 1, 1),
+        cls.env.company.resource_calendar_id = cls.env['resource.calendar'].create({
+            'name': 'Standard 40h/week',
+            'attendance_ids': [
+                Command.create({'dayofweek': wd, 'hour_from': h, 'hour_to': h + 4})
+                for wd in ['0', '1', '2', '3', '4']
+                for h in [8, 13]
+            ],
         })
-        cls.user = new_test_user(cls.env, login='user', groups='base.group_user,hr_attendance.group_hr_attendance', company_id=cls.company.id).with_company(cls.company)
-        cls.user_manager = new_test_user(cls.env, login='manager', groups='base.group_user,hr_holidays.group_hr_holidays_user', company_id=cls.company.id).with_company(cls.company)
+        cls.env.company.tz = 'UTC'
 
-        cls.manager = cls.env['hr.employee'].create({
-            'name': 'Dominique',
-            'user_id': cls.user_manager.id,
-            'company_id': cls.company.id,
-        })
+        cls.att_wet = cls.env.company._get_default_attendance_work_entry_type()
+        cls.env.company.attendance_work_entry_type_id = cls.att_wet
+        cls.overtime_wet = cls.env.ref('hr_work_entry.generic_work_entry_type_overtime')
+
+        # deactivate all data-file rules so tests are self-contained
+        cls.env['hr.time.rule'].search([]).write({'active': False})
+
+        cls.user = new_test_user(
+            cls.env,
+            login='overtime_user',
+            groups='base.group_user,hr_holidays.group_hr_holidays_employee',
+        )
         cls.employee = cls.env['hr.employee'].create({
-            'name': 'Barnabé',
+            'name': 'OT Test Employee',
             'user_id': cls.user.id,
-            'parent_id': cls.manager.id,
-            'company_id': cls.company.id,
+            'tz': 'UTC',
+            'attendance_based': True,
+            'date_version': '2020-01-01',
+            'contract_date_start': '2020-01-01',
+            'wage': 3500,
         })
 
-        cls.leave_type_no_alloc = cls.env['hr.leave.type'].create({
-            'name': 'Overtime Compensation No Allocation',
-            'company_id': cls.company.id,
-            'requires_allocation': 'no',
-            'overtime_deductible': True,
-        })
-        cls.leave_type_employee_allocation = cls.env['hr.leave.type'].create({
-            'name': 'Overtime Compensation Employee Allocation',
-            'company_id': cls.company.id,
-            'requires_allocation': 'yes',
-            'employee_requests': 'yes',
-            'overtime_deductible': True,
-        })
-        cls.leave_type_manager_alloc = cls.env['hr.leave.type'].create({
-            'name': 'Overtime Compensation Manager Allocation',
-            'company_id': cls.company.id,
-            'requires_allocation': 'yes',
-            'employee_requests': 'no',
-            'allocation_validation_type': 'set',
-            'overtime_deductible': True,
+        # daily schedule rule — applies all hours, all days (timing 0-24, all weekdays True by default)
+        cls.daily_rule = cls.env['hr.time.rule'].create({
+            'name': 'Daily OT Rule',
+            'working_hours_mode': 'schedule_day',
+            'work_entry_type_id': cls.overtime_wet.id,
+            'condition_work_entry_type_ids': [Command.set([cls.att_wet.id])],
         })
 
-    def new_attendance(self, check_in, check_out=False):
+    def _output_atts(self, employee, rule=None):
+        domain = [
+            ('employee_id', '=', employee.id),
+            ('time_rule_id', '!=', False),
+        ]
+        if rule:
+            domain.append(('time_rule_id', '=', rule.id))
+        return self.env['hr.attendance'].search(domain)
+
+    def _output_hours(self, atts):
+        return sum(a.worked_hours for a in atts)
+
+    def new_attendance(self, check_in, check_out):
         return self.env['hr.attendance'].create({
             'employee_id': self.employee.id,
             'check_in': check_in,
             'check_out': check_out,
         })
 
-    def test_deduct_button_visibility(self):
-        with self.with_user('user'):
-            self.assertFalse(self.user.request_overtime, 'Button should not be visible')
 
-            self.new_attendance(check_in=datetime(2021, 1, 2, 8), check_out=datetime(2021, 1, 2, 18))
-            self.assertEqual(self.user.total_overtime, 10, 'Should have 10 hours of overtime')
-            self.assertTrue(self.user.request_overtime, 'Button should be visible')
+@tagged('-at_install', 'post_install', 'holidays_attendance')
+class TestHolidaysOvertimeRules(HrHolidaysOvertimeCommon):
 
-    def test_check_overtime(self):
-        with self.with_user('user'):
-            self.assertEqual(self.user.total_overtime, 0, 'No overtime')
+    def test_weekly_overtime_schedule_employee(self):
+        """Employee with a 40h/week schedule who works 50h in one week earns 10h overtime.
 
-            with self.assertRaises(ValidationError), self.cr.savepoint():
-                self.env['hr.leave'].create({
-                    'name': 'no overtime',
-                    'employee_id': self.employee.id,
-                    'holiday_status_id': self.leave_type_no_alloc.id,
-                    'number_of_days': 1,
-                    'date_from': datetime(2021, 1, 4),
-                    'date_to': datetime(2021, 1, 5),
-                    'state': 'draft',
-                })
-
-            self.new_attendance(check_in=datetime(2021, 1, 2, 8), check_out=datetime(2021, 1, 2, 16))
-            self.assertEqual(self.employee.total_overtime, 8, 'Should have 8 hours of overtime')
-            leave = self.env['hr.leave'].create({
-                'name': 'no overtime',
-                'employee_id': self.employee.id,
-                'holiday_status_id': self.leave_type_no_alloc.id,
-                'number_of_days': 1,
-                'date_from': datetime(2021, 1, 4),
-                'date_to': datetime(2021, 1, 5),
+        Mon 8h, Tue 10h, Wed 5h, Thu 15h, Fri 12h = 50h total; schedule = 40h → 10h excess.
+        """
+        flex_emp = self.env['hr.employee'].create({
+            'name': 'Flex OT Employee',
+            'tz': 'UTC',
+            'attendance_based': True,
+            'date_version': '2020-01-01',
+            'contract_date_start': '2020-01-01',
+            'wage': 3000,
+        })
+        self.daily_rule.active = False
+        weekly_rule = self.env['hr.time.rule'].create({
+            'name': 'Weekly Schedule Rule',
+            'working_hours_mode': 'schedule_week',
+            'work_entry_type_id': self.overtime_wet.id,
+            'condition_work_entry_type_ids': [Command.set([self.att_wet.id])],
+        })
+        # week of 2026-05-04 (Mon-Fri): total = 8+10+5+15+12 = 50h, schedule = 40h
+        for check_in, check_out in [
+            (datetime(2026, 5, 4, 8, 15), datetime(2026, 5, 4, 16, 15)),   # Mon 8h
+            (datetime(2026, 5, 5, 8, 15), datetime(2026, 5, 5, 18, 15)),   # Tue 10h
+            (datetime(2026, 5, 6, 8, 15), datetime(2026, 5, 6, 13, 15)),   # Wed 5h
+            (datetime(2026, 5, 7, 8, 15), datetime(2026, 5, 7, 23, 15)),   # Thu 15h
+            (datetime(2026, 5, 8, 8, 15), datetime(2026, 5, 8, 20, 15)),   # Fri 12h
+        ]:
+            self.env['hr.attendance'].create({
+                'employee_id': flex_emp.id,
+                'check_in': check_in,
+                'check_out': check_out,
             })
 
-            # The employee doesn't have the right to read the overtime from the leave
-            overtime = leave.sudo().overtime_id.with_user(self.user)
+        output_atts = self._output_atts(flex_emp, weekly_rule)
+        total_hours = self._output_hours(output_atts)
+        self.assertAlmostEqual(total_hours, 10.0, places=1,
+                               msg="50h worked - 40h scheduled = 10h weekly overtime")
 
-            # An employee cannot delete an overtime adjustment
-            with self.assertRaises(AccessError), self.cr.savepoint():
-                overtime.unlink()
+    def test_overtime_timing_adjacent_intervals(self):
+        """Adjacent timing rules must not merge into one output attendance.
 
-            # ... nor change its duration
-            with self.assertRaises(AccessError), self.cr.savepoint():
-                overtime.duration = 8
+        Daytime rule:   17:00-21:00 (4h window)
+        Nighttime rule: 21:00-24:00 (3h window)
+        Attendance on a Monday 17:00-23:59:59
 
-    def test_leave_adjust_overtime(self):
-        self.new_attendance(check_in=datetime(2021, 1, 2, 8), check_out=datetime(2021, 1, 2, 16))
-        self.assertEqual(self.employee.total_overtime, 8, 'Should have 8 hours of overtime')
+        Expected: two output attendances of ~4h and ~3h respectively.
+        """
+        self.daily_rule.active = False
 
-        leave = self.env['hr.leave'].create({
-            'name': 'no overtime',
+        daytime_wet = self.env['hr.work.entry.type'].create({
+            'name': 'Daytime OT', 'code': 'OTEST_DAY', 'requires_allocation': False,
+        })
+        nighttime_wet = self.env['hr.work.entry.type'].create({
+            'name': 'Nighttime OT', 'code': 'OTEST_NIGHT', 'requires_allocation': False,
+        })
+        daytime_rule = self.env['hr.time.rule'].create({
+            'name': 'Daytime',
+            'working_hours_mode': 'schedule_day',
+            'timing_start': 17.0,
+            'timing_stop': 21.0,
+            'work_entry_type_id': daytime_wet.id,
+            'condition_work_entry_type_ids': [Command.set([self.att_wet.id])],
+        })
+        nighttime_rule = self.env['hr.time.rule'].create({
+            'name': 'Nighttime',
+            'working_hours_mode': 'schedule_day',
+            'timing_start': 21.0,
+            'timing_stop': 24.0,
+            'work_entry_type_id': nighttime_wet.id,
+            'condition_work_entry_type_ids': [Command.set([self.att_wet.id])],
+        })
+        # Monday 17:00-23:59:59 UTC; schedule has 0h after 17:00 → all hours are OT
+        self.env['hr.attendance'].create({
             'employee_id': self.employee.id,
-            'holiday_status_id': self.leave_type_no_alloc.id,
-            'number_of_days': 1,
-            'date_from': datetime(2021, 1, 4),
-            'date_to': datetime(2021, 1, 5),
+            'check_in': datetime(2021, 1, 4, 17, 0, 0),
+            'check_out': datetime(2021, 1, 4, 23, 59, 59),
         })
 
-        self.assertTrue(leave.overtime_id.adjustment, "An adjustment overtime should be created")
-        self.assertEqual(leave.overtime_id.duration, -8)
+        daytime_atts = self._output_atts(self.employee, rule=daytime_rule)
+        nighttime_atts = self._output_atts(self.employee, rule=nighttime_rule)
 
-        self.assertEqual(self.employee.total_overtime, 0)
+        self.assertEqual(len(daytime_atts), 1,
+                         "Exactly one daytime output attendance should be created.")
+        self.assertEqual(len(nighttime_atts), 1,
+                         "Exactly one nighttime output attendance should be created.")
+        self.assertAlmostEqual(self._output_hours(daytime_atts), 4.0, places=2,
+                               msg="Daytime OT window 17:00-21:00 = 4h")
+        self.assertAlmostEqual(self._output_hours(nighttime_atts), 3.0, places=2,
+                               msg="Nighttime OT window 21:00-23:59:59 ≈ 3h")
 
-        leave.action_refuse()
-        self.assertFalse(leave.overtime_id.exists(), "Overtime should be deleted")
-        self.assertEqual(self.employee.total_overtime, 8)
 
-        leave.action_draft()
-        self.assertTrue(leave.overtime_id.exists(), "Overtime should be created")
-        self.assertEqual(self.employee.total_overtime, 0)
+@tagged('-at_install', 'post_install', 'holidays_attendance')
+class TestHolidaysOvertimeKiosk(HrHolidaysOvertimeCommon, HttpCase):
 
-        overtime = leave.overtime_id
-        leave.unlink()
-        self.assertFalse(overtime.exists(), "Overtime should be deleted along with the leave")
-        self.assertEqual(self.employee.total_overtime, 8)
+    def test_employee_kiosk_total_overtime(self):
+        """Kiosk endpoint reports total_overtime = output attendance hours from time rules.
 
-    def test_leave_check_overtime_write(self):
-        self.new_attendance(check_in=datetime(2021, 1, 2, 8), check_out=datetime(2021, 1, 2, 16))
-        self.new_attendance(check_in=datetime(2021, 1, 3, 8), check_out=datetime(2021, 1, 3, 16))
-        self.assertEqual(self.employee.total_overtime, 16)
+        Two weekend attendances of 9h each = 18h of overtime output (schedule has 0h on Sat/Sun).
+        """
+        # Jan 2 (Sat) and Jan 3 (Sun) 2021 — 0h scheduled → all hours become overtime output
+        self.new_attendance(
+            check_in=datetime(2021, 1, 2, 8),
+            check_out=datetime(2021, 1, 2, 17),
+        )
+        self.new_attendance(
+            check_in=datetime(2021, 1, 3, 8),
+            check_out=datetime(2021, 1, 3, 17),
+        )
+        self.assertAlmostEqual(self.employee.total_overtime, 18, places=1,
+                               msg="9h × 2 weekend days = 18h overtime")
 
-        leave = self.env['hr.leave'].create({
-            'name': 'no overtime',
-            'employee_id': self.employee.id,
-            'holiday_status_id': self.leave_type_no_alloc.id,
-            'number_of_days': 1,
-            'date_from': datetime(2021, 1, 4),
-            'date_to': datetime(2021, 1, 5),
-        })
-        self.assertEqual(self.employee.total_overtime, 8)
-
-        leave.date_to = datetime(2021, 1, 6)
-        self.assertEqual(self.employee.total_overtime, 0)
-        with self.assertRaises(ValidationError), self.cr.savepoint():
-            leave.date_to = datetime(2021, 1, 7)
-
-        leave.date_to = datetime(2021, 1, 5)
-        self.assertEqual(self.employee.total_overtime, 8)
-
-    def test_employee_create_allocation(self):
-        with self.with_user('user'):
-            self.assertEqual(self.employee.total_overtime, 0)
-            with self.assertRaises(ValidationError), self.cr.savepoint():
-                self.env['hr.leave.allocation'].create({
-                    'name': 'test allocation',
-                    'holiday_status_id': self.leave_type_employee_allocation.id,
-                    'employee_id': self.employee.id,
-                    'number_of_days': 1,
-                    'state': 'draft',
-                    'date_from': time.strftime('%Y-1-1'),
-                    'date_to': time.strftime('%Y-12-31'),
-                })
-
-            self.new_attendance(check_in=datetime(2021, 1, 2, 8), check_out=datetime(2021, 1, 2, 16))
-            self.assertAlmostEqual(self.employee.total_overtime, 8, 'Should have 8 hours of overtime')
-
-            allocation = self.env['hr.leave.allocation'].create({
-                'name': 'test allocation',
-                'holiday_status_id': self.leave_type_employee_allocation.id,
-                'employee_id': self.employee.id,
-                'number_of_days': 1,
-                'state': 'draft',
-                'date_from': time.strftime('%Y-1-1'),
-                'date_to': time.strftime('%Y-12-31'),
-            })
-            allocation.action_confirm()
-            self.assertEqual(self.employee.total_overtime, 0)
-
-            leave_type = self.env['hr.leave.type'].sudo().create({
-                'name': 'Overtime Compensation Employee Allocation',
-                'company_id': self.company.id,
-                'requires_allocation': 'yes',
-                'employee_requests': 'yes',
-                'overtime_deductible': False,
-            })
-
-            # User can request another allocation even without overtime
-            allocation2 = self.env['hr.leave.allocation'].create({
-                'name': 'test allocation',
-                'holiday_status_id': leave_type.id,
-                'employee_id': self.employee.id,
-                'number_of_days': 1,
-                'state': 'draft',
-                'date_from': time.strftime('%Y-1-1'),
-                'date_to': time.strftime('%Y-12-31'),
-            })
-            allocation2.action_confirm()
-
-    def test_allocation_check_overtime_write(self):
-        self.new_attendance(check_in=datetime(2021, 1, 2, 8), check_out=datetime(2021, 1, 2, 16))
-        self.new_attendance(check_in=datetime(2021, 1, 3, 8), check_out=datetime(2021, 1, 3, 16))
-        self.assertEqual(self.employee.total_overtime, 16, 'Should have 16 hours of overtime')
-
-        alloc = self.env['hr.leave.allocation'].create({
-            'name': 'test allocation',
-            'holiday_status_id': self.leave_type_employee_allocation.id,
-            'employee_id': self.employee.id,
-            'number_of_days': 1,
-            'state': 'draft',
-            'date_from': time.strftime('%Y-1-1'),
-            'date_to': time.strftime('%Y-12-31'),
-        })
-        self.assertEqual(self.employee.total_overtime, 8)
-
-        with self.assertRaises(ValidationError), self.cr.savepoint():
-            alloc.number_of_days = 3
-
-        alloc.number_of_days = 2
-        self.assertEqual(self.employee.total_overtime, 0)
-
-    def test_public_leave_overtime(self):
-        self.env['resource.calendar.leaves'].create([{
-            'name': 'Public Holiday',
-            'date_from': datetime(2022, 5, 5, 6),
-            'date_to': datetime(2022, 5, 5, 18),
-            'time_type': 'leave',
-        }])
-
-        self.new_attendance(check_in=datetime(2022, 5, 5, 8), check_out=datetime(2022, 5, 5, 16))
-        self.assertEqual(self.employee.total_overtime, 8, 'Should have 8 hours of overtime')
+        token = self.employee.company_id.attendance_kiosk_key
+        response = self.make_jsonrpc_request(
+            '/hr_attendance/attendance_employee_data',
+            {'token': token, 'employee_id': self.employee.id},
+        )
+        self.assertAlmostEqual(
+            response.get('total_overtime'),
+            18.0,
+            places=1,
+            msg="Kiosk should show total_overtime matching output attendance hours",
+        )

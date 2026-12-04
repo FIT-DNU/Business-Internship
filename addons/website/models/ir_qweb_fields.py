@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from lxml import etree
@@ -8,12 +7,12 @@ from odoo import api, models, _
 from odoo.addons.website.tools import add_form_signature
 
 
-class Contact(models.AbstractModel):
+class IrQwebFieldContact(models.AbstractModel):
     _inherit = 'ir.qweb.field.contact'
 
     @api.model
     def get_available_options(self):
-        options = super(Contact, self).get_available_options()
+        options = super().get_available_options()
         options.update(
             website_description=dict(type='boolean', string=_('Display the website description')),
             UserBio=dict(type='boolean', string=_('Display the biography')),
@@ -22,8 +21,12 @@ class Contact(models.AbstractModel):
         return options
 
 
-class HTML(models.AbstractModel):
+class IrQwebFieldHtml(models.AbstractModel):
     _inherit = 'ir.qweb.field.html'
+
+    def _post_processing_att(self, tag, attrib):
+        self.env['ir.qweb']._copy_translate_attributes(attrib)
+        return super()._post_processing_att(tag, attrib)
 
     @api.model
     def value_to_html(self, value, options):

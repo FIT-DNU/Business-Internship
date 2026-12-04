@@ -1,26 +1,50 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* purchase_mrp
-# 
+# * purchase_mrp
+#
 # Translators:
-# Martin Trigaux, 2021
-# Hongu Cosmin <cosmin513@gmail.com>, 2021
+# Hongu Cosmin <cosmin513@gmail.com>, 2022
 # Foldi Robert <foldirobert@nexterp.ro>, 2022
-# Dorin Hongu <dhongu@gmail.com>, 2024
-# 
+# Martin Trigaux, 2022
+# Dorin Hongu <dhongu@gmail.com>, 2023, 2026.
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2025.
+# Weblate <noreply-mt-weblate@weblate.org>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.4\n"
+"Project-Id-Version: Odoo Server 15.5alpha1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-07-12 07:50+0000\n"
-"PO-Revision-Date: 2021-09-14 12:25+0000\n"
-"Last-Translator: Dorin Hongu <dhongu@gmail.com>, 2024\n"
-"Language-Team: Romanian (https://app.transifex.com/odoo/teams/41243/ro/)\n"
+"POT-Creation-Date: 2026-08-28 17:43+0000\n"
+"PO-Revision-Date: 2026-11-21 13:37+0000\n"
+"Last-Translator: Dorin Hongu <dhongu@gmail.com>\n"
+"Language-Team: Romanian <https://translate.odoo.com/projects/odoo-20/"
+"purchase_mrp/ro/>\n"
+"Language: ro\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: ro\n"
-"Plural-Forms: nplurals=3; plural=(n==1?0:(((n%100>19)||((n%100==0)&&(n!=0)))?2:1));\n"
+"Plural-Forms: nplurals=3; plural=n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < "
+"20)) ? 1 : 2;\n"
+"X-Generator: Weblate 2026.11.2\n"
+
+#. module: purchase_mrp
+#: model:ir.module.module,description:base.module_purchase_mrp
+msgid ""
+"\n"
+"This module provides facility to the user to install mrp and purchase "
+"modules at a time.\n"
+"========================================================================================\n"
+"\n"
+"It is basically used when we want to keep track of production orders "
+"generated\n"
+"from purchase order.\n"
+msgstr ""
+"\n"
+"Acest modul permite instalarea simultană a modulelor de producție și "
+"achiziții.\n"
+"================================================================================\n"
+"\n"
+"Este folosit în principal pentru urmărirea comenzilor de producție generate\n"
+"pe baza comenzilor de achiziție.\n"
 
 #. module: purchase_mrp
 #: model_terms:ir.ui.view,arch_db:purchase_mrp.purchase_order_form_mrp
@@ -33,35 +57,83 @@ msgid "<span class=\"o_stat_text\">Purchases</span>"
 msgstr "<span class=\"o_stat_text\">Achiziții</span>"
 
 #. module: purchase_mrp
+#: model:ir.model,name:purchase_mrp.model_report_mrp_report_bom_structure
+msgid "BOM Overview Report"
+msgstr "Raport general LDM"
+
+#. module: purchase_mrp
+#: model:ir.model,name:purchase_mrp.model_mrp_bom
+msgid "Bill of Material"
+msgstr "Listă de materiale"
+
+#. module: purchase_mrp
+#: model:ir.model,name:purchase_mrp.model_mrp_bom_line
+msgid "Bill of Material Line"
+msgstr "Linie Factură Materiale"
+
+#. module: purchase_mrp
+#. odoo-python
+#: code:addons/purchase_mrp/models/mrp_bom.py:0
+msgid "Components cost share have to be positive or equals to zero."
+msgstr ""
+"Ponderea costurilor componentelor trebuie să fie mai mare sau egală cu zero."
+
+#. module: purchase_mrp
+#: model:ir.model.fields,field_description:purchase_mrp.field_mrp_bom_line__cost_share
+msgid "Cost Share (%)"
+msgstr "Partajare cost (%)"
+
+#. module: purchase_mrp
 #: model:ir.model.fields,field_description:purchase_mrp.field_purchase_order__mrp_production_count
 msgid "Count of MO Source"
-msgstr "Număr sursă CP"
+msgstr "Numărul comenzilor de producție sursă"
 
 #. module: purchase_mrp
 #: model:ir.model.fields,field_description:purchase_mrp.field_mrp_production__purchase_order_count
 msgid "Count of generated PO"
-msgstr "Număr de CA generate"
+msgstr "Numărul comenzilor de achiziție generate"
 
 #. module: purchase_mrp
-#: code:addons/purchase_mrp/models/purchase.py:0
-#, python-format
-msgid "Manufacturing Source of %s"
-msgstr "Sursă producție pentru %s"
+#: model:ir.model.fields,field_description:purchase_mrp.field_mrp_bom__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_mrp_bom_line__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_mrp_production__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_purchase_order__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_purchase_order_line__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_report_mrp_report_bom_structure__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_report_mrp_report_mo_overview__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_stock_move__display_name
+#: model:ir.model.fields,field_description:purchase_mrp.field_stock_rule__display_name
+msgid "Display Name"
+msgstr "Nume afișat"
 
 #. module: purchase_mrp
-#: code:addons/purchase_mrp/models/stock_move.py:0
-#, python-format
-msgid ""
-"Odoo is not able to generate the anglo saxon entries. The total valuation of"
-" %s is zero."
-msgstr ""
-"Odoo nu este capabil să genereze intrări anglo saxon. Evaluarea totală a%s "
-"este 0."
+#: model:ir.model.fields,field_description:purchase_mrp.field_mrp_bom__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_mrp_bom_line__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_mrp_production__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_purchase_order__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_purchase_order_line__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_report_mrp_report_bom_structure__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_report_mrp_report_mo_overview__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_stock_move__id
+#: model:ir.model.fields,field_description:purchase_mrp.field_stock_rule__id
+msgid "ID"
+msgstr "ID"
+
+#. module: purchase_mrp
+#: model:ir.model,name:purchase_mrp.model_report_mrp_report_mo_overview
+msgid "MO Overview Report"
+msgstr "Raport de ansamblu al comenzilor de producție"
 
 #. module: purchase_mrp
 #: model:ir.model,name:purchase_mrp.model_mrp_production
-msgid "Production Order"
-msgstr "Comanda de Producție"
+msgid "Manufacturing Order"
+msgstr "Comandă de producție"
+
+#. module: purchase_mrp
+#. odoo-python
+#: code:addons/purchase_mrp/models/purchase.py:0
+msgid "Manufacturing Source of %s"
+msgstr "Sursă de producție pentru %s"
 
 #. module: purchase_mrp
 #: model:ir.model,name:purchase_mrp.model_purchase_order
@@ -74,12 +146,39 @@ msgid "Purchase Order Line"
 msgstr "Linie comandă de achiziție"
 
 #. module: purchase_mrp
+#. odoo-python
 #: code:addons/purchase_mrp/models/mrp_production.py:0
-#, python-format
 msgid "Purchase Order generated from %s"
-msgstr "Comandă de achiziție generată din %s "
+msgstr "Comandă de achiziție generată din %s"
+
+#. module: purchase_mrp
+#: model:ir.module.module,shortdesc:base.module_purchase_mrp
+msgid "Purchase and MRP Management"
+msgstr "Achiziții și management MRP"
 
 #. module: purchase_mrp
 #: model:ir.model,name:purchase_mrp.model_stock_move
 msgid "Stock Move"
 msgstr "Mișcare stoc"
+
+#. module: purchase_mrp
+#: model:ir.model,name:purchase_mrp.model_stock_rule
+msgid "Stock Rule"
+msgstr "Regulă de stoc"
+
+#. module: purchase_mrp
+#: model:ir.model.fields,help:purchase_mrp.field_mrp_bom_line__cost_share
+msgid ""
+"The percentage of the component repartition cost when purchasing a kit.The "
+"total of all components' cost have to be equal to 100."
+msgstr ""
+"Procentul din costul kitului repartizat acestei componente. Suma costurilor "
+"tuturor componentelor trebuie să fie egală cu 100."
+
+#. module: purchase_mrp
+#. odoo-python
+#: code:addons/purchase_mrp/models/mrp_bom.py:0
+msgid "The total cost share for a BoM's component have to be 100"
+msgstr ""
+"Ponderea totală a costurilor componentelor din lista de materiale trebuie să "
+"fie 100."

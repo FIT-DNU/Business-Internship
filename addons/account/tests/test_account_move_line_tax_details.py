@@ -8,19 +8,29 @@ from odoo import Command
 @tagged('post_install', '-at_install')
 class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
 
+    _test_user_groups = None  # FIXME list needed groups
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+
+        cls.other_currency = cls.setup_other_currency('EUR', rounding=0.001)
+
     def _dispatch_move_lines(self, moves):
         base_lines = moves.line_ids\
             .filtered(lambda x: x.tax_ids and not x.tax_line_id)\
-            .sorted(lambda x: (x.move_id, x.id, -abs(x.amount_currency)))
+            .sorted(lambda x: (x.move_id.id, x.id, -abs(x.amount_currency)))
         tax_lines = moves.line_ids\
             .filtered(lambda x: x.tax_line_id)\
-            .sorted(lambda x: (x.move_id, x.tax_line_id, x.tax_ids, x.tax_repartition_line_id))
+            .sorted(lambda x: (x.move_id.id, x.tax_line_id.id, x.tax_ids.ids, x.tax_repartition_line_id.id))
         return base_lines, tax_lines
 
-    def _get_tax_details(self, fallback=False, extra_domain=None):
+    def _get_tax_details(self, extra_domain=None, include_without_tax_line=False):
         domain = [('company_id', '=', self.env.company.id)] + (extra_domain or [])
-        tax_details_query, tax_details_params = self.env['account.move.line']._get_query_tax_details_from_domain(domain, fallback=fallback)
-        self.cr.execute(tax_details_query, tax_details_params)
+        tax_details_query = self.env['account.move.line']._get_query_tax_details_from_domain(domain, include_without_tax_line)
+        self.env['account.move.line'].flush_model()
+        self.env['account.tax.repartition.line'].flush_model()
+        self.cr.execute(tax_details_query)
         tax_details_res = self.cr.dictfetchall()
         return sorted(tax_details_res, key=lambda x: (x['base_line_id'], abs(x['base_amount']), abs(x['tax_amount'])))
 
@@ -43,6 +53,37 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                                      if (x['group_tax_id'] or x['tax_id']) == tax.id)
             self.assertAlmostEqual(tax_amount, tax_details_amount)
 
+    def test_include_base_lines_without_tax_lines(self):
+        taxes = self.env['account.tax'].create([
+            {'name': '20%', 'amount': 20},
+            {'name': '0%', 'amount': 0},
+        ])
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_line_ids': [Command.create({
+                'name': name,
+                'account_id': self.company_data['default_account_revenue'].id,
+                'price_unit': 100,
+                'tax_ids': [Command.set(tax_ids)],
+            }) for name, tax_ids in (
+                ('Taxed', taxes[0].ids), ('Zero-rated', taxes[1].ids), ('Untaxed', []),
+            )],
+        })
+        self.env.flush_all()
+        domain = [('move_id', '=', invoice.id)]
+        default_details = self._get_tax_details(domain)
+        self.assertEqual(len(default_details), 1)
+        details = {row['base_line_id']: row for row in self._get_tax_details(domain, include_without_tax_line=True)}
+        self.assertEqual(set(details), set(invoice.invoice_line_ids.ids))
+        self.assertEqual(details[default_details[0]['base_line_id']], default_details[0])
+        for line in invoice.invoice_line_ids.filtered(lambda line: line.name != 'Taxed'):
+            self.assertIsNone(details[line.id]['tax_line_id'])
+            self.assertEqual(details[line.id]['base_amount'], line.balance)
+            self.assertEqual(details[line.id]['base_amount_currency'], line.amount_currency)
+            self.assertEqual(details[line.id]['tax_amount'], 0)
+            self.assertEqual(details[line.id]['tax_amount_currency'], 0)
+
     def test_affect_base_amount_1(self):
         tax_20_affect = self.env['account.tax'].create({
             'name': "tax_20_affect",
@@ -61,7 +102,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
             'amount': 5.0,
         })
 
-        invoice = self.env['account.move'].create({
+        invoice_create_values = {
             'move_type': 'out_invoice',
             'partner_id': self.partner_a.id,
             'invoice_date': '2019-01-01',
@@ -91,70 +132,72 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'tax_ids': [Command.set((tax_20_affect + tax_10).ids)],
                 }),
             ]
-        })
+        }
+
+        invoice = self.env['account.move'].create(invoice_create_values)
         base_lines, tax_lines = self._dispatch_move_lines(invoice)
 
         tax_details = self._get_tax_details()
         self.assertTaxDetailsValues(tax_details, [
             {
                 'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[2].id,
-                'base_amount': -200.0,
-                'tax_amount': -10.0,
-            },
-            {
-                'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[1].id,
-                'base_amount': -200.0,
-                'tax_amount': -20.0,
-            },
-            {
-                'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[2].id,
+                'tax_line_id': tax_lines[3].id,
                 'base_amount': -1000.0,
                 'tax_amount': -50.0,
             },
             {
                 'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[2].id,
                 'base_amount': -1000.0,
                 'tax_amount': -100.0,
             },
             {
                 'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[0].id,
+                'tax_line_id': tax_lines[1].id,
                 'base_amount': -1000.0,
                 'tax_amount': -200.0,
             },
             {
                 'base_line_id': base_lines[1].id,
-                'tax_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[2].id,
                 'base_amount': -1000.0,
                 'tax_amount': -100.0,
             },
             {
                 'base_line_id': base_lines[2].id,
-                'tax_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[2].id,
                 'base_amount': -1000.0,
                 'tax_amount': -100.0,
             },
             {
                 'base_line_id': base_lines[3].id,
-                'tax_line_id': tax_lines[1].id,
-                'base_amount': -400.0,
-                'tax_amount': -40.0,
-            },
-            {
-                'base_line_id': base_lines[3].id,
-                'tax_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[2].id,
                 'base_amount': -2000.0,
                 'tax_amount': -200.0,
             },
             {
                 'base_line_id': base_lines[3].id,
-                'tax_line_id': tax_lines[3].id,
+                'tax_line_id': tax_lines[0].id,
                 'base_amount': -2000.0,
                 'tax_amount': -400.0,
+            },
+            {
+                'base_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[3].id,
+                'base_amount': -200.0,
+                'tax_amount': -10.0,
+            },
+            {
+                'base_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[2].id,
+                'base_amount': -200.0,
+                'tax_amount': -20.0,
+            },
+            {
+                'base_line_id': tax_lines[0].id,
+                'tax_line_id': tax_lines[2].id,
+                'base_amount': -400.0,
+                'tax_amount': -40.0,
             },
         ])
         self.assertTotalAmounts(invoice, tax_details)
@@ -167,28 +210,13 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
             'children_tax_ids': [Command.set((tax_20_affect + tax_10 + tax_5).ids)],
         })
 
-        invoice.write({
-            'invoice_line_ids': [Command.update(base_lines[0].id, {
-                'tax_ids': [Command.set(tax_group.ids)],
-            })],
-        })
+        invoice_create_values['invoice_line_ids'][0][2]['tax_ids'] = [Command.set(tax_group.ids)]
+        invoice = self.env['account.move'].create(invoice_create_values)
 
         base_lines, tax_lines = self._dispatch_move_lines(invoice)
 
-        tax_details = self._get_tax_details()
+        tax_details = self._get_tax_details(extra_domain=[('move_id', '=', invoice.id)])
         self.assertTaxDetailsValues(tax_details, [
-            {
-                'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[4].id,
-                'base_amount': -200.0,
-                'tax_amount': -10.0,
-            },
-            {
-                'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[3].id,
-                'base_amount': -200.0,
-                'tax_amount': -20.0,
-            },
             {
                 'base_line_id': base_lines[0].id,
                 'tax_line_id': tax_lines[4].id,
@@ -197,45 +225,57 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
             },
             {
                 'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[3].id,
+                'tax_line_id': tax_lines[2].id,
                 'base_amount': -1000.0,
                 'tax_amount': -100.0,
             },
             {
                 'base_line_id': base_lines[0].id,
-                'tax_line_id': tax_lines[2].id,
+                'tax_line_id': tax_lines[1].id,
                 'base_amount': -1000.0,
                 'tax_amount': -200.0,
             },
             {
                 'base_line_id': base_lines[1].id,
-                'tax_line_id': tax_lines[0].id,
+                'tax_line_id': tax_lines[3].id,
                 'base_amount': -1000.0,
                 'tax_amount': -100.0,
             },
             {
                 'base_line_id': base_lines[2].id,
-                'tax_line_id': tax_lines[0].id,
+                'tax_line_id': tax_lines[3].id,
                 'base_amount': -1000.0,
                 'tax_amount': -100.0,
             },
             {
                 'base_line_id': base_lines[3].id,
-                'tax_line_id': tax_lines[0].id,
-                'base_amount': -400.0,
-                'tax_amount': -40.0,
-            },
-            {
-                'base_line_id': base_lines[3].id,
-                'tax_line_id': tax_lines[0].id,
+                'tax_line_id': tax_lines[3].id,
                 'base_amount': -2000.0,
                 'tax_amount': -200.0,
             },
             {
                 'base_line_id': base_lines[3].id,
-                'tax_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[0].id,
                 'base_amount': -2000.0,
                 'tax_amount': -400.0,
+            },
+            {
+                'base_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[4].id,
+                'base_amount': -200.0,
+                'tax_amount': -10.0,
+            },
+            {
+                'base_line_id': tax_lines[1].id,
+                'tax_line_id': tax_lines[2].id,
+                'base_amount': -200.0,
+                'tax_amount': -20.0,
+            },
+            {
+                'base_line_id': tax_lines[0].id,
+                'tax_line_id': tax_lines[3].id,
+                'base_amount': -400.0,
+                'tax_amount': -40.0,
             },
         ])
         self.assertTotalAmounts(invoice, tax_details)
@@ -276,30 +316,6 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                 {
                     'base_line_id': base_lines[0].id,
                     'tax_line_id': tax_lines[1].id,
-                    'base_amount': -100.0,
-                    'tax_amount': -10.0,
-                },
-                {
-                    'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[2].id,
-                    'base_amount': -100.0,
-                    'tax_amount': -10.0,
-                },
-                {
-                    'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[2].id,
-                    'base_amount': -110.0,
-                    'tax_amount': -11.0,
-                },
-                {
-                    'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[0].id,
-                    'base_amount': -1000.0,
-                    'tax_amount': -100.0,
-                },
-                {
-                    'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[1].id,
                     'base_amount': -1000.0,
                     'tax_amount': -100.0,
                 },
@@ -310,14 +326,8 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'tax_amount': -100.0,
                 },
                 {
-                    'base_line_id': base_lines[1].id,
-                    'tax_line_id': tax_lines[2].id,
-                    'base_amount': -100.0,
-                    'tax_amount': -10.0,
-                },
-                {
-                    'base_line_id': base_lines[1].id,
-                    'tax_line_id': tax_lines[2].id,
+                    'base_line_id': base_lines[0].id,
+                    'tax_line_id': tax_lines[3].id,
                     'base_amount': -1000.0,
                     'tax_amount': -100.0,
                 },
@@ -326,6 +336,36 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'tax_line_id': tax_lines[3].id,
                     'base_amount': -1000.0,
                     'tax_amount': -100.0,
+                },
+                {
+                    'base_line_id': base_lines[1].id,
+                    'tax_line_id': tax_lines[0].id,
+                    'base_amount': -1000.0,
+                    'tax_amount': -100.0,
+                },
+                {
+                    'base_line_id': tax_lines[1].id,
+                    'tax_line_id': tax_lines[2].id,
+                    'base_amount': -100.0,
+                    'tax_amount': -10.0,
+                },
+                {
+                    'base_line_id': tax_lines[1].id,
+                    'tax_line_id': tax_lines[3].id,
+                    'base_amount': -100.0,
+                    'tax_amount': -10.0,
+                },
+                {
+                    'base_line_id': tax_lines[2].id,
+                    'tax_line_id': tax_lines[3].id,
+                    'base_amount': -110.0,
+                    'tax_amount': -11.0,
+                },
+                {
+                    'base_line_id': tax_lines[0].id,
+                    'tax_line_id': tax_lines[3].id,
+                    'base_amount': -100.0,
+                    'tax_amount': -10.0,
                 },
             ],
         )
@@ -365,12 +405,6 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
             [
                 {
                     'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[1].id,
-                    'base_amount': -5.0,
-                    'tax_amount': -1.0,
-                },
-                {
-                    'base_line_id': base_lines[0].id,
                     'tax_line_id': tax_lines[0].id,
                     'base_amount': -95.0,
                     'tax_amount': -5.0,
@@ -380,6 +414,12 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'tax_line_id': tax_lines[1].id,
                     'base_amount': -95.0,
                     'tax_amount': -19.0,
+                },
+                {
+                    'base_line_id': tax_lines[0].id,
+                    'tax_line_id': tax_lines[1].id,
+                    'base_amount': -5.0,
+                    'tax_amount': -1.0,
                 },
             ],
         )
@@ -426,26 +466,26 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                 {
                     'base_line_id': base_lines[0].id,
                     'tax_line_id': tax_lines[1].id,
-                    'base_amount': -10.0,
-                    'tax_amount': -2.0,
-                },
-                {
-                    'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[0].id,
                     'base_amount': -100.0,
                     'tax_amount': -10.0,
                 },
                 {
                     'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[1].id,
+                    'tax_line_id': tax_lines[2].id,
                     'base_amount': -100.0,
                     'tax_amount': -20.0,
                 },
                 {
                     'base_line_id': base_lines[1].id,
-                    'tax_line_id': tax_lines[2].id,
+                    'tax_line_id': tax_lines[0].id,
                     'base_amount': -100.0,
                     'tax_amount': -10.0,
+                },
+                {
+                    'base_line_id': tax_lines[1].id,
+                    'tax_line_id': tax_lines[2].id,
+                    'base_amount': -10.0,
+                    'tax_amount': -2.0,
                 },
             ],
         )
@@ -514,19 +554,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                 },
                 {
                     'base_line_id': base_lines[1].id,
-                    'tax_line_id': tax_lines[1].id,
-                    'base_amount': -100.0,
-                    'tax_amount': -10.0,
-                },
-                {
-                    'base_line_id': base_lines[2].id,
-                    'tax_line_id': tax_lines[1].id,
-                    'base_amount': -42.0,
-                    'tax_amount': -4.2,
-                },
-                {
-                    'base_line_id': base_lines[2].id,
-                    'tax_line_id': tax_lines[1].id,
+                    'tax_line_id': tax_lines[2].id,
                     'base_amount': -100.0,
                     'tax_amount': -10.0,
                 },
@@ -534,10 +562,190 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'base_line_id': base_lines[2].id,
                     'tax_line_id': tax_lines[2].id,
                     'base_amount': -100.0,
+                    'tax_amount': -10.0,
+                },
+                {
+                    'base_line_id': base_lines[2].id,
+                    'tax_line_id': tax_lines[1].id,
+                    'base_amount': -100.0,
                     'tax_amount': -42.0,
+                },
+                {
+                    'base_line_id': tax_lines[1].id,
+                    'tax_line_id': tax_lines[2].id,
+                    'base_amount': -42.0,
+                    'tax_amount': -4.2,
                 },
             ],
         )
+        self.assertTotalAmounts(invoice, tax_details)
+
+    def test_affect_base_amount_6(self):
+        affecting_tax = self.env['account.tax'].create({
+            'name': 'Affecting',
+            'amount': 42,
+            'amount_type': 'percent',
+            'type_tax_use': 'sale',
+            'include_base_amount': True,
+            'sequence': 0,
+        })
+
+        affected_tax = self.env['account.tax'].create({
+            'name': 'Affected',
+            'amount': 10,
+            'amount_type': 'percent',
+            'type_tax_use': 'sale',
+            'sequence': 1
+        })
+
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_date': '2021-08-01',
+            'invoice_line_ids': [
+                Command.create({
+                    'name': "affecting + affected",
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'quantity': 1.0,
+                    'price_unit': 100.0,
+                    'tax_ids': (affecting_tax + affected_tax).ids,
+                }),
+            ]
+        })
+
+        invoice.write({'invoice_line_ids': [Command.delete(invoice.invoice_line_ids.id)]})
+        base_lines, tax_lines = self._dispatch_move_lines(invoice)
+        self.assertFalse(base_lines)
+        self.assertFalse(tax_lines)
+        tax_details = self._get_tax_details()
+        self.assertFalse(tax_details)
+
+    def test_affect_base_amount_with_different_affected_taxes(self):
+        ecotax, vat_17, vat_8 = self.env['account.tax'].create([
+            {
+                'name': 'Ecotax',
+                'amount': 2,
+                'amount_type': 'percent',
+                'type_tax_use': 'sale',
+                'include_base_amount': True,
+                'sequence': 0,
+            },
+            {
+                'name': 'VAT 17',
+                'amount': 17,
+                'amount_type': 'percent',
+                'type_tax_use': 'sale',
+                'sequence': 1,
+            },
+            {
+                'name': 'VAT 8',
+                'amount': 8,
+                'amount_type': 'percent',
+                'type_tax_use': 'sale',
+                'sequence': 1,
+            },
+        ])
+
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_date': '2021-08-01',
+            'invoice_line_ids': [
+                Command.create({
+                    'name': f'ecotax + {vat.name}',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'price_unit': 1000.0,
+                    'tax_ids': (ecotax + vat).ids,
+                })
+                for vat in (vat_17, vat_8)
+            ],
+        })
+
+        base_lines, tax_lines = self._dispatch_move_lines(invoice)
+        ecotax_17_line = tax_lines.filtered(lambda line: line.tax_line_id == ecotax and line.tax_ids == vat_17)
+        ecotax_8_line = tax_lines.filtered(lambda line: line.tax_line_id == ecotax and line.tax_ids == vat_8)
+        vat_17_line = tax_lines.filtered(lambda line: line.tax_line_id == vat_17)
+        vat_8_line = tax_lines.filtered(lambda line: line.tax_line_id == vat_8)
+
+        tax_details = self._get_tax_details()
+        expected_values = [
+            (base_lines[0], ecotax_17_line, -1000.0, -20.0),
+            (base_lines[0], vat_17_line, -1000.0, -170.0),
+            (base_lines[1], ecotax_8_line, -1000.0, -20.0),
+            (base_lines[1], vat_8_line, -1000.0, -80.0),
+            (ecotax_17_line, vat_17_line, -20.0, -3.4),
+            (ecotax_8_line, vat_8_line, -20.0, -1.6),
+        ]
+        self.assertTaxDetailsValues(tax_details, [{
+            'base_line_id': base_line.id,
+            'tax_line_id': tax_line.id,
+            'base_amount': base_amount,
+            'tax_amount': tax_amount,
+        } for base_line, tax_line, base_amount, tax_amount in expected_values])
+        self.assertTotalAmounts(invoice, tax_details)
+
+    def test_affect_base_amount_inside_group_tax(self):
+        ecotax = self.env['account.tax'].create({
+            'name': 'Ecotax',
+            'amount': 2,
+            'amount_type': 'percent',
+            'type_tax_use': 'none',
+            'include_base_amount': True,
+            'sequence': 0,
+        })
+        vat_17 = self.env['account.tax'].create({
+            'name': 'VAT 17',
+            'amount': 17,
+            'amount_type': 'percent',
+            'type_tax_use': 'none',
+            'sequence': 1,
+        })
+        tax_group = self.env['account.tax'].create({
+            'name': 'Ecotax + VAT 17',
+            'amount_type': 'group',
+            'type_tax_use': 'sale',
+            'children_tax_ids': [Command.set((ecotax + vat_17).ids)],
+        })
+
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_date': '2021-08-01',
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'ecotax + vat 17',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'price_unit': 1000.0,
+                    'tax_ids': tax_group.ids,
+                }),
+            ],
+        })
+
+        base_lines, tax_lines = self._dispatch_move_lines(invoice)
+        ecotax_line = tax_lines.filtered(lambda line: line.tax_line_id == ecotax)
+        vat_17_line = tax_lines.filtered(lambda line: line.tax_line_id == vat_17)
+
+        tax_details = self._get_tax_details()
+        self.assertTaxDetailsValues(tax_details, [
+            {
+                'base_line_id': base_lines.id,
+                'tax_line_id': ecotax_line.id,
+                'base_amount': -1000.0,
+                'tax_amount': -20.0,
+            },
+            {
+                'base_line_id': base_lines.id,
+                'tax_line_id': vat_17_line.id,
+                'base_amount': -1000.0,
+                'tax_amount': -170.0,
+            },
+            {
+                'base_line_id': ecotax_line.id,
+                'tax_line_id': vat_17_line.id,
+                'base_amount': -20.0,
+                'tax_amount': -3.4,
+            },
+        ])
         self.assertTotalAmounts(invoice, tax_details)
 
     def test_round_globally_rounding(self):
@@ -614,6 +822,47 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
         )
         self.assertTotalAmounts(invoice, tax_details)
 
+    def test_round_per_line_update(self):
+        self.env.company.tax_calculation_rounding_method = 'round_per_line'
+
+        tax_8 = self.env['account.tax'].create({
+            'name': "tax_8",
+            'amount_type': 'percent',
+            'amount': 8.0,
+        })
+
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_date': '2019-01-01',
+            'invoice_cash_rounding_id': self.cash_rounding_b.id,
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'line1',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'price_unit': 45.45,
+                    'tax_ids': [Command.set(tax_8.ids)],
+                })
+            ]
+        })
+        invoice.invoice_line_ids.write({"price_unit": 4545})
+
+        base_lines, tax_lines = self._dispatch_move_lines(invoice)
+
+        tax_details = self._get_tax_details()
+        self.assertTaxDetailsValues(
+            tax_details,
+            [
+                {
+                    'base_line_id': base_lines[0].id,
+                    'tax_line_id': tax_lines[0].id,
+                    'base_amount': -4545.0,
+                    'tax_amount': -363.6,
+                },
+            ],
+        )
+        self.assertTotalAmounts(invoice, tax_details)
+
     def test_partitioning_lines_by_moves(self):
         tax_20_affect = self.env['account.tax'].create({
             'name': "tax_20_affect",
@@ -649,12 +898,6 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                 {
                     'base_line_id': base_lines[0].id,
                     'tax_line_id': tax_lines[1].id,
-                    'base_amount': -200.0 * i,
-                    'tax_amount': -20.0 * i,
-                },
-                {
-                    'base_line_id': base_lines[0].id,
-                    'tax_line_id': tax_lines[1].id,
                     'base_amount': -1000.0 * i,
                     'tax_amount': -100.0 * i,
                 },
@@ -663,6 +906,12 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'tax_line_id': tax_lines[0].id,
                     'base_amount': -1000.0 * i,
                     'tax_amount': -200.0 * i,
+                },
+                {
+                    'base_line_id': tax_lines[0].id,
+                    'tax_line_id': tax_lines[1].id,
+                    'base_amount': -200.0 * i,
+                    'tax_amount': -20.0 * i,
                 },
             ]
 
@@ -820,7 +1069,8 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                 Command.create({
                     'name': 'line3',
                     'account_id': self.company_data['default_account_revenue'].id,
-                    'price_unit': -400.0,
+                    'price_unit': 400.0,
+                    'quantity': -1,
                     'tax_ids': [Command.set(fixed_tax.ids)],
                 }),
             ]
@@ -862,7 +1112,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
         })
         tax_rep = percent_tax.refund_repartition_line_ids.filtered(lambda x: x.repartition_type == 'tax')
 
-        move = self.env['account.move'].create({
+        move = self.env['account.move'].with_context(skip_invoice_sync=True).create({
             'date': '2019-01-01',
             'line_ids': [
                 # Base lines
@@ -946,7 +1196,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
         })
         tax_rep = percent_tax.refund_repartition_line_ids.filtered(lambda x: x.repartition_type == 'tax')
 
-        move = self.env['account.move'].create({
+        move = self.env['account.move'].with_context(skip_invoice_sync=True).create({
             'date': '2019-01-01',
             'line_ids': [
                 # Base lines
@@ -956,7 +1206,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'credit': 0.0,
                     'amount_currency': 2400.0,
                     'account_id': self.company_data['default_account_revenue'].id,
-                    'currency_id': self.currency_data['currency'].id,
+                    'currency_id': self.other_currency.id,
                     'tax_ids': [Command.set(percent_tax.ids)],
                 }),
                 Command.create({
@@ -965,7 +1215,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'credit': 0.0,
                     'amount_currency': 6000.0,
                     'account_id': self.company_data['default_account_revenue'].id,
-                    'currency_id': self.currency_data['currency'].id,
+                    'currency_id': self.other_currency.id,
                     'tax_ids': [Command.set(percent_tax.ids)],
                 }),
                 # Tax lines
@@ -975,7 +1225,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'credit': 0.0,
                     'amount_currency': 360.0,
                     'account_id': self.company_data['default_account_revenue'].id,
-                    'currency_id': self.currency_data['currency'].id,
+                    'currency_id': self.other_currency.id,
                     'tax_repartition_line_id': tax_rep.id,
                 }),
                 Command.create({
@@ -984,7 +1234,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                     'credit': 0.0,
                     'amount_currency': 200.0,
                     'account_id': self.company_data['default_account_revenue'].id,
-                    'currency_id': self.currency_data['currency'].id,
+                    'currency_id': self.other_currency.id,
                     'tax_repartition_line_id': tax_rep.id,
                 }),
                 # Balance
@@ -1091,7 +1341,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
         )
         self.assertTotalAmounts(invoice, tax_details)
 
-    def test_broken_configuration(self):
+    def test_different_accounts(self):
         percent_tax = self.env['account.tax'].create({
             'name': "percent_tax",
             'amount_type': 'percent',
@@ -1113,10 +1363,16 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
         })
         base_lines, tax_lines = self._dispatch_move_lines(invoice)
 
-        # Break the configuration
         tax_lines.account_id = self.company_data['default_account_assets']
 
-        tax_details = self._get_tax_details(fallback=True)
+        tax_details = self._get_tax_details(extra_domain=[('move_id', '=', invoice.id)])
+        self.assertTaxDetailsValues(tax_details, [])
+
+        percent_tax.invoice_repartition_line_ids.filtered(
+            lambda x: x.repartition_type == 'tax'
+        ).account_id = self.company_data['default_account_assets']
+
+        tax_details = self._get_tax_details(extra_domain=[('move_id', '=', invoice.id)])
         self.assertTaxDetailsValues(
             tax_details,
             [
@@ -1171,7 +1427,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
     def test_amounts_sign(self):
         for tax_sign in (1, -1):
             tax = self.env['account.tax'].create({
-                'name': "tax",
+                'name': f"tax {tax_sign}",
                 'amount_type': 'percent',
                 'amount': tax_sign * 10.0,
             })
@@ -1197,7 +1453,7 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                             })
                         for amount in amounts],
                     })
-                    base_lines, tax_lines = self._dispatch_move_lines(invoice)
+                    _base_lines, tax_lines = self._dispatch_move_lines(invoice)
 
                     tax_details = self._get_tax_details(extra_domain=[('move_id', '=', invoice.id)])
                     self.assertTaxDetailsValues(
@@ -1211,3 +1467,98 @@ class TestAccountTaxDetailsReport(AccountTestInvoicingCommon):
                         for amount in amounts],
                     )
                     self.assertTotalAmounts(invoice, tax_details)
+
+    def test_multiple_same_tax_lines_with_analytic(self):
+        """ One Invoice line with analytic_distribution and another without analytic_distribution with same group of tax"""
+        analytic_plan = self.env['account.analytic.plan'].create({'name': 'Plan with Tax details'})
+        analytic_account = self.env['account.analytic.account'].create({
+            'name': 'Analytic account with Tax details',
+            'plan_id': analytic_plan.id,
+            'company_id': False,
+        })
+        # Don't set analytic to False here. allowed ORM to do it becosue it's set SQL Null
+        child1_tax = self.env['account.tax'].create({
+            'name': "child1_tax",
+            'amount_type': 'percent',
+            'amount': 10.0,
+            'invoice_repartition_line_ids': [
+                Command.create({
+                    'repartition_type': 'base',
+                }),
+                Command.create({
+                    'factor_percent': 100,
+                    'repartition_type': 'tax',
+                    'account_id': self.company_data['default_account_tax_sale'].id,
+                }),
+            ],
+            'refund_repartition_line_ids': [
+                Command.create({
+                    'repartition_type': 'base',
+                }),
+                Command.create({
+                    'factor_percent': 100,
+                    'repartition_type': 'tax',
+                    'account_id': self.company_data['default_account_tax_sale'].id,
+                }),
+            ],
+        })
+        child2_tax = child1_tax.copy({'name': 'child2_tax', 'amount': 5.0})
+        tax_group = self.env['account.tax'].create({
+            'name': "tax_group",
+            'amount_type': 'group',
+            'children_tax_ids': [Command.set((child1_tax + child2_tax).ids)],
+        })
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_date': '2019-01-01',
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'line1',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'price_unit': 1000.0,
+                    'tax_ids': [Command.set(tax_group.ids)],
+                    'analytic_distribution': {
+                        analytic_account.id: 100,
+                    },
+                }),
+                Command.create({
+                    'name': 'line2',
+                    'account_id': self.company_data['default_account_revenue'].id,
+                    'price_unit': 100.0,
+                    'tax_ids': [Command.set(tax_group.ids)],
+                }),
+            ]
+        })
+        base_lines, tax_lines = self._dispatch_move_lines(invoice)
+        tax_details = self._get_tax_details()
+        self.assertTaxDetailsValues(
+            tax_details,
+            [
+                {
+                    'base_line_id': base_lines[0].id,
+                    'tax_line_id': tax_lines[1].id,
+                    'base_amount': -1000.0,
+                    'tax_amount': -50.0,
+                },
+                {
+                    'base_line_id': base_lines[0].id,
+                    'tax_line_id': tax_lines[0].id,
+                    'base_amount': -1000.0,
+                    'tax_amount': -100.0,
+                },
+                {
+                    'base_line_id': base_lines[1].id,
+                    'tax_line_id': tax_lines[1].id,
+                    'base_amount': -100.0,
+                    'tax_amount': -5.0,
+                },
+                {
+                    'base_line_id': base_lines[1].id,
+                    'tax_line_id': tax_lines[0].id,
+                    'base_amount': -100.0,
+                    'tax_amount': -10.0,
+                },
+            ],
+        )
+        self.assertTotalAmounts(invoice, tax_details)

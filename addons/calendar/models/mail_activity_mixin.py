@@ -1,7 +1,7 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models
+
 
 class MailActivityMixin(models.AbstractModel):
     _inherit = 'mail.activity.mixin'
@@ -15,4 +15,5 @@ class MailActivityMixin(models.AbstractModel):
         """This computes the calendar event of the next activity.
         It evaluates to false if there is no such event."""
         for record in self:
-            record.activity_calendar_event_id = fields.first(record.activity_ids).calendar_event_id
+            activities = record.activity_ids
+            record.activity_calendar_event_id = activities[:1].calendar_event_id

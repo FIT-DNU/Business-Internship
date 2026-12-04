@@ -1,35 +1,35 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 {
     'name': 'Germany - Accounting',
-    "version": "2.0",
-    'author': 'openbig.org',
-    'website': 'http://www.openbig.org',
-    'category': 'Accounting/Localizations',
+    'icon': '/account/static/description/l10n.png',
+    'countries': ['de'],
+    'author': 'openbig.org (http://www.openbig.org)',
+    'version': '3.0',
+    'website': 'https://www.odoo.com/documentation/latest/applications/finance/fiscal_localizations/germany.html',
+    'category': 'Accounting/Localizations/Account Charts',
     'description': """
-Dieses  Modul beinhaltet einen deutschen Kontenrahmen basierend auf dem SKR03.
-==============================================================================
+Dieses  Modul beinhaltet einen deutschen Kontenrahmen basierend auf dem SKR03 oder SKR04.
+=========================================================================================
 
 German accounting chart and localization.
+By default, the audit trail is enabled for GoBD compliance.
     """,
     'depends': [
+        'l10n_din5008',
         'account',
-        'base_iban',
-        'base_vat',
+        'account_edi_ubl_cii',
     ],
+    'auto_install': ['account'],
     'data': [
         'data/account_account_tags_data.xml',
-        'data/menuitem_data.xml',
         'views/account_view.xml',
         'views/res_company_views.xml',
-        'report/din5008_report.xml',
-        'data/report_layout.xml',
+        'wizard/account_secure_entries_wizard.xml',
     ],
-    'assets': {
-        'web.report_assets_common': [
-            'l10n_de/static/src/**/*',
-        ],
-    },
+    'demo': [
+        'demo/demo_company.xml',
+    ],
+    'post_init_hook': '_post_init_hook',
     'license': 'LGPL-3',
 }

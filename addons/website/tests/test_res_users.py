@@ -1,13 +1,16 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from psycopg2 import IntegrityError
+from unittest import TestCase
 
-from odoo.tests.common import TransactionCase, new_test_user
+import psycopg2
+
+from odoo import Command
 from odoo.exceptions import ValidationError
-from odoo.service.model import check
+from odoo.http.retrying import retrying
+from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools import mute_logger
-from odoo.addons.website.tools import MockRequest
+
+from odoo.addons.http_routing.tests.common import MockRequest
 
 
 class TestWebsiteResUsers(TransactionCase):
@@ -26,19 +29,19 @@ class TestWebsiteResUsers(TransactionCase):
             new_test_user(self.env, login='Pou', website_id=False)
 
     def test_websites_set_null(self):
-        user_1 = new_test_user(self.env, login='Pou', website_id=self.website_1.id)
-        user_2 = new_test_user(self.env, login='Pou', website_id=self.website_2.id)
+        user_1 = new_test_user(self.env, login='Pou', website_id=self.website_1.id, groups='base.group_portal')
+        user_2 = new_test_user(self.env, login='Pou', website_id=self.website_2.id, groups='base.group_portal')
         with self.assertRaises(ValidationError):
             (user_1 | user_2).write({'website_id': False})
 
     def test_null_and_website(self):
-        new_test_user(self.env, login='Pou', website_id=self.website_1.id)
-        new_test_user(self.env, login='Pou', website_id=False)
+        new_test_user(self.env, login='Pou', website_id=self.website_1.id, groups='base.group_portal')
+        new_test_user(self.env, login='Pou', website_id=False, groups='base.group_portal')
 
     def test_change_login(self):
-        new_test_user(self.env, login='Pou', website_id=self.website_1.id)
-        user_belle = new_test_user(self.env, login='Belle', website_id=self.website_1.id)
-        with self.assertRaises(IntegrityError), mute_logger('odoo.sql_db'):
+        new_test_user(self.env, login='Pou', website_id=self.website_1.id, groups='base.group_portal')
+        user_belle = new_test_user(self.env, login='Belle', website_id=self.website_1.id, groups='base.group_portal')
+        with self.assertRaises(psycopg2.errors.UniqueViolation), mute_logger('odoo.sql_db'):
             user_belle.login = 'Pou'
 
     def test_change_login_no_website(self):
@@ -48,17 +51,22 @@ class TestWebsiteResUsers(TransactionCase):
             user_belle.login = 'Pou'
 
     def test_same_website_message(self):
+        # Use a test cursor because retrying() does commit.
+        with self.enter_registry_test_mode(), self.env.registry.cursor() as cr:
+            env = self.env(context={'lang': 'en_US'}, cr=cr)
 
-        @check # Check decorator, otherwise translation is not applied
-        def check_new_test_user(dbname):
-            new_test_user(self.env(context={'land': 'en_US'}), login='Pou', website_id=self.website_1.id)
+            def create_user_pou():
+                return new_test_user(env, login='Pou', website_id=self.website_1.id, groups='base.group_portal')
 
-        new_test_user(self.env, login='Pou', website_id=self.website_1.id)
+            # First user creation works.
+            create_user_pou()
 
-        # Should be a ValidationError (with a nice translated error message),
-        # not an IntegrityError
-        with self.assertRaises(ValidationError), mute_logger('odoo.sql_db'):
-            check_new_test_user(self.env.registry._db.dbname)
+            # Second user creation fails with ValidationError instead of
+            # IntegrityError. Do not use self.assertRaises as it would try
+            # to create and rollback to a savepoint that is removed by the
+            # rollback in retrying().
+            with TestCase.assertRaises(self, ValidationError), mute_logger('odoo.sql_db'):
+                retrying(create_user_pou, env)
 
     def _create_user_via_website(self, website, login):
         # We need a fake request to _signup_create_user.
@@ -96,3 +104,30 @@ class TestWebsiteResUsers(TransactionCase):
 
         self._create_and_check_portal_user(False, company_1, company_2, website_1, website_2)
         self._create_and_check_portal_user(True, company_1, company_2, website_1, website_2)
+
+    def test_archive_company_linked_to_website(self):
+        company = self.env['res.company'].create({'name': 'Company'})
+        self.env['website'].create({'name': "Website 1", 'company_id': company.id})
+
+        # The company cannot be archived because it has a website linked to it
+        with self.assertRaises(ValidationError):
+            company.action_archive()
+
+    def test_user_become_internal(self):
+        # This tests if the website_id is correctly removed when a user becomes
+        # an internal user.
+        website = self.env['website'].create({'name': "Awesome Website"})
+        website.write({
+            # Permit uninvited signup for portal users.
+            'auth_signup_uninvited': 'b2c',
+            # Disable cross-website for portal users.
+            'specific_user_account': True,
+        })
+        user = self._create_user_via_website(website, 'Portal_User')
+        self.assertEqual(user.website_id, website)
+        self.assertTrue(user._is_portal())
+        with self.assertRaises(ValidationError):
+            user.group_ids = [
+                Command.link(self.env.ref('base.group_user').id),
+                Command.unlink(self.env.ref('base.group_portal').id),
+            ]

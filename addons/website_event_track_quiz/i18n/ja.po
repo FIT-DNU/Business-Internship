@@ -1,29 +1,25 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* website_event_track_quiz
-# 
-# Translators:
-# Tsuda Ryoko <ryoko04nov@gmail.com>, 2022
-# Noma Yuki, 2022
-# Martin Trigaux, 2022
-# Manami Hashi <manami@roomsfor.hk>, 2022
-# Yoshi Tashiro (Quartile) <tashiro@roomsfor.hk>, 2022
-# Ryoko Tsuda <ryoko@quartile.co>, 2022
-# Junko Augias, 2023
-# 
+# * website_event_track_quiz
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Junko Augias (juau)" <juau@odoo.com>, 2026.
+# Ryoko Tsuda <ryoko@quartile.co>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 19.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 12:28+0000\n"
-"Last-Translator: Junko Augias, 2023\n"
-"Language-Team: Japanese (https://app.transifex.com/odoo/teams/41243/ja/)\n"
+"POT-Creation-Date: 2026-08-28 17:44+0000\n"
+"PO-Revision-Date: 2026-08-31 20:31+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Japanese <https://translate.odoo.com/projects/odoo-s19-4/"
+"website_event_track_quiz/ja/>\n"
+"Language: ja\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__quiz_questions_count
@@ -37,8 +33,8 @@ msgstr "。また検索してみて下さい。"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.all_visitor_card
-msgid "<span class=\"text-muted small font-weight-bold\">Points</span>"
-msgstr ""
+msgid "<span class=\"text-muted small fw-bold\">Points</span>"
+msgstr "<span class=\"text-muted small fw-bold\">ポイント</span>"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.top3_visitor_card
@@ -51,11 +47,15 @@ msgid "Add Quiz"
 msgstr "クイズを追加"
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
-msgid "All questions must be answered !"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_form
+msgid "All Events"
+msgstr "イベント一覧"
+
+#. module: website_event_track_quiz
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
+msgid "All questions must be answered!"
+msgstr "全ての質問に回答する必要があります。"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_form
@@ -69,17 +69,14 @@ msgid "Answer"
 msgstr "回答"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Check answers"
 msgstr "回答を確認"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Check your answers"
 msgstr "自分の回答を確認"
 
@@ -91,12 +88,11 @@ msgstr "完了"
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_13_question_0_0
 msgid "Concrete Blocks Wall"
-msgstr "コンクリートブロック壁"
+msgstr "コンクリートブロック塀"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Congratulations, you scored a total of"
 msgstr "おめでとうございます。あなたの合計スコアは以下です:"
 
@@ -116,9 +112,8 @@ msgid "Correct Answer"
 msgstr "正解"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Correct."
 msgstr "正解。"
 
@@ -137,9 +132,12 @@ msgid "Created on"
 msgstr "作成日"
 
 #. module: website_event_track_quiz
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_event__display_name
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__display_name
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__display_name
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_question__display_name
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__display_name
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track_visitor__display_name
 msgid "Display Name"
 msgstr "表示名"
 
@@ -151,7 +149,9 @@ msgstr "たとえいくつかあるとしても。"
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,comment:website_event_track_quiz.event_7_track_5_question_0_1
 msgid "Even if you have a big trunk, some long products need to be secured."
-msgstr "トランクが大きくても、一部の長い製品はしっかりと固定する必要があります。"
+msgstr ""
+"トランクが大きくても、一部の長いプロダクトはしっかりと固定する必要がありま"
+"す。"
 
 #. module: website_event_track_quiz
 #: model:ir.model,name:website_event_track_quiz.model_event_event
@@ -174,7 +174,7 @@ msgstr "イベントクイズ"
 #: model:ir.model,name:website_event_track_quiz.model_event_track
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__event_track_id
 msgid "Event Track"
-msgstr "イベントトラック"
+msgstr "イベントセッション"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__comment
@@ -191,20 +191,14 @@ msgstr "ここから、セッションにリンク済の全てのクイズ問題
 #. module: website_event_track_quiz
 #: model_terms:ir.actions.act_window,help:website_event_track_quiz.event_quiz_action
 msgid ""
-"From here you will be able to overview all quizzes you have linked to "
-"Tracks."
-msgstr "ここから、セッションにリンク済の全てのクイズの概要を見ることができます。"
+"From here you will be able to overview all quizzes you have linked to Tracks."
+msgstr ""
+"ここから、セッションにリンク済の全てのクイズの概要を見ることができます。"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_track_view_form
 msgid "Go to Quiz"
 msgstr "クイズへ移動"
-
-#. module: website_event_track_quiz
-#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_question_view_search
-#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_search
-msgid "Group By"
-msgstr "グループ化"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_5_question_1_0
@@ -217,9 +211,12 @@ msgid "Hammer won't be of any help here!"
 msgstr "ハンマーはここでは役に立ちません！"
 
 #. module: website_event_track_quiz
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_event__id
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__id
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__id
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_question__id
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__id
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track_visitor__id
 msgid "ID"
 msgstr "ID"
 
@@ -231,23 +228,15 @@ msgid ""
 msgstr "事故を防ぐため、この種のプロダクトは輸送中に固定する必要があります！"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Incorrect."
 msgstr "不正解。"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__is_quiz_completed
 msgid "Is Quiz Done"
-msgstr "クイズ完了か"
-
-#. module: website_event_track_quiz
-#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz____last_update
-#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer____last_update
-#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_question____last_update
-msgid "Last Modified on"
-msgstr "最終更新日"
+msgstr "クイズ完了"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__write_uid
@@ -319,9 +308,8 @@ msgid "Number of Points"
 msgstr "ポイントの数"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Oopsie, you did not score any point on this quiz."
 msgstr "おっと、このクイズは得点になりませんでした。"
 
@@ -336,17 +324,15 @@ msgid "OpenWood is not an Open Source congres about Apps."
 msgstr "OpenWoodはアプリについてのオープンソースの集まりではありません。"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Point"
 msgstr "ポイント"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__awarded_points
-#, python-format
 msgid "Points"
 msgstr "ポイント"
 
@@ -362,16 +348,18 @@ msgid "Question"
 msgstr "質問"
 
 #. module: website_event_track_quiz
+#. odoo-python
 #: code:addons/website_event_track_quiz/models/event_quiz.py:0
-#, python-format
 msgid ""
 "Question \"%s\" must have 1 correct answer and at least 1 incorrect answer "
 "to be valid."
-msgstr "質問  \"%s\"は有効であるために、1つ正解と少なくとも1つの不正解を持つ必要があります。"
+msgstr ""
+"質問  \"%s\"は有効であるために、1つ正解と少なくとも1つの不正解を持つ必要があ"
+"ります。"
 
 #. module: website_event_track_quiz
+#. odoo-python
 #: code:addons/website_event_track_quiz/models/event_quiz.py:0
-#, python-format
 msgid "Question \"%s\" must have 1 correct answer to be valid."
 msgstr "質問 \"%s\"は有効であるために1つ正解を持つ必要があります。"
 
@@ -414,9 +402,8 @@ msgid "Quiz Questions"
 msgstr "クイズ問題"
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
 msgid "Quiz validation error"
 msgstr "クイズ検証エラー"
 
@@ -429,9 +416,18 @@ msgid "Quizzes"
 msgstr "クイズ"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#: model:ir.module.module,shortdesc:base.module_website_event_track_quiz
+msgid "Quizzes on Tracks"
+msgstr ""
+
+#. module: website_event_track_quiz
+#: model:ir.module.module,summary:base.module_website_event_track_quiz
+msgid "Quizzes on tracks"
+msgstr ""
+
+#. module: website_event_track_quiz
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Reset"
 msgstr "リセット"
 
@@ -452,11 +448,6 @@ msgstr "参加者を検索"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.leaderboard_search_bar
-msgid "Search courses"
-msgstr "コースを検索"
-
-#. module: website_event_track_quiz
-#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.leaderboard_search_bar
 msgid "Search users"
 msgstr "ユーザを検索"
 
@@ -469,7 +460,7 @@ msgstr "輸送中の木材の保護"
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__sequence
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_question__sequence
 msgid "Sequence"
-msgstr "付番"
+msgstr "シーケンス"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_13_question_0_1
@@ -478,8 +469,8 @@ msgstr "鋼鉄壁"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_1_question_1_1
-msgid "Stores !"
-msgstr ""
+msgid "Stores!"
+msgstr "店舗！"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_track_content
@@ -487,9 +478,8 @@ msgid "Take the Quiz"
 msgstr "クイズに答える"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "The correct answer was:"
 msgstr "正解は:"
 
@@ -499,23 +489,26 @@ msgid "There is currently no leaderboard available"
 msgstr "現在有効なリーダボードはありません。"
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
 msgid "There was an error validating this quiz."
 msgstr "このクイズの検証中にエラーが発生しました。"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,help:website_event_track_quiz.field_event_quiz_answer__comment
 msgid ""
-"This comment will be displayed to the user if he selects this answer, after submitting the quiz.\n"
-"                It is used as a small informational text helping to understand why this answer is correct / incorrect."
+"This comment will be displayed to the user if they select this answer, after "
+"submitting the quiz.\n"
+"                It is used as a small informational text helping to "
+"understand why this answer is correct / incorrect."
 msgstr ""
+"このコメントはクイズを提出し後、この回答を選択したユーザに表示されます。\n"
+"　　　　　このコメントは回答が正解/不正解である理由を説明する短い情報テキスト"
+"として使用されます。"
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
 msgid "This quiz is already done. Retaking it is not possible."
 msgstr "このクイズは完了済です。再度行うことはできません。"
 
@@ -527,22 +520,22 @@ msgstr "牽引ストラップおよび他の木製ブロック"
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_search
 msgid "Track"
-msgstr "追跡"
+msgstr "セッション"
 
 #. module: website_event_track_quiz
 #: model:ir.model,name:website_event_track_quiz.model_event_track_visitor
 msgid "Track / Visitor Link"
-msgstr "トラック/ビジターリンク"
+msgstr "セッション / 訪問者リンク"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_5_question_0
 msgid "Transporting lumber from stores to your house is safe."
-msgstr "店舗からご自宅までの木材の運搬は安全です。"
+msgstr "店舗からご自宅までの木材の運搬は安全に行われます。"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_1_question_1_0
-msgid "Trees !"
-msgstr ""
+msgid "Trees!"
+msgstr "樹木！"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__repeatable
@@ -566,23 +559,23 @@ msgstr "このイベントとは"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_5_question_1
-msgid "What kind of tool are needed to secure your lumber ?"
-msgstr ""
+msgid "What kind of tool are needed to secure your lumber?"
+msgstr "木材を固定するにはどんな道具が必要ですか？"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_13_question_0
-msgid "What kind of wall is transformed here ?"
-msgstr ""
+msgid "What kind of wall is transformed here?"
+msgstr "ここではどんな壁が変形していますか？"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_1_question_0
-msgid "What will we talk about during this event ?"
-msgstr ""
+msgid "What will we talk about during this event?"
+msgstr "このイベントで私たちは何をお話するのでしょうか？"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_1_question_1
-msgid "Where does lumber comes from ?"
-msgstr ""
+msgid "Where does lumber comes from?"
+msgstr "木材はどこから来ましたか？"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_1_question_0_0
@@ -598,12 +591,12 @@ msgstr "はい"
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.all_visitor_card
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.top3_visitor_card
 msgid "You"
-msgstr "お客様"
+msgstr "あなた"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,comment:website_event_track_quiz.event_7_track_1_question_0_0
-msgid "You're really smart !"
-msgstr ""
+msgid "You're really smart!"
+msgstr "頭がいい！"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_form
@@ -616,15 +609,13 @@ msgid "e.g. What is Joe's favorite motto?"
 msgstr "例: ジョーのお気に入りのモットーは？"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "point!"
 msgstr "ポイント！"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "points!"
 msgstr "ポイント！"

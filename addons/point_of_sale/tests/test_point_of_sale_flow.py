@@ -1,1773 +1,1811 @@
-# -*- coding: utf-8 -*-
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
-
-import time
-
+import copy
 import odoo
-from odoo import fields, tools
+
+from unittest.mock import patch
+from odoo import fields
 from odoo.fields import Command
-from odoo.tools import float_compare, mute_logger, test_reports
-from odoo.tests.common import Form
-from odoo.addons.point_of_sale.tests.common import TestPointOfSaleCommon
+from datetime import datetime, timedelta
+from odoo.addons.point_of_sale.tests.common import CommonPosTest
+from odoo.exceptions import ValidationError
+from odoo.tests import Form
 
 
 @odoo.tests.tagged('post_install', '-at_install')
-class TestPointOfSaleFlow(TestPointOfSaleCommon):
+class TestPointOfSaleFlow(CommonPosTest):
 
-    def compute_tax(self, product, price, qty=1, taxes=None):
-        if not taxes:
-            taxes = product.taxes_id.filtered(lambda t: t.company_id.id == self.env.company.id)
-        currency = self.pos_config.pricelist_id.currency_id
-        res = taxes.compute_all(price, currency, qty, product=product)
-        untax = res['total_excluded']
-        return untax, sum(tax.get('amount', 0.0) for tax in res['taxes'])
+    _test_user_groups = None  # FIXME list needed groups
+
+    def setup_tags(self):
+        tags = self.env['account.account.tag'].create([
+            {
+                'name': f"tag{i}",
+                'applicability': 'taxes',
+                'country_id': self.company_data['company'].country_id.id,
+            }
+            for i in range(1, 5)
+        ])
+        self.twenty_dollars_with_15_excl.taxes_id = [Command.set(self.tax_sale_a.ids)]
+        self.tax_sale_a.invoice_repartition_line_ids.filtered(
+            lambda l: l.repartition_type == 'base').write({'tag_ids': tags[0].ids})
+        self.tax_sale_a.invoice_repartition_line_ids.filtered(
+            lambda l: l.repartition_type == 'tax').write({'tag_ids': tags[1].ids})
+        self.tax_sale_a.refund_repartition_line_ids.filtered(
+            lambda l: l.repartition_type == 'base').write({'tag_ids': tags[2].ids})
+        self.tax_sale_a.refund_repartition_line_ids.filtered(
+            lambda l: l.repartition_type == 'tax').write({'tag_ids': tags[3].ids})
+
+        return tags
 
     def test_order_refund(self):
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-        # I create a new PoS order with 2 lines
-        order = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 5.0,
-                'qty': 2.0,
-                'tax_ids': [(6, 0, self.product3.taxes_id.ids)],
-                'price_subtotal': 450 * (1 - 5/100.0) * 2,
-                'price_subtotal_incl': 450 * (1 - 5/100.0) * 2,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 5.0,
-                'qty': 3.0,
-                'tax_ids': [(6, 0, self.product4.taxes_id.ids)],
-                'price_subtotal': 300 * (1 - 5/100.0) * 3,
-                'price_subtotal_incl': 300 * (1 - 5/100.0) * 3,
-            })],
-            'amount_total': 1710.0,
-            'amount_tax': 0.0,
-            'amount_paid': 0.0,
-            'amount_return': 0.0,
-        })
+        self.pos_config_usd.open_ui()
 
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
-        })
-        order_payment.with_context(**payment_context).check()
-        self.assertAlmostEqual(order.amount_total, order.amount_paid, msg='Order should be fully paid.')
-
-        # I create a refund
-        refund_action = order.refund()
-        refund = self.PosOrder.browse(refund_action['res_id'])
-
-        self.assertEqual(order.amount_total, -1*refund.amount_total,
-            "The refund does not cancel the order (%s and %s)" % (order.amount_total, refund.amount_total))
-
-        payment_context = {"active_ids": refund.ids, "active_id": refund.id}
-        refund_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': refund.amount_total,
-            'payment_method_id': self.cash_payment_method.id,
-        })
-
-        # I click on the validate button to register the payment.
-        refund_payment.with_context(**payment_context).check()
-
-        self.assertEqual(refund.state, 'paid', "The refund is not marked as paid")
-        self.assertTrue(refund.payment_ids.payment_method_id.is_cash_count, msg='There should only be one payment and paid in cash.')
-
-        total_cash_payment = sum(current_session.mapped('order_ids.payment_ids').filtered(lambda payment: payment.payment_method_id.type == 'cash').mapped('amount'))
-        current_session.post_closing_cash_details(total_cash_payment)
-        current_session.close_session_from_ui()
-        self.assertEqual(current_session.state, 'closed', msg='State of current session should be closed.')
-
-    def test_order_refund_lots(self):
-        # open pos session
-        self.pos_config.open_session_cb()
-        current_session = self.pos_config.current_session_id
-
-        # set up product iwith SN tracing and create two lots (1001, 1002)
-        self.stock_location = self.company_data['default_warehouse'].lot_stock_id
-        self.product2 = self.env['product.product'].create({
-            'name': 'Product A',
-            'type': 'product',
-            'tracking': 'serial',
-            'categ_id': self.env.ref('product.product_category_all').id,
-        })
-
-        lot1 = self.env['stock.production.lot'].create({
-            'name': '1001',
-            'product_id': self.product2.id,
-            'company_id': self.env.company.id,
-        })
-        lot2 = self.env['stock.production.lot'].create({
-            'name': '1002',
-            'product_id': self.product2.id,
-            'company_id': self.env.company.id,
-        })
-
-        self.env['stock.quant'].with_context(inventory_mode=True).create({
-            'product_id': self.product2.id,
-            'inventory_quantity': 1,
-            'location_id': self.stock_location.id,
-            'lot_id': lot1.id
-        }).action_apply_inventory()
-        self.env['stock.quant'].with_context(inventory_mode=True).create({
-            'product_id': self.product2.id,
-            'inventory_quantity': 1,
-            'location_id': self.stock_location.id,
-            'lot_id': lot2.id
-        }).action_apply_inventory()
-
-        # create pos order with the two SN created before
-
-        order = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product2.id,
-                'price_unit': 6,
-                'discount': 0,
-                'qty': 2,
-                'tax_ids': [[6, False, []]],
-                'price_subtotal': 12,
-                'price_subtotal_incl': 12,
-                'pack_lot_ids': [
-                    [0, 0, {'lot_name': '1001'}],
-                    [0, 0, {'lot_name': '1002'}],
-                ]
-            })],
-            'pricelist_id': 1,
-            'amount_paid': 12.0,
-            'amount_total': 12.0,
-            'amount_tax': 0.0,
-            'amount_return': 0.0,
-            'to_invoice': False,
-            })
-
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
-        })
-        order_payment.with_context(**payment_context).check()
-
-        # I create a refund
-        refund_action = order.refund()
-        refund = self.PosOrder.browse(refund_action['res_id'])
-
-        order_lot_id = [lot_id.lot_name for lot_id in order.lines.pack_lot_ids]
-        refund_lot_id = [lot_id.lot_name for lot_id in refund.lines.pack_lot_ids]
-        self.assertEqual(
-            order_lot_id,
-            refund_lot_id,
-            "In the refund we should find the same lot as in the original order")
-
-        payment_context = {"active_ids": refund.ids, "active_id": refund.id}
-        refund_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': refund.amount_total,
-            'payment_method_id': self.cash_payment_method.id,
-        })
-
-        # I click on the validate button to register the payment.
-        refund_payment.with_context(**payment_context).check()
-
-        self.assertEqual(refund.state, 'paid', "The refund is not marked as paid")
-        current_session.action_pos_session_closing_control()
-
-    def test_order_partial_refund(self):
-        """ The purpose of this test is to make a partial refund of a pos order.
-        The amount to refund should depend on the article returned and once the
-        payment made, the refund order should be marked as paid."""
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-
-        order = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'lines': [
-                Command.create({
-                    'product_id': self.product_a.id,
-                    'price_unit': 10,
-                    'qty': 1,
-                    'price_subtotal': 10,
-                    'price_subtotal_incl': 10,
-                }),
-                Command.create({
-                    'product_id': self.product_b.id,
-                    'price_unit': 15,
-                    'qty': 1,
-                    'price_subtotal': 15,
-                    'price_subtotal_incl': 15,
-                }),
-                Command.create({
-                    'product_id': self.product3.id,
-                    'price_unit': 20,
-                    'qty': 1,
-                    'price_subtotal': 20,
-                    'price_subtotal_incl': 20,
-                })
+        # The amount_total will be 30 with 3.52 taxes included
+        order, refund = self.create_backend_pos_order({
+            'line_data': [
+                {'product_id': self.ten_dollars_with_10_incl.product_variant_id.id},
+                {'product_id': self.twenty_dollars_with_10_incl.product_variant_id.id},
             ],
-            'amount_total': 45.0,
-            'amount_tax': 0.0,
-            'amount_paid': 0.0,
-            'amount_return': 0.0,
+            'payment_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': 10},
+                {'payment_method_id': self.bank_payment_method.id, 'amount': 20},
+            ],
+            'refund_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': -30},
+            ]
         })
 
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
+        self.assertAlmostEqual(order.amount_total, order.amount_paid)
+        self.assertEqual(refund.state, 'paid', "The refund is not marked as paid")
+        self.assertTrue(refund.payment_ids.payment_method_id.type == 'cash')
+        # refund lines should be positive
+        self.assertEqual(refund.lines[0].price_subtotal_incl, 10.0)
+        self.assertEqual(refund.lines[1].price_subtotal_incl, 20.0)
+
+        current_session = self.pos_config_usd.current_session_id
+        closing_data = current_session.get_closing_control_data()
+        cash_details = closing_data['default_cash_details']
+        expected_cashbox_amount = cash_details['payment_amount']
+        current_session.close_session_from_ui({
+            self.cash_payment_method.id: expected_cashbox_amount,
         })
-        order_payment.with_context(**payment_context).check()
-        self.assertEqual(order.amount_total, order.amount_paid)
+        self.assertEqual(current_session.state, 'closed')
+
+    def test_refund_multiple_payment_rounding(self):
+        """
+            This test makes sure that the refund amount always correspond to what
+            has been paid in the original order. In this example we have a
+            rounding, so we pay 5 in bank that is not rounded, then we pay the
+            rest in cash that is rounded. This sum up to 10 paid, so the refund
+            should be 10.
+        """
+        self.account_cash_rounding_down.rounding = 5.0
+        self.pos_config_usd.write({
+            'rounding_method': self.account_cash_rounding_down.id,
+            'cash_rounding': True,
+        })
+
+        self.pos_config_usd.open_ui()
+        # order total will be 11.5 with 1.5 taxes excluded, with rounding 10 should be paid
+        order, refund = self.create_backend_pos_order({
+            'line_data': [
+                {'product_id': self.ten_dollars_with_15_excl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.bank_payment_method.id, 'amount': 5},
+                {'payment_method_id': self.cash_payment_method.id},
+            ],
+            'refund_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': -10},
+            ]
+        })
+
+        self.assertEqual(order.amount_paid, 10.0)
+        self.assertEqual(order.state, 'paid')
+        self.assertEqual(refund.amount_paid, -10.0)
+        self.assertEqual(refund.state, 'paid')
+
+    def test_pos_orders_count(self):
+        parent_partner = self.env['res.partner'].create({
+            'name': 'Parent Partner',
+        })
+        child_partner = self.env['res.partner'].create({
+            'name': 'Child Partner',
+            'parent_id': parent_partner.id
+        })
+        order_1, _ = self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': parent_partner.id,
+            },
+            'line_data': [
+                {'product_id': self.twenty_dollars_with_15_incl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.credit_payment_method.id, 'amount': 20},
+            ],
+        })
+        order_2, _ = self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': child_partner.id,
+            },
+            'line_data': [
+                {'product_id': self.ten_dollars_with_10_incl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.credit_payment_method.id, 'amount': 10},
+            ],
+        })
+        self.assertEqual(len(order_1), 1, "Expected 1 order directly on parent partner")
+        self.assertEqual(len(order_2), 1, "Expected 1 order directly on child partner")
+        self.assertEqual(parent_partner.pos_order_count, 2, "Parent partner should see 2 orders including child’s")
+        self.assertEqual(child_partner.pos_order_count, 1, "Child partner should see only their own order")
+
+    def test_backend_order_refund_flow(self):
+        """ The purpose of this test is to test the basic flow of
+        refunding orders from the backend. More precisely making sure:
+        - We do not refund more than the initial order's quantity"""
+        self.pos_config_usd.open_ui()
+
+        order, _ = self.create_backend_pos_order({
+            'line_data': [
+                {'product_id': self.ten_dollars_with_10_incl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': 10},
+            ]
+        })
 
         refund_action = order.refund()
-        refund = self.PosOrder.browse(refund_action['res_id'])
+        refund = self.env['pos.order'].browse(refund_action['res_id'])
 
         with Form(refund) as refund_form:
             with refund_form.lines.edit(0) as line:
-                line.qty = 0
-            with refund_form.lines.edit(1) as line_2:
-                line_2.qty = 0
-        refund = refund_form.save()
-
-        self.assertEqual(refund.amount_total, -20.0)
-
-        payment_context = {"active_ids": refund.ids, "active_id": refund.id}
-        refund_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': refund.amount_total,
-            'payment_method_id': self.cash_payment_method.id,
-        })
-        refund_payment.with_context(**payment_context).check()
-
-        self.assertEqual(refund.state, 'paid')
-        current_session.action_pos_session_closing_control()
-        self.assertEqual(current_session.state, 'closed')
-
-    def test_ship_later_picking(self):
-        """
-            In order to test the picking's generated from the point of sale
-            using the ship later
-        """
-
-        # I click on create a new session button
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-
-        # I create a PoS order with 1 units of PCSC234 at 450 EUR
-        # and 1 units of PCSC349 at 300 EUR.
-        untax1, atax1 = self.compute_tax(self.product3, 450, 1)
-        untax2, atax2 = self.compute_tax(self.product4, 300, 1)
-        self.pos_order_pos1 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'partner_id': self.partner1.id,
-            'to_ship': True,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 0.0,
-                'qty': 1.0,
-                'tax_ids': [(6, 0, self.product3.taxes_id.ids)],
-                'price_subtotal': untax1,
-                'price_subtotal_incl': untax1 + atax1,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 0.0,
-                'qty': 1.0,
-                'tax_ids': [(6, 0, self.product4.taxes_id.ids)],
-                'price_subtotal': untax2,
-                'price_subtotal_incl': untax2 + atax2,
-            })],
-            'amount_tax': atax1 + atax2,
-            'amount_total': untax1 + untax2 + atax1 + atax2,
-            'amount_paid': 0,
-            'amount_return': 0,
-        })
-
-        context_make_payment = {
-            "active_ids": [self.pos_order_pos1.id],
-            "active_id": self.pos_order_pos1.id
-        }
-        self.pos_make_payment_1 = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': untax1 + untax2 + atax1 + atax2
-        })
-
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos1.id}
-
-        self.pos_make_payment_1.with_context(context_payment).check()
-
-        # I create a second order
-        untax1, atax1 = self.compute_tax(self.product3, 450, 1)
-        untax2, atax2 = self.compute_tax(self.product4, 300, 1)
-        self.pos_order_pos2 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'partner_id': self.partner1.id,
-            'to_ship': True,
-            'lines': [(0, 0, {
-                'name': "OL/0003",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 0.0,
-                'qty': 1,
-                'tax_ids': [(6, 0, self.product3.taxes_id.ids)],
-                'price_subtotal': untax1,
-                'price_subtotal_incl': untax1 + atax1,
-            }), (0, 0, {
-                'name': "OL/0004",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 0.0,
-                'qty': 1,
-                'tax_ids': [(6, 0, self.product4.taxes_id.ids)],
-                'price_subtotal': untax2,
-                'price_subtotal_incl': untax2 + atax2,
-            })],
-            'amount_tax': atax1 + atax2,
-            'amount_total': untax1 + untax2 + atax1 + atax2,
-            'amount_paid': 0,
-            'amount_return': 0,
-        })
-
-        context_make_payment = {
-            "active_ids": [self.pos_order_pos2.id],
-            "active_id": self.pos_order_pos2.id
-        }
-        self.pos_make_payment_2 = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': untax1 + untax2 + atax1 + atax2
-        })
-
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos2.id}
-        self.pos_make_payment_2.with_context(context_payment).check()
-
-        current_session.picking_ids.move_ids_without_package.quantity_done = 1
-        current_session.picking_ids.button_validate()
-
-        # I test that the pickings are created as expected during payment
-        # One picking attached and having all the positive move lines in the correct state
-        self.assertEqual(
-            self.pos_order_pos1.picking_ids[0].state,
-            'done',
-            'Picking should be in done state.'
-        )
-        self.assertEqual(
-            self.pos_order_pos1.picking_ids[0].move_lines.mapped('state'),
-            ['done', 'done'],
-            'Move Lines should be in done state.'
-        )
-
-        self.assertEqual(
-            self.pos_order_pos2.picking_ids[0].state,
-            'done',
-            'Picking should be in done state.'
-        )
-        self.assertEqual(
-            self.pos_order_pos2.picking_ids[0].move_lines.mapped('state'),
-            ['done', 'done'],
-            'Move Lines should be in done state.'
-        )
-
-        # I close the session to generate the journal entries
-        self.pos_config.current_session_id.action_pos_session_closing_control()
-
-    def test_order_to_picking(self):
-        """
-            In order to test the Point of Sale in module, I will do three orders from the sale to the payment,
-            invoicing + picking, but will only check the picking consistency in the end.
-
-            TODO: Check the negative picking after changing the picking relation to One2many (also for a mixed use case),
-            check the quantity, the locations and return picking logic
-        """
-
-        # I click on create a new session button
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-
-        # I create a PoS order with 2 units of PCSC234 at 450 EUR
-        # and 3 units of PCSC349 at 300 EUR.
-        untax1, atax1 = self.compute_tax(self.product3, 450, 2)
-        untax2, atax2 = self.compute_tax(self.product4, 300, 3)
-        self.pos_order_pos1 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 0.0,
-                'qty': 2.0,
-                'tax_ids': [(6, 0, self.product3.taxes_id.ids)],
-                'price_subtotal': untax1,
-                'price_subtotal_incl': untax1 + atax1,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 0.0,
-                'qty': 3.0,
-                'tax_ids': [(6, 0, self.product4.taxes_id.ids)],
-                'price_subtotal': untax2,
-                'price_subtotal_incl': untax2 + atax2,
-            })],
-            'amount_tax': atax1 + atax2,
-            'amount_total': untax1 + untax2 + atax1 + atax2,
-            'amount_paid': 0,
-            'amount_return': 0,
-        })
-
-        context_make_payment = {
-            "active_ids": [self.pos_order_pos1.id],
-            "active_id": self.pos_order_pos1.id
-        }
-        self.pos_make_payment_2 = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': untax1 + untax2 + atax1 + atax2
-        })
-
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos1.id}
-
-        self.pos_make_payment_2.with_context(context_payment).check()
-        # I check that the order is marked as paid
-        self.assertEqual(
-            self.pos_order_pos1.state,
-            'paid',
-            'Order should be in paid state.'
-        )
-
-        # I test that the pickings are created as expected during payment
-        # One picking attached and having all the positive move lines in the correct state
-        self.assertEqual(
-            self.pos_order_pos1.picking_ids[0].state,
-            'done',
-            'Picking should be in done state.'
-        )
-        self.assertEqual(
-            self.pos_order_pos1.picking_ids[0].move_lines.mapped('state'),
-            ['done', 'done'],
-            'Move Lines should be in done state.'
-        )
-
-        # I create a second order
-        untax1, atax1 = self.compute_tax(self.product3, 450, -2)
-        untax2, atax2 = self.compute_tax(self.product4, 300, -3)
-        self.pos_order_pos2 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0003",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 0.0,
-                'qty': (-2.0),
-                'tax_ids': [(6, 0, self.product3.taxes_id.ids)],
-                'price_subtotal': untax1,
-                'price_subtotal_incl': untax1 + atax1,
-            }), (0, 0, {
-                'name': "OL/0004",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 0.0,
-                'qty': (-3.0),
-                'tax_ids': [(6, 0, self.product4.taxes_id.ids)],
-                'price_subtotal': untax2,
-                'price_subtotal_incl': untax2 + atax2,
-            })],
-            'amount_tax': atax1 + atax2,
-            'amount_total': untax1 + untax2 + atax1 + atax2,
-            'amount_paid': 0,
-            'amount_return': 0,
-        })
-
-        context_make_payment = {
-            "active_ids": [self.pos_order_pos2.id],
-            "active_id": self.pos_order_pos2.id
-        }
-        self.pos_make_payment_3 = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': untax1 + untax2 + atax1 + atax2
-        })
-
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos2.id}
-        self.pos_make_payment_3.with_context(context_payment).check()
-
-        # I check that the order is marked as paid
-        self.assertEqual(
-            self.pos_order_pos2.state,
-            'paid',
-            'Order should be in paid state.'
-        )
-
-        # I test that the pickings are created as expected
-        # One picking attached and having all the positive move lines in the correct state
-        self.assertEqual(
-            self.pos_order_pos2.picking_ids[0].state,
-            'done',
-            'Picking should be in done state.'
-        )
-        self.assertEqual(
-            self.pos_order_pos2.picking_ids[0].move_lines.mapped('state'),
-            ['done', 'done'],
-            'Move Lines should be in done state.'
-        )
-
-        untax1, atax1 = self.compute_tax(self.product3, 450, -2)
-        untax2, atax2 = self.compute_tax(self.product4, 300, 3)
-        self.pos_order_pos3 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0005",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 0.0,
-                'qty': (-2.0),
-                'tax_ids': [(6, 0, self.product3.taxes_id.ids)],
-                'price_subtotal': untax1,
-                'price_subtotal_incl': untax1 + atax1,
-            }), (0, 0, {
-                'name': "OL/0006",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 0.0,
-                'qty': 3.0,
-                'tax_ids': [(6, 0, self.product4.taxes_id.ids)],
-                'price_subtotal': untax2,
-                'price_subtotal_incl': untax2 + atax2,
-            })],
-            'amount_tax': atax1 + atax2,
-            'amount_total': untax1 + untax2 + atax1 + atax2,
-            'amount_paid': 0,
-            'amount_return': 0,
-        })
-
-        context_make_payment = {
-            "active_ids": [self.pos_order_pos3.id],
-            "active_id": self.pos_order_pos3.id
-        }
-        self.pos_make_payment_4 = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': untax1 + untax2 + atax1 + atax2,
-        })
-
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos3.id}
-        self.pos_make_payment_4.with_context(context_payment).check()
-
-        # I check that the order is marked as paid
-        self.assertEqual(
-            self.pos_order_pos3.state,
-            'paid',
-            'Order should be in paid state.'
-        )
-
-        # I test that the pickings are created as expected
-        # One picking attached and having all the positive move lines in the correct state
-        self.assertEqual(
-            self.pos_order_pos3.picking_ids[0].state,
-            'done',
-            'Picking should be in done state.'
-        )
-        self.assertEqual(
-            self.pos_order_pos3.picking_ids[0].move_lines.mapped('state'),
-            ['done'],
-            'Move Lines should be in done state.'
-        )
-        # I close the session to generate the journal entries
-        self.pos_config.current_session_id.action_pos_session_closing_control()
-
-    def test_order_to_picking02(self):
-        """ This test is similar to test_order_to_picking except that this time, there are two products:
-            - One tracked by lot
-            - One untracked
-            - Both are in a sublocation of the main warehouse
-        """
-        tracked_product, untracked_product = self.env['product.product'].create([{
-            'name': 'SuperProduct Tracked',
-            'type': 'product',
-            'tracking': 'lot',
-            'available_in_pos': True,
-        }, {
-            'name': 'SuperProduct Untracked',
-            'type': 'product',
-            'available_in_pos': True,
-        }])
-        wh_location = self.company_data['default_warehouse'].lot_stock_id
-        shelf1_location = self.env['stock.location'].create({
-            'name': 'shelf1',
-            'usage': 'internal',
-            'location_id': wh_location.id,
-        })
-        lot = self.env['stock.production.lot'].create({
-            'name': 'SuperLot',
-            'product_id': tracked_product.id,
-            'company_id': self.env.company.id,
-        })
-        qty = 2
-        self.env['stock.quant']._update_available_quantity(tracked_product, shelf1_location, qty, lot_id=lot)
-        self.env['stock.quant']._update_available_quantity(untracked_product, shelf1_location, qty)
-
-        self.pos_config.open_session_cb()
-        self.pos_config.current_session_id.update_stock_at_closing = False
-
-        untax, atax = self.compute_tax(tracked_product, 1.15, 1)
-
-        for dummy in range(qty):
-            pos_order = self.PosOrder.create({
-                'company_id': self.env.company.id,
-                'session_id': self.pos_config.current_session_id.id,
-                'pricelist_id': self.partner1.property_product_pricelist.id,
-                'partner_id': self.partner1.id,
-                'lines': [(0, 0, {
-                    'name': "OL/0001",
-                    'product_id': tracked_product.id,
-                    'price_unit': 1.15,
-                    'discount': 0.0,
-                    'qty': 1.0,
-                    'tax_ids': [(6, 0, tracked_product.taxes_id.ids)],
-                    'price_subtotal': untax,
-                    'price_subtotal_incl': untax + atax,
-                    'pack_lot_ids': [[0, 0, {'lot_name': lot.name}]],
-                }), (0, 0, {
-                    'name': "OL/0002",
-                    'product_id': untracked_product.id,
-                    'price_unit': 1.15,
-                    'discount': 0.0,
-                    'qty': 1.0,
-                    'tax_ids': [(6, 0, untracked_product.taxes_id.ids)],
-                    'price_subtotal': untax,
-                    'price_subtotal_incl': untax + atax,
-                })],
-                'amount_tax': 2 * atax,
-                'amount_total': 2 * (untax + atax),
-                'amount_paid': 0,
-                'amount_return': 0,
-            })
-
-            context_make_payment = {
-                "active_ids": [pos_order.id],
-                "active_id": pos_order.id,
-            }
-            pos_make_payment = self.PosMakePayment.with_context(context_make_payment).create({
-                'amount': 2 * (untax + atax),
-            })
-            context_payment = {'active_id': pos_order.id}
-            pos_make_payment.with_context(context_payment).check()
-
-            self.assertEqual(pos_order.state, 'paid')
-            tracked_line = pos_order.picking_ids.move_line_ids.filtered(lambda ml: ml.product_id.id == tracked_product.id)
-            untracked_line = pos_order.picking_ids.move_line_ids - tracked_line
-            self.assertEqual(tracked_line.lot_id, lot)
-            self.assertFalse(untracked_line.lot_id)
-            self.assertEqual(tracked_line.location_id, shelf1_location)
-            self.assertEqual(untracked_line.location_id, shelf1_location)
-
-        self.pos_config.current_session_id.action_pos_session_closing_control()
-
-    def test_order_to_invoice(self):
-
-        invoice_partner_address = self.env["res.partner"].create({
-            'name': "Test invoice address",
-            'street': "Invoice Street",
-            'type': 'invoice',
-            'parent_id': self.partner1.id,
-        })
-
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-
-        untax1, atax1 = self.compute_tax(self.product3, 450*0.95, 2)
-        untax2, atax2 = self.compute_tax(self.product4, 300*0.95, 3)
-        # I create a new PoS order with 2 units of PC1 at 450 EUR (Tax Incl) and 3 units of PCSC349 at 300 EUR. (Tax Excl)
-        self.pos_order_pos1 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 5.0,
-                'qty': 2.0,
-                'tax_ids': [(6, 0, self.product3.taxes_id.filtered(lambda t: t.company_id.id == self.env.company.id).ids)],
-                'price_subtotal': untax1,
-                'price_subtotal_incl': untax1 + atax1,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 5.0,
-                'qty': 3.0,
-                'tax_ids': [(6, 0, self.product4.taxes_id.filtered(lambda t: t.company_id.id == self.env.company.id).ids)],
-                'price_subtotal': untax2,
-                'price_subtotal_incl': untax2 + atax2,
-            })],
-            'amount_tax': atax1 + atax2,
-            'amount_total': untax1 + untax2 + atax1 + atax2,
-            'amount_paid': 0.0,
-            'amount_return': 0.0,
-        })
-
-        # I click on the "Make Payment" wizard to pay the PoS order
-        context_make_payment = {"active_ids": [self.pos_order_pos1.id], "active_id": self.pos_order_pos1.id}
-        self.pos_make_payment = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': untax1 + untax2 + atax1 + atax2,
-        })
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos1.id}
-        self.pos_make_payment.with_context(context_payment).check()
-
-        # I check that the order is marked as paid and there is no invoice
-        # attached to it
-        self.assertEqual(self.pos_order_pos1.state, 'paid', "Order should be in paid state.")
-        self.assertFalse(self.pos_order_pos1.account_move, 'Invoice should not be attached to order.')
-
-        # I generate an invoice from the order
-        res = self.pos_order_pos1.action_pos_order_invoice()
-        self.assertIn('res_id', res, "Invoice should be created")
-        self.assertEqual(self.pos_order_pos1.account_move.partner_id.id, invoice_partner_address.id, "Invoice address should be used")
-
-        # I test that the total of the attached invoice is correct
-        invoice = self.env['account.move'].browse(res['res_id'])
-        if invoice.state != 'posted':
-            invoice.action_post()
-        self.assertAlmostEqual(
-            invoice.amount_total, self.pos_order_pos1.amount_total, places=2, msg="Invoice not correct")
-
-        # I close the session to generate the journal entries
-        current_session.action_pos_session_closing_control()
-
-        """In order to test the reports on Bank Statement defined in point_of_sale module, I create a bank statement line, confirm it and print the reports"""
-
-        # I select the period and journal for the bank statement
-
-        context_journal = {'journal_type': 'bank'}
-        self.assertTrue(self.AccountBankStatement.with_context(
-            context_journal)._default_journal(), 'Journal has not been selected')
-        journal = self.env['account.journal'].create({
-            'name': 'Bank Test',
-            'code': 'BNKT',
-            'type': 'bank',
-            'company_id': self.env.company.id,
-        })
-        # I create a bank statement with Opening and Closing balance 0.
-        account_statement = self.AccountBankStatement.create({
-            'balance_start': 0.0,
-            'balance_end_real': 0.0,
-            'date': time.strftime('%Y-%m-%d'),
-            'journal_id': journal.id,
-            'company_id': self.env.company.id,
-            'name': 'pos session test',
-        })
-        # I create bank statement line
-        account_statement_line = self.AccountBankStatementLine.create({
-            'amount': 1000,
-            'partner_id': self.partner4.id,
-            'statement_id': account_statement.id,
-            'payment_ref': 'EXT001'
-        })
-        # I modify the bank statement and set the Closing Balance.
-        account_statement.write({
-            'balance_end_real': 1000.0,
-        })
-
-        # I reconcile the bank statement.
-        new_aml_dicts = [{
-            'account_id': self.partner4.property_account_receivable_id.id,
-            'name': "EXT001",
-            'credit': 1000.0,
-            'debit': 0.0,
-        }]
-
-        # I confirm the bank statement using Confirm button
-
-        self.AccountBankStatement.button_validate()
-
-    def test_create_from_ui(self):
-        """
-        Simulation of sales coming from the interface, even after closing the session
-        """
-
-        # I click on create a new session button
-        self.pos_config.open_session_cb(check_coa=False)
-
-        current_session = self.pos_config.current_session_id
-        num_starting_orders = len(current_session.order_ids)
-
-        current_session.set_cashbox_pos(0, None)
-
-        untax, atax = self.compute_tax(self.led_lamp, 0.9)
-        carrot_order = {'data':
-          {'amount_paid': untax + atax,
-           'amount_return': 0,
-           'amount_tax': atax,
-           'amount_total': untax + atax,
-           'creation_date': fields.Datetime.to_string(fields.Datetime.now()),
-           'fiscal_position_id': False,
-           'pricelist_id': self.pos_config.available_pricelist_ids[0].id,
-           'lines': [[0,
-             0,
-             {'discount': 0,
-              'pack_lot_ids': [],
-              'price_unit': 0.9,
-              'product_id': self.led_lamp.id,
-              'price_subtotal': 0.9,
-              'price_subtotal_incl': 1.04,
-              'qty': 1,
-              'tax_ids': [(6, 0, self.led_lamp.taxes_id.ids)]}]],
-           'name': 'Order 00042-003-0014',
-           'partner_id': False,
-           'pos_session_id': current_session.id,
-           'sequence_number': 2,
-           'statement_ids': [[0,
-             0,
-             {'amount': untax + atax,
-              'name': fields.Datetime.now(),
-              'payment_method_id': self.cash_payment_method.id}]],
-           'uid': '00042-003-0014',
-           'user_id': self.env.uid},
-          'to_invoice': False}
-
-        untax, atax = self.compute_tax(self.whiteboard_pen, 1.2)
-        zucchini_order = {'data':
-          {'amount_paid': untax + atax,
-           'amount_return': 0,
-           'amount_tax': atax,
-           'amount_total': untax + atax,
-           'creation_date': fields.Datetime.to_string(fields.Datetime.now()),
-           'fiscal_position_id': False,
-           'pricelist_id': self.pos_config.available_pricelist_ids[0].id,
-           'lines': [[0,
-             0,
-             {'discount': 0,
-              'pack_lot_ids': [],
-              'price_unit': 1.2,
-              'product_id': self.whiteboard_pen.id,
-              'price_subtotal': 1.2,
-              'price_subtotal_incl': 1.38,
-              'qty': 1,
-              'tax_ids': [(6, 0, self.whiteboard_pen.taxes_id.ids)]}]],
-           'name': 'Order 00043-003-0014',
-           'partner_id': self.partner1.id,
-           'pos_session_id': current_session.id,
-           'sequence_number': self.pos_config.journal_id.id,
-           'statement_ids': [[0,
-             0,
-             {'amount': untax + atax,
-              'name': fields.Datetime.now(),
-              'payment_method_id': self.credit_payment_method.id}]],
-           'uid': '00043-003-0014',
-           'user_id': self.env.uid},
-          'to_invoice': False}
-
-        untax, atax = self.compute_tax(self.newspaper_rack, 1.28)
-        newspaper_rack_order = {'data':
-          {'amount_paid': untax + atax,
-           'amount_return': 0,
-           'amount_tax': atax,
-           'amount_total': untax + atax,
-           'creation_date': fields.Datetime.to_string(fields.Datetime.now()),
-           'fiscal_position_id': False,
-           'pricelist_id': self.pos_config.available_pricelist_ids[0].id,
-           'lines': [[0,
-             0,
-             {'discount': 0,
-              'pack_lot_ids': [],
-              'price_unit': 1.28,
-              'product_id': self.newspaper_rack.id,
-              'price_subtotal': 1.28,
-              'price_subtotal_incl': 1.47,
-              'qty': 1,
-              'tax_ids': [[6, False, self.newspaper_rack.taxes_id.ids]]}]],
-           'name': 'Order 00044-003-0014',
-           'partner_id': False,
-           'pos_session_id': current_session.id,
-           'sequence_number': self.pos_config.journal_id.id,
-           'statement_ids': [[0,
-             0,
-             {'amount': untax + atax,
-              'name': fields.Datetime.now(),
-              'payment_method_id': self.bank_payment_method.id}]],
-           'uid': '00044-003-0014',
-           'user_id': self.env.uid},
-          'to_invoice': False}
-
-        # I create an order on an open session
-        self.PosOrder.create_from_ui([carrot_order])
-        self.assertEqual(num_starting_orders + 1, len(current_session.order_ids), "Submitted order not encoded")
-
-        # I close the session
-        total_cash_payment = sum(current_session.mapped('order_ids.payment_ids').filtered(lambda payment: payment.payment_method_id.type == 'cash').mapped('amount'))
-        current_session.post_closing_cash_details(total_cash_payment)
-        current_session.close_session_from_ui()
-        self.assertEqual(current_session.state, 'closed', "Session was not properly closed")
-        self.assertFalse(self.pos_config.current_session_id, "Current session not properly recomputed")
-
-        # I keep selling after the session is closed
-        with mute_logger('odoo.addons.point_of_sale.models.pos_order'):
-            self.PosOrder.create_from_ui([zucchini_order, newspaper_rack_order])
-        rescue_session = self.PosSession.search([
-            ('config_id', '=', self.pos_config.id),
-            ('state', '=', 'opened'),
-            ('rescue', '=', True)
-        ])
-        self.assertEqual(len(rescue_session), 1, "One (and only one) rescue session should be created for orphan orders")
-        self.assertIn("(RESCUE FOR %s)" % current_session.name, rescue_session.name, "Rescue session is not linked to the previous one")
-        self.assertEqual(len(rescue_session.order_ids), 2, "Rescue session does not contain both orders")
-
-        # I close the rescue session
-        total_cash_payment = sum(rescue_session.mapped('order_ids.payment_ids').filtered(lambda payment: payment.payment_method_id.type == 'cash').mapped('amount'))
-        rescue_session.post_closing_cash_details(total_cash_payment)
-        rescue_session.close_session_from_ui()
-        self.assertEqual(rescue_session.state, 'closed', "Rescue session was not properly closed")
-
-    def test_order_to_payment_currency(self):
-        """
-            In order to test the Point of Sale in module, I will do a full flow from the sale to the payment and invoicing.
-            I will use two products, one with price including a 10% tax, the other one with 5% tax excluded from the price.
-            The order will be in a different currency than the company currency.
-        """
-        # Make sure the company is in USD
-        self.env.ref('base.USD').active = True
-        self.env.ref('base.EUR').active = True
-        self.env.cr.execute(
-            "UPDATE res_company SET currency_id = %s WHERE id = %s",
-            [self.env.ref('base.USD').id, self.env.company.id])
-
-        # Demo data are crappy, clean-up the rates
-        self.env['res.currency.rate'].search([]).unlink()
-        self.env['res.currency.rate'].create({
-            'name': '2010-01-01',
-            'rate': 2.0,
-            'currency_id': self.env.ref('base.EUR').id,
-        })
-
-        # make a config that has currency different from the company
-        eur_pricelist = self.partner1.property_product_pricelist.copy(default={'currency_id': self.env.ref('base.EUR').id})
-        sale_journal = self.env['account.journal'].create({
-            'name': 'PoS Sale EUR',
-            'type': 'sale',
-            'code': 'POSE',
-            'company_id': self.company.id,
-            'sequence': 12,
-            'currency_id': self.env.ref('base.EUR').id
-        })
-        eur_config = self.pos_config.create({
-            'name': 'Shop EUR Test',
-            'module_account': False,
-            'journal_id': sale_journal.id,
-            'use_pricelist': True,
-            'available_pricelist_ids': [(6, 0, eur_pricelist.ids)],
-            'pricelist_id': eur_pricelist.id,
-            'payment_method_ids': [(6, 0, self.bank_payment_method.ids)]
-        })
-
-        # I click on create a new session button
-        eur_config.open_session_cb(check_coa=False)
-        current_session = eur_config.current_session_id
-
-        # I create a PoS order with 2 units of PCSC234 at 450 EUR (Tax Incl)
-        # and 3 units of PCSC349 at 300 EUR. (Tax Excl)
-
-        untax1, atax1 = self.compute_tax(self.product3, 450, 2)
-        untax2, atax2 = self.compute_tax(self.product4, 300, 3)
-        self.pos_order_pos0 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'pricelist_id': eur_pricelist.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 0.0,
-                'qty': 2.0,
-                'tax_ids': [(6, 0, self.product3.taxes_id.filtered(lambda t: t.company_id == self.env.company).ids)],
-                'price_subtotal': untax1,
-                'price_subtotal_incl': untax1 + atax1,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 0.0,
-                'qty': 3.0,
-                'tax_ids': [(6, 0, self.product4.taxes_id.filtered(lambda t: t.company_id == self.env.company).ids)],
-                'price_subtotal': untax2,
-                'price_subtotal_incl': untax2 + atax2,
-            })],
-            'amount_tax': atax1 + atax2,
-            'amount_total': untax1 + untax2 + atax1 + atax2,
-            'amount_paid': 0.0,
-            'amount_return': 0.0,
-        })
-
-        # I check that the total of the order is now equal to (450*2 +
-        # 300*3*1.05)*0.95
-        self.assertLess(
-            abs(self.pos_order_pos0.amount_total - (450 * 2 + 300 * 3 * 1.05)),
-            0.01, 'The order has a wrong total including tax and discounts')
-
-        # I click on the "Make Payment" wizard to pay the PoS order with a
-        # partial amount of 100.0 EUR
-        context_make_payment = {"active_ids": [self.pos_order_pos0.id], "active_id": self.pos_order_pos0.id}
-        self.pos_make_payment_0 = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': 100.0,
-            'payment_method_id': self.bank_payment_method.id,
-        })
-
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos0.id}
-        self.pos_make_payment_0.with_context(context_payment).check()
-
-        # I check that the order is not marked as paid yet
-        self.assertEqual(self.pos_order_pos0.state, 'draft', 'Order should be in draft state.')
-
-        # On the second payment proposition, I check that it proposes me the
-        # remaining balance which is 1790.0 EUR
-        defs = self.pos_make_payment_0.with_context({'active_id': self.pos_order_pos0.id}).default_get(['amount'])
-
-        self.assertLess(
-            abs(defs['amount'] - ((450 * 2 + 300 * 3 * 1.05) - 100.0)), 0.01, "The remaining balance is incorrect.")
-
-        #'I pay the remaining balance.
-        context_make_payment = {
-            "active_ids": [self.pos_order_pos0.id], "active_id": self.pos_order_pos0.id}
-
-        self.pos_make_payment_1 = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': (450 * 2 + 300 * 3 * 1.05) - 100.0,
-            'payment_method_id': self.bank_payment_method.id,
-        })
-
-        # I click on the validate button to register the payment.
-        self.pos_make_payment_1.with_context(context_make_payment).check()
-
-        # I check that the order is marked as paid
-        self.assertEqual(self.pos_order_pos0.state, 'paid', 'Order should be in paid state.')
-
-        # I generate the journal entries
-        current_session.action_pos_session_validate()
-
-        # I test that the generated journal entry is attached to the PoS order
-        self.assertTrue(current_session.move_id, "Journal entry should have been attached to the session.")
-
-        # Check the amounts
-        debit_lines = current_session.move_id.mapped('line_ids.debit')
-        credit_lines = current_session.move_id.mapped('line_ids.credit')
-        amount_currency_lines = current_session.move_id.mapped('line_ids.amount_currency')
-        for a, b in zip(sorted(debit_lines), [0.0, 0.0, 0.0, 0.0, 922.5]):
-            self.assertAlmostEqual(a, b)
-        for a, b in zip(sorted(credit_lines), [0.0, 22.5, 40.91, 409.09, 450]):
-            self.assertAlmostEqual(a, b)
-        for a, b in zip(sorted(amount_currency_lines), [-900, -818.18, -81.82, -45, 1845]):
-            self.assertAlmostEqual(a, b)
+                with self.assertRaises(ValidationError, msg="You cannot refund more than the original order."):
+                    line.qty = -3
 
     def test_order_to_invoice_no_tax(self):
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-
-        # I create a new PoS order with 2 units of PC1 at 450 EUR (Tax Incl) and 3 units of PCSC349 at 300 EUR. (Tax Excl)
-        self.pos_order_pos1 = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 5.0,
-                'qty': 2.0,
-                'price_subtotal': 855,
-                'price_subtotal_incl': 855,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product4.id,
-                'price_unit': 300,
-                'discount': 5.0,
-                'qty': 3.0,
-                'price_subtotal': 855,
-                'price_subtotal_incl': 855,
-            })],
-            'amount_tax': 855 * 2,
-            'amount_total': 855 * 2,
-            'amount_paid': 0.0,
-            'amount_return': 0.0,
+        order, _ = self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': self.partner_mobt.id,
+                'pricelist_id': self.partner_mobt.property_product_pricelist.id,
+            },
+            'line_data': [
+                {'product_id': self.ten_dollars_no_tax.product_variant_id.id},
+                {'product_id': self.twenty_dollars_no_tax.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.bank_payment_method.id, 'amount': 30},
+            ],
         })
+        self.assertEqual(order.state, 'paid', "Order should be in paid state.")
+        self.assertFalse(order.account_move, 'Invoice should not be attached to order yet.')
 
-        # I click on the "Make Payment" wizard to pay the PoS order
-        context_make_payment = {"active_ids": [self.pos_order_pos1.id], "active_id": self.pos_order_pos1.id}
-        self.pos_make_payment = self.PosMakePayment.with_context(context_make_payment).create({
-            'amount': 855 * 2,
-        })
-        # I click on the validate button to register the payment.
-        context_payment = {'active_id': self.pos_order_pos1.id}
-        self.pos_make_payment.with_context(context_payment).check()
-
-        # I check that the order is marked as paid and there is no invoice
-        # attached to it
-        self.assertEqual(self.pos_order_pos1.state, 'paid', "Order should be in paid state.")
-        self.assertFalse(self.pos_order_pos1.account_move, 'Invoice should not be attached to order yet.')
-
-        # I generate an invoice from the order
-        res = self.pos_order_pos1.action_pos_order_invoice()
+        res = order.action_pos_order_invoice()
         self.assertIn('res_id', res, "No invoice created")
 
         # I test that the total of the attached invoice is correct
         invoice = self.env['account.move'].browse(res['res_id'])
         if invoice.state != 'posted':
             invoice.action_post()
-        self.assertAlmostEqual(
-            invoice.amount_total, self.pos_order_pos1.amount_total, places=2, msg="Invoice not correct")
+
+        # Making the invoice draft should send a warning notification to the user
+        with patch.object(self.env.registry['bus.bus'], '_sendone') as mock_send:
+            invoice.button_draft()
+            mock_send.assert_called_with(self.env.user, 'simple_notification', {
+                'type': 'danger',
+                'message': "You can't reset this invoice to draft because the POS session is still open. Please close the ongoing session first, then try again.",
+                'sticky': True,
+            })
+
+        self.assertEqual(invoice.state, 'posted')
+
+        self.assertAlmostEqual(invoice.amount_total, order.amount_total, places=2)
 
         for iline in invoice.invoice_line_ids:
             self.assertFalse(iline.tax_ids)
 
-        self.pos_config.current_session_id.action_pos_session_closing_control()
+        self.pos_config_usd.current_session_id.close_session_from_ui()
 
-    def test_order_with_deleted_tax(self):
-        # create tax
-        dummy_50_perc_tax = self.env['account.tax'].create({
-            'name': 'Tax 50%',
-            'amount_type': 'percent',
-            'amount': 50.0,
-            'price_include': 0
+    def test_pos_order_invoice_payment_term(self):
+        """ Test that when invoicing a POS order paid with customer account, the partner's payment term is then applied to the invoice. """
+        self.customer_account_payment_method = self.env['pos.payment.method'].create({
+            'name': 'Customer Account',
+            'type': 'pay_later',
+        })
+        payment_methods = self.pos_config_usd.payment_method_ids | self.customer_account_payment_method
+        self.pos_config_usd.write({'payment_method_ids': [Command.set(payment_methods.ids)]})
+
+        pay_term_30 = self.env.ref('account.account_payment_term_30days')
+        partner_a = self.env["res.partner"].create({
+            'name': 'APartner',
+            'property_payment_term_id': pay_term_30.id,
         })
 
-        # set tax to product
-        product5 = self.env['product.product'].create({
-            'name': 'product5',
-            'type': 'product',
-            'categ_id': self.env.ref('product.product_category_all').id,
-            'taxes_id': dummy_50_perc_tax.ids
-        })
-
-        # sell product thru pos
-        self.pos_config.open_session_cb(check_coa=False)
-        pos_session = self.pos_config.current_session_id
-        untax, atax = self.compute_tax(product5, 10.0)
-        product5_order = {'data':
-          {'amount_paid': untax + atax,
-           'amount_return': 0,
-           'amount_tax': atax,
-           'amount_total': untax + atax,
-           'creation_date': fields.Datetime.to_string(fields.Datetime.now()),
-           'fiscal_position_id': False,
-           'pricelist_id': self.pos_config.available_pricelist_ids[0].id,
-           'lines': [[0,
-             0,
-             {'discount': 0,
-              'pack_lot_ids': [],
-              'price_unit': 10.0,
-              'product_id': product5.id,
-              'price_subtotal': 10.0,
-              'price_subtotal_incl': 15.0,
-              'qty': 1,
-              'tax_ids': [(6, 0, product5.taxes_id.ids)]}]],
-           'name': 'Order 12345-123-1234',
-           'partner_id': False,
-           'pos_session_id': pos_session.id,
-           'sequence_number': 2,
-           'statement_ids': [[0,
-             0,
-             {'amount': untax + atax,
-              'name': fields.Datetime.now(),
-              'payment_method_id': self.cash_payment_method.id}]],
-           'uid': '12345-123-1234',
-           'user_id': self.env.uid},
-          'to_invoice': False}
-        self.PosOrder.create_from_ui([product5_order])
-
-        # delete tax
-        dummy_50_perc_tax.unlink()
-
-        total_cash_payment = sum(pos_session.mapped('order_ids.payment_ids').filtered(lambda payment: payment.payment_method_id.type == 'cash').mapped('amount'))
-        pos_session.post_closing_cash_details(total_cash_payment)
-
-        # close session (should not fail here)
-        # We don't call `action_pos_session_closing_control` to force the failed
-        # closing which will return the action because the internal rollback call messes
-        # with the rollback of the test runner. So instead, we directly call the method
-        # that returns the action by specifying the imbalance amount.
-        action = pos_session._close_session_action(5.0)
-        wizard = self.env['pos.close.session.wizard'].browse(action['res_id'])
-        wizard.with_context(action['context']).close_session()
-
-        # check the difference line
-        diff_line = pos_session.move_id.line_ids.filtered(lambda line: line.name == 'Difference at closing PoS session')
-        self.assertAlmostEqual(diff_line.credit, 5.0, msg="Missing amount of 5.0")
-
-    def test_order_refund_picking(self):
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-        current_session.update_stock_at_closing = True
-        # I create a new PoS order with 1 line
-        order = self.PosOrder.create({
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        order = self.env['pos.order'].create({
             'company_id': self.env.company.id,
             'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product3.id,
-                'price_unit': 450,
-                'discount': 5.0,
-                'qty': 2.0,
-                'tax_ids': [(6, 0, self.product3.taxes_id.ids)],
-                'price_subtotal': 450 * (1 - 5/100.0) * 2,
-                'price_subtotal_incl': 450 * (1 - 5/100.0) * 2,
+            'partner_id': partner_a.id,
+            'lines': [Command.create({
+                'product_id': self.product_a.id,
+                'price_unit': 10,
+                'discount': 0,
+                'qty': 1,
+                'price_subtotal': 10,
+                'price_subtotal_incl': 10,
             })],
-            'amount_total': 1710.0,
+            'amount_paid': 10.0,
+            'amount_total': 10.0,
             'amount_tax': 0.0,
-            'amount_paid': 0.0,
             'amount_return': 0.0,
-            'to_invoice': True
+            'to_invoice': True,
         })
-
         payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
+        order_payment = self.env['pos.make.payment'].with_context(**payment_context).create({
+            'amount': 10.0,
+            'payment_method_id': self.customer_account_payment_method.id
         })
         order_payment.with_context(**payment_context).check()
 
-        # I create a refund
-        refund_action = order.refund()
-        refund = self.PosOrder.browse(refund_action['res_id'])
-
-        payment_context = {"active_ids": refund.ids, "active_id": refund.id}
-        refund_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': refund.amount_total,
-            'payment_method_id': self.cash_payment_method.id,
-        })
-
-        # I click on the validate button to register the payment.
-        refund_payment.with_context(**payment_context).check()
-
-        refund.action_pos_order_invoice()
-        self.assertEqual(refund.picking_count, 1)
+        self.assertEqual(order.account_move.invoice_date_due, (datetime.now() + timedelta(days=30)).date())
 
     def test_order_with_different_payments_and_refund(self):
         """
-        Test that all the payments are correctly taken into account when the order contains multiple payments and money refund.
+        Test that all the payments are correctly taken into account when the order
+        contains multiple payments and money refund.
         In this example, we create an order with two payments for a product of 750$:
             - one payment of $300 with customer account
             - one payment of $460 with cash
         Then, we refund the order with $10, and check that the amount still due is 300$.
         """
-
-        product5 = self.env['product.product'].create({
-            'name': 'product5',
-            'type': 'product',
-            'categ_id': self.env.ref('product.product_category_all').id,
+        self.twenty_dollars_no_tax.product_variant_id.write({
+            'is_storable': True,
         })
-
-        # sell product thru pos
-        self.pos_config.open_session_cb()
-        pos_session = self.pos_config.current_session_id
-        product5_order = {'data':
-          {'amount_paid': 750,
-           'amount_return': 10,
-           'amount_tax': 0,
-           'amount_total': 750,
-           'creation_date': fields.Datetime.to_string(fields.Datetime.now()),
-           'fiscal_position_id': False,
-           'pricelist_id': self.pos_config.available_pricelist_ids[0].id,
-           'lines': [[0, 0, {
-                'discount': 0,
-                'pack_lot_ids': [],
-                'price_unit': 750.0,
-                'product_id': product5.id,
-                'price_subtotal': 750.0,
-                'price_subtotal_incl': 750.0,
-                'tax_ids': [[6, False, []]],
-                'qty': 1,
-            }]],
-           'name': 'Order 12345-123-1234',
-           'partner_id': self.partner1.id,
-           'pos_session_id': pos_session.id,
-           'sequence_number': 2,
-           'statement_ids': [[0, 0, {
-                'amount': 460,
-                'name': fields.Datetime.now(),
-                'payment_method_id': self.cash_payment_method.id
-            }], [0, 0, {
-                'amount': 300,
-                'name': fields.Datetime.now(),
-                'payment_method_id': self.credit_payment_method.id
-            }]],
-           'uid': '12345-123-1234',
-           'user_id': self.env.uid,
-           'to_invoice': True, }
-        }
-        pos_order_id = self.PosOrder.create_from_ui([product5_order])[0]['id']
-        pos_order = self.PosOrder.search([('id', '=', pos_order_id)])
-        #assert account_move amount_residual is 300
-        self.assertEqual(pos_order.account_move.amount_residual, 300)
+        order, _ = self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': self.partner_adgu.id,
+                'to_invoice': True,
+            },
+            'line_data': [
+                {'product_id': self.twenty_dollars_no_tax.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': 10},
+                {'payment_method_id': self.credit_payment_method.id, 'amount': 20},
+                {'payment_method_id': self.cash_payment_method.id, 'amount': -10},
+            ],
+        })
+        self.assertEqual(order.account_move.amount_residual, 20)
 
     def test_order_pos_tax_same_as_company(self):
-        """Test that when the default_pos_receivable_account and the partner account_receivable are the same,
-            payment are correctly reconciled and the invoice is correctly marked as paid.
         """
-        self.pos_config.open_session_cb()
-        current_session = self.pos_config.current_session_id
-        current_session.company_id.account_default_pos_receivable_account_id = self.partner1.property_account_receivable_id
+            Test that when the default_pos_receivable_account and the partner
+            account_receivable are the same, payment are correctly reconciled
+            and the invoice is correctly marked as paid.
+        """
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        account = self.partner_jcb.property_account_receivable_id
+        current_session.company_id.account_default_pos_receivable_account_id = account
 
-        product5_order = {'data':
-          {'amount_paid': 750,
-           'amount_tax': 0,
-           'amount_return':0,
-           'amount_total': 750,
-           'creation_date': fields.Datetime.to_string(fields.Datetime.now()),
-           'fiscal_position_id': False,
-           'pricelist_id': self.pos_config.available_pricelist_ids[0].id,
-           'lines': [[0, 0, {
-                'discount': 0,
-                'pack_lot_ids': [],
-                'price_unit': 750.0,
-                'product_id': self.product3.id,
-                'price_subtotal': 750.0,
-                'price_subtotal_incl': 750.0,
-                'tax_ids': [[6, False, []]],
-                'qty': 1,
-            }]],
-           'name': 'Order 12345-123-1234',
-           'partner_id': self.partner1.id,
-           'pos_session_id': current_session.id,
-           'sequence_number': 2,
-           'statement_ids': [[0, 0, {
-                'amount': 450,
-                'name': fields.Datetime.now(),
-                'payment_method_id': self.cash_payment_method.id
-            }], [0, 0, {
-                'amount': 300,
-                'name': fields.Datetime.now(),
-                'payment_method_id': self.bank_payment_method.id
-            }]],
-           'uid': '12345-123-1234',
-           'user_id': self.env.uid,
-           'to_invoice': True, }
-        }
-
-        pos_order_id = self.PosOrder.create_from_ui([product5_order])[0]['id']
-        pos_order = self.PosOrder.search([('id', '=', pos_order_id)])
-        self.assertEqual(pos_order.account_move.amount_residual, 0)
-
-    def test_order_refund_with_owner(self):
-        # open pos session
-        self.pos_config.open_session_cb()
-        current_session = self.pos_config.current_session_id
-
-        # set up product iwith SN tracing and create two lots (1001, 1002)
-        self.stock_location = self.company_data['default_warehouse'].lot_stock_id
-        self.product2 = self.env['product.product'].create({
-            'name': 'Product A',
-            'type': 'product',
-            'categ_id': self.env.ref('product.product_category_all').id,
+        order, _ = self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': self.partner_jcb.id,
+                'to_invoice': True,
+                'pricelist_id': self.partner_jcb.property_product_pricelist.id,
+            },
+            'line_data': [
+                {'product_id': self.ten_dollars_with_10_incl.product_variant_id.id},
+                {'product_id': self.twenty_dollars_with_10_incl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': 30},
+            ],
         })
 
-        self.env['stock.quant'].with_context(inventory_mode=True).create({
-            'product_id': self.product2.id,
-            'inventory_quantity': 1,
-            'location_id': self.stock_location.id,
-            'owner_id': self.partner1.id
-        }).action_apply_inventory()
+        self.assertEqual(order.account_move.amount_residual, 0)
 
-        # create pos order with the two SN created before
-
-        order = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product2.id,
-                'price_unit': 6,
-                'discount': 0,
-                'qty': 1,
-                'tax_ids': [[6, False, []]],
-                'price_subtotal': 6,
-                'price_subtotal_incl': 6,
-            })],
-            'pricelist_id': self.pos_config.pricelist_id.id,
-            'amount_paid': 6.0,
-            'amount_total': 6.0,
-            'amount_tax': 0.0,
-            'amount_return': 0.0,
-            'to_invoice': False,
-            })
-
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
-        })
-        order_payment.with_context(**payment_context).check()
-
-        # I create a refund
-        refund_action = order.refund()
-        refund = self.PosOrder.browse(refund_action['res_id'])
-
-        payment_context = {"active_ids": refund.ids, "active_id": refund.id}
-        refund_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': refund.amount_total,
-            'payment_method_id': self.cash_payment_method.id,
+    def test_order_invoiced_by_user_without_accounting_access(self):
+        """
+            Invoicing an order from the POS must reconcile the invoice with its
+            payments even when the salesperson has no accounting access rights.
+        """
+        pos_user = self.env['res.users'].create({
+            'name': 'Salesperson without accounting access',
+            'login': 'pos_user_no_accounting',
+            'company_id': self.company.id,
+            'company_ids': [Command.set(self.company.ids)],
+            'group_ids': [Command.set([
+                self.env.ref('base.group_user').id,
+                self.env.ref('point_of_sale.group_pos_user').id,
+            ])],
         })
 
-        # I click on the validate button to register the payment.
-        refund_payment.with_context(**payment_context).check()
-        current_session.action_pos_session_closing_control()
-        self.assertEqual(refund.picking_ids.move_line_ids_without_package.owner_id.id, order.picking_ids.move_line_ids_without_package.owner_id.id, "The owner of the refund is not the same as the owner of the original order")
-
-    def test_journal_entries_category_without_account(self):
-        #create a new product category without account
-        category = self.env['product.category'].create({
-            'name': 'Category without account',
-            'property_account_income_categ_id': False,
-            'property_account_expense_categ_id': False,
-        })
-        product = self.env['product.product'].create({
-            'name': 'Product with category without account',
-            'type': 'product',
-            'categ_id': category.id,
-        })
-        account = self.env['account.account'].create({
-            'name': 'Account for category without account',
-            'code': 'X1111',
-            'user_type_id': self.env.ref('account.data_account_type_revenue').id,
-            'reconcile': True,
+        self.pos_config_usd.open_ui()
+        order, _ = self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': self.partner_jcb.id,
+                'pricelist_id': self.partner_jcb.property_product_pricelist.id,
+            },
+            'line_data': [
+                {'product_id': self.twenty_dollars_with_10_incl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': 20},
+            ],
         })
 
-        self.pos_config.journal_id.default_account_id = account.id
-        #create a new pos order with the product
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-        order = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'pricelist_id': self.partner1.property_product_pricelist.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': product.id,
-                'price_unit': 10,
-                'discount': 0.0,
-                'qty': 1,
-                'tax_ids': [],
-                'price_subtotal': 10,
-                'price_subtotal_incl': 10,
-            })],
-            'amount_total': 10,
-            'amount_tax': 0.0,
-            'amount_paid': 10,
-            'amount_return': 0.0,
-            'to_invoice': True
-        })
-        #create a payment
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
-        })
-        order_payment.with_context(**payment_context).check()
-        current_session.action_pos_session_closing_control()
-        self.assertEqual(current_session.move_id.line_ids[0].account_id.id, account.id)
+        order.with_user(pos_user).action_pos_order_invoice()
 
-    def test_tracked_product_with_owner(self):
-        # open pos session
-        self.pos_config.open_session_cb()
-        current_session = self.pos_config.current_session_id
-
-        # set up product iwith SN tracing and create two lots (1001, 1002)
-        self.stock_location = self.company_data['default_warehouse'].lot_stock_id
-        self.product2 = self.env['product.product'].create({
-            'name': 'Product A',
-            'type': 'product',
-            'tracking': 'serial',
-            'categ_id': self.env.ref('product.product_category_all').id,
-        })
-
-        lot1 = self.env['stock.production.lot'].create({
-            'name': '1001',
-            'product_id': self.product2.id,
-            'company_id': self.env.company.id,
-        })
-
-        self.env['stock.quant']._update_available_quantity(self.product2, self.stock_location, 1, lot_id=lot1, owner_id=self.partner1)
-
-
-        # create pos order with the two SN created before
-
-        order = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': current_session.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product2.id,
-                'price_unit': 6,
-                'discount': 0,
-                'qty': 1,
-                'tax_ids': [[6, False, []]],
-                'price_subtotal': 6,
-                'price_subtotal_incl': 6,
-                'pack_lot_ids': [
-                    [0, 0, {'lot_name': '1001'}],
-                ]
-            })],
-            'pricelist_id': self.pos_config.pricelist_id.id,
-            'amount_paid': 6.0,
-            'amount_total': 6.0,
-            'amount_tax': 0.0,
-            'amount_return': 0.0,
-            'to_invoice': False,
-            })
-
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
-        })
-        order_payment.with_context(**payment_context).check()
-        current_session.action_pos_session_closing_control()
-        self.assertEqual(current_session.picking_ids.move_line_ids.owner_id.id, self.partner1.id)
+        invoice = order.account_move
+        receivable_account = self.partner_jcb.property_account_receivable_id
+        invoice_receivable_lines = invoice.line_ids.filtered(lambda line: line.account_id == receivable_account)
+        self.assertTrue(all(invoice_receivable_lines.mapped('reconciled')))
+        self.assertEqual(invoice.amount_residual, 0)
 
     def test_order_refund_with_invoice(self):
         """This test make sure that credit notes of pos orders are correctly
            linked to the original invoice."""
-        self.pos_config.open_session_cb(check_coa=False)
-        current_session = self.pos_config.current_session_id
-
-        order_data = {'data':
-          {'amount_paid': 450,
-           'amount_tax': 0,
-           'amount_return': 0,
-           'amount_total': 450,
-           'creation_date': fields.Datetime.to_string(fields.Datetime.now()),
-           'fiscal_position_id': False,
-           'pricelist_id': self.pos_config.available_pricelist_ids[0].id,
-           'lines': [[0, 0, {
-               'discount': 0,
-               'pack_lot_ids': [],
-               'price_unit': 450.0,
-               'product_id': self.product3.id,
-               'price_subtotal': 450.0,
-               'price_subtotal_incl': 450.0,
-               'tax_ids': [[6, False, []]],
-               'qty': 1,
-           }]],
-           'name': 'Order 12345-123-1234',
-           'partner_id': self.partner1.id,
-           'pos_session_id': current_session.id,
-           'sequence_number': 2,
-           'statement_ids': [[0, 0, {
-               'amount': 450,
-               'name': fields.Datetime.now(),
-               'payment_method_id': self.cash_payment_method.id
-           }]],
-           'uid': '12345-123-1234',
-           'user_id': self.env.uid,
-           'to_invoice': True, }
-        }
-        order = self.PosOrder.create_from_ui([order_data])
-        order = self.PosOrder.browse(order[0]['id'])
-
-        refund_id = order.refund()['res_id']
-        refund = self.PosOrder.browse(refund_id)
-        context_payment = {"active_ids": refund.ids, "active_id": refund.id}
-        refund_payment = self.PosMakePayment.with_context(**context_payment).create({
-            'amount': refund.amount_total,
-            'payment_method_id': self.cash_payment_method.id
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': self.partner_adgu.id,
+                'to_invoice': True,
+            },
+            'line_data': [
+                {'product_id': self.twenty_dollars_with_15_incl.product_variant_id.id}
+            ],
+            'payment_data': [
+                {'payment_method_id': self.bank_payment_method.id, 'amount': 20}
+            ],
+            'refund_data': [
+                {'payment_method_id': self.bank_payment_method.id, 'amount': -20}
+            ]
         })
-        refund_payment.with_context(**context_payment).check()
-        refund.action_pos_order_invoice()
-        #get last invoice created
-        current_session.action_pos_session_closing_control()
+
+        current_session.close_session_from_ui()
         invoices = self.env['account.move'].search([('move_type', '=', 'out_invoice')], order='id desc', limit=1)
         credit_notes = self.env['account.move'].search([('move_type', '=', 'out_refund')], order='id desc', limit=1)
         self.assertEqual(credit_notes.ref, "Reversal of: "+invoices.name)
         self.assertEqual(credit_notes.reversed_entry_id.id, invoices.id)
 
-    def test_order_total_subtotal_account_line_values(self):
-        self.tax1 = self.env['account.tax'].create({
-            'name': 'Tax 1',
-            'amount': 10,
-            'amount_type': 'percent',
-            'type_tax_use': 'sale',
+    def test_backend_refund_of_invoiced_order_creates_credit_note(self):
+        """Paying the refund of an invoiced order from the backend must create
+        a credit note reversing the invoice, even if to_invoice was not set."""
+        order, _ = self.create_backend_pos_order({
+            'order_data': {'partner_id': self.partner_adgu.id},
+            'line_data': [
+                {'product_id': self.twenty_dollars_with_15_incl.product_variant_id.id}
+            ],
+            'payment_data': [
+                {'payment_method_id': self.bank_payment_method.id, 'amount': 20}
+            ],
         })
-        #create an account to be used as income account
-        self.account1 = self.env['account.account'].create({
-            'name': 'Account 1',
-            'code': 'AC1',
-            'user_type_id': self.env.ref('account.data_account_type_revenue').id,
-            'reconcile': True,
+        order.action_pos_order_invoice()
+
+        refund = self.env['pos.order'].browse(order.refund()['res_id'])
+        payment_context = {"active_ids": refund.ids, "active_id": refund.id}
+        self.env['pos.make.payment'].with_context(**payment_context).create({
+            'payment_method_id': self.bank_payment_method.id,
+        }).check()
+
+        self.assertEqual(refund.account_move.move_type, 'out_refund')
+        self.assertEqual(refund.account_move.reversed_entry_id, order.account_move)
+
+    def test_no_default_pricelist(self):
+        """Should not have default_pricelist if use_pricelist is false."""
+
+        pricelist = self.env['product.pricelist'].create({
+            'name': 'Test Pricelist',
+        })
+        self.pos_config_usd.write({
+            'pricelist_id': pricelist.id,
+            'use_pricelist': False,
+        })
+        self.pos_config_usd.open_ui()
+        loaded_data = self.pos_config_usd.current_session_id.load_data({'only_records': False})
+
+        self.assertFalse(loaded_data['pos.config']['records'][0]['pricelist_id'], False)
+
+    def test_refund_rounding_backend(self):
+        self.account_cash_rounding_up.rounding = 5.0
+        self.pos_config_usd.write({
+            'rounding_method': self.account_cash_rounding_up.id,
+            'cash_rounding': True,
+            'only_round_cash_method': True,
+        })
+        _, refund = self.create_backend_pos_order({
+            'line_data': [
+                {'product_id': self.twenty_dollars_with_15_excl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': 23.0}
+            ],
+            'refund_data': [
+                {'payment_method_id': self.cash_payment_method.id}
+            ]
         })
 
-        self.product1 = self.env['product.product'].create({
-            'name': 'Product A',
-            'type': 'product',
-            'taxes_id': [(6, 0, self.tax1.ids)],
-            'categ_id': self.env.ref('product.product_category_all').id,
-            'property_account_income_id': self.account1.id,
+        current_session = self.pos_config_usd.current_session_id
+        current_session.close_session_from_ui()
+        refund_payment = refund.payment_ids[0]
+        self.assertEqual(refund_payment.amount, -25.0)
+        self.assertEqual(refund.amount_total, -23.00)
+        self.assertEqual(refund.amount_paid, -25.0)
+        self.assertEqual(current_session.state, 'closed')
+
+    def test_pos_branch_payment_method_config(self):
+        """ This test checks that we don't set a config on a payment
+        method that have different companies.
+        """
+        branch = self.env['res.company'].create({
+            'name': 'Sub Company',
+            'parent_id': self.env.company.id,
+            'chart_template': self.env.company.chart_template,
+            'country_id': self.env.company.country_id.id,
         })
-        self.product2 = self.env['product.product'].create({
-            'name': 'Product B',
-            'type': 'product',
-            'taxes_id': [(6, 0, self.tax1.ids)],
-            'categ_id': self.env.ref('product.product_category_all').id,
-            'property_account_income_id': self.account1.id,
+        self.env.cr.precommit.run()
+        self.env.user.group_ids += self.env.ref('point_of_sale.group_pos_manager')
+        bank_payment_method = self.bank_payment_method.copy()
+        sub_pos_config = self.env['pos.config'].with_company(branch).create({
+            'name': 'Main',
+            'journal_id': self.company_data['default_journal_sale'].id,
         })
-        self.pos_config.open_session_cb(check_coa=False)
-        #create an order with product1
-        order = self.PosOrder.create({
-            'company_id': self.env.company.id,
-            'session_id': self.pos_config.current_session_id.id,
-            'partner_id': self.partner1.id,
-            'lines': [(0, 0, {
-                'name': "OL/0001",
-                'product_id': self.product1.id,
-                'price_unit': 100,
+
+        with self.assertRaises(ValidationError, msg="The points of sale for the payment method Bank must belong to its company."):
+            bank_payment_method.write({"config_ids": sub_pos_config.ids})
+
+    def test_pos_creation_in_branch(self):
+        branch = self.env['res.company'].create({
+            'name': 'Branch 1',
+            'parent_id': self.env.company.id,
+            'chart_template': self.env.company.chart_template,
+        })
+
+        self.env["pos.config"].with_company(branch).create({
+            "name": "Branch Point of Sale"
+        })
+
+    def test_change_with_card_only(self):
+        """Test that the change is not skipped if order was overpaid only with card"""
+        self.pos_config_usd.open_ui()
+        pos_session = self.pos_config_usd.current_session_id
+        cash_payment_method = pos_session.payment_method_ids.filtered(
+            lambda pm: pm.type == 'cash',
+        )[:1]
+        product_order = {
+            'amount_paid': 500,
+            'amount_return': -50,
+            'amount_tax': 0,
+            'amount_total': 450,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            'lines': [Command.create({
                 'discount': 0,
+                'id': 42,
+                'price_unit': 450.0,
+                'product_id': self.product.id,
+                'price_subtotal': 450.0,
+                'price_subtotal_incl': 450.0,
+                'tax_ids': [[6, False, []]],
                 'qty': 1,
-                'tax_ids': [[6, False, [self.tax1.id]]],
-                'price_subtotal': 100,
-                'price_subtotal_incl': 110,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product2.id,
-                'price_unit': 100,
-                'discount': 0,
-                'qty': 1,
-                'tax_ids': [[6, False, [self.tax1.id]]],
-                'price_subtotal': 100,
-                'price_subtotal_incl': 110,
             })],
-            'pricelist_id': self.pos_config.pricelist_id.id,
-            'amount_paid': 220.0,
-            'amount_total': 220.0,
-            'amount_tax': 20.0,
-            'amount_return': 0.0,
-            'to_invoice': False,
-            })
-        #make payment
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
-        })
-        order_payment.with_context(**payment_context).check()
-        session_id = self.pos_config.current_session_id
-        self.pos_config.current_session_id.action_pos_session_closing_control()
-        #get journal entries created
-        aml = self.env['pos.session'].browse(session_id.id).move_id.line_ids.filtered(lambda x: x.account_id == self.account1 and x.tax_ids == self.tax1)
-        self.assertEqual(aml.price_total, 220)
-        self.assertEqual(aml.price_subtotal, 200)
+            'name': 'Order 12346-123-1234',
+            'partner_id': self.partner.id,
+            'session_id': pos_session.id,
+            'sequence_number': 2,
+            'payment_ids': [Command.create({
+                'amount': 500,
+                'name': fields.Datetime.now(),
+                'payment_method_id': self.bank_payment_method.id
+            })],
+            'uuid': '12346-123-1234',
+            'user_id': self.env.uid,
+            'to_invoice': True
+        }
+        pos_order_id = self.env['pos.order'].sync_from_ui([product_order])['pos.order'][0]['id']
+        pos_order = self.env['pos.order'].search([('id', '=', pos_order_id)])
+        payments = pos_order.payment_ids
+        self.assertRecordValues(payments.sorted(), [
+            {'amount': -50.0, 'payment_method_id': cash_payment_method.id, 'is_change': True},
+            {'amount': 500.0, 'payment_method_id': self.bank_payment_method.id, 'is_change': False},
+        ])
+        order_account_move = pos_order.account_move
+        self.assertEqual(order_account_move.amount_total, pos_order.amount_total)
 
-    def test_multi_exp_account_real_time(self):
+        payment_term = order_account_move.line_ids.filtered(
+            lambda line: line.display_type == 'payment_term',
+        )
+        payment_amount = payment_term.mapped('amount_currency')
+        self.assertEqual(len(payment_term), 2)
+        self.assertEqual(payment_amount, [500.0, -50.0])
 
-        #Create a real time valuation product category
-        self.real_time_categ = self.env['product.category'].create({
-            'name': 'test category',
-            'parent_id': False,
-            'property_cost_method': 'fifo',
-            'property_valuation': 'real_time',
+    def test_paid_order_synced_twice_no_duplicate_change(self):
+        """A paid order that reaches the server twice (e.g. a retried/duplicated
+        sync) must not re-create the server-side change payment, nor duplicate its
+        lines or regular payments."""
+        self.pos_config_usd.open_ui()
+        pos_session = self.pos_config_usd.current_session_id
+        cash_payment_method = self.pos_config_usd._get_cash_payment_method()
+        order_data = {
+            'amount_paid': 500,
+            'amount_return': -50,
+            'amount_tax': 0,
+            'amount_total': 450,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            'lines': [[0, 0, {
+                'discount': 0,
+                'id': 42,
+                'price_unit': 450.0,
+                'product_id': self.product.id,
+                'price_subtotal': 450.0,
+                'price_subtotal_incl': 450.0,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+                'uuid': 'line-12346-123-1234',
+            }]],
+            'name': 'Order 12346-123-1234',
+            'partner_id': self.partner.id,
+            'session_id': pos_session.id,
+            'payment_ids': [[0, 0, {
+                'amount': 500,
+                'name': fields.Datetime.to_string(fields.Datetime.now()),
+                'payment_method_id': self.bank_payment_method.id,
+                'uuid': 'pay-bank-12346-123-1234',
+            }]],
+            'uuid': '12346-123-1234',
+            'user_id': self.env.uid,
+        }
+
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(order_data)])
+        order = self.env['pos.order'].search([('uuid', '=', '12346-123-1234')])
+        self.assertEqual(order.state, 'paid')
+        self.assertRecordValues(order.payment_ids.sorted(), [
+            {'amount': -50.0, 'payment_method_id': cash_payment_method.id, 'is_change': True},
+            {'amount': 500.0, 'payment_method_id': self.bank_payment_method.id, 'is_change': False},
+        ])
+
+        # Re-sync the exact same paid order (duplicate / retried sync).
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(order_data)])
+        self.assertEqual(len(order.lines), 1, "Re-syncing must not duplicate the order lines.")
+        self.assertRecordValues(order.payment_ids.sorted(), [
+            {'amount': -50.0, 'payment_method_id': cash_payment_method.id, 'is_change': True},
+            {'amount': 500.0, 'payment_method_id': self.bank_payment_method.id, 'is_change': False},
+        ])
+
+    def test_paid_order_resync_replays_payment_deletion(self):
+        """Editing the payments of an already paid order and syncing it twice must
+        be idempotent: replaying a delete command for a payment that the first sync
+        already removed must not raise MissingError nor duplicate the new payment."""
+        self.pos_config_usd.open_ui()
+        pos_session = self.pos_config_usd.current_session_id
+        order_data = {
+            'amount_paid': 450,
+            'amount_return': 0,
+            'amount_tax': 0,
+            'amount_total': 450,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            'lines': [[0, 0, {
+                'discount': 0,
+                'id': 43,
+                'price_unit': 450.0,
+                'product_id': self.product.id,
+                'price_subtotal': 450.0,
+                'price_subtotal_incl': 450.0,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+                'uuid': 'line-22346-123-1234',
+            }]],
+            'name': 'Order 22346-123-1234',
+            'partner_id': self.partner.id,
+            'session_id': pos_session.id,
+            'payment_ids': [[0, 0, {
+                'amount': 450,
+                'name': fields.Datetime.to_string(fields.Datetime.now()),
+                'payment_method_id': self.cash_payment_method.id,
+                'uuid': 'pay-cash-22346-123-1234',
+            }]],
+            'uuid': '22346-123-1234',
+            'user_id': self.env.uid,
+        }
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(order_data)])
+        order = self.env['pos.order'].search([('uuid', '=', '22346-123-1234')])
+        cash_payment = order.payment_ids
+        self.assertEqual(len(cash_payment), 1)
+
+        # The cashier removes the cash payment and pays with the bank instead.
+        edit_data = copy.deepcopy(order_data)
+        edit_data['payment_ids'] = [
+            [2, cash_payment.id],
+            [0, 0, {
+                'amount': 450,
+                'name': fields.Datetime.to_string(fields.Datetime.now()),
+                'payment_method_id': self.bank_payment_method.id,
+                'uuid': 'pay-bank-22346-123-1234',
+            }],
+        ]
+
+        # First edit-sync applies the change.
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(edit_data)])
+        self.assertFalse(cash_payment.exists(), "The cash payment should have been removed.")
+        self.assertRecordValues(order.payment_ids, [
+            {'amount': 450.0, 'payment_method_id': self.bank_payment_method.id},
+        ])
+
+        # The same edit synced again replays the now stale [2, id] delete command:
+        # it must be skipped silently instead of raising MissingError.
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(edit_data)])
+        self.assertRecordValues(order.payment_ids, [
+            {'amount': 450.0, 'payment_method_id': self.bank_payment_method.id},
+        ])
+
+    def _get_customer_account_draft_order_data(self, uuid):
+        self.pos_config_usd.open_ui()
+        return {
+            'amount_paid': 0,
+            'amount_return': 0,
+            'amount_tax': 0,
+            'amount_total': 450,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            'lines': [[0, 0, {
+                'discount': 0,
+                'price_unit': 450.0,
+                'product_id': self.product.id,
+                'price_subtotal': 450.0,
+                'price_subtotal_incl': 450.0,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+                'uuid': f'line-{uuid}',
+            }]],
+            'name': f'Order {uuid}',
+            'partner_id': False,
+            'session_id': self.pos_config_usd.current_session_id.id,
+            'state': 'draft',
+            'uuid': uuid,
+            'user_id': self.env.uid,
+        }
+
+    def _get_customer_account_paid_order_data(self, draft_data, partner_id):
+        paid_data = copy.deepcopy(draft_data)
+        paid_data.update({
+            'amount_paid': 450,
+            'lines': [],
+            'partner_id': partner_id,
+            'state': 'paid',
+            'payment_ids': [[0, 0, {
+                'amount': 450,
+                'name': fields.Datetime.to_string(fields.Datetime.now()),
+                'payment_method_id': self.credit_payment_method.id,
+                'uuid': f"pay-{draft_data['uuid']}",
+            }]],
+        })
+        return paid_data
+
+    def test_pay_synced_draft_order_with_customer_account(self):
+        """A draft order already synced without customer (e.g. a restaurant table
+        order) can be paid with a customer account once the customer is set."""
+        draft_data = self._get_customer_account_draft_order_data('32346-123-1234')
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(draft_data)])
+        order = self.env['pos.order'].search([('uuid', '=', '32346-123-1234')])
+        self.assertFalse(order.partner_id)
+
+        paid_data = self._get_customer_account_paid_order_data(draft_data, self.partner.id)
+        self.env['pos.order'].sync_from_ui([paid_data])
+        self.assertRecordValues(order, [{'state': 'paid', 'partner_id': self.partner.id}])
+        self.assertRecordValues(order.payment_ids, [
+            {'amount': 450.0, 'payment_method_id': self.credit_payment_method.id, 'partner_id': self.partner.id},
+        ])
+
+    def test_pay_synced_draft_order_with_customer_account_without_customer(self):
+        draft_data = self._get_customer_account_draft_order_data('42346-123-1234')
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(draft_data)])
+
+        paid_data = self._get_customer_account_paid_order_data(draft_data, False)
+        with self.assertRaisesRegex(ValidationError, "A customer must be set on the order to pay with a customer account."):
+            self.env['pos.order'].sync_from_ui([paid_data])
+
+    def test_invoiced_order_resync_does_not_edit_payments(self):
+        """Invoicing a POS order sets its `account_move` but leaves it in the
+        'paid' state, so a retried or duplicated sync still reaches
+        `process_saved_payments`. Replaying the client commands then rewrites the
+        payments of an order that is already posted, which
+        `pos.payment._check_amount` forbids. Re-syncing an invoiced order must be
+        a no-op instead of raising.
+        """
+        self.pos_config_usd.open_ui()
+        pos_session = self.pos_config_usd.current_session_id
+        order_data = {
+            'amount_paid': 450,
+            'amount_return': 0,
+            'amount_tax': 0,
+            'amount_total': 450,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            'lines': [[0, 0, {
+                'discount': 0,
+                'id': 44,
+                'price_unit': 450.0,
+                'product_id': self.product.id,
+                'price_subtotal': 450.0,
+                'price_subtotal_incl': 450.0,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+                'uuid': 'line-52346-123-1234',
+            }]],
+            'name': 'Order 52346-123-1234',
+            'partner_id': self.partner.id,
+            'session_id': pos_session.id,
+            'payment_ids': [[0, 0, {
+                'amount': 450,
+                'name': fields.Datetime.to_string(fields.Datetime.now()),
+                'payment_method_id': self.bank_payment_method.id,
+                'uuid': 'pay-bank-52346-123-1234',
+            }]],
+            'to_invoice': True,
+            'uuid': '52346-123-1234',
+            'user_id': self.env.uid,
+        }
+
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(order_data)])
+        order = self.env['pos.order'].search([('uuid', '=', '52346-123-1234')])
+        invoice = order.account_move
+        self.assertTrue(invoice, "The order should have been invoiced.")
+        # Invoicing leaves the order in 'paid': the re-sync guard of
+        # `sync_from_ui` cannot tell an invoiced order apart by `state` alone.
+        self.assertEqual(order.state, 'paid')
+        self.assertEqual(order.nb_print, 0)
+        payment = order.payment_ids
+        self.assertEqual(len(payment), 1)
+
+        # The exact same invoiced order reaches the server again, replaying the
+        # create commands of its line and its payment.
+        self.env['pos.order'].sync_from_ui([copy.deepcopy(order_data)])
+
+        self.assertEqual(order.account_move, invoice, "Re-syncing must not create a second invoice.")
+        self.assertEqual(len(order.lines), 1, "Re-syncing must not duplicate the order lines.")
+        self.assertRecordValues(order.payment_ids, [
+            {'id': payment.id, 'amount': 450.0, 'payment_method_id': self.bank_payment_method.id, 'is_change': False},
+        ])
+
+    def _get_sync_order_data(self, uuid, state, lines, payments, amount_total, amount_paid=0, amount_return=0):
+        return {
+            'amount_paid': amount_paid,
+            'amount_return': amount_return,
+            'amount_tax': 0,
+            'amount_total': amount_total,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            'lines': [[0, 0, {
+                'price_unit': price,
+                'product_id': self.product.id,
+                'price_subtotal': price,
+                'price_subtotal_incl': price,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+                'discount': 0,
+                'uuid': line_uuid,
+            }] for line_uuid, price in lines],
+            'name': f'Order {uuid}',
+            'session_id': self.pos_config_usd.current_session_id.id,
+            'payment_ids': [[0, 0, {
+                'amount': amount,
+                'name': fields.Datetime.to_string(fields.Datetime.now()),
+                'payment_method_id': self.cash_payment_method.id,
+                'uuid': payment_uuid,
+            }] for payment_uuid, amount in payments],
+            'uuid': uuid,
+            'user_id': self.env.uid,
+            'state': state,
+        }
+
+    def test_paid_order_with_lines_added_by_another_device(self):
+        """A device pays an order (synced as draft) while another device added a line to it:
+        the payment is kept but the order stays draft until the difference is settled."""
+        self.pos_config_usd.open_ui()
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-1', 'draft', [('sync-1-l1', 450)], [], 450)])
+        # Another device adds a line
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-1', 'draft', [('sync-1-l2', 50)], [], 500)])
+        # The first device pays what it saw, without knowing the new line
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-1', 'paid', [], [('sync-1-p1', 450)], 450, 450)])
+        order = self.env['pos.order'].search([('uuid', '=', 'sync-1')])
+        self.assertEqual(order.state, 'draft')
+        self.assertEqual(len(order.lines), 2)
+        self.assertEqual(order.payment_ids.mapped('amount'), [450])
+        self.assertTrue(
+            order.message_ids.filtered(lambda m: 'changed on another device' in m.body),
+            "The chatter should explain why the paid order stays draft",
+        )
+
+        # The device loaded the new line but still paid the old amount
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-1', 'paid', [], [], 500, 450)])
+        self.assertEqual(order.state, 'draft')
+
+    def test_paid_order_with_change_synced_as_draft_before(self):
+        """An order synced as draft then paid in cash with change must be paid."""
+        self.pos_config_usd.open_ui()
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-2', 'draft', [('sync-2-l1', 450)], [], 450)])
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-2', 'paid', [], [('sync-2-p1', 500)], 450, 500, -50)])
+        order = self.env['pos.order'].search([('uuid', '=', 'sync-2')])
+        self.assertEqual(order.state, 'paid')
+        self.assertEqual(sorted(order.payment_ids.mapped('amount')), [-50, 500])
+
+    def test_paid_order_with_cash_rounding_synced_as_draft_before(self):
+        """An order synced as draft then paid in cash with a rounded amount must be paid."""
+        self.pos_config_usd.write({
+            'rounding_method': self.account_cash_rounding_half.id,
+            'cash_rounding': True,
+            'only_round_cash_method': True,
+        })
+        self.pos_config_usd.open_ui()
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-3', 'draft', [('sync-3-l1', 10.02)], [], 10.02)])
+        self.env['pos.order'].sync_from_ui([self._get_sync_order_data('sync-3', 'paid', [], [('sync-3-p1', 10.00)], 10.02, 10.00)])
+        order = self.env['pos.order'].search([('uuid', '=', 'sync-3')])
+        self.assertEqual(order.state, 'paid')
+
+    def test_refund_qty_refund_cancel(self):
+        """
+        Test the refunded qty of an order, when the refund order has been cancelled
+        """
+
+        product1 = self.env['product.product'].create({
+            'name': 'Test Product',
+            'lst_price': 100,
+            'type': 'consu',
         })
 
-        #Create 2 accounts to be used for each product
-        self.account1 = self.env['account.account'].create({
-            'name': 'Account 1',
-            'code': 'AC1',
-            'user_type_id': self.env.ref('account.data_account_type_revenue').id,
-            'reconcile': True,
-        })
-        self.account2 = self.env['account.account'].create({
-            'name': 'Account 1',
-            'code': 'AC2',
-            'user_type_id': self.env.ref('account.data_account_type_revenue').id,
-            'reconcile': True,
-        })
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
 
-        self.product_a = self.env['product.product'].create({
-            'name': 'Product A',
-            'type': 'product',
-            'categ_id': self.real_time_categ.id,
-            'property_account_expense_id': self.account1.id,
-            'property_account_income_id': self.account1.id,
-        })
-        self.product_b = self.env['product.product'].create({
-            'name': 'Product B',
-            'type': 'product',
-            'categ_id': self.real_time_categ.id,
-            'property_account_expense_id': self.account2.id,
-            'property_account_income_id': self.account2.id,
-        })
+        pos_order_data = {
+            'amount_paid': 100,
+            'amount_return': 0,
+            'amount_tax': 0,
+            'amount_total': 100,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'lines': [(0, 0, {
+                'discount': 0,
+                'price_unit': 100.0,
+                'product_id': product1.id,
+                'price_subtotal': 100.0,
+                'price_subtotal_incl': 100.0,
+                'qty': 1,
+                'tax_ids': []
+            })],
+            'name': 'Order 12345-123-1234',
+            'partner_id': False,
+            'session_id': current_session.id,
+            'sequence_number': 2,
+            'payment_ids': [(0, 0, {
+                'amount': 100,
+                'name': fields.Datetime.now(),
+                'payment_method_id': self.cash_payment_method.id
+            })],
+            'uuid': '12345-123-1234',
+            'user_id': self.env.uid
+        }
 
-        #Create an order with the 2 products
-        self.pos_config.open_session_cb(check_coa=False)
-        order = self.PosOrder.create({
+        self.env['pos.order'].sync_from_ui([pos_order_data])
+        order = current_session.order_ids[0]
+        refund_action = order.refund()
+        refund = self.env['pos.order'].browse(refund_action['res_id'])
+        self.assertEqual(order.lines[0].refunded_qty, 1)
+        refund.cancel_order_from_pos()
+        self.assertEqual(order.lines[0].refunded_qty, 0)
+
+    def test_cancel_order_with_past_preset(self):
+        # Test that cancelling an order with a past preset does not raise an error and does cancel the order.
+        preset_takeaway = self.env['pos.preset'].create({
+            'name': 'Takeaway',
+        })
+        self.pos_config_usd.write({
+            'use_presets': True,
+            'default_preset_id': preset_takeaway.id,
+            'available_preset_ids': [(6, 0, [preset_takeaway.id])],
+        })
+        resource_calendar = self.env['resource.calendar'].create({
+            'name': 'Takeaway',
+            'attendance_ids': [(0, 0, {
+                'dayofweek': str(day),
+                'hour_from': 0,
+                'hour_to': 24,
+            }) for day in range(7)],
+        })
+        preset_takeaway.write({
+            'use_timing': True,
+            'resource_calendar_id': resource_calendar
+        })
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+
+        order = self.env['pos.order'].create({
             'company_id': self.env.company.id,
-            'session_id': self.pos_config.current_session_id.id,
-            'partner_id': self.partner1.id,
+            'session_id': current_session.id,
+            'partner_id': False,
             'lines': [(0, 0, {
                 'name': "OL/0001",
-                'product_id': self.product_a.id,
-                'price_unit': 100,
+                'product_id': self.env['product.product'].search([('available_in_pos', '=', True)], limit=1).id,
+                'price_unit': 49.99,
                 'discount': 0,
                 'qty': 1,
                 'tax_ids': [],
-                'price_subtotal': 100,
-                'price_subtotal_incl': 100,
-            }), (0, 0, {
-                'name': "OL/0002",
-                'product_id': self.product_b.id,
-                'price_unit': 100,
-                'discount': 0,
-                'qty': 1,
-                'tax_ids': [],
-                'price_subtotal': 100,
-                'price_subtotal_incl': 100,
+                'price_subtotal': 49.99,
+                'price_subtotal_incl': 49.99,
             })],
-            'pricelist_id': self.pos_config.pricelist_id.id,
-            'amount_paid': 200.0,
-            'amount_total': 200.0,
+            'pricelist_id': False,
+            'amount_paid': 49.99,
+            'amount_total': 49.99,
             'amount_tax': 0.0,
             'amount_return': 0.0,
             'to_invoice': False,
-            'to_ship': True,
-            })
-        #make payment
-        payment_context = {"active_ids": order.ids, "active_id": order.id}
-        order_payment = self.PosMakePayment.with_context(**payment_context).create({
-            'amount': order.amount_total,
-            'payment_method_id': self.cash_payment_method.id
+            'preset_id': preset_takeaway.id,
+            'preset_time': fields.Datetime.to_string(fields.Datetime.now() + timedelta(days=-2)),
         })
-        order_payment.with_context(**payment_context).check()
-        self.pos_config.current_session_id.action_pos_session_closing_control()
-        order.picking_ids._action_done()
+        order.cancel_order_from_pos()
+        self.assertEqual(order.state, 'cancel')
 
-        moves = self.env['account.move'].search([('ref', '=', f'pos_order_{order.id}')])
-        self.assertEqual(len(moves), 2)
+    def _create_and_invoice_order(self):
+        current_session = self.pos_config_usd.current_session_id
+        order = self.env["pos.order"].create({
+            "company_id": self.env.company.id,
+            "session_id": current_session.id,
+            "partner_id": self.partner.id,
+            "lines": [[0, 0, {
+                "name": "OL/0001",
+                "product_id": self.product_a.id,
+                "price_unit": 10,
+                "qty": 1,
+                "price_subtotal": 10,
+                "price_subtotal_incl": 10,
+                "total_cost": 10,
+            }]],
+            "amount_paid": 10,
+            "amount_total": 10,
+            "amount_tax": 0,
+            "amount_return": 0,
+            "to_invoice": True,
+        })
+        ctx = {"active_ids": [order.id], "active_id": order.id}
+        self.env["pos.make.payment"].with_context(ctx).create({
+            "amount": 10,
+            "payment_method_id": self.cash_payment_method.id,
+        }).with_context(ctx).check()
+        res = order.action_pos_order_invoice()
+        return self.env["account.move"].browse(res["res_id"])
+
+    def test_pos_order_partner_bank_id(self):
+        self.pos_config_usd.open_ui()
+        # Case 1: journal bank allows out payment
+        allowed_bank = self.env["res.partner.bank"].create({
+            "account_number": "FR7612345678901234567890123",
+            "partner_id": self.company.partner_id.id,
+            "bank_name": "Test Bank",
+            "allow_out_payment": True,
+        })
+        self.cash_payment_method.journal_id.bank_account_id = allowed_bank
+        invoice = self._create_and_invoice_order()
+        self.assertEqual(
+            invoice.partner_bank_id,
+            allowed_bank,
+            "Invoice should use journal bank account when allowed."
+        )
+
+        # Case 2: journal bank not allowed + no company fallback
+        self.pos_config_usd.open_ui()
+        blocked_bank = self.env["res.partner.bank"].create({
+            "account_number": "FR7612345678901234567890124",
+            "partner_id": self.company.partner_id.id,
+            "bank_name": "Test Bank",
+        })
+        self.cash_payment_method.journal_id.bank_account_id = blocked_bank
+        invoice = self._create_and_invoice_order()
+        self.assertNotEqual(
+            invoice.partner_bank_id.id,
+            blocked_bank.id,
+            "Invoice should not use journal bank account when not allowed."
+        )
+
+    def test_invoice_rounding_overpaid_backend(self):
+        rouding_method = self.env['account.cash.rounding'].create({
+            'name': 'Rounding up',
+            'rounding': 0.05,
+            'rounding_method': 'UP',
+            'profit_account_id': self.company_data['default_account_revenue'].id,
+            'loss_account_id': self.company_data['default_account_expense'].id,
+        })
+
+        self.product_a.write({
+            'name': 'Product Test',
+            'list_price': 149.99,
+            'taxes_id': False,
+        })
+
+        self.pos_config_usd.write({
+            'rounding_method': rouding_method.id,
+            'cash_rounding': True,
+            'only_round_cash_method': True,
+        })
+
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+
+        pos_order_data = {
+            'amount_paid': 150,  # Should correspond to the total paid in payment_ids
+            'amount_tax': 0,
+            'amount_return': 0,  # Is computed by sync_from_ui
+            'amount_total': 149.99,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'fiscal_position_id': False,
+            'lines': [[0, 0, {
+                'discount': 0,
+                'price_unit': 149.99,
+                'product_id': self.product_a.id,
+                'price_subtotal': 149.99,
+                'price_subtotal_incl': 149.99,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+            }]],
+            'name': 'Order 12345-123-1234',
+            'partner_id': self.partner.id,
+            'session_id': current_session.id,
+            'sequence_number': 2,
+            'payment_ids': [[0, 0, {
+                'amount': 100,
+                'name': fields.Datetime.now(),
+                'payment_method_id': self.cash_payment_method.id
+            }], [0, 0, {
+                'amount': 50,
+                'name': fields.Datetime.now(),
+                'payment_method_id': self.bank_payment_method.id
+            }]],
+            'uuid': '12345-123-1234',
+            'user_id': self.env.uid,
+            'to_invoice': False,
+        }
+        self.env['pos.order'].sync_from_ui([pos_order_data])
+
+        closing_data = current_session.get_closing_control_data()
+        cash_details = closing_data['default_cash_details']
+        expected_cashbox_amount = cash_details['payment_amount']
+        current_session.close_session_from_ui({
+            self.cash_payment_method.id: expected_cashbox_amount,
+        })
+
+        pos_order = self.env['pos.order'].search([])
+        pos_order.action_pos_order_invoice()
+        self.assertEqual(pos_order.state, 'done')
+
+    def test_search_order_ids(self):
+        """ Test if the orders from other configs are excluded in search_order_ids """
+        other_pos_config = self.env['pos.config'].create({
+            'name': 'Other POS',
+        })
+        self.pos_config_usd.open_ui()
+        other_pos_config.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        other_session = other_pos_config.current_session_id
+
+        paid_order_1, paid_order_2 = self.env['pos.order'].create([{
+            'company_id': self.env.company.id,
+            'session_id': session_id,
+            'partner_id': self.partner.id,
+            'lines': [
+                Command.create({
+                    'product_id': self.product_a.id,
+                    'qty': 1,
+                    'price_subtotal': 134.38,
+                    'price_subtotal_incl': 134.38,
+                }),
+            ],
+            'amount_tax': 0.0,
+            'amount_total': 134.38,
+            'amount_paid': 134.38,
+            'amount_return': 0.0,
+            'state': 'paid',
+        } for session_id in (current_session.id, other_session.id)])
+
+        cancelled_order = self.env['pos.order'].create({
+            'company_id': self.env.company.id,
+            'session_id': other_session.id,
+            'partner_id': self.partner.id,
+            'lines': [
+                Command.create({
+                    'product_id': self.product_a.id,
+                    'qty': 1,
+                    'price_subtotal': 134.38,
+                    'price_subtotal_incl': 134.38,
+                }),
+            ],
+            'amount_tax': 0.0,
+            'amount_total': 134.38,
+            'amount_paid': 0.0,
+            'amount_return': 0.0,
+            'state': 'cancel',
+        })
+
+        # paid filter: excludes other config and cancelled orders
+        order_ids = [oi[0] for oi in self.env['pos.order'].search_order_ids(other_pos_config.id, [], 80, 0, state_filter='paid')['ordersInfo']]
+        self.assertNotIn(paid_order_1.id, order_ids)
+        self.assertIn(paid_order_2.id, order_ids)
+        self.assertNotIn(cancelled_order.id, order_ids)
+
+        order_ids = [oi[0] for oi in self.env['pos.order'].search_order_ids(other_pos_config.id, [('partner_id.complete_name', 'ilike', self.partner.complete_name)], 80, 0, state_filter='paid')['ordersInfo']]
+        self.assertNotIn(paid_order_1.id, order_ids)
+        self.assertIn(paid_order_2.id, order_ids)
+        self.assertNotIn(cancelled_order.id, order_ids)
+
+        # cancelled filter: excludes other config and paid orders
+        order_ids = [oi[0] for oi in self.env['pos.order'].search_order_ids(other_pos_config.id, [], 80, 0, state_filter='cancelled')['ordersInfo']]
+        self.assertNotIn(paid_order_1.id, order_ids)
+        self.assertNotIn(paid_order_2.id, order_ids)
+        self.assertIn(cancelled_order.id, order_ids)
+
+    def test_open_ui_missing_country(self):
+        """ Test that a POS can not be opened if it has no country """
+        self.pos_config_usd.company_id.account_fiscal_country_id = False
+        with self.assertRaises(ValidationError, msg="The company must have a fiscal country set."):
+            self.pos_config_usd.open_ui()
+
+    def test_branch_company_access_cost_currency_id(self):
+        branch = self.env['res.company'].create({
+            'name': 'Branch 1',
+            'parent_id': self.env.company.id,
+            'chart_template': self.env.company.chart_template,
+            'country_id': self.env.company.country_id.id,
+        })
+        user = self.env['res.users'].create({
+            'name': 'Branch user',
+            'login': 'branch_user',
+            'email': 'branch@yourcompany.com',
+            'group_ids': [(6, 0, [self.ref('base.group_user'), self.ref('point_of_sale.group_pos_user')])],
+            'company_ids': [(4, branch.id)],
+            'company_id': branch.id,
+        })
+        product = self.env['product.product'].create({
+            'name': 'Product A',
+            'is_storable': True,
+            'company_id': self.env.company.id,
+        })
+        config = self.env['pos.config'].with_company(branch).create({
+            'name': 'Main',
+            'company_id': branch.id,
+        })
+        config.payment_method_ids.filtered(lambda pm: pm.type == 'cash').unlink()
+
+        config.open_ui()
+        current_session = config.current_session_id
+
+        order = self.env['pos.order'].with_user(user).with_company(branch).create({
+            'session_id': current_session.id,
+            'partner_id': self.partner.id,
+            'company_id': branch.id,
+            'lines': [(0, 0, {
+                'name': "OL/0001",
+                'product_id': product.id,
+                'price_unit': 6,
+                'discount': 0,
+                'qty': 1,
+                'tax_ids': [[6, False, []]],
+                'price_subtotal': 6,
+                'price_subtotal_incl': 6,
+            })],
+            'amount_paid': 6.0,
+            'amount_total': 6.0,
+            'amount_tax': 0.0,
+            'amount_return': 0.0,
+            'to_invoice': False,
+        })
+
+        order_line = order.lines[0]
+        self.env.invalidate_all()
+        order_line.with_user(user).with_company(branch)._compute_total_cost()
+
+    def test_delete_res_partner_linked_to_pos_order(self):
+        """ Test that a partner linked to a pos order cannot be deleted. """
+        partner = self.env['res.partner'].create({
+            'name': 'Partner test',
+        })
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+
+        self.env['pos.order'].create({
+            'company_id': self.env.company.id,
+            'session_id': current_session.id,
+            'partner_id': partner.id,
+            'lines': [(0, 0, {
+                'name': "OL/0001",
+                'product_id': self.product.id,
+                'price_unit': 450,
+                'discount': 0,
+                'qty': 1,
+                'tax_ids': [[6, False, []]],
+                'price_subtotal': 450,
+                'price_subtotal_incl': 450,
+            })],
+            'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            'amount_paid': 450.0,
+            'amount_total': 450.0,
+            'amount_tax': 0.0,
+            'amount_return': 0.0,
+            'to_invoice': False,
+        })
+
+        with self.assertRaises(ValidationError, msg='You cannot delete a customer that has point of sales orders. You can archive it instead.'):
+            partner.unlink()
+
+    def test_draft_orders_products_loading(self):
+        """ Test that products are correctly loaded when limited product loading is enabled and there are draft orders. """
+        self.env['ir.config_parameter'].sudo().set_int('point_of_sale.limited_product_count', 1)
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        self.env['pos.order'].create([{
+            'company_id': self.env.company.id,
+            'session_id': current_session.id,
+            'partner_id': self.partner.id,
+            'lines': [
+                Command.create({
+                    'product_id': product.id,
+                    'qty': 1,
+                    'price_subtotal': 1,
+                    'price_subtotal_incl': 1,
+                }),
+            ],
+            'amount_tax': 0.0,
+            'amount_total': 1,
+            'amount_paid': 1,
+            'amount_return': 0.0,
+            'state': 'draft',
+        } for product in (self.product_a, self.product_b)])
+
+        data = current_session.with_context(pos_limited_loading=True).load_data({'only_records': True})
+        loaded_product_ids = [p['id'] for p in data['product.product']]
+        self.assertIn(self.product_a.id, loaded_product_ids)
+        self.assertIn(self.product_b.id, loaded_product_ids)
+
+    def test_filter_local_data_no_errors(self):
+        new_company = self.env['res.company'].create({
+            'name': 'New Company',
+            'country_id': self.env.company.country_id.id,
+            'currency_id': self.env.company.currency_id.id,
+        })
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        product = self.env['product.product'].create({
+            'name': 'Product A',
+            'is_storable': True,
+            'available_in_pos': True,
+            'lst_price': 200.0,
+            'company_id': new_company.id,
+        })
+        self.env.transaction.clear()
+        data = current_session.with_context(allowed_company_ids=self.env.company.ids).filter_local_data({'product.product': [product.id]})
+        self.assertIn(product.id, data['product.product'])
+
+    def test_string_sequence_number(self):
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        current_session.config_id.order_seq_id.prefix = '/AA'
+        current_session.config_id.order_seq_id.suffix = '1.B'
+        product_order = {
+            'amount_paid': 750,
+            'amount_tax': 0,
+            'amount_return': 0,
+            'amount_total': 750,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'lines': [[0, 0, {
+                'price_unit': 750.0,
+                'product_id': self.product.id,
+                'price_subtotal': 750.0,
+                'price_subtotal_incl': 750.0,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+            }]],
+            'name': 'Order 12345-123-1234',
+            'partner_id': False,
+            'session_id': current_session.id,
+            'payment_ids': [[0, 0, {
+                'amount': 750,
+                'name': fields.Datetime.now(),
+                'payment_method_id': self.bank_payment_method.id
+            }]],
+            'uuid': '12345-123-1234',
+            'user_id': self.env.uid,
+            'to_invoice': False}
+
+        self.env['pos.order'].sync_from_ui([product_order])
+        order = self.env['pos.order'].search([])
+        self.assertEqual(order.name, f"/AA - {order.pos_reference.split('-')[-1]} - 1.B")
+
+    def test_create_journal_and_payment_methods_bank_journal_explicit_company_currency(self):
+        """A bank journal whose currency is explicitly set to the company currency
+        (instead of left empty) must still be found and used, not treated as a
+        foreign-currency journal."""
+        self.env['pos.payment.method'].search([]).write({'active': False})
+        self.company_data['default_journal_bank'].currency_id = self.company.currency_id
+        _, pm_ids = self.pos_config_usd._create_journal_and_payment_methods()
+        bank_pm = self.env['pos.payment.method'].browse(pm_ids).filtered(lambda pm: pm.name == 'Card')
+        self.assertEqual(bank_pm.journal_id, self.company_data['default_journal_bank'])
+
+    def test_payment_method_sequence(self):
+        self.env['pos.payment.method'].search([]).write({'active': False})
+        _, pm_ids = self.pos_config_usd._create_journal_and_payment_methods()
+        # The 4th one is the online payment method, which is not created without demo data,
+        methods = self.env['pos.payment.method'].browse(pm_ids)[:3]
+        self.assertEqual(methods.mapped('name'), ['Cash', 'Card', 'Customer Account'])
+        self.assertEqual(methods.mapped('sequence'), [1, 2, 4])
+        new_pm = self.env['pos.payment.method'].create({'name': 'Quick Pay', 'type': 'bank'})
+        self.assertGreaterEqual(new_pm.sequence, 5)
+
+    def test_add_two_lines_with_same_uuid_through_sync_from_ui(self):
+        """Test that adding two lines with the same UUID doesn't cause issues."""
+        self.pos_config_usd.open_ui()
+        order_data = {
+            'line_data': [
+                {'product_id': self.product.product_variant_id.id},
+            ],
+        }
+        order, _ = self.create_backend_pos_order({**order_data})
+        sync_from_ui_values = {
+            "access_token": order.access_token,
+            "date_order": fields.Datetime.to_string(fields.Datetime.now()),
+            "session_id": self.pos_config_usd.current_session_id.id,
+            "company_id": self.env.company.id,
+            "amount_tax": 0.0,
+            "amount_total": 10.0,
+            "amount_paid": 0,
+            "amount_return": 0,
+            "uuid": order.uuid,
+            "id": order.id,
+            "state": "draft",
+            "lines": [
+                [
+                0,
+                0,
+                {
+                    "product_id": self.product.product_variant_id.id,
+                    "price_unit": 10.0,
+                    "qty": 2,
+                    "price_subtotal": 20.0,
+                    "price_subtotal_incl": 20.0,
+                    "tax_ids": [],
+                    "uuid": order.lines[0].uuid,
+                }
+                ]
+            ]
+        }
+        self.env['pos.order'].sync_from_ui([{
+            **sync_from_ui_values,
+        }])
+        self.assertEqual(len(order.lines), 1, "Two lines with the same UUID were created")
+        self.assertEqual(order.lines[0].qty, 2, "The quantity of the line should have been updated to 2")
+
+    def test_manual_refund_negative_qty_invoice_creates_credit_note(self):
+        """Invoicing a POS order created with negative qty (manual refund, no Refund action)
+        must create a credit note (RINV/out_refund), not a customer invoice (INV)."""
+        self.pos_config_usd.open_ui()
+
+        # Create an order with negative qty only (no Refund action → is_refund stays False)
+        order, _ = self.create_backend_pos_order({
+            'order_data': {
+                'partner_id': self.partner_mobt.id,
+                'pricelist_id': self.pos_config_usd.pricelist_id.id,
+            },
+            'line_data': [
+                {'product_id': self.ten_dollars_no_tax.product_variant_id.id, 'qty': -1},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.cash_payment_method.id, 'amount': -10},
+            ],
+        })
+
+        self.assertEqual(order.state, 'paid')
+        self.assertLess(order.amount_total, 0, 'Order total should be negative (manual refund).')
+        self.assertFalse(order.is_refund, 'Order was not created via Refund action.')
+
+        order.action_pos_order_invoice()
+
+        self.assertTrue(order.account_move, 'An invoice/credit note should be created.')
+        self.assertEqual(
+            order.account_move.move_type,
+            'out_refund',
+            'Invoicing a manual refund (negative qty) must create a credit note (RINV), not a customer invoice.',
+        )
+
+    def test_reversal_move_tax_base_amount_sign(self):
+        """When a POS order is invoiced after its session is closed, the reversal misc entry
+        created to unwind the corresponding portion of the closing entry must have consistent
+        signs on `balance` and `tax_base_amount` for every tax line. Otherwise any downstream
+        report reading `tax_base_amount` directly (Audit view, journal items XLSX export, etc.)
+        shows a base amount signed for the opposite direction than the tax leg, which is
+        confusing and, for tax returns computed from `tax_base_amount`, incorrect.
+        """
+        order_data = {
+            'line_data': [
+                {'product_id': self.twenty_dollars_with_15_excl.product_variant_id.id},
+            ],
+            'payment_data': [
+                {'payment_method_id': self.bank_payment_method.id, 'amount': 23},
+            ],
+        }
+
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        order, _ = self.create_backend_pos_order({**order_data, 'order_data': {'to_invoice': False}})
+        current_session.close_session_from_ui()
+        self.assertEqual(current_session.state, 'closed')
+
+        order.partner_id = self.partner_jcb
+        order.action_pos_order_invoice()
+
+        reversal_move = self.env['account.move'].search(
+            [('reversed_pos_order_id', '=', order.id)], limit=1
+        )
+        self.assertTrue(reversal_move, "Invoicing after session close should create a reversal misc move")
+
+        tax_lines = reversal_move.line_ids.filtered(lambda l: l.display_type == 'tax')
+        self.assertTrue(tax_lines, "Reversal move should have at least one tax line")
+
+        for tax_line in tax_lines:
+            self.assertNotEqual(tax_line.balance, 0.0)
+            self.assertNotEqual(tax_line.tax_base_amount, 0.0)
+            self.assertEqual(
+                tax_line.balance > 0,
+                tax_line.tax_base_amount > 0,
+                "Reversal tax line %s: balance=%s but tax_base_amount=%s (signs must agree)" % (
+                    tax_line.name, tax_line.balance, tax_line.tax_base_amount,
+                ),
+            )
+
+    def test_pos_payment_direction_and_accounts(self):
+        """Ensure POS payments create correct inbound/outbound payments and accounts and related journal items"""
+
+        def _do_pos_transaction(amount, split, index):
+            self.pos_config_usd.open_ui()
+            current_session = self.pos_config_usd.current_session_id
+            product_order = {
+                'amount_paid': amount,
+                'amount_tax': 0,
+                'amount_return': 0,
+                'amount_total': amount,
+                'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+                'lines': [[0, 0, {
+                    'price_unit': 100.0,
+                    'product_id': self.product.id,
+                    'price_subtotal': amount,
+                    'price_subtotal_incl': amount,
+                    'qty': 1 if amount > 0 else -1,
+                }]],
+                'name': f'Order {index}',
+                'partner_id': self.partner.id,
+                'session_id': current_session.id,
+                'payment_ids': [[0, 0, {
+                    'amount': amount,
+                    'payment_method_id': self.bank_payment_method.id
+                }]],
+                'uuid': f'12345-123-1253{index}',
+                'user_id': self.env.uid,
+                'to_invoice': False
+            }
+            self.env['pos.order'].sync_from_ui([product_order])
+            current_session.close_session_from_ui()
+            return current_session
+
+        self.bank_payment_method.outstanding_account_id = self.inbound_payment_method_line.payment_account_id.id
+        session_ids = [
+            _do_pos_transaction(amount, split, idx).id
+            for idx, (amount, split) in enumerate([(100, False), (-100, False), (100, True), (-100, True)])
+        ]
+        payments = self.env['account.payment'].search([('pos_session_id', 'in', session_ids)], order='id')
+        receivable_account_id = self.env['pos.session'].browse(session_ids)._get_receivable_account()
+        self.assertRecordValues(
+            payments,
+            [
+                {
+                    "payment_type": "inbound",
+                    "outstanding_account_id": self.bank_payment_method.outstanding_account_id.id,
+                    "destination_account_id": receivable_account_id.id,
+                },
+                {
+                    "payment_type": "outbound",
+                    "outstanding_account_id": self.bank_payment_method.outstanding_account_id.id,
+                    "destination_account_id": receivable_account_id.id,
+                },
+                {
+                    "payment_type": "inbound",
+                    "outstanding_account_id": self.bank_payment_method.outstanding_account_id.id,
+                    "destination_account_id": receivable_account_id.id,
+                },
+                {
+                    "payment_type": "outbound",
+                    "outstanding_account_id": self.bank_payment_method.outstanding_account_id.id,
+                    "destination_account_id": receivable_account_id.id,
+                },
+            ],
+        )
+
+        for payment in payments:
+            move_lines = payment.move_id.line_ids.sorted('balance')
+            if payment.payment_type == "inbound":
+                self.assertRecordValues(move_lines, [
+                    {'account_id': receivable_account_id.id},
+                    {'account_id': self.bank_payment_method.outstanding_account_id.id},
+                ])
+            else:
+                self.assertRecordValues(move_lines, [
+                    {'account_id': self.bank_payment_method.outstanding_account_id.id},
+                    {'account_id': receivable_account_id.id},
+                ])
+
+    def test_pricelist_item_date_loading(self):
+        """Pricelist items respect date_start/date_end on full and incremental loads."""
+        pricelist = self.env['product.pricelist'].create({'name': 'Date Test Pricelist'})
+        self.pos_config_usd.write({
+            'use_pricelist': True,
+            'available_pricelist_ids': [(6, 0, pricelist.ids)],
+            'pricelist_id': pricelist.id,
+        })
+        self.pos_config_usd.open_ui()
+        session = self.pos_config_usd.current_session_id
+
+        now = fields.Datetime.now()
+        item_data = {'pricelist_id': pricelist.id, 'compute_price': 'fixed', 'fixed_price': 10}
+
+        item_no_dates = self.env['product.pricelist.item'].create(item_data)
+        item_past_start = self.env['product.pricelist.item'].create({
+            **item_data, 'date_start': now - timedelta(days=5),
+        })
+        item_future_start = self.env['product.pricelist.item'].create({
+            **item_data, 'date_start': now + timedelta(days=5),
+        })
+        item_expired = self.env['product.pricelist.item'].create({
+            **item_data, 'date_end': now - timedelta(days=1),
+        })
+        # date_start just became valid; will be fetched via the date_start window check.
+        item_just_activated = self.env['product.pricelist.item'].create({
+            **item_data, 'date_start': now - timedelta(days=3),
+        })
+        # Will be modified after last_server_date to bump its write_date.
+        item_to_modify = self.env['product.pricelist.item'].create(item_data)
+
+        # Backdate write_date for items that must appear stale during incremental load.
+        old_date = now - timedelta(days=30)
+        stale_items = item_future_start | item_just_activated | item_to_modify
+        stale_items.flush_model()
+        self.env.cr.execute(
+            "UPDATE product_pricelist_item SET write_date = %s WHERE id IN %s",
+            (old_date, tuple(stale_items.ids)),
+        )
+        stale_items.invalidate_recordset(['write_date'])
+
+        # --- Full load ---
+        data = session.load_data({'only_records': True})
+        loaded_ids = {i['id'] for i in data['product.pricelist.item']}
+        self.assertIn(item_no_dates.id, loaded_ids)
+        self.assertIn(item_past_start.id, loaded_ids)
+        self.assertIn(item_just_activated.id, loaded_ids)
+        self.assertNotIn(item_future_start.id, loaded_ids)
+        self.assertNotIn(item_expired.id, loaded_ids)
+
+        # --- Incremental load ---
+        # last_server_date = 10 days ago; item_just_activated has write_date = 30 days ago
+        # so write_date < last_server_date, but date_start (3 days ago) > last_server_date
+        last_server_date = fields.Datetime.to_string(now - timedelta(days=10))
+
+        # Modify item_to_modify now (write_date = now > last_server_date).
+        item_to_modify.write({'fixed_price': 99})
+
+        data = session.with_context(pos_last_server_date=last_server_date).load_data({'only_records': True})
+        loaded_ids = {i['id'] for i in data['product.pricelist.item']}
+        self.assertIn(item_just_activated.id, loaded_ids,
+            "item whose date_start fell inside the sync window must be fetched on incremental load")
+        self.assertIn(item_to_modify.id, loaded_ids,
+            "item modified after last_server_date must be fetched on incremental load")
+        self.assertNotIn(item_future_start.id, loaded_ids,
+            "item with date_start still in the future must not be fetched")
+
+    def test_load_product_from_pos_skips_archived_attribute_values(self):
+        """A product loaded on demand (search, barcode) must not bring the
+        archived values of its attribute lines, as the initial load does not."""
+        self.pos_config_usd.open_ui()
+        attribute = self.env['product.attribute'].create({
+            'name': 'Grape',
+            'create_variant': 'no_variant',
+            'value_ids': [Command.create({'name': 'Chardonnay'}), Command.create({'name': 'Merlot'})],
+        })
+        template = self.env['product.template'].create({
+            'name': 'Cuvee Wine',
+            'available_in_pos': True,
+            'attribute_line_ids': [Command.create({
+                'attribute_id': attribute.id,
+                'value_ids': [Command.set(attribute.value_ids.ids)],
+            })],
+        })
+        chardonnay, merlot = template.attribute_line_ids.product_template_value_ids
+        # Kept archived instead of deleted when the value is still referenced (e.g. on an order)
+        chardonnay.ptav_active = False
+
+        data = self.env['product.template'].load_product_from_pos(
+            self.pos_config_usd.id, [('id', '=', template.id)],
+        )
+        self.assertEqual([v['id'] for v in data['product.template.attribute.value']], [merlot.id])
+
+        # A value cached before being archived must be removed from the device
+        to_remove = self.pos_config_usd.current_session_id.filter_local_data({
+            'product.template.attribute.value': [chardonnay.id, merlot.id],
+        })
+        self.assertEqual(to_remove['product.template.attribute.value'], [chardonnay.id])
+
+    def test_sequence_dynamic_prefix_suffix(self):
+        """Test that sequence_number is correctly extracted when sequence has dynamic prefix/suffix."""
+        self.pos_config_usd.open_ui()
+        current_session = self.pos_config_usd.current_session_id
+        # Use dynamic prefix and suffix with static hyphen separators
+        current_session.config_id.order_seq_id.prefix = 'POS-%(year)s'
+        current_session.config_id.order_seq_id.suffix = '-%(month)s'
+
+        product_order = {
+            'amount_paid': 750,
+            'amount_tax': 0,
+            'amount_return': 0,
+            'amount_total': 750,
+            'date_order': fields.Datetime.to_string(fields.Datetime.now()),
+            'lines': [[0, 0, {
+                'price_unit': 750.0,
+                'product_id': self.product.id,
+                'price_subtotal': 750.0,
+                'price_subtotal_incl': 750.0,
+                'tax_ids': [[6, False, []]],
+                'qty': 1,
+            }]],
+            'name': 'Order 12345-123-1234',
+            'partner_id': False,
+            'session_id': current_session.id,
+            'payment_ids': [[0, 0, {
+                'amount': 750,
+                'name': fields.Datetime.now(),
+                'payment_method_id': self.bank_payment_method.id
+            }]],
+            'uuid': '12345-123-1234',
+            'user_id': self.env.uid,
+            'to_invoice': False
+        }
+
+        self.env['pos.order'].sync_from_ui([product_order])
+        order = self.env['pos.order'].search([])
+
+        # Verify order name contains interpolated year and month with static parts
+        current_year = fields.Datetime.now().year
+        current_month = fields.Datetime.now().strftime('%m')
+
+        self.assertIn(f'POS-{current_year}', order.name,
+            f"Order name should contain 'POS-{current_year}', got: {order.name}")
+        self.assertIn(f'-{current_month}', order.name,
+            f"Order name should contain '-{current_month}', got: {order.name}")
+
+    def test_order_edit_logs(self):
+        order, _ = self.create_backend_pos_order({
+            'line_data': [
+                {'product_id': self.ten_dollars_no_tax.product_variant_id.id, 'qty': 2, 'full_product_name': self.ten_dollars_no_tax.name},
+                {'product_id': self.twenty_dollars_no_tax.product_variant_id.id, 'full_product_name': self.twenty_dollars_no_tax.name}
+            ],
+        })
+        order.lines[0].qty = 1
+        order.lines[1].unlink()
+        logged_messages = order.message_ids.mapped('body')
+        self.assertTrue(order.is_edited)
+        self.assertEqual(len(logged_messages), 2)
+        self.assertIn('Twenty dollars no tax: Deleted line (quantity: 1.0)', logged_messages[0])
+        self.assertIn('Ten dollars no tax: Ordered quantity: 2.0 → 1', logged_messages[1])
+
+    def test_cash_in_out_has_no_partner(self):
+        """The cashier is not the counterpart of a cash move: it must not be set as
+        partner on the statement line nor on its journal items."""
+        self.pos_config_usd.open_ui()
+        session = self.pos_config_usd.current_session_id
+        session.set_opening_control(0, False)
+        session.try_cash_in_out('in', 10, 'Float', self.env.user.partner_id.id)
+
+        cash_move = session.bank_statement_line_ids
+        self.assertFalse(cash_move.partner_id)
+        self.assertFalse(cash_move.move_id.line_ids.partner_id)
+        self.assertEqual(session.get_cash_in_out_list()[0]['cashier_name'], self.env.user.name)
+
+    def test_refund_of_a_global_discount(self):
+        """ The global discount line pins in 'extra_tax_data' base and tax amounts that cannot be
+        recomputed from its price. The UI does not refund that line, it applies the discount again
+        on the refund order, where the refunded lines are negative and the discount is therefore
+        positive. Those pinned amounts have to be used as they are on both orders, otherwise the
+        totals of an order and of its refund do not cancel each other.
+        """
+        AccountTax = self.env['account.tax']
+        company = self.env.company
+        tax = AccountTax.create({'name': 'Tax 20%', 'amount': 20})
+        product = self.env['product.product'].create({
+            'name': 'Product 2.12',
+            'available_in_pos': True,
+            'lst_price': 2.12,
+            'taxes_id': [Command.set(tax.ids)],
+        })
+
+        def discount_line(quantity):
+            """ The values the UI stores for a 10% global discount on 'quantity' x that product. """
+            base_lines = [AccountTax._prepare_base_line_for_taxes_computation(
+                None, product_id=product, tax_ids=product.taxes_id, price_unit=product.lst_price,
+                quantity=quantity, currency_id=company.currency_id, rate=1.0,
+            )]
+            AccountTax._add_tax_details_in_base_lines(base_lines, company)
+            AccountTax._round_base_lines_tax_details(base_lines, company)
+            line = AccountTax._prepare_global_discount_lines(base_lines, company, 'percent', 10.0)[0]
+            return {
+                'product_id': product.id,
+                'qty': line['quantity'],
+                'price_unit': company.currency_id.round(line['price_unit']),
+                'extra_tax_data': AccountTax._export_base_line_extra_tax_data(line),
+            }
+
+        order, refund = (
+            self.create_backend_pos_order({
+                'order_data': {'is_refund': quantity < 0},
+                'line_data': [{'product_id': product.id, 'qty': quantity}, discount_line(quantity)],
+            })[0]
+            for quantity in (2, -2)
+        )
+        self.assertAlmostEqual(
+            order.amount_tax + refund.amount_tax, 0.0,
+            msg="The taxes of an order and of its refund should cancel each other.",
+        )
+        self.assertAlmostEqual(
+            order.amount_total + refund.amount_total, 0.0,
+            msg="The totals of an order and of its refund should cancel each other.",
+        )
+
+    def test_switch_payment_to_customer_account_requires_customer(self):
+        order, _ = self.create_backend_pos_order({
+            'line_data': [{'product_id': self.ten_dollars_no_tax.product_variant_id.id}],
+            'payment_data': [{'payment_method_id': self.cash_payment_method.id, 'amount': 10}],
+        })
+        with self.assertRaises(ValidationError):
+            order.payment_ids.payment_method_id = self.credit_payment_method
+
+        order.partner_id = self.partner_adgu
+        order.write({'payment_ids': [Command.update(order.payment_ids.id, {'payment_method_id': self.credit_payment_method.id})]})
+        self.assertEqual(order.payment_ids.payment_method_id, self.credit_payment_method)
+
+        session = order.session_id
+        session.close_session_from_ui()
+        self.assertEqual(session.state, 'closed')
+        self.assertTrue(order.is_globally_invoiced, "The order should be invoiced when closing the session.")
+        customer_receivable = self.env['account.move.line'].search([
+            ('partner_id', '=', self.partner_adgu.id),
+            ('account_id', '=', self.partner_adgu.property_account_receivable_id.id),
+            ('parent_state', '=', 'posted'),
+            ('reconciled', '=', False),
+        ])
+        self.assertEqual(sum(customer_receivable.mapped('amount_residual')), 10)
+
+    def test_snooze_deletion_notifies_other_devices(self):
+        """ Stopping a snooze should notify other devices """
+        self.pos_config_usd.open_ui()
+        snooze = self.env['pos.snooze'].create({
+            'product_template_id': self.ten_dollars_no_tax.id,
+            'pos_config_id': self.pos_config_usd.id,
+            'start_time': fields.Datetime.now(),
+        })
+
+        # Catch the notification sent to other devices
+        with patch.object(self.env.registry['pos.config'], '_notify') as mock_notify:
+            snooze.unlink()
+
+        # Collect {notification name: message} of every notifications
+        messages = {call.args[0]: call.args[1] for call in mock_notify.call_args_list}
+        self.assertEqual(messages['SYNCHRONISATION'].get('deleted_record_ids'), {'pos.snooze': [snooze.id]})

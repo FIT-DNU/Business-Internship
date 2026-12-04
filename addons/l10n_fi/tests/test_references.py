@@ -10,10 +10,12 @@ class PaymentReferenceTest(AccountTestInvoicingCommon):
     All references validated with the reference calculator by Nordea Bank
     http://www.nordea.fi/en/corporate-customers/payments/invoicing-and-payments/reference-number-calculator.html
     """
+    _test_user_groups = None  # FIXME list needed groups
 
     @classmethod
-    def setUpClass(cls, chart_template_ref='l10n_fi.fi_chart_template'):
-        super().setUpClass(chart_template_ref=chart_template_ref)
+    @AccountTestInvoicingCommon.setup_country('fi')
+    def setUpClass(cls):
+        super().setUpClass()
 
         cls.invoice = cls.init_invoice('out_invoice', products=cls.product_a+cls.product_b)
 

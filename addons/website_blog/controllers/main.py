@@ -1,22 +1,22 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import re
-import werkzeug
-import itertools
-import pytz
-import babel.dates
-from collections import OrderedDict
+from collections import defaultdict
+from zoneinfo import ZoneInfo
 
-from odoo import http, fields
-from odoo.addons.http_routing.models.ir_http import slug, unslug
+import babel.dates
+import werkzeug
+
+from odoo import http, tools, models
 from odoo.addons.website.controllers.main import QueryURL
-from odoo.addons.portal.controllers.portal import _build_url_w_params
+from odoo.fields import Domain
 from odoo.http import request
-from odoo.osv import expression
+from odoo.http.session import touch
 from odoo.tools import html2plaintext
 from odoo.tools.misc import get_lang
 from odoo.tools import sql
+from odoo.tools.translate import LazyTranslate
+
+_lt = LazyTranslate(__name__)
 
 
 class WebsiteBlog(http.Controller):
@@ -30,97 +30,96 @@ class WebsiteBlog(http.Controller):
         else:
             tag_ids.append(current_tag)
         tag_ids = request.env['blog.tag'].browse(tag_ids)
-        return ','.join(slug(tag) for tag in tag_ids)
+        return ','.join(request.env['ir.http']._slug(tag) for tag in tag_ids)
 
     def nav_list(self, blog=None):
         dom = blog and [('blog_id', '=', blog.id)] or []
-        if not request.env.user.has_group('website.group_website_designer'):
-            dom += [('post_date', '<=', fields.Datetime.now())]
-        groups = request.env['blog.post']._read_group_raw(
-            dom,
-            ['name', 'post_date'],
-            groupby=["post_date"], orderby="post_date desc")
-        for group in groups:
-            (r, label) = group['post_date']
-            start, end = r.split('/')
-            group['post_date'] = label
-            group['date_begin'] = start
-            group['date_end'] = end
+        dom += [('website_published', '=', True)]
+        groups = request.env['blog.post']._read_group(
+            dom, groupby=['published_date:month'])
 
-            locale = get_lang(request.env).code
-            start = pytz.UTC.localize(fields.Datetime.from_string(start))
-            tzinfo = pytz.timezone(request.context.get('tz', 'utc') or 'utc')
+        locale = get_lang(request.env).code
+        tzinfo = ZoneInfo(request.env.context.get('tz') or 'UTC')
+        fmt = tools.DEFAULT_SERVER_DATETIME_FORMAT
 
-            group['month'] = babel.dates.format_datetime(start, format='MMMM', tzinfo=tzinfo, locale=locale)
-            group['year'] = babel.dates.format_datetime(start, format='yyyy', tzinfo=tzinfo, locale=locale)
+        res = defaultdict(list)
+        for [start] in groups:
+            year = babel.dates.format_datetime(start, format='yyyy', tzinfo=tzinfo, locale=locale)
+            res[year].append({
+                'date_begin': start.strftime(fmt),
+                'date_end': (start + models.READ_GROUP_TIME_GRANULARITY['month']).strftime(fmt),
+                'month': babel.dates.format_datetime(start, format='MMMM', tzinfo=tzinfo, locale=locale),
+                'year': year,
+            })
+        return res
 
-        return OrderedDict((year, [m for m in months]) for year, months in itertools.groupby(groups, lambda g: g['year']))
-
-    def _prepare_blog_values(self, blogs, blog=False, date_begin=False, date_end=False, tags=False, state=False, page=False, search=None):
-        """ Prepare all values to display the blogs index page or one specific blog"""
-        BlogPost = request.env['blog.post']
-        BlogTag = request.env['blog.tag']
-
-        # prepare domain
-        domain = request.website.website_domain()
-
-        if blog:
-            domain += [('blog_id', '=', blog.id)]
-
-        if date_begin and date_end:
-            domain += [("post_date", ">=", date_begin), ("post_date", "<=", date_end)]
-        active_tag_ids = tags and [unslug(tag)[1] for tag in tags.split(',')] or []
-        active_tags = BlogTag
-        if active_tag_ids:
-            active_tags = BlogTag.browse(active_tag_ids).exists()
-            fixed_tag_slug = ",".join(slug(t) for t in active_tags)
-            if fixed_tag_slug != tags:
-                path = request.httprequest.full_path
-                new_url = path.replace("/tag/%s" % tags, fixed_tag_slug and "/tag/%s" % fixed_tag_slug or "", 1)
-                if new_url != path:  # check that really replaced and avoid loop
-                    return request.redirect(new_url, 301)
-            domain += [('tag_ids', 'in', active_tags.ids)]
-
-        if request.env.user.has_group('website.group_website_designer'):
-            count_domain = domain + [("website_published", "=", True), ("post_date", "<=", fields.Datetime.now())]
-            published_count = BlogPost.search_count(count_domain)
-            unpublished_count = BlogPost.search_count(domain) - published_count
-
-            if state == "published":
-                domain += [("website_published", "=", True), ("post_date", "<=", fields.Datetime.now())]
-            elif state == "unpublished":
-                domain += ['|', ("website_published", "=", False), ("post_date", ">", fields.Datetime.now())]
-        else:
-            domain += [("post_date", "<=", fields.Datetime.now())]
-
-        use_cover = request.website.is_view_active('website_blog.opt_blog_cover_post')
-        fullwidth_cover = request.website.is_view_active('website_blog.opt_blog_cover_post_fullwidth_design')
-
-        # if blog, we show blog title, if use_cover and not fullwidth_cover we need pager + latest always
-        offset = (page - 1) * self._blog_post_per_page
-        if not blog and use_cover and not fullwidth_cover and not tags and not date_begin and not date_end and not search:
-            offset += 1
-
-        options = {
-            'displayDescription': True,
-            'displayDetail': False,
-            'displayExtraDetail': False,
-            'displayExtraLink': False,
-            'displayImage': False,
-            'allowFuzzy': not request.params.get('noFuzzy'),
+    def _get_blog_post_search_options(self, blog=None, active_tags=None, date_begin=None, date_end=None, state=None, **post):
+        return {
+            'allowFuzzy': not post.get('noFuzzy'),
             'blog': str(blog.id) if blog else None,
             'tag': ','.join([str(id) for id in active_tags.ids]),
             'date_begin': date_begin,
             'date_end': date_end,
             'state': state,
         }
-        total, details, fuzzy_search_term = request.website._search_with_fuzzy("blog_posts_only", search,
-            limit=page * self._blog_post_per_page, order="is_published desc, post_date desc, id asc", options=options)
+
+    def _prepare_blog_values(self, blogs, blog=False, date_begin=False, date_end=False, tags=False, state=False, page=False, search=None, **post):
+        """ Prepare all values to display the blogs index page or one specific blog"""
+        BlogPost = request.env['blog.post']
+        BlogTag = request.env['blog.tag']
+
+        # prepare domain
+        domain = self.env.website.website_domain()
+
+        if blog:
+            domain &= Domain('blog_id', '=', blog.id)
+
+        if date_begin and date_end:
+            domain &= Domain("published_date", ">=", date_begin) & Domain("published_date", "<=", date_end)
+        active_tag_ids = tags and [tag_id for tag_id in [request.env['ir.http']._unslug(tag)[1] for tag in tags.split(',')] if tag_id] or []
+        active_tags = BlogTag
+        if active_tag_ids:
+            active_tags = BlogTag.browse(active_tag_ids).exists()
+            fixed_tag_slug = ",".join(request.env['ir.http']._slug(t) for t in active_tags)
+            if fixed_tag_slug != tags:
+                path = request.httprequest.full_path
+                new_url = path.replace("/tag/%s" % tags, fixed_tag_slug and "/tag/%s" % fixed_tag_slug or "", 1)
+                if new_url != path:  # check that really replaced and avoid loop
+                    return request.redirect(new_url, 301)
+            domain &= Domain('tag_ids', 'in', active_tags.ids)
+
+        published_count = 0
+        unpublished_count = 0
+        scheduled_count = 0
+        if request.env.user.has_group('website.group_website_designer'):
+            count_domain = domain & Domain("website_published", "=", True)
+            scheduled_domain = domain & Domain("publish_on", "!=", False)
+            published_count = BlogPost.search_count(count_domain)
+            scheduled_count = BlogPost.search_count(scheduled_domain)
+            unpublished_count = BlogPost.search_count(domain) - published_count - scheduled_count
+
+            if state == "published":
+                domain &= Domain("website_published", "=", True)
+            elif state == "unpublished":
+                domain &= Domain("website_published", "=", False) & Domain("publish_on", "=", False)
+            elif state == "scheduled":
+                domain &= Domain("publish_on", "!=", False)
+        else:
+            domain &= Domain("website_published", "=", True)
+
+        offset = (page - 1) * self._blog_post_per_page
+
+        options = self._get_blog_post_search_options(
+            blog=blog,
+            active_tags=active_tags,
+            date_begin=date_begin,
+            date_end=date_end,
+            state=state,
+            **post
+        )
+        total, details, fuzzy_search_term = self.env.website._search_with_fuzzy('blog_post', search,
+            offset=0, limit=page * self._blog_post_per_page, order="is_published desc, published_date desc, id asc", options=options)
         posts = details[0].get('results', BlogPost)
-        first_post = BlogPost
-        # TODO adapt next line in master.
-        if posts and not blog and posts[0].website_published and not search:
-            first_post = posts[0]
         posts = posts[offset:offset + self._blog_post_per_page]
 
         url_args = dict()
@@ -131,46 +130,68 @@ class WebsiteBlog(http.Controller):
             url_args["date_begin"] = date_begin
             url_args["date_end"] = date_end
 
-        pager = request.website.pager(
+        pager = tools.lazy(lambda: self.env.website.pager(
             url=request.httprequest.path.partition('/page/')[0],
             total=total,
             page=page,
             step=self._blog_post_per_page,
             url_args=url_args,
-        )
+        ))
 
         if not blogs:
             all_tags = request.env['blog.tag']
         else:
-            all_tags = blogs.all_tags(join=True) if not blog else blogs.all_tags().get(blog.id, request.env['blog.tag'])
-        tag_category = sorted(all_tags.mapped('category_id'), key=lambda category: category.name.upper())
-        other_tags = sorted(all_tags.filtered(lambda x: not x.category_id), key=lambda tag: tag.name.upper())
+            all_tags = tools.lazy(lambda: blogs.all_tags(join=True) if not blog else blogs.all_tags().get(blog.id, request.env['blog.tag']))
 
-        # for performance prefetch the first post with the others
-        post_ids = (first_post | posts).ids
+        tags_by_category = tools.lazy(lambda: {
+            category.id: tags.sorted(lambda tag: tag.name.upper())
+            for category, tags in all_tags.grouped('category_id').items()
+            if category
+        })
+        tag_category = tools.lazy(lambda: sorted(all_tags.mapped('category_id'), key=lambda category: category.name.upper()))
+        other_tags = tools.lazy(lambda: sorted(all_tags.filtered(lambda x: not x.category_id), key=lambda tag: tag.name.upper()))
+        nav_list = tools.lazy(lambda: self.nav_list(blog))
         # and avoid accessing related blogs one by one
         posts.blog_id
 
         return {
             'date_begin': date_begin,
             'date_end': date_end,
-            'first_post': first_post.with_prefetch(post_ids),
             'other_tags': other_tags,
             'tag_category': tag_category,
-            'nav_list': self.nav_list(),
+            'tags_by_category': tags_by_category,
+            'nav_list': nav_list,
             'tags_list': self.tags_list,
             'pager': pager,
-            'posts': posts.with_prefetch(post_ids),
+            'posts': posts.with_prefetch(),
             'tag': tags,
             'active_tag_ids': active_tags.ids,
             'domain': domain,
-            'state_info': state and {"state": state, "published": published_count, "unpublished": unpublished_count},
+            'state_info': state and {"state": state, "published": published_count, "unpublished": unpublished_count, "scheduled": scheduled_count},
             'blogs': blogs,
             'blog': blog,
             'search': fuzzy_search_term or search,
             'search_count': total,
             'original_search': fuzzy_search_term and search,
         }
+
+    def sitemap_blog(env, rule, qs):
+        Blog = env['blog.blog']
+        domain = env.website.website_domain()
+        blogs = tools.lazy(lambda: Blog.search(domain, order="sequence"))
+        slug = env['ir.http']._slug
+
+        def match(loc):
+            return not qs or qs.lower() in loc.lower()
+
+        if len(blogs) > 1:
+            if match('/blog'):
+                yield {'loc': '/blog'}
+
+        for blog in blogs:
+            loc = f'/blog/{slug(blog)}'
+            if match(loc):
+                yield {'loc': loc}
 
     @http.route([
         '/blog',
@@ -181,35 +202,16 @@ class WebsiteBlog(http.Controller):
         '''/blog/<model("blog.blog"):blog>/page/<int:page>''',
         '''/blog/<model("blog.blog"):blog>/tag/<string:tag>''',
         '''/blog/<model("blog.blog"):blog>/tag/<string:tag>/page/<int:page>''',
-    ], type='http', auth="public", website=True, sitemap=True)
+    ], type='http', auth="public", website=True, sitemap=sitemap_blog, list_as_website_content=_lt("Blogs"))
     def blog(self, blog=None, tag=None, page=1, search=None, **opt):
         Blog = request.env['blog.blog']
-
-        # TODO adapt in master. This is a fix for templates wrongly using the
-        # 'blog_url' QueryURL which is defined below. Indeed, in the case where
-        # we are rendering a blog page where no specific blog is selected we
-        # define(d) that as `QueryURL('/blog', ['tag'], ...)` but then some
-        # parts of the template used it like this: `blog_url(blog=XXX)` thus
-        # generating an URL like "/blog?blog=blog.blog(2,)". Adding "blog" to
-        # the list of params would not be right as would create "/blog/blog/2"
-        # which is still wrong as we want "/blog/2". And of course the "/blog"
-        # prefix in the QueryURL definition is needed in case we only specify a
-        # tag via `blog_url(tab=X)` (we expect /blog/tag/X). Patching QueryURL
-        # or making blog_url a custom function instead of a QueryURL instance
-        # could be a solution but it was judged not stable enough. We'll do that
-        # in master. Here we only support "/blog?blog=blog.blog(2,)" URLs.
-        if isinstance(blog, str):
-            blog = Blog.browse(int(re.search(r'\d+', blog)[0]))
-            if not blog.exists():
-                raise werkzeug.exceptions.NotFound()
-
-        blogs = Blog.search(request.website.website_domain(), order="create_date asc, id asc")
+        blogs = tools.lazy(lambda: Blog.search(self.env.website.website_domain(), order="sequence"))
 
         if not blog and len(blogs) == 1:
-            url = QueryURL('/blog/%s' % slug(blogs[0]), search=search, **opt)()
+            url = QueryURL('/blog/%s' % request.env['ir.http']._slug(blogs[0]), search=search, **opt)()
             return request.redirect(url, code=302)
 
-        date_begin, date_end, state = opt.get('date_begin'), opt.get('date_end'), opt.get('state')
+        date_begin, date_end = opt.get('date_begin'), opt.get('date_end')
 
         if tag and request.httprequest.method == 'GET':
             # redirect get tag-1,tag-2 -> get tag-1
@@ -218,7 +220,7 @@ class WebsiteBlog(http.Controller):
                 url = QueryURL('' if blog else '/blog', ['blog', 'tag'], blog=blog, tag=tags[0], date_begin=date_begin, date_end=date_end, search=search)()
                 return request.redirect(url, code=302)
 
-        values = self._prepare_blog_values(blogs=blogs, blog=blog, date_begin=date_begin, date_end=date_end, tags=tag, state=state, page=page, search=search)
+        values = self._prepare_blog_values(blogs=blogs, blog=blog, tags=tag, page=page, search=search, **opt)
 
         # in case of a redirection need by `_prepare_blog_values` we follow it
         if isinstance(values, werkzeug.wrappers.Response):
@@ -226,10 +228,14 @@ class WebsiteBlog(http.Controller):
 
         if blog:
             values['main_object'] = blog
-            values['edit_in_backend'] = True
-            values['blog_url'] = QueryURL('', ['blog', 'tag'], blog=blog, tag=tag, date_begin=date_begin, date_end=date_end, search=search)
-        else:
-            values['blog_url'] = QueryURL('/blog', ['tag'], date_begin=date_begin, date_end=date_end, search=search)
+        values['blog_url'] = QueryURL('/blog', ['blog', 'tag'], blog=blog, tag=tag, date_begin=date_begin, date_end=date_end, search=search)
+
+        posts = values['posts']
+        if blog:
+            # Scope the listing to this blog for the breadcrumb + CollectionPage;
+            # the posts recordset alone can't tell which /blog/<blog> page it's for.
+            posts = posts.with_context(blog_id=blog.id)
+        values['structured_data'] = posts._render_jsonld()
 
         return request.render("website_blog.blog_post_short", values)
 
@@ -238,7 +244,10 @@ class WebsiteBlog(http.Controller):
         v = {}
         v['blog'] = blog
         v['base_url'] = blog.get_base_url()
-        v['posts'] = request.env['blog.post'].search([('blog_id', '=', blog.id)], limit=min(int(limit), 50), order="post_date DESC")
+        v['posts'] = request.env['blog.post'].search([
+            ('blog_id', '=', blog.id),
+            ('website_published', '=', True),
+        ], limit=min(int(limit), 50), order="published_date DESC")
         v['html2plaintext'] = html2plaintext
         r = request.render("website_blog.blog_feed", v, headers=[('Content-Type', 'application/atom+xml')])
         return r
@@ -248,11 +257,28 @@ class WebsiteBlog(http.Controller):
     ], type='http', auth="public", website=True, sitemap=False)
     def old_blog_post(self, blog, blog_post, **post):
         # Compatibility pre-v14
-        return request.redirect("/blog/%s/%s" % (slug(blog), slug(blog_post)), code=301)
+        return request.redirect("/blog/%s/%s" % (request.env['ir.http']._slug(blog), request.env['ir.http']._slug(blog_post)), code=301)
+
+    def sitemap_blog_post(env, rule, qs):
+        BlogPost = env['blog.post']
+        IrHttp = env['ir.http']
+        posts = BlogPost.search([('website_published', '=', True)])
+
+        for post in posts:
+            # Canonical path: /blog/<blog>/<post>
+            blog = post.blog_id
+            canonical_url = f"/blog/{IrHttp._slug(blog)}/{IrHttp._slug(post)}"
+
+            if not qs or qs.lower() in canonical_url.lower():
+                # blog posts should also have lastmod for seo purposes.
+                yield {
+                    "loc": canonical_url,
+                    "lastmod": (post.write_date or post.create_date).date(),
+                }
 
     @http.route([
         '''/blog/<model("blog.blog"):blog>/<model("blog.post", "[('blog_id','=',blog.id)]"):blog_post>''',
-    ], type='http', auth="public", website=True, sitemap=True)
+    ], type='http', auth="public", website=True, sitemap=sitemap_blog_post)
     def blog_post(self, blog, blog_post, tag_id=None, page=1, enable_editor=None, **post):
         """ Prepare all values to display the blog.
 
@@ -270,8 +296,8 @@ class WebsiteBlog(http.Controller):
         BlogPost = request.env['blog.post']
         date_begin, date_end = post.get('date_begin'), post.get('date_end')
 
-        domain = request.website.website_domain()
-        blogs = blog.search(domain, order="create_date, id asc")
+        domain = self.env.website.website_domain()
+        blogs = blog.search(domain, order="sequence")
 
         tag = None
         if tag_id:
@@ -279,26 +305,34 @@ class WebsiteBlog(http.Controller):
         blog_url = QueryURL('', ['blog', 'tag'], blog=blog_post.blog_id, tag=tag, date_begin=date_begin, date_end=date_end)
 
         if not blog_post.blog_id.id == blog.id:
-            return request.redirect("/blog/%s/%s" % (slug(blog_post.blog_id), slug(blog_post)), code=301)
+            return request.redirect("/blog/%s/%s" % (request.env['ir.http']._slug(blog_post.blog_id), request.env['ir.http']._slug(blog_post)), code=301)
 
         tags = request.env['blog.tag'].search([])
 
         # Find next Post
         blog_post_domain = [('blog_id', '=', blog.id)]
-        if not request.env.user.has_group('website.group_website_designer'):
-            blog_post_domain += [('post_date', '<=', fields.Datetime.now())]
+        if not request.env.user.has_group('website_blog.group_website_blog_manager'):
+            blog_post_domain += [('website_published', '=', True)]
 
         all_post = BlogPost.search(blog_post_domain)
 
         if blog_post not in all_post:
-            return request.redirect("/blog/%s" % (slug(blog_post.blog_id)))
+            return request.redirect("/blog/%s" % (request.env['ir.http']._slug(blog_post.blog_id)))
 
-        # should always return at least the current post
-        all_post_ids = all_post.ids
-        current_blog_post_index = all_post_ids.index(blog_post.id)
-        nb_posts = len(all_post_ids)
-        next_post_id = all_post_ids[(current_blog_post_index + 1) % nb_posts] if nb_posts > 1 else None
-        next_post = next_post_id and BlogPost.browse(next_post_id) or False
+        next_post = blog_post.recommended_next_post_id
+        is_next_post_recommended = True
+        if (
+            not next_post
+            or not next_post.sudo().is_published
+            or next_post.website_id.id not in (False, self.env.website.id)
+        ):
+            # Fallback to the next post in the list.
+            all_post_ids = all_post.ids
+            current_blog_post_index = all_post_ids.index(blog_post.id)
+            nb_posts = len(all_post_ids)
+            next_post_id = all_post_ids[(current_blog_post_index + 1) % nb_posts] if nb_posts > 1 else None
+            next_post = next_post_id and BlogPost.browse(next_post_id) or False
+            is_next_post_recommended = False
 
         values = {
             'tags': tags,
@@ -310,40 +344,17 @@ class WebsiteBlog(http.Controller):
             'nav_list': self.nav_list(blog),
             'enable_editor': enable_editor,
             'next_post': next_post,
+            'is_next_post_recommended': is_next_post_recommended,
             'date': date_begin,
             'blog_url': blog_url,
+            'structured_data': blog_post._render_jsonld(is_detail_page=True),
         }
         response = request.render("website_blog.blog_post_complete", values)
 
         if blog_post.id not in request.session.get('posts_viewed', []):
-            if sql.increment_field_skiplock(blog_post, 'visits'):
+            if sql.increment_fields_skiplock(blog_post, 'visits'):
                 if not request.session.get('posts_viewed'):
                     request.session['posts_viewed'] = []
                 request.session['posts_viewed'].append(blog_post.id)
-                request.session.modified = True
+                touch(request.session)
         return response
-
-    @http.route('/blog/<int:blog_id>/post/new', type='http', auth="user", website=True)
-    def blog_post_create(self, blog_id, **post):
-        # Use sudo so this line prevents both editor and admin to access blog from another website
-        # as browse() will return the record even if forbidden by security rules but editor won't
-        # be able to access it
-        if not request.env['blog.blog'].browse(blog_id).sudo().can_access_from_current_website():
-            raise werkzeug.exceptions.NotFound()
-
-        new_blog_post = request.env['blog.post'].create({
-            'blog_id': blog_id,
-            'is_published': False,
-        })
-        return request.redirect("/blog/%s/%s?enable_editor=1" % (slug(new_blog_post.blog_id), slug(new_blog_post)))
-
-    @http.route('/blog/post_duplicate', type='http', auth="user", website=True, methods=['POST'])
-    def blog_post_copy(self, blog_post_id, **post):
-        """ Duplicate a blog.
-
-        :param blog_post_id: id of the blog post currently browsed.
-
-        :return redirect to the new blog created
-        """
-        new_blog_post = request.env['blog.post'].with_context(mail_create_nosubscribe=True).browse(int(blog_post_id)).copy()
-        return request.redirect("/blog/%s/%s?enable_editor=1" % (slug(new_blog_post.blog_id), slug(new_blog_post)))

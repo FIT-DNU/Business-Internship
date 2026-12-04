@@ -1,171 +1,34 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo.tests.common import TransactionCase, Form
+from freezegun import freeze_time
+
+from odoo.tests import Form, tagged
+
+from odoo import Command
+from odoo.addons.base.tests.common import BaseCommon
 
 
-class TestSaleMrpKitBom(TransactionCase):
+@tagged('post_install', '-at_install')
+class TestSaleMrpKitBom(BaseCommon):
 
-    def _create_product(self, name, product_type, price):
+    _test_user_groups = None  # FIXME list needed groups
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env.ref('base.user_admin').write({
+            'email': 'mitchell.admin@example.com',
+        })
+        cls.env.user.group_ids += cls.quick_ref('product.group_product_variant')
+        cls.company_2 = cls.env['res.company'].create({'name': 'Company 2'})
+        cls.customer_1 = cls.env['res.partner'].create({'name': 'Customer 1'})
+
+    def _create_product(self, name, storable, price):
         return self.env['product.product'].create({
             'name': name,
-            'type': product_type,
+            'is_storable': storable,
             'standard_price': price,
         })
-
-    def test_sale_mrp_kit_bom_cogs(self):
-        """Check invoice COGS aml after selling and delivering a product
-        with Kit BoM having another product with Kit BoM as component"""
-
-        # ----------------------------------------------
-        # BoM of Kit A:
-        #   - BoM Type: Kit
-        #   - Quantity: 3
-        #   - Components:
-        #     * 2 x Kit B
-        #     * 1 x Component A (Cost: $3, Storable)
-        #
-        # BoM of Kit B:
-        #   - BoM Type: Kit
-        #   - Quantity: 10
-        #   - Components:
-        #     * 2 x Component B (Cost: $4, Storable)
-        #     * 3 x Component BB (Cost: $5, Consumable)
-        # ----------------------------------------------
-
-        self.env.user.company_id.anglo_saxon_accounting = True
-        self.env.ref('base.USD').active = True
-
-        self.stock_input_account = self.env['account.account'].create({
-            'name': 'Stock Input',
-            'code': 'StockIn',
-            'user_type_id': self.env.ref('account.data_account_type_current_assets').id,
-        })
-        self.stock_output_account = self.env['account.account'].create({
-            'name': 'Stock Output',
-            'code': 'StockOut',
-            'reconcile': True,
-            'user_type_id': self.env.ref('account.data_account_type_current_assets').id,
-        })
-        self.stock_valuation_account = self.env['account.account'].create({
-            'name': 'Stock Valuation',
-            'code': 'StockVal',
-            'user_type_id': self.env.ref('account.data_account_type_current_assets').id,
-        })
-        self.expense_account = self.env['account.account'].create({
-            'name': 'Expense Account',
-            'code': 'Exp',
-            'user_type_id': self.env.ref('account.data_account_type_expenses').id,
-        })
-        self.income_account = self.env['account.account'].create({
-            'name': 'Income Account',
-            'code': 'Inc',
-            'user_type_id': self.env.ref('account.data_account_type_expenses').id,
-        })
-        self.stock_journal = self.env['account.journal'].create({
-            'name': 'Stock Journal',
-            'code': 'STJTEST',
-            'type': 'general',
-        })
-        self.recv_account = self.env['account.account'].create({
-            'name': 'account receivable',
-            'code': 'RECV',
-            'user_type_id': self.env.ref('account.data_account_type_receivable').id,
-            'reconcile': True,
-        })
-        self.pay_account = self.env['account.account'].create({
-            'name': 'account payable',
-            'code': 'PAY',
-            'user_type_id': self.env.ref('account.data_account_type_payable').id,
-            'reconcile': True,
-        })
-        self.customer = self.env['res.partner'].create({
-            'name': 'customer',
-            'property_account_receivable_id': self.recv_account.id,
-            'property_account_payable_id': self.pay_account.id,
-        })
-        self.journal_sale = self.env['account.journal'].create({
-            'name': 'Sale Journal - Test',
-            'code': 'AJ-SALE',
-            'type': 'sale',
-            'company_id': self.env.user.company_id.id,
-        })
-
-        self.component_a = self._create_product('Component A', 'product', 3.00)
-        self.component_b = self._create_product('Component B', 'product', 4.00)
-        self.component_bb = self._create_product('Component BB', 'consu', 5.00)
-        self.kit_a = self._create_product('Kit A', 'product', 0.00)
-        self.kit_b = self._create_product('Kit B', 'consu', 0.00)
-
-        self.kit_a.write({
-            'categ_id': self.env.ref('product.product_category_all').id,
-            'property_account_expense_id': self.expense_account.id,
-            'property_account_income_id': self.income_account.id,
-        })
-        self.kit_a.categ_id.write({
-            'property_stock_account_input_categ_id': self.stock_input_account.id,
-            'property_stock_account_output_categ_id': self.stock_output_account.id,
-            'property_stock_valuation_account_id': self.stock_valuation_account.id,
-            'property_stock_journal': self.stock_journal.id,
-            'property_valuation': 'real_time',
-        })
-
-        # Create BoM for Kit A
-        bom_product_form = Form(self.env['mrp.bom'])
-        bom_product_form.product_id = self.kit_a
-        bom_product_form.product_tmpl_id = self.kit_a.product_tmpl_id
-        bom_product_form.product_qty = 3.0
-        bom_product_form.type = 'phantom'
-        with bom_product_form.bom_line_ids.new() as bom_line:
-            bom_line.product_id = self.kit_b
-            bom_line.product_qty = 2.0
-        with bom_product_form.bom_line_ids.new() as bom_line:
-            bom_line.product_id = self.component_a
-            bom_line.product_qty = 1.0
-        self.bom_a = bom_product_form.save()
-
-        # Create BoM for Kit B
-        bom_product_form = Form(self.env['mrp.bom'])
-        bom_product_form.product_id = self.kit_b
-        bom_product_form.product_tmpl_id = self.kit_b.product_tmpl_id
-        bom_product_form.product_qty = 10.0
-        bom_product_form.type = 'phantom'
-        with bom_product_form.bom_line_ids.new() as bom_line:
-            bom_line.product_id = self.component_b
-            bom_line.product_qty = 2.0
-        with bom_product_form.bom_line_ids.new() as bom_line:
-            bom_line.product_id = self.component_bb
-            bom_line.product_qty = 3.0
-        self.bom_b = bom_product_form.save()
-
-        so = self.env['sale.order'].create({
-            'partner_id': self.customer.id,
-            'order_line': [
-                (0, 0, {
-                    'name': self.kit_a.name,
-                    'product_id': self.kit_a.id,
-                    'product_uom_qty': 1.0,
-                    'product_uom': self.kit_a.uom_id.id,
-                    'price_unit': 1,
-                    'tax_id': False,
-                })],
-        })
-        so.action_confirm()
-        so.picking_ids.move_lines.quantity_done = 1
-        so.picking_ids.button_validate()
-
-        invoice = so.with_context(default_journal_id=self.journal_sale.id)._create_invoices()
-        invoice.action_post()
-
-        # Check the resulting accounting entries
-        amls = invoice.line_ids
-        self.assertEqual(len(amls), 4)
-        stock_out_aml = amls.filtered(lambda aml: aml.account_id == self.stock_output_account)
-        self.assertEqual(stock_out_aml.debit, 0)
-        self.assertAlmostEqual(stock_out_aml.credit, 1.53, msg="Should not include the value of consumable component")
-        cogs_aml = amls.filtered(lambda aml: aml.account_id == self.expense_account)
-        self.assertAlmostEqual(cogs_aml.debit, 1.53, msg="Should not include the value of consumable component")
-        self.assertEqual(cogs_aml.credit, 0)
 
     def test_reset_avco_kit(self):
         """
@@ -199,7 +62,6 @@ class TestSaleMrpKitBom(TransactionCase):
             'product_id': product_variant_ids[0].id,
             'product_tmpl_id': product_variant_ids[0].product_tmpl_id.id,
             'product_qty': 1.0,
-            'consumption': 'flexible',
             'type': 'phantom',
             'bom_line_ids': [(0, 0, {'product_id': component_1.id, 'product_qty': 1})]
         })
@@ -208,7 +70,6 @@ class TestSaleMrpKitBom(TransactionCase):
             'product_id': product_variant_ids[1].id,
             'product_tmpl_id': product_variant_ids[1].product_tmpl_id.id,
             'product_qty': 1.0,
-            'consumption': 'flexible',
             'type': 'phantom',
             'bom_line_ids': [(0, 0, {'product_id': component_2.id, 'product_qty': 1})]
         })
@@ -244,14 +105,14 @@ class TestSaleMrpKitBom(TransactionCase):
         self.customer = self.env['res.partner'].create({
             'name': 'customer'
         })
-        
-        self.kit_product = self._create_product('Kit Product', 'product', 1.00)
+
+        self.kit_product = self._create_product('Kit Product', True, 1.00)
         # Creating components
-        self.component_a = self._create_product('Component A', 'product', 1.00)
+        self.component_a = self._create_product('Component A', True, 1.00)
         self.component_a.product_tmpl_id.standard_price = 6
-        self.component_b = self._create_product('Component B', 'product', 1.00)
+        self.component_b = self._create_product('Component B', True, 1.00)
         self.component_b.product_tmpl_id.standard_price = 10
-        
+
         cat = self.env['product.category'].create({
             'name': 'fifo',
             'property_cost_method': 'fifo'
@@ -259,26 +120,26 @@ class TestSaleMrpKitBom(TransactionCase):
         self.kit_product.product_tmpl_id.categ_id = cat
         self.component_a.product_tmpl_id.categ_id = cat
         self.component_b.product_tmpl_id.categ_id = cat
-        
+
         self.bom = self.env['mrp.bom'].create({
             'product_tmpl_id': self.kit_product.product_tmpl_id.id,
             'product_qty': 1.0,
             'type': 'phantom'
         })
-        
+
         self.env['mrp.bom.line'].create({
                 'product_id': self.component_a.id,
                 'product_qty': 1.0,
                 'bom_id': self.bom.id,
-                'product_uom_id': self.env.ref('uom.product_uom_dozen').id,
+                'uom_id': self.env.ref('uom.product_uom_dozen').id,
         })
         self.env['mrp.bom.line'].create({
                 'product_id': self.component_b.id,
                 'product_qty': 2.0,
                 'bom_id': self.bom.id,
-                'product_uom_id': self.env.ref('uom.product_uom_unit').id,
+                'uom_id': self.env.ref('uom.product_uom_unit').id,
         })
-    
+
         # Create a SO with one unit of the kit product
         so = self.env['sale.order'].create({
             'partner_id': self.customer.id,
@@ -287,25 +148,24 @@ class TestSaleMrpKitBom(TransactionCase):
                     'name': self.kit_product.name,
                     'product_id': self.kit_product.id,
                     'product_uom_qty': 1.0,
-                    'product_uom': self.kit_product.uom_id.id,
                 })],
         })
         so.action_confirm()
         line = so.order_line
-        purchase_price = line.product_id.with_company(line.company_id)._compute_average_price(0, line.product_uom_qty, line.move_ids)
-        self.assertEqual(purchase_price, 92, "The purchase price must be the total cost of the components multiplied by their unit of measure")
+        self.assertEqual(line.move_ids.mapped('description_picking'), ['Kit Product - 1/2', 'Kit Product - 2/2'])
+        self.kit_product.button_bom_cost()
+        self.assertEqual(self.kit_product.standard_price, 92, "The cost of the kit must be the total cost of the components multiplied by their unit of measure")
 
     def test_qty_delivered_with_bom(self):
         """Check the quantity delivered, when a bom line has a non integer quantity"""
 
-        self.env.ref('product.decimal_product_uom').digits = 5
+        self.env.ref('uom.decimal_product_uom').digits = 5
 
-        self.kit = self._create_product('Kit', 'product', 0.00)
-        self.comp = self._create_product('Component', 'product', 0.00)
+        self.kit = self._create_product('Kit', True, 0.00)
+        self.comp = self._create_product('Component', True, 0.00)
 
         # Create BoM for Kit
         bom_product_form = Form(self.env['mrp.bom'])
-        bom_product_form.product_id = self.kit
         bom_product_form.product_tmpl_id = self.kit.product_tmpl_id
         bom_product_form.product_qty = 1.0
         bom_product_form.type = 'phantom'
@@ -326,9 +186,8 @@ class TestSaleMrpKitBom(TransactionCase):
                     'name': self.kit.name,
                     'product_id': self.kit.id,
                     'product_uom_qty': 10.0,
-                    'product_uom': self.kit.uom_id.id,
                     'price_unit': 1,
-                    'tax_id': False,
+                    'tax_ids': False,
                 })],
         })
         so.action_confirm()
@@ -337,7 +196,7 @@ class TestSaleMrpKitBom(TransactionCase):
         self.assertEqual(so.order_line.qty_delivered, 0)
 
         picking = so.picking_ids
-        picking.move_lines.quantity_done = 0.86000
+        picking.move_ids.write({'quantity': 0.86000, 'picked': True})
         picking.button_validate()
 
         # Checks the delivery amount (must be 10).
@@ -347,14 +206,13 @@ class TestSaleMrpKitBom(TransactionCase):
         """Check the quantity delivered, when one product is a kit
         and his bom uses another product that is also a kit"""
 
-        self.kitA = self._create_product('Kit A', 'consu', 0.00)
-        self.kitB = self._create_product('Kit B', 'consu', 0.00)
-        self.compA = self._create_product('ComponentA', 'consu', 0.00)
-        self.compB = self._create_product('ComponentB', 'consu', 0.00)
+        self.kitA = self._create_product('Kit A', False, 0.00)
+        self.kitB = self._create_product('Kit B', False, 0.00)
+        self.compA = self._create_product('ComponentA', False, 0.00)
+        self.compB = self._create_product('ComponentB', False, 0.00)
 
         # Create BoM for KitB
         bom_product_formA = Form(self.env['mrp.bom'])
-        bom_product_formA.product_id = self.kitB
         bom_product_formA.product_tmpl_id = self.kitB.product_tmpl_id
         bom_product_formA.product_qty = 1.0
         bom_product_formA.type = 'phantom'
@@ -368,7 +226,6 @@ class TestSaleMrpKitBom(TransactionCase):
 
         # Create BoM for KitA
         bom_product_formB = Form(self.env['mrp.bom'])
-        bom_product_formB.product_id = self.kitA
         bom_product_formB.product_tmpl_id = self.kitA.product_tmpl_id
         bom_product_formB.product_qty = 1.0
         bom_product_formB.type = 'phantom'
@@ -391,9 +248,8 @@ class TestSaleMrpKitBom(TransactionCase):
                     'name': self.kitA.name,
                     'product_id': self.kitA.id,
                     'product_uom_qty': 1.0,
-                    'product_uom': self.kitA.uom_id.id,
                     'price_unit': 1,
-                    'tax_id': False,
+                    'tax_ids': False,
                 })],
         })
         so.action_confirm()
@@ -402,12 +258,47 @@ class TestSaleMrpKitBom(TransactionCase):
         self.assertEqual(so.order_line.qty_delivered, 0)
 
         picking = so.picking_ids
-        action = picking.button_validate()
-        wizard = Form(self.env[action['res_model']].with_context(action['context'])).save()
-        wizard.process()
+        picking.button_validate()
 
         # Checks the delivery amount (must be 1).
         self.assertEqual(so.order_line.qty_delivered, 1)
+
+    def test_display_qty_widget_kit_of_kit(self):
+        """ Check that the QtyAtDateWidget is not displayed
+        for a kit containing another kit.
+        """
+        bulk_kit = self._create_product('Bulk Kit Product', True, 1.00)
+        useful_kit = self._create_product('Useful Kit Product', False, 1.00)
+        component_a = self._create_product('Component A', False, 1.00)
+        self.env['mrp.bom'].create([
+            {
+            'product_tmpl_id': kit.product_tmpl_id.id,
+            'product_qty': 1.0,
+            'type': 'phantom',
+            'bom_line_ids': [
+                Command.create({
+                    'product_id': component.id,
+                    'product_qty': 10.0,
+                }),
+            ],
+            } for component, kit in [(component_a, useful_kit), (useful_kit, bulk_kit)]
+        ])
+        so = self.env['sale.order'].with_company(self.company_2).create({
+            'partner_id': self.customer_1.id,
+            'order_line': [
+                Command.create({
+                    'name': bulk_kit.name,
+                    'product_id': bulk_kit.id,
+                    'product_uom_qty': 1.0,
+                    'price_unit': 1,
+                    'tax_ids': False,
+                })],
+            'company_id': self.env.company.id,
+        })
+        self.assertFalse(so.order_line.display_qty_widget)
+
+        so.action_confirm()
+        self.assertFalse(so.order_line.display_qty_widget)
 
     def test_sale_kit_show_kit_in_delivery(self):
         """Create a kit with 2 product and activate 2 steps
@@ -415,16 +306,15 @@ class TestSaleMrpKitBom(TransactionCase):
             a bom_line_id
         """
 
-        wh = self.env['stock.warehouse'].search([('company_id', '=', self.env.user.id)], limit=1)
+        wh = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
         wh.write({'delivery_steps': 'pick_ship'})
 
-        kitA = self._create_product('Kit Product', 'product', 0.00)
-        compA = self._create_product('ComponentA', 'product', 0.00)
-        compB = self._create_product('ComponentB', 'product', 0.00)
+        kitA = self._create_product('Kit Product', True, 0.00)
+        compA = self._create_product('ComponentA', True, 0.00)
+        compB = self._create_product('ComponentB', True, 0.00)
 
         # Create BoM for KitB
         bom_product_formA = Form(self.env['mrp.bom'])
-        bom_product_formA.product_id = kitA
         bom_product_formA.product_tmpl_id = kitA.product_tmpl_id
         bom_product_formA.product_qty = 1.0
         bom_product_formA.type = 'phantom'
@@ -447,20 +337,21 @@ class TestSaleMrpKitBom(TransactionCase):
                     'name': kitA.name,
                     'product_id': kitA.id,
                     'product_uom_qty': 1.0,
-                    'product_uom': kitA.uom_id.id,
                     'price_unit': 1,
-                    'tax_id': False,
+                    'tax_ids': False,
                 })]
         })
         so.action_confirm()
 
         pick = so.picking_ids[0]
-        ship = so.picking_ids[1]
+        self.assertTrue(pick.move_ids[0].bom_line_id, "All component from kits should have a bom line")
+        self.assertTrue(pick.move_ids[1].bom_line_id, "All component from kits should have a bom line")
+        pick.move_ids.write({'quantity': 1, 'picked': True})
+        pick.button_validate()
 
-        self.assertTrue(pick.move_ids_without_package[0].bom_line_id, "All component from kits should have a bom line")
-        self.assertTrue(pick.move_ids_without_package[1].bom_line_id, "All component from kits should have a bom line")
-        self.assertTrue(ship.move_ids_without_package[0].bom_line_id, "All component from kits should have a bom line")
-        self.assertTrue(ship.move_ids_without_package[1].bom_line_id, "All component from kits should have a bom line")
+        ship = so.picking_ids[1]
+        self.assertTrue(ship.move_ids[0].bom_line_id, "All component from kits should have a bom line")
+        self.assertTrue(ship.move_ids[1].bom_line_id, "All component from kits should have a bom line")
 
     def test_qty_delivered_with_bom_using_kit2(self):
         """Create 2 kits products that have common components and activate 2 steps delivery
@@ -469,18 +360,17 @@ class TestSaleMrpKitBom(TransactionCase):
            is correct for each products.
         """
 
-        wh = self.env['stock.warehouse'].search([('company_id', '=', self.env.user.id)], limit=1)
+        wh = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
         wh.write({'delivery_steps': 'pick_ship'})
 
-        kitAB = self._create_product('Kit AB', 'product', 0.00)
-        kitABC = self._create_product('Kit ABC', 'product', 0.00)
-        compA = self._create_product('ComponentA', 'product', 0.00)
-        compB = self._create_product('ComponentB', 'product', 0.00)
-        compC = self._create_product('ComponentC', 'product', 0.00)
+        kitAB = self._create_product('Kit AB', True, 0.00)
+        kitABC = self._create_product('Kit ABC', True, 0.00)
+        compA = self._create_product('ComponentA', True, 0.00)
+        compB = self._create_product('ComponentB', True, 0.00)
+        compC = self._create_product('ComponentC', True, 0.00)
 
         # Create BoM for KitB
         bom_product_formA = Form(self.env['mrp.bom'])
-        bom_product_formA.product_id = kitAB
         bom_product_formA.product_tmpl_id = kitAB.product_tmpl_id
         bom_product_formA.product_qty = 1.0
         bom_product_formA.type = 'phantom'
@@ -494,7 +384,6 @@ class TestSaleMrpKitBom(TransactionCase):
 
         # Create BoM for KitA
         bom_product_formB = Form(self.env['mrp.bom'])
-        bom_product_formB.product_id = kitABC
         bom_product_formB.product_tmpl_id = kitABC.product_tmpl_id
         bom_product_formB.product_qty = 1.0
         bom_product_formB.type = 'phantom'
@@ -520,36 +409,30 @@ class TestSaleMrpKitBom(TransactionCase):
                     'name': kitAB.name,
                     'product_id': kitAB.id,
                     'product_uom_qty': 1.0,
-                    'product_uom': kitAB.uom_id.id,
                     'price_unit': 1,
-                    'tax_id': False,
+                    'tax_ids': False,
                 }),
                 (0, 0, {
                     'name': kitABC.name,
                     'product_id': kitABC.id,
                     'product_uom_qty': 1.0,
-                    'product_uom': kitABC.uom_id.id,
                     'price_unit': 1,
-                    'tax_id': False,
+                    'tax_ids': False,
                 })],
         })
         so.action_confirm()
 
         pick = so.picking_ids[0]
-        ship = so.picking_ids[1]
-
-        pick.move_lines[0].quantity_done = 2
-        pick.move_lines[1].quantity_done = 2
-        pick.move_lines[2].quantity_done = 1
+        for move in pick.move_ids:
+            move.write({'quantity': 1, 'picked': True})
 
         pick.action_put_in_pack()
         pick.button_validate()
 
-        ship.package_level_ids.write({'is_done': True})
-        ship.package_level_ids._set_is_done()
+        ship = so.picking_ids[1]
 
-        for move in ship.move_line_ids:
-            self.assertEqual(move.product_uom_qty, move.qty_done, "Quantity done should be equal to the quantity reserved in the move line")
+        for move_line in ship.move_line_ids:
+            self.assertEqual(move_line.move_id.product_uom_qty, move_line.quantity, "Quantity done should be equal to the quantity reserved in the move line")
 
     def test_kit_in_delivery_slip(self):
         """
@@ -574,7 +457,7 @@ class TestSaleMrpKitBom(TransactionCase):
         """
         kit_1, component_1, product_1, kit_3, kit_4 = self.env['product.product'].create([{
             'name': n,
-            'type': 'product',
+            'is_storable': True,
         } for n in ['Kit 1', 'Compo 1', 'Product 1', 'Kit 3', 'Kit 4']])
         kit_1.description_sale = "test"
 
@@ -664,13 +547,12 @@ class TestSaleMrpKitBom(TransactionCase):
         })
         so.action_confirm()
         picking = so.picking_ids
-        self.assertEqual(len(so.picking_ids.move_ids_without_package), 7)
-        picking.move_lines.quantity_done = 1
+        self.assertEqual(len(so.picking_ids.move_ids), 7)
+        picking.move_ids.write({'quantity': 1, 'picked': True})
         picking.button_validate()
         self.assertEqual(picking.state, 'done')
 
-        report = self.env['ir.actions.report']._get_report_from_name('stock.report_deliveryslip')
-        html_report = report._render_qweb_html(picking.ids)[0].decode('utf-8').split('\n')
+        html_report = self.env['ir.actions.report']._render_qweb_html('stock.report_deliveryslip', picking.ids)[0].decode('utf-8').split('\n')
         keys = [
             "Kit 1", "Compo 1", "Kit 2 (red)", "Compo 1", "Kit 2 (blue)", "Compo 1",
             "Kit 3", "Compo 1", "Kit 4", "Compo 1",
@@ -682,3 +564,349 @@ class TestSaleMrpKitBom(TransactionCase):
             if keys[0] in line:
                 keys = keys[1:]
         self.assertFalse(keys, "All keys should be in the report with the defined order")
+
+    def test_sale_multistep_kit_qty_change(self):
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        warehouse.write({'delivery_steps': 'pick_ship'})
+        self.partner = self.env['res.partner'].create({'name': 'Test Partner'})
+
+        kit_prod = self._create_product('kit_prod', 'product', 0.00)
+        sub_kit = self._create_product('sub_kit', 'product', 0.00)
+        component = self._create_product('component', 'product', 0.00)
+        component.uom_id = self.env.ref('uom.product_uom_dozen')
+        self.env['stock.quant']._update_available_quantity(component, warehouse.lot_stock_id, 30)
+        # 6 kit_prod == 5 component
+        self.env['mrp.bom'].create([{  # 2 kit_prod == 5 sub_kit
+            'product_tmpl_id': kit_prod.product_tmpl_id.id,
+            'product_qty': 2.0,
+            'type': 'phantom',
+            'bom_line_ids': [(0, 0, {
+                'product_id': sub_kit.id,
+                'product_qty': 5,
+            })],
+        }, {  # 3 sub_kit == 1 component
+            'product_tmpl_id': sub_kit.product_tmpl_id.id,
+            'product_qty': 3.0,
+            'type': 'phantom',
+            'bom_line_ids': [(0, 0, {
+                'product_id': component.id,
+                'product_qty': 1,
+            })],
+        }])
+
+        so = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'order_line': [(0, 0, {
+                'name': kit_prod.name,
+                'product_id': kit_prod.id,
+                'product_uom_qty': 30,
+            })],
+        })
+        # Validate the SO
+        so.action_confirm()
+        picking_pick = so.picking_ids[0]
+        picking_pick.picking_type_id.create_backorder = 'never'
+
+        # Check the component qty in the created picking should be 25
+        self.assertEqual(picking_pick.move_ids.product_qty, 30 * 5 / 6)
+
+        # Update the kit quantity in the SO
+        so.order_line[0].product_uom_qty = 60
+        # Check the component qty after the update should be 50
+        self.assertEqual(picking_pick.move_ids.product_qty, 60 * 5 / 6)
+
+        # Deliver half the quantity 25 component == 30 kit_prod
+        picking_pick.move_ids.quantity = 25
+        picking_pick.button_validate()
+
+        picking_ship = so.picking_ids[1]
+        picking_ship.picking_type_id.create_backorder = 'never'
+        picking_ship.move_ids.quantity = 25
+        picking_ship.button_validate()
+        self.assertEqual(so.order_line.qty_delivered, 25 / 5 * 6)
+
+        # Return 10 components
+        return_pick = picking_ship._create_return()
+        return_pick.move_ids.product_uom_qty = 10
+        return_pick.action_assign()
+
+        # Process all components and validate the return
+        return_pick.button_validate()
+        self.assertEqual(so.order_line.qty_delivered, 15 / 5 * 6)
+
+        # Resend 5 components
+        return_pick_2 = return_pick._create_return()
+        return_pick_2.move_ids.product_uom_qty = 5
+        return_pick_2.action_assign()
+
+        # Validate the return
+        return_pick_2.button_validate()
+        self.assertEqual(so.order_line.qty_delivered, 20 / 5 * 6)
+
+    def test_sale_kit_qty_change(self):
+
+        # Create access rule preventing access to all records (but not to the model)
+        mrp_bom_model = self.env['ir.model']._get('mrp.bom')
+        self.env['ir.access'].search([('model_id', '=', mrp_bom_model.id)]).unlink()
+        self.env['ir.access'].create({
+            'name': "No one allowed to access BoMs",
+            'model_id': mrp_bom_model.id,
+            'operation': 'crud',
+            'domain': "[('id', '=', 0)]",
+        })
+
+        # Create BoM
+        kit_product = self._create_product('Kit Product', 'product', 1)
+        component_a = self._create_product('Component A', 'product', 1)
+        self.env['mrp.bom'].create({
+            'product_id': kit_product.id,
+            'product_tmpl_id': kit_product.product_tmpl_id.id,
+            'product_qty': 1,
+            'type': 'phantom',
+            'bom_line_ids': [(0, 0, {'product_id': component_a.id, 'product_qty': 1})]
+        })
+
+        # Create sale order
+        partner = self.env['res.partner'].create({'name': 'Testing Man'})
+        so = self.env['sale.order'].create({
+            'partner_id': partner.id,
+        })
+        sol = self.env['sale.order.line'].create({
+            'name': "Order line",
+            'product_id': kit_product.id,
+            'order_id': so.id,
+        })
+        so.action_confirm()
+
+        user_admin = self.env['res.users'].search([('login', '=', 'admin')])
+        sol.with_user(user_admin).write({'product_uom_qty': 5})
+
+        self.assertEqual(sum(sol.move_ids.mapped('product_uom_qty')), 5)
+
+    def test_sale_kit_with_mto_components_qty_change(self):
+        """
+        Check that updating the demand on a sale order line for a kit product
+        updates the associated deliveries accordingly
+        """
+        partner = self.env['res.partner'].create({'name': 'Test Partner'})
+        warehouse = self.env.ref('stock.warehouse0')
+        mto_route = warehouse.mto_pull_id.route_id
+        mto_route.action_unarchive()
+        kit_product, comp, mto_comp, subcomp = self.env['product.product'].create([
+            {
+                'name': 'kit_product',
+                'is_storable': True,
+                'route_ids': [],
+            },
+            {
+                'name': 'component',
+                'is_storable': True,
+                'route_ids': [],
+            },
+            {
+                'name': 'mto_component',
+                'is_storable': True,
+                'route_ids': [Command.set([mto_route.id])],
+            },
+            {
+                'name': 'subcomponent',
+                'is_storable': True,
+                'route_ids': [],
+            },
+        ])
+        self.env['stock.quant']._update_available_quantity(comp, warehouse.lot_stock_id, 30.0)
+        self.env['mrp.bom'].create([
+            {  # 2 kit_prod -> 5 comp and 3 mto_comp
+                'product_tmpl_id': kit_product.product_tmpl_id.id,
+                'product_qty': 2.0,
+                'type': 'phantom',
+                'bom_line_ids': [
+                    Command.create({'product_id': comp.id, 'product_qty': 5}),
+                    Command.create({'product_id': mto_comp.id, 'product_qty': 3}),
+                ],
+            },
+            {  # bom to manufacture mto_comp
+                'product_tmpl_id': mto_comp.product_tmpl_id.id,
+                'product_qty': 1.0,
+                'bom_line_ids': [
+                    Command.create({'product_id': subcomp.id, 'product_qty': 1}),
+                ],
+            }
+        ])
+
+        so = self.env['sale.order'].create({
+            'partner_id': partner.id,
+            'order_line': [
+                Command.create({
+                    'name': kit_product.name,
+                    'product_id': kit_product.id,
+                    'product_uom_qty': 4,
+            })],
+        })
+        # confirm the SO and check the delivery
+        so.action_confirm()
+        self.assertRecordValues(so.picking_ids.move_ids.sorted('product_uom_qty'), [
+            {'product_id': mto_comp.id, 'product_uom_qty': 6.0},
+            {'product_id': comp.id, 'product_uom_qty': 10.0},
+        ])
+        with Form(so) as so_form:
+            with so_form.order_line.edit(0) as line_form:
+                line_form.product_uom_qty = 10
+        # the moves assocaited to the mto component are expected to be separated as
+        # the are linked to a different MO
+        self.assertRecordValues(so.picking_ids.move_ids.sorted('product_uom_qty'), [
+            {'product_id': mto_comp.id, 'product_uom_qty': 6.0},
+            {'product_id': mto_comp.id, 'product_uom_qty': 9.0},
+            {'product_id': comp.id, 'product_uom_qty': 25.0},
+        ])
+
+    def test_sale_kit_duplicated_component_qty_change(self):
+        """
+        Check that repeatedly increasing the ordered quantity of a kit that lists the same
+        component on two of its BoM lines updates each component demand proportionally.
+        """
+        partner = self.env['res.partner'].create({'name': 'Test Partner'})
+        kit_product = self._create_product('Kit', True, 1)
+        comp = self._create_product('Component', True, 1)
+        bom = self.env['mrp.bom'].create({
+            'product_tmpl_id': kit_product.product_tmpl_id.id,
+            'product_qty': 1.0,
+            'type': 'phantom',
+            'bom_line_ids': [
+                Command.create({'product_id': comp.id, 'product_qty': 1}),
+                Command.create({'product_id': comp.id, 'product_qty': 2}),
+            ],
+        })
+        so = self.env['sale.order'].create({
+            'partner_id': partner.id,
+            'order_line': [
+                Command.create({
+                    'name': kit_product.name,
+                    'product_id': kit_product.id,
+                    'product_uom_qty': 1,
+                }),
+            ],
+        })
+        so.action_confirm()
+        self.assertRecordValues(so.picking_ids.move_ids.sorted(lambda m: m.bom_line_id.id), [
+            {'product_id': comp.id, 'bom_line_id': bom.bom_line_ids[0].id, 'product_uom_qty': 1.0},
+            {'product_id': comp.id, 'bom_line_id': bom.bom_line_ids[1].id, 'product_uom_qty': 2.0},
+        ])
+
+        so.order_line.product_uom_qty = 2
+        self.assertRecordValues(so.picking_ids.move_ids.sorted(lambda m: m.bom_line_id.id), [
+            {'product_id': comp.id, 'bom_line_id': bom.bom_line_ids[0].id, 'product_uom_qty': 2.0},
+            {'product_id': comp.id, 'bom_line_id': bom.bom_line_ids[1].id, 'product_uom_qty': 4.0},
+        ])
+
+        so.order_line.product_uom_qty = 3
+        self.assertRecordValues(so.picking_ids.move_ids.sorted(lambda m: m.bom_line_id.id), [
+            {'product_id': comp.id, 'bom_line_id': bom.bom_line_ids[0].id, 'product_uom_qty': 3.0},
+            {'product_id': comp.id, 'bom_line_id': bom.bom_line_ids[1].id, 'product_uom_qty': 6.0},
+        ])
+
+    def test_inter_company_qty_delivered_with_kit(self):
+        """
+        Test that the delivered quantity is updated on a sale order line when selling a kit
+        through an inter-company transaction.
+        """
+        self.env.user.write({'group_ids': [(4, self.env.ref('base.group_multi_company').id)]})
+        # Create the kit product and BoM
+        kit_product = self._create_product('Kit', 'product', 1)
+        component_product = self._create_product('Component', 'product', 1)
+        self.env['mrp.bom'].create({
+            'product_id': kit_product.id,
+            'product_tmpl_id': kit_product.product_tmpl_id.id,
+            'product_qty': 1,
+            'type': 'phantom',
+            'bom_line_ids': [(0, 0, {'product_id': component_product.id, 'product_qty': 1})]
+        })
+
+        # Create the sale order with a partner that uses the inter company location
+        inter_comp_location = self.env.ref('stock.stock_location_inter_company')
+        partner = self.env['res.partner'].create({'name': 'Testing Partner'})
+        partner.property_stock_customer = inter_comp_location
+        partner.property_stock_supplier = inter_comp_location
+        so = self.env['sale.order'].create({
+            'partner_id': partner.id,
+            'order_line': [
+                (0, 0, {
+                    'name': kit_product.name,
+                    'product_id': kit_product.id,
+                    'product_uom_qty': 1.0,
+                })
+            ]
+        })
+        so.action_confirm()
+
+        self.assertTrue(so.picking_ids)
+        self.assertEqual(so.order_line.qty_delivered, 0)
+
+        picking = so.picking_ids
+        picking.move_ids.write({'quantity': 1, 'picked': True})
+        picking.button_validate()
+
+        self.assertEqual(so.order_line.qty_delivered, 1)
+
+    def test_kit_component_packaging_uom_not_converted_so(self):
+        """ The delivery move of a kit component must keep the component's own
+        UoM as packaging UoM."""
+        uom_unit = self.env.ref('uom.product_uom_unit')
+        uom_kg = self.env.ref('uom.product_uom_kgm')
+        kit, component = self.env['product.product'].create([
+            {'name': 'Kit UoM', 'uom_id': uom_unit.id},
+            {'name': 'Comp Kg', 'is_storable': True, 'uom_id': uom_kg.id},
+        ])
+        self.env['mrp.bom'].create({
+            'product_tmpl_id': kit.product_tmpl_id.id,
+            'type': 'phantom',
+            'bom_line_ids': [Command.create({'product_id': component.id, 'product_qty': 1.0})],
+        })
+        so = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'order_line': [Command.create({'product_id': kit.id, 'product_uom_qty': 1.0})],
+        })
+        so.action_confirm()
+        component_move = so.picking_ids.move_ids
+        self.assertEqual(component_move.uom_id, uom_kg)
+        self.assertEqual(component_move.packaging_uom_id, uom_kg)
+
+    @freeze_time('2020-01-15')
+    def test_qty_delivered_at_date_with_bom(self):
+        """Check the quantity delivered at date is correct for a sale order with a kit"""
+
+        self.kit = self._create_product('Kit', True, 0.00)
+        self.comp = self._create_product('Component', True, 0.00)
+
+        # Create BoM for Kit
+        bom_product_form = Form(self.env['mrp.bom'])
+        bom_product_form.product_tmpl_id = self.kit.product_tmpl_id
+        bom_product_form.product_qty = 1.0
+        bom_product_form.type = 'phantom'
+        with bom_product_form.bom_line_ids.new() as bom_line:
+            bom_line.product_id = self.comp
+            bom_line.product_qty = 1
+        self.bom = bom_product_form.save()
+
+        self.customer = self.env['res.partner'].create({
+            'name': 'customer',
+        })
+
+        so = self.env['sale.order'].create({
+            'partner_id': self.customer.id,
+            'order_line': [
+                Command.create({
+                    'name': self.kit.name,
+                    'product_id': self.kit.id,
+                    'product_uom_qty': 1.0,
+                    'price_unit': 1,
+                    'tax_ids': False,
+                })],
+        })
+        so.action_confirm()
+        picking = so.picking_ids
+        picking.move_ids.write({'quantity': 1, 'picked': True})
+        picking.button_validate()
+
+        self.assertEqual(so.with_context({'accrual_entry_date': '2020-01-15'}).order_line.qty_delivered_at_date, 1)
+        self.assertEqual(so.with_context({'accrual_entry_date': '2020-01-10'}).order_line.qty_delivered_at_date, 0)

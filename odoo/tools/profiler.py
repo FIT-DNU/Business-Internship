@@ -1,29 +1,29 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from datetime import datetime
-import gc
 import json
 import logging
-import sys
-import time
-import threading
 import re
-import functools
+import sys
+import threading
+import time
+from contextlib import ExitStack, nullcontext
+from datetime import datetime
+from itertools import count
 
-from psycopg2 import sql
+import psutil
+from psycopg2 import OperationalError
 
 from odoo import tools
+from odoo.tools import SQL
+
+from .gc import disabling_gc
 
 _logger = logging.getLogger(__name__)
 
 # ensure we have a non patched time for profiling times when using freezegun
 real_datetime_now = datetime.now
 real_time = time.time.__call__
-
-def _format_frame(frame):
-    code = frame.f_code
-    return (code.co_filename, frame.f_lineno, code.co_name, '')
+real_cpu_time = time.thread_time.__call__
 
 
 def _format_stack(stack):
@@ -31,7 +31,7 @@ def _format_stack(stack):
 
 
 def get_current_frame(thread=None):
-    if thread:
+    if thread is not None:
         frame = sys._current_frames()[thread.ident]
     else:
         frame = sys._getframe()
@@ -42,12 +42,15 @@ def get_current_frame(thread=None):
 
 def _get_stack_trace(frame, limit_frame=None):
     stack = []
-    while frame is not None and frame != limit_frame:
-        stack.append(_format_frame(frame))
+    while frame is not None and frame is not limit_frame:
+        code = frame.f_code
+        line = (code.co_filename, frame.f_lineno, code.co_name, '')
+        stack.append(line)
         frame = frame.f_back
     if frame is None and limit_frame:
-        _logger.error("Limit frame was not found")
-    return list(reversed(stack))
+        _logger.runbot("Limit frame was not found")
+    stack.reverse()
+    return stack
 
 
 def stack_size():
@@ -87,6 +90,7 @@ class Collector:
     It defines default behaviors for creating an entry in the collector.
     """
     name = None                 # symbolic name of the collector
+    _store = name
     _registry = {}              # map collector names to their class
 
     @classmethod
@@ -111,20 +115,31 @@ class Collector:
     def stop(self):
         """ Stop the collector. """
 
-    def add(self, entry=None, frame=None):
+    def add(self, entry=None, frame=None, check_limit=True):
         """ Add an entry (dict) to this collector. """
-        # todo add entry count limit
-        self._entries.append({
-            'stack': self._get_stack_trace(frame),
-            'exec_context': getattr(self.profiler.init_thread, 'exec_context', ()),
-            'start': real_time(),
-            **(entry or {}),
-        })
-
-    def _get_stack_trace(self, frame=None):
-        """ Return the stack trace to be included in a given entry. """
-        frame = frame or get_current_frame(self.profiler.init_thread)
-        return _get_stack_trace(frame, self.profiler.init_frame)
+        exceeded_entry_count = bool(self.profiler.entry_count_limit) \
+                                and self.profiler.counter >= self.profiler.entry_count_limit
+        exceeded_time_limit = bool(self.profiler.time_limit) \
+                              and self.profiler.time_limit < real_time() - self.profiler.start_time
+        if (
+            check_limit
+            and exceeded_entry_count
+            and exceeded_time_limit
+        ):
+            self.profiler.end()
+            return
+        self.profiler.counter += 1
+        if entry is None:
+            entry = {}
+        if 'start' not in entry:
+            entry['start'] = real_time()
+        if 'stack' not in entry:
+            frame = frame or get_current_frame(self.profiler.init_thread)
+            entry['stack'] = _get_stack_trace(frame, self.profiler.init_frame)
+        if 'exec_context' not in entry:
+            entry['exec_context'] = getattr(self.profiler.init_thread, 'exec_context', ())
+        self._entries.append(entry)
+        return entry
 
     def post_process(self):
         for entry in self._entries:
@@ -136,8 +151,13 @@ class Collector:
         """ Return the entries of the collector after postprocessing. """
         if not self._processed:
             self.post_process()
+            self.processed_entries = self._entries
+            self._entries = None  # avoid modification after processing
             self._processed = True
-        return self._entries
+        return self.processed_entries
+
+    def summary(self):
+        return f"{'='*10} {self.name} {'='*10} \n Entries: {len(self._entries)}"
 
 
 class SQLCollector(Collector):
@@ -156,174 +176,118 @@ class SQLCollector(Collector):
         self.profiler.init_thread.query_hooks.remove(self.hook)
 
     def hook(self, cr, query, params, query_start, query_time):
-        self.add({
+        entry = {
             'query': str(query),
-            'full_query': str(cr._format(query, params)),
+            'full_query': str(cr._format(query, params, color_highlight=False)),
             'start': query_start,
             'time': query_time,
-        })
+        }
+        sample = self.add(entry)
+
+        def update_sample(delay):
+            sample['time'] = delay
+
+        return update_sample
+
+    def summary(self):
+        total_time = sum(entry['time'] for entry in self._entries) or 1
+        sql_entries = ''
+        for entry in self._entries:
+            sql_entries += f"\n{'-' * 100}'\n'{entry['time']}  {'*' * int(entry['time'] / total_time * 100)}'\n'{entry['full_query']}"
+        return super().summary() + sql_entries
 
 
-class PeriodicCollector(Collector):
+class _BasePeriodicCollector(Collector):
     """
     Record execution frames asynchronously at most every `interval` seconds.
 
     :param interval (float): time to wait in seconds between two samples.
     """
-    name = 'traces_async'
+    _min_interval = 0.0001  # minimum interval allowed
+    _max_interval = 5    # maximum interval allowed
+    _default_interval = 0.001
 
-    def __init__(self, interval=0.01):  # check duration. dynamic?
+    def __init__(self, interval=None):  # check duration. dynamic?
         super().__init__()
-        self.active = False
-        self.frame_interval = interval
-        self.thread = threading.Thread(target=self.run)
-        self.last_frame = None
-
-    def run(self):
-        self.active = True
-        last_time = real_time()
-        while self.active:  # maybe add a check on parent_thread state?
-            duration = real_time() - last_time
-            if duration > self.frame_interval * 10 and self.last_frame:
-                # The profiler has unexpectedly slept for more than 10 frame intervals. This may
-                # happen when calling a C library without releasing the GIL. In that case, the
-                # last frame was taken before the call, and the next frame is after the call, and
-                # the call itself does not appear in any of those frames: the duration of the call
-                # is incorrectly attributed to the last frame.
-                self._entries[-1]['stack'].append(('profiling', 0, '⚠ Profiler freezed for %s s' % duration, ''))
-                self.last_frame = None  # skip duplicate detection for the next frame.
-            self.add()
-            last_time = real_time()
-            time.sleep(self.frame_interval)
-
-        self._entries.append({'stack': [], 'start': real_time()})  # add final end frame
+        self._end_time = real_time()
+        self.frame_interval = interval or self._default_interval
+        self.__thread = threading.Thread(target=self.run)
+        self._stop_event = threading.Event()
 
     def start(self):
-        interval = self.profiler.params.get('traces_async_interval')
+        interval = self.profiler.params.get(f'{self.name}_interval')
         if interval:
-            self.frame_interval = min(max(float(interval), 0.001), 1)
-
+            self.frame_interval = min(max(float(interval), self._min_interval), self._max_interval)
         init_thread = self.profiler.init_thread
         if not hasattr(init_thread, 'profile_hooks'):
             init_thread.profile_hooks = []
         init_thread.profile_hooks.append(self.add)
+        self._end_time = None
+        self.__thread.start()
 
-        self.thread.start()
+    def run(self):
+        while self._end_time is None:
+            self.add()
+            self.sleep()
+
+    def sleep(self):
+        # Note: This may not be very precise. Most systems will sleep at
+        # minimum between 1 and 5 ms. "The suspension time may be longer
+        # than requested by an arbitrary amount, because of the scheduling
+        # of other activity in the system."
+        self._stop_event.wait(self.frame_interval)
 
     def stop(self):
-        self.active = False
-        self.thread.join()
+        self._end_time = real_time()
+        self._stop_event.set()
+        self._entries.append({'stack': [], 'start': real_time()})  # add final end frame
+        if self.__thread.is_alive() and self.__thread is not threading.current_thread():
+            self.__thread.join()
         self.profiler.init_thread.profile_hooks.remove(self.add)
 
-    def add(self, entry=None, frame=None):
-        """ Add an entry (dict) to this collector. """
-        frame = frame or get_current_frame(self.profiler.init_thread)
-        if frame == self.last_frame:
-            # don't save if the frame is exactly the same as the previous one.
-            # maybe modify the last entry to add a last seen?
-            return
-        self.last_frame = frame
-        super().add(entry=entry, frame=frame)
 
+class PeriodicCollector(_BasePeriodicCollector):
 
-class SyncCollector(Collector):
-    """
-    Record complete execution synchronously.
-    Note that --limit-memory-hard may need to be increased when launching Odoo.
-    """
-    name = 'traces_sync'
+    name = 'traces_async'
+    _collector_id_seq = count()
+
+    def __init__(self, interval=None):
+        super().__init__(interval)
+        self._frame_key = f'$__PeriodicCollectorId_{next(self._collector_id_seq)}'
+        self._last_frame_id = 0  # incremental identifier if the frame has been seen
+        self._last_time = 0
 
     def start(self):
-        assert not self._processed, "You cannot start SyncCollector after accessing entries."
-        sys.settrace(self.hook)  # todo test setprofile, but maybe not multithread safe
+        self._memory_profile = self.profiler.memory_profile
+        self._process = self.profiler.process
+        super().start()
 
-    def stop(self):
-        sys.settrace(None)
+    def add(self, entry=None, frame=None, check_limit=True):
+        """ Add an entry (dict) to this collector. """
+        now = real_time()
+        last_frame_id = self._last_frame_id
+        if last_frame_id and (duration := now - self._last_time) > self.frame_interval * 10:
+            # The profiler has unexpectedly slept for more than 10 frame intervals. This may
+            # happen when calling a C library without releasing the GIL. In that case, the
+            # last frame was taken before the call, and the next frame is after the call, and
+            # the call itself does not appear in any of those frames: the duration of the call
+            # is incorrectly attributed to the last frame.
+            self._entries[-1]['stack'].append(('profiling', 0, '⚠ Profiler freezed for %s s' % duration, ''))
+        self._last_time = now
 
-    def hook(self, _frame, event, _arg=None):
-        if event == 'line':
+        frame = frame or get_current_frame(self.profiler.init_thread)
+        frame_locals = frame.f_locals
+        if frame_locals.get(self._frame_key) == last_frame_id:
+            # don't save if the frame is exactly the same as the previous one.
             return
-        entry = {'event': event, 'frame': _format_frame(_frame)}
-        if event == 'call' and _frame.f_back:
-            # we need the parent frame to determine the line number of the call
-            entry['parent_frame'] = _format_frame(_frame.f_back)
-        self.add(entry, frame=_frame)
-        return self.hook
-
-    def _get_stack_trace(self, frame=None):
-        # Getting the full stack trace is slow, and not useful in this case.
-        # SyncCollector only saves the top frame and event at each call and
-        # recomputes the complete stack at the end.
-        return None
-
-    def post_process(self):
-        # Transform the evented traces to full stack traces. This processing
-        # could be avoided since speedscope will transform that back to
-        # evented anyway, but it is actually simpler to integrate into the
-        # current speedscope logic, especially when mixed with SQLCollector.
-        # We could improve it by saving as evented and manage it later.
-        stack = []
-        for entry in self._entries:
-            frame = entry.pop('frame')
-            event = entry.pop('event')
-            if event == 'call':
-                if stack:
-                    stack[-1] = entry.pop('parent_frame')
-                stack.append(frame)
-            elif event == 'return':
-                stack.pop()
-            entry['stack'] = stack[:]
-        super().post_process()
+        frame_locals[self._frame_key] = self._last_frame_id = last_frame_id + 1
+        entry = {'start': now}
+        if self._memory_profile:
+            entry = {'memory': self._process.memory_info().rss, **(entry or {})}
+        super().add(entry, frame, check_limit=check_limit)
 
 
-class QwebTracker():
-
-    @classmethod
-    def wrap_render(cls, method_render):
-        @functools.wraps(method_render)
-        def _tracked_method_render(self, template, values=None, **options):
-            current_thread = threading.current_thread()
-            execution_context_enabled = getattr(current_thread, 'profiler_params', {}).get('execution_context_qweb')
-            qweb_hooks = getattr(current_thread, 'qweb_hooks', ())
-            if execution_context_enabled or qweb_hooks:
-                # To have the new compilation cached because the generated code will change.
-                # Therefore 'profile' is a key to the cache.
-                options['profile'] = True
-            return method_render(self, template, values, **options)
-        return _tracked_method_render
-
-    @classmethod
-    def wrap_compile(cls, method_compile):
-        @functools.wraps(method_compile)
-        def _tracked_compile(self, template, options):
-            if not options.get('profile'):
-                return method_compile(self, template, options)
-
-            render_template = method_compile(self, template, options)
-            def profiled_method_compile(self, values):
-                ref = options.get('ref')
-                ref_xml = options.get('ref_xml')
-                qweb_tracker = QwebTracker(ref, ref_xml, self.env.cr)
-                self = self.with_context(qweb_tracker=qweb_tracker)
-                if qweb_tracker.execution_context_enabled:
-                    with ExecutionContext(template=ref):
-                        return render_template(self, values)
-                return render_template(self, values)
-            return profiled_method_compile
-        return _tracked_compile
-
-    @classmethod
-    def wrap_compile_directive(cls, method_compile_directive):
-        @functools.wraps(method_compile_directive)
-        def _tracked_compile_directive(self, el, options, directive, indent):
-            if not options.get('profile') or directive in ('content', 'tag'):
-                return method_compile_directive(self, el, options, directive, indent)
-
-            enter = self._indent(f"self.env.context['qweb_tracker'].enter_directive({directive!r}, {el.attrib!r}, {options['last_path_node']!r})", indent)
-            leave = self._indent("self.env.context['qweb_tracker'].leave_directive()", indent)
-            code_directive = method_compile_directive(self, el, options, directive, indent)
-            return [enter, *code_directive, leave] if code_directive else []
-        return _tracked_compile_directive
+class QwebTracker:
 
     def __init__(self, view_id, arch, cr):
         current_thread = threading.current_thread()  # don't store current_thread on self
@@ -338,19 +302,46 @@ class QwebTracker():
     def enter_directive(self, directive, attrib, xpath):
         execution_context = None
         if self.execution_context_enabled:
-            execution_context = tools.profiler.ExecutionContext(directive=directive, xpath=xpath)
+            directive_info = {}
+            if ('t-' + directive) in attrib:
+                directive_info['t-' + directive] = repr(attrib['t-' + directive])
+            if directive == 'set':
+                if 't-value' in attrib:
+                    directive_info['t-value'] = repr(attrib['t-value'])
+                if 't-valuef' in attrib:
+                    directive_info['t-valuef'] = repr(attrib['t-valuef'])
+
+                for key in attrib:
+                    if key.startswith('t-set-') or key.startswith('t-setf-'):
+                        directive_info[key] = repr(attrib[key])
+            elif directive == 'foreach':
+                directive_info['t-as'] = repr(attrib['t-as'])
+            elif directive == 'groups' and 'groups' in attrib and not directive_info.get('t-groups'):
+                directive_info['t-groups'] = repr(attrib['groups'])
+            elif directive == 'att':
+                for key in attrib:
+                    if key.startswith('t-att-') or key.startswith('t-attf-'):
+                        directive_info[key] = repr(attrib[key])
+            elif directive == 'options':
+                for key in attrib:
+                    if key.startswith('t-options-'):
+                        directive_info[key] = repr(attrib[key])
+            elif ('t-' + directive) not in attrib:
+                directive_info['t-' + directive] = None
+
+            execution_context = tools.profiler.ExecutionContext(**directive_info, xpath=xpath)
             execution_context.__enter__()
             self.context_stack.append(execution_context)
 
         for hook in self.qweb_hooks:
             hook('enter', self.cr.sql_log_count, view_id=self.view_id, xpath=xpath, directive=directive, attrib=attrib)
 
-    def leave_directive(self):
+    def leave_directive(self, directive, attrib, xpath):
         if self.execution_context_enabled:
             self.context_stack.pop().__exit__()
 
         for hook in self.qweb_hooks:
-            hook('leave', self.cr.sql_log_count)
+            hook('leave', self.cr.sql_log_count, view_id=self.view_id, xpath=xpath, directive=directive, attrib=attrib)
 
 
 class QwebCollector(Collector):
@@ -370,21 +361,36 @@ class QwebCollector(Collector):
     def _get_directive_profiling_name(self, directive, attrib):
         expr = ''
         if directive == 'set':
-            expr = f"t-set={repr(attrib['t-set'])}"
-            if 't-value' in attrib:
-                expr = f"{expr} t-value={repr(attrib['t-value'])}"
-            if 't-valuef' in attrib:
-                expr = f"{expr} t-valuef={repr(attrib['t-valuef'])}"
+            if 't-set' in attrib:
+                expr = f"t-set={repr(attrib['t-set'])}"
+                if 't-value' in attrib:
+                    expr += f" t-value={repr(attrib['t-value'])}"
+                if 't-valuef' in attrib:
+                    expr += f" t-valuef={repr(attrib['t-valuef'])}"
+            for key in attrib:
+                if key.startswith('t-set-') or key.startswith('t-setf-'):
+                    if expr:
+                        expr += ' '
+                    expr += f"{key}={repr(attrib[key])}"
         elif directive == 'foreach':
             expr = f"t-foreach={repr(attrib['t-foreach'])} t-as={repr(attrib['t-as'])}"
         elif directive == 'options':
             if attrib.get('t-options'):
                 expr = f"t-options={repr(attrib['t-options'])}"
-            for key in list(attrib):
+            for key in attrib:
                 if key.startswith('t-options-'):
                     expr = f"{expr}  {key}={repr(attrib[key])}"
-        elif directive and ('t-' + directive) in attrib:
+        elif directive == 'att':
+            for key in attrib:
+                if key == 't-att' or key.startswith('t-att-') or key.startswith('t-attf-'):
+                    if expr:
+                        expr += ' '
+                    expr += f"{key}={repr(attrib[key])}"
+        elif ('t-' + directive) in attrib:
             expr = f"t-{directive}={repr(attrib['t-' + directive])}"
+        else:
+            expr = f"t-{directive}"
+
         return expr
 
     def start(self):
@@ -415,21 +421,23 @@ class QwebCollector(Collector):
             last_event_time = time
             last_event_query = sql_count
 
-            if event == 'enter':
-                data = {
-                    'view_id': kwargs['view_id'],
-                    'xpath': kwargs['xpath'],
-                    'directive': self._get_directive_profiling_name(kwargs['directive'], kwargs['attrib']),
-                    'delay': 0,
-                    'query': 0,
-                }
-                results.append(data)
-                stack.append(data)
-            else:
-                assert event == "leave"
-                data = stack.pop()
+            directive = self._get_directive_profiling_name(kwargs['directive'], kwargs['attrib'])
+            if directive:
+                if event == 'enter':
+                    data = {
+                        'view_id': kwargs['view_id'],
+                        'xpath': kwargs['xpath'],
+                        'directive': directive,
+                        'delay': 0,
+                        'query': 0,
+                    }
+                    results.append(data)
+                    stack.append(data)
+                else:
+                    assert event == "leave"
+                    data = stack.pop()
 
-        self.add({'results': {'archs': archs, 'data': results}})
+        self.add({'results': {'archs': archs, 'data': results}}, check_limit=False)
         super().post_process()
 
 
@@ -458,7 +466,7 @@ class Profiler:
     Will save sql and async stack trace by default.
     """
     def __init__(self, collectors=None, db=..., profile_session=None,
-                 description=None, disable_gc=False, params=None):
+                 description=None, disable_gc=False, params=None, log=False):
         """
         :param db: database name to use to save results.
             Will try to define database automatically by default.
@@ -471,6 +479,8 @@ class Profiler:
         """
         self.start_time = 0
         self.duration = 0
+        self.start_cpu_time = 0
+        self.cpu_duration = 0
         self.profile_session = profile_session or make_session()
         self.description = description
         self.init_frame = None
@@ -480,6 +490,15 @@ class Profiler:
         self.filecache = {}
         self.params = params or {}  # custom parameters usable by collectors
         self.profile_id = None
+        self.log = log
+        self.sub_profilers = []
+        self.entry_count_limit = int(self.params.get("entry_count_limit", 0))
+        self.time_limit = int(self.params.get("time_limit", 0))
+        self.done = False
+        self.exit_stack = ExitStack()
+        self.process = psutil.Process()
+        self.memory_profile = self.params.get("memory_profile", False)
+        self.counter = 0
 
         if db is ...:
             # determine database from current thread
@@ -505,26 +524,47 @@ class Profiler:
 
     def __enter__(self):
         self.init_thread = threading.current_thread()
-        self.init_frame = get_current_frame(self.init_thread)
-        self.init_stack_trace = _get_stack_trace(self.init_frame)
+        try:
+            self.init_frame = get_current_frame(self.init_thread)
+            self.init_stack_trace = _get_stack_trace(self.init_frame)
+        except KeyError:
+            # when using thread pools (gevent) the thread won't exist in the current_frames
+            # this case is managed by http.py but will still fail when adding a profiler
+            # inside a piece of code that may be called by a longpolling route.
+            # in this case, avoid crashing the caller and disable all collectors
+            self.init_frame = self.init_stack_trace = self.collectors = []
+            self.db = self.params = None
+            message = "Cannot start profiler, thread not found. Is the thread part of a thread pool?"
+            if not self.description:
+                self.description = message
+            _logger.warning(message)
+
         if self.description is None:
             frame = self.init_frame
             code = frame.f_code
             self.description = f"{frame.f_code.co_name} ({code.co_filename}:{frame.f_lineno})"
         if self.params:
             self.init_thread.profiler_params = self.params
-        if self.disable_gc and gc.isenabled():
-            gc.disable()
+        if self.disable_gc:
+            self.exit_stack.enter_context(disabling_gc())
         self.start_time = real_time()
+        self.start_cpu_time = real_cpu_time()
         for collector in self.collectors:
             collector.start()
         return self
 
     def __exit__(self, *args):
+        self.end()
+
+    def end(self):
+        if self.done:
+            return
+        self.done = True
         try:
             for collector in self.collectors:
                 collector.stop()
             self.duration = real_time() - self.start_time
+            self.cpu_duration = real_cpu_time() - self.start_cpu_time
             self._add_file_lines(self.init_stack_trace)
 
             if self.db:
@@ -537,23 +577,38 @@ class Profiler:
                         "create_date": real_datetime_now(),
                         "init_stack_trace": json.dumps(_format_stack(self.init_stack_trace)),
                         "duration": self.duration,
+                        "cpu_duration": self.cpu_duration,
                         "entry_count": self.entry_count(),
+                        "sql_count": sum(len(collector.entries) for collector in self.collectors if collector.name == 'sql')
                     }
+                    others = {}
                     for collector in self.collectors:
                         if collector.entries:
-                            values[collector.name] = json.dumps(collector.entries)
-                    query = sql.SQL("INSERT INTO {}({}) VALUES %s RETURNING id").format(
-                        sql.Identifier("ir_profile"),
-                        sql.SQL(",").join(map(sql.Identifier, values)),
+                            if collector._store == "others":
+                                others[collector.name] = json.dumps(collector.entries)
+                            else:
+                                values[collector.name] = json.dumps(collector.entries)
+                    if others:
+                        values['others'] = json.dumps(others)
+                    query = SQL(
+                        "INSERT INTO ir_profile(%s) VALUES %s RETURNING id",
+                        SQL(",").join(map(SQL.identifier, values)),
+                        tuple(values.values()),
                     )
-                    cr.execute(query, [tuple(values.values())])
+                    cr.execute(query)
                     self.profile_id = cr.fetchone()[0]
                     _logger.info('ir_profile %s (%s) created', self.profile_id, self.profile_session)
+        except OperationalError:
+            _logger.exception("Could not save profile in database")
         finally:
-            if self.disable_gc:
-                gc.enable()
+            self.exit_stack.close()
             if self.params:
                 del self.init_thread.profiler_params
+            if self.log:
+                _logger.info(self.summary())
+
+    def _get_cm_proxy(self, context_manager=None):
+        return Nested(self, context_manager)
 
     def _add_file_lines(self, stack):
         for index, frame in enumerate(stack):
@@ -613,6 +668,13 @@ class Profiler:
             "collectors": {collector.name: collector.entries for collector in self.collectors},
         }, indent=4)
 
+    def summary(self):
+        result = ''
+        for profiler in [self, *self.sub_profilers]:
+            for collector in profiler.collectors:
+                result += f'\n{self.description}\n{collector.summary()}'
+        return result
+
 
 class Nested:
     """
@@ -625,16 +687,20 @@ class Nested:
     be ignored, too. This is also why Nested() does not use
     contextlib.contextmanager.
     """
-    def __init__(self, profiler, context_manager):
-        self.profiler = profiler
-        self.context_manager = context_manager
+    def __init__(self, profiler, context_manager=None):
+        self._profiler__ = profiler
+        self.context_manager = context_manager or nullcontext()
 
     def __enter__(self):
-        self.profiler.__enter__()
-        return self.context_manager.__enter__()
+        self._profiler__.__enter__()
+        try:
+            return self.context_manager.__enter__()
+        except BaseException:
+            self._profiler__.__exit__(*sys.exc_info())
+            raise
 
     def __exit__(self, exc_type, exc_value, traceback):
         try:
             return self.context_manager.__exit__(exc_type, exc_value, traceback)
         finally:
-            self.profiler.__exit__(exc_type, exc_value, traceback)
+            self._profiler__.__exit__(exc_type, exc_value, traceback)

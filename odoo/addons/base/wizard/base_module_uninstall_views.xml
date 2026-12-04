@@ -6,54 +6,74 @@
             <field name="name">Uninstall module</field>
             <field name="model">base.module.uninstall</field>
             <field name="arch" type="xml">
-                <form string="Uninstall module">
-                    <field name="module_id" groups="base.group_no_one"/>
-                    <h3>The following apps will be uninstalled</h3>
-                    <field name="show_all"/> Show technical modules
-                    <field name="module_ids" mode="kanban">
-                        <kanban create="false">
-                            <field name="icon"/>
-                            <field name="state"/>
-                            <field name="summary"/>
-                                <templates>
-                                    <t t-name="kanban-box">
-                                        <div class="oe_module_vignette">
-                                            <t t-set="installed" t-value="record.state.raw_value == 'installed'" />
-                                            <img t-attf-src="#{record.icon.value}" class="oe_module_icon" alt="Icon" />
-                                            <div class="oe_module_desc" t-att-title="record.shortdesc.value">
-                                                <h4 class="o_kanban_record_title">
-                                                    <field name="shortdesc" />&amp;nbsp;
-                                                </h4>
-                                                <p class="oe_module_name">
-                                                    <field groups="!base.group_no_one" name="summary" />
-                                                    <code groups="base.group_no_one">
-                                                        <field name="name" /></code>
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </t>
-                                </templates>
-                        </kanban>
-                    </field>
-                    <h3>The following documents will be permanently lost</h3>
-                    <field name="model_ids" string="Models">
-                        <tree string="Models">
-                            <field name="name" string="Document"/>
-                            <field name="count"/>
-                        </tree>
-                    </field>
-                    <div class="alert alert-warning" role="alert">
-                        <p>
-                            Module uninstallation is not always consistent and can sometimes lead to issues,
-                            some data may be deleted, the database could be left in an unstable state,
-                            the server could crash, etc. While this is rare, we recommend testing
-                            the uninstallation procedure on a duplicate database to guarantee that
-                            it works and then doing it on your production database.
-                        </p>
+                <form string="Uninstallation">
+                    <div>Uninstalling modules can be risky. We recommend to try it on a testing environment first.</div>
+                    <div>
+                        This will remove:
+                        <ul>
+                            <li invisible="not impacted_application_count"><field name="impacted_application_count" readonly="1"/> <span invisible="impacted_application_count == 1"> apps</span><span invisible="impacted_application_count > 1"> app</span></li>
+                            <li invisible="not impacted_module_count"><field name="impacted_module_count" readonly="1"/> <span invisible="impacted_module_count == 1"> modules</span><span invisible="impacted_module_count > 1"> module</span></li>
+                            <li invisible="not model_count"><field name="model_count" readonly="1"/><span invisible="model_count == 1"> models</span><span invisible="model_count > 1"> model</span></li>
+                        </ul>
                     </div>
+                    <notebook>
+                        <page string="Apps" invisible="not impacted_application_count">
+                            <field name="impacted_application_ids" mode="kanban" class="o_modules_field">
+                                <kanban create="false" class="o_modules_kanban" limit="12">
+                                    <field name="state"/>
+                                    <templates>
+                                        <t t-name="card" class="flex-row align-items-center o_module_uninstalled">
+                                            <aside>
+                                                <field name="icon" widget="image_url" options="{'size': [50, 50]}" alt="Icon"/>
+                                            </aside>
+                                            <main t-att-title="record.shortdesc.value" class="overflow-auto">
+                                                <field class="fw-bold fs-5 mb-0" name="shortdesc" />
+                                                <p class="text-muted small my-1 lh-sm">
+                                                    <code groups="base.group_no_one">
+                                                        <field name="name" />
+                                                    </code>
+                                                </p>
+                                            </main>
+                                        </t>
+                                    </templates>
+                                </kanban>
+                            </field>
+                        </page>
+                        <page string="Modules" invisible="not impacted_module_ids">
+                            <field name="impacted_module_ids" mode="kanban" class="o_modules_field">
+                                <kanban create="false" class="o_modules_kanban" limit="12">
+                                    <field name="state"/>
+                                    <templates>
+                                        <t t-name="card" class="flex-row align-items-center o_module_uninstalled">
+                                            <aside>
+                                                <field name="icon" widget="image_url" options="{'size': [50, 50]}" alt="Icon"/>
+                                            </aside>
+                                            <main t-att-title="record.shortdesc.value" class="overflow-auto">
+                                                <field class="fw-bold fs-5 mb-0" name="shortdesc" />
+                                                <p class="text-muted small my-1 lh-sm">
+                                                    <code groups="base.group_no_one">
+                                                        <field name="name" />
+                                                    </code>
+                                                </p>
+                                            </main>
+                                        </t>
+                                    </templates>
+                                </kanban>
+                            </field>
+                        </page>
+                        <page string="Models" invisible="not model_count">
+                            <field name="model_ids" string="Models" nolabel="1">
+                                <list limit="20">
+                                    <field name="name" string="Model"/>
+                                    <field name="state" string="Type"/>
+                                    <field name="count" string="# Records"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
                     <footer>
-                        <button string="Cancel" class="btn-primary" special="cancel" data-hotkey="z"/>
-                        <button string="Confirm" class="btn-secondary" type="object" name="action_uninstall" data-hotkey="q"/>
+                        <button string="Uninstall" class="btn-secondary" type="object" name="action_uninstall" data-hotkey="q"/>
+                        <button class="btn-primary" special="cancel" data-hotkey="x"/>
                     </footer>
                 </form>
             </field>

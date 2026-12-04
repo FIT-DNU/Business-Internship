@@ -1,26 +1,73 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* lunch
-# 
+# * lunch
+#
 # Translators:
-# Martin Trigaux, 2021
 # Friederike Fasterling-Nesselbosch, 2022
+# Martin Trigaux, 2022
 # Sergio Zanchetta <primes2h@gmail.com>, 2023
-# Marianna Ciofani, 2024
-# 
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Marianna Ciofani (cima)" <cima@odoo.com>, 2025, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server 16.0beta\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-01-24 08:19+0000\n"
-"PO-Revision-Date: 2021-09-14 12:23+0000\n"
-"Last-Translator: Marianna Ciofani, 2024\n"
-"Language-Team: Italian (https://app.transifex.com/odoo/teams/41243/it/)\n"
+"POT-Creation-Date: 2026-11-06 17:38+0000\n"
+"PO-Revision-Date: 2026-11-27 12:33+0000\n"
+"Last-Translator: \"Marianna Ciofani (cima)\" <cima@odoo.com>\n"
+"Language-Team: Italian <https://translate.odoo.com/projects/odoo-20/lunch/"
+"it/>\n"
+"Language: it\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: it\n"
-"Plural-Forms: nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"Plural-Forms: nplurals=3; plural=(n == 1) ? 0 : ((n != 0 && n % 1000000 == "
+"0) ? 1 : 2);\n"
+"X-Generator: Weblate 2026.11.2\n"
+
+#. module: lunch
+#: model:ir.module.module,description:base.module_lunch
+msgid ""
+"\n"
+"The base module to manage lunch.\n"
+"================================\n"
+"\n"
+"Many companies order sandwiches, pizzas and other, from usual vendors, for "
+"their employees to offer them more facilities.\n"
+"\n"
+"However lunches management within the company requires proper administration "
+"especially when the number of employees or vendors is important.\n"
+"\n"
+"The “Lunch Order” module has been developed to make this management easier "
+"but also to offer employees more tools and usability.\n"
+"\n"
+"In addition to a full meal and vendor management, this module offers the "
+"possibility to display warning and provides quick order selection based on "
+"employee’s preferences.\n"
+"\n"
+"If you want to save your employees' time and avoid them to always have coins "
+"in their pockets, this module is essential.\n"
+msgstr ""
+"\n"
+"Modulo base per gestire i pranzi.\n"
+"==============================\n"
+"\n"
+"Molte aziende ordinano panini, pizze e altro da fornitori abituali per "
+"offrire più servizi ai loro dipendenti.\n"
+"\n"
+"Tuttavia, la gestione dei pranzi all'interno dell'azienda richiede una "
+"corretta amministrazione, soprattutto quando il numero dei dipendenti o dei "
+"fornitori è importante.\n"
+"\n"
+"Il modulo “Ordine pranzo” è stato sviluppato per facilitare questa gestione, "
+"ma anche per offrire ai dipendenti maggiori strumenti e fruibilità.\n"
+"\n"
+"Oltre alla gestione completa dei pasti e dei fornitori, questo modulo offre "
+"la possibilità di visualizzare gli avvisi e di selezionare rapidamente gli "
+"ordini in base alle preferenze dei dipendenti.\n"
+"\n"
+"Questo modulo è essenziale se si vuole far risparmiare tempo ai dipendenti "
+"ed evitare che abbiano sempre monete in tasca.\n"
 
 #. module: lunch
 #: model_terms:lunch.product,description:lunch.product_temaki
@@ -33,7 +80,6 @@ msgid "2 Tempuras, Cabbages, Onions, Sesame Sauce"
 msgstr "2 tempura, cavoli, cipolle, salsa di sesamo"
 
 #. module: lunch
-#: model:lunch.order,name:lunch.order_line_5
 #: model:lunch.product,name:lunch.product_4formaggi
 msgid "4 Formaggi"
 msgstr "4 formaggi"
@@ -41,7 +87,7 @@ msgstr "4 formaggi"
 #. module: lunch
 #: model_terms:lunch.product,description:lunch.product_salmon
 msgid "4 Sushi Salmon - 6 Maki Salmon - 4 Sashimi Salmon"
-msgstr "4 Sushi Salmone - 6 Maki Salmone - 4 Sashimi Salmone"
+msgstr "4 sushi di salmone - 6 maki di salmone - 4 sashimi di salmone"
 
 #. module: lunch
 #: model_terms:lunch.product,description:lunch.product_maki
@@ -51,315 +97,240 @@ msgstr "6 maki di salmone - 6 maki di tonno - 6 maki di gamberetto/avocado"
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
 msgid ""
-"<i class=\"fa fa-check\" role=\"img\" aria-label=\"Receive button\" "
-"title=\"Receive button\"/>"
+"<i class=\"oi oi-filled\" data-icon=\"mail\" role=\"img\" aria-label=\"Send "
+"notification\" title=\"Send notification\"/>"
 msgstr ""
-"<i class=\"fa fa-check\" role=\"img\" aria-label=\"Pulsante ricevi\" "
-"title=\"Pulsante ricevi\"/>"
+"<i class=\"oi oi-filled\" data-icon=\"mail\" role=\"img\" aria-label=\"Invia "
+"notifica\" title=\"Invia notifica\"/>"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
+msgid ""
+"<i class=\"oi oi-filled\" data-icon=\"phone\" role=\"img\" aria-"
+"label=\"Order button\" title=\"Order button\"/>"
+msgstr ""
+"<i class=\"oi oi-filled\" data-icon=\"phone\" role=\"img\" aria-"
+"label=\"Pulsante ordina\" title=\"Pulsante ordina\"/>"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
+msgid ""
+"<i class=\"oi oi-filled\" data-icon=\"send\" role=\"img\" aria-label=\"Send "
+"button\" title=\"Send button\"/>"
+msgstr ""
+"<i class=\"oi oi-filled\" data-icon=\"send\" role=\"img\" aria-"
+"label=\"Pulsante invia\" title=\"Pulsante invia\"/>"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
+msgid ""
+"<i class=\"oi\" data-icon=\"check\" role=\"img\" aria-label=\"Receive "
+"button\" title=\"Receive button\"/>"
+msgstr ""
+"<i class=\"oi\" data-icon=\"check\" role=\"img\" aria-label=\"Pulsante "
+"ricevi\" title=\"Pulsante ricevi\"/>"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
+msgid ""
+"<i class=\"oi\" data-icon=\"close\" role=\"img\" aria-label=\"Cancel "
+"button\" title=\"Cancel button\"/>"
+msgstr ""
+"<i class=\"oi\" data-icon=\"close\" role=\"img\" aria-label=\"Pulsante "
+"annulla\" title=\"Pulsante annulla\"/>"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.view_lunch_cashmove_kanban
+#: model_terms:ir.ui.view,arch_db:lunch.view_lunch_cashmove_report_kanban
+msgid ""
+"<i class=\"oi\" data-icon=\"payments\" role=\"img\" aria-label=\"Amount\" "
+"title=\"Amount\"/>"
+msgstr ""
+"<i class=\"oi\" data-icon=\"payments\" role=\"img\" aria-label=\"Importo\" "
+"title=\"Importo\"/>"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
+msgid ""
+"<i class=\"oi\" data-icon=\"payments\" role=\"img\" aria-label=\"Money\" "
+"title=\"Money\"/>"
+msgstr ""
+"<i class=\"oi\" data-icon=\"payments\" role=\"img\" aria-label=\"Denaro\" "
+"title=\"Denaro\"/>"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
 #: model_terms:ir.ui.view,arch_db:lunch.view_lunch_cashmove_kanban
 #: model_terms:ir.ui.view,arch_db:lunch.view_lunch_cashmove_report_kanban
-msgid "<i class=\"fa fa-clock-o\" role=\"img\" aria-label=\"Date\" title=\"Date\"/>"
-msgstr "<i class=\"fa fa-clock-o\" role=\"img\" aria-label=\"Data\" title=\"Data\"/>"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.view_lunch_cashmove_kanban
-#: model_terms:ir.ui.view,arch_db:lunch.view_lunch_cashmove_report_kanban
-msgid "<i class=\"fa fa-money\" role=\"img\" aria-label=\"Amount\" title=\"Amount\"/>"
-msgstr "<i class=\"fa fa-money\" role=\"img\" aria-label=\"Importo\" title=\"Importo\"/>"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
-msgid "<i class=\"fa fa-money\" role=\"img\" aria-label=\"Money\" title=\"Money\"/>"
-msgstr "<i class=\"fa fa-money\" role=\"img\" aria-label=\"Denaro\" title=\"Denaro\"/>"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
 msgid ""
-"<i class=\"fa fa-phone\" role=\"img\" aria-label=\"Order button\" "
-"title=\"Order button\"/>"
+"<i class=\"oi\" data-icon=\"schedule\" role=\"img\" aria-label=\"Date\" "
+"title=\"Date\"/>"
 msgstr ""
-"<i class=\"fa fa-phone\" role=\"img\" aria-label=\"Pulsante ordina\" "
-"title=\"Pulsante ordina\"/>"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
-msgid ""
-"<i class=\"fa fa-times\" role=\"img\" aria-label=\"Cancel button\" "
-"title=\"Cancel button\"/>"
-msgstr ""
-"<i class=\"fa fa-times\" role=\"img\" aria-label=\"Pulsante annulla\" "
-"title=\"Pulsante annulla\"/>"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.res_config_settings_view_form
-msgid ""
-"<span class=\"o_form_label\">Lunch Overdraft</span>\n"
-"                                <span class=\"fa fa-lg fa-building-o\" title=\"Values set here are company-specific.\" aria-label=\"Values set here are company-specific.\" groups=\"base.group_multi_company\" role=\"img\"/>"
-msgstr ""
-"<span class=\"o_form_label\">Scoperto pranzi</span>\n"
-"                                <span class=\"fa fa-lg fa-building-o\" title=\"I valori impostati qui sono specifici per azienda\" aria-label=\"I valori impostati qui sono specifici per azienda\" groups=\"base.group_multi_company\" role=\"img\"/>"
+"<i class=\"oi\" data-icon=\"schedule\" role=\"img\" aria-label=\"Data\" "
+"title=\"Data\"/>"
 
 #. module: lunch
 #: model:mail.template,body_html:lunch.lunch_order_mail_supplier
 msgid ""
-"<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"padding-top: 16px; background-color: #F1F1F1; font-family:Verdana, Arial,sans-serif; color: #454748; width: 100%; border-collapse:separate;\"><tr><td align=\"center\">\n"
-"<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"padding: 16px; background-color: white; color: #454748; border-collapse:separate;\">\n"
-"<tbody>\n"
-"    <!-- HEADER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\">\n"
-"                    <span style=\"font-size: 10px;\">Lunch Order</span><br/>\n"
-"                </td><td valign=\"middle\" align=\"right\">\n"
-"                    <img t-attf-src=\"/logo.png?company={{ user.company_id.id }}\" style=\"padding: 0px; margin: 0px; height: auto; width: 80px;\" t-att-alt=\"user.company_id.name\"/>\n"
-"                </td></tr>\n"
-"                <tr><td colspan=\"2\" style=\"text-align:center;\">\n"
-"                  <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin:16px 0px 16px 0px;\"/>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"    <!-- CONTENT -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr>\n"
-"                    <td valign=\"top\" style=\"font-size: 13px;\">\n"
-"    <div>\n"
-"        <t t-set=\"lines\" t-value=\"ctx.get('lines', [])\"/>\n"
-"        <t t-set=\"order\" t-value=\"ctx.get('order')\"/>\n"
-"        <t t-set=\"currency\" t-value=\"user.env['res.currency'].browse(order.get('currency_id'))\"/>\n"
-"        <p>\n"
-"        Dear <t t-out=\"order.get('supplier_name', '')\">Laurie Poiret</t>,\n"
-"        </p><p>\n"
-"        Here is, today orders for <t t-out=\"order.get('company_name', '')\">LunchCompany</t>:\n"
-"        </p>\n"
+"<t>\n"
+"<t t-set=\"lines\" t-value=\"ctx.get('lines', [])\"></t>\n"
+"<t t-set=\"order\" t-value=\"ctx.get('order', {})\"></t>\n"
+"<t t-set=\"currency\" t-"
+"value=\"user.env['res.currency'].browse(order.get('currency_id'))\"></t>\n"
+"<p>\n"
+"Dear <t t-out=\"order.get('supplier_name', '')\">Laurie Poiret</t>,\n"
+"</p><p>\n"
+"Here is, today orders for <t t-out=\"order.get('company_name', '')"
+"\">LunchCompany</t>:\n"
+"</p>\n"
 "\n"
-"        <t t-if=\"sites\">\n"
-"            <br/>\n"
-"            <p>Location</p>\n"
-"            <t t-foreach=\"site\" t-as=\"site\">\n"
-"                <p><t t-out=\"site['name'] or ''\"/> : <t t-out=\"site['address'] or ''\"/></p>\n"
+"<t t-if=\"sites\">\n"
+"    <br>\n"
+"    <p>Location</p>\n"
+"    <p t-foreach=\"site\" t-as=\"site\">\n"
+"        <t t-out=\"site['name'] or ''\"></t> : <t t-out=\"site['address'] or "
+"''\"></t>\n"
+"    </p>\n"
+"    <br>\n"
+"</t>\n"
+"\n"
+"<table>\n"
+"    <thead>\n"
+"        <tr style=\"background-color:rgb(233,232,233);\">\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+"\"><strong>Product</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+"\"><strong>Comments</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+"\"><strong>Person</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+"\"><strong>Site</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+"align=\"center\"><strong>Qty</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+"align=\"center\"><strong>Price</strong></th>\n"
+"        </tr>\n"
+"    </thead>\n"
+"    <tbody>\n"
+"        <tr t-foreach=\"lines\" t-as=\"line\">\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+"out=\"line['product'] or ''\">Sushi salmon</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\">\n"
+"            <t t-if=\"line['toppings']\">\n"
+"                <t t-out=\"line['toppings'] or ''\">Soy sauce</t>\n"
 "            </t>\n"
-"            <br/>\n"
-"        </t>\n"
-"\n"
-"        <table>\n"
-"            <thead>\n"
-"                <tr style=\"background-color:rgb(233,232,233);\">\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Product</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Comments</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Person</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Site</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" align=\"center\"><strong>Qty</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" align=\"center\"><strong>Price</strong></th>\n"
-"                </tr>\n"
-"            </thead>\n"
-"            <tbody>\n"
-"                <tr t-foreach=\"lines\" t-as=\"line\">\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-out=\"line['product'] or ''\">Sushi salmon</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\">\n"
-"                    <t t-if=\"line['toppings']\">\n"
-"                        <t t-out=\"line['toppings'] or ''\">Soy sauce</t>\n"
-"                    </t>\n"
-"                    <t t-if=\"line['note']\">\n"
-"                        <div style=\"color: rgb(173,181,189);\" t-out=\"line['note'] or ''\">With wasabi.</div>\n"
-"                    </t>\n"
-"                    </td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-out=\"line['username'] or ''\">lap</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-out=\"line['site'] or ''\">Office 1</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" align=\"right\" t-out=\"line['quantity'] or ''\">10</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" align=\"right\" t-out=\"format_amount(line['price'], currency) or ''\">$ 1.00</td>\n"
-"                </tr>\n"
-"                <tr>\n"
-"                    <td/>\n"
-"                    <td/>\n"
-"                    <td/>\n"
-"                    <td/>\n"
-"                    <td style=\"width: 100%; font-size: 13px; border-top: 1px solid black;\"><strong>Total</strong></td>\n"
-"                    <td style=\"width: 100%; font-size: 13px; border-top: 1px solid black;\" align=\"right\"><strong t-out=\"format_amount(order['amount_total'], currency) or ''\">$ 10.00</strong></td>\n"
-"                </tr>\n"
-"            </tbody>\n"
-"        </table>\n"
-"\n"
-"        <p>Do not hesitate to contact us if you have any questions.</p>\n"
-"    </div>\n"
-"                    </td>\n"
-"                </tr>\n"
-"                <tr>\n"
-"                    <td style=\"text-align:center;\">\n"
-"                        <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin: 16px 0px 16px 0px;\"/>\n"
-"                    </td>\n"
-"                </tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"    <!-- FOOTER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: white; font-size: 11px; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\" align=\"left\">\n"
-"                    <t t-out=\"user.company_id.name or ''\">YourCompany</t>\n"
-"                </td></tr>\n"
-"                <tr><td valign=\"middle\" align=\"left\" style=\"opacity: 0.7;\">\n"
-"                    <t t-out=\"user.company_id.phone or ''\">+1 650-123-4567</t>\n"
-"                    <t t-if=\"user.company_id.phone and (user.company_id.email or user.company_id.website)\">|</t>\n"
-"                    <t t-if=\"user.company_id.email\">\n"
-"                        <a t-attf-href=\"'mailto:%s' % {{ user.company_id.email }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"user.company_id.email or ''\">info@yourcompany.com</a>\n"
-"                    </t>\n"
-"                    <t t-if=\"user.company_id.email and user.company_id.website\">|</t>\n"
-"                    <t t-if=\"user.company_id.website\">\n"
-"                        <a t-attf-href=\"'%s' % {{ user.company_id.website }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"user.company_id.website or ''\">http://www.example.com</a>\n"
-"                    </t>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"</tbody>\n"
+"            <t t-if=\"line['note']\">\n"
+"                <div style=\"color: rgb(173,181,189);\" t-out=\"line['note'] "
+"or ''\">With wasabi.</div>\n"
+"            </t>\n"
+"            </td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+"out=\"line['username'] or ''\">lap</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+"out=\"line['site'] or ''\">Office 1</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+"align=\"right\" t-out=\"line['quantity'] or ''\">10</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+"align=\"right\" t-out=\"format_amount(line['price'], currency) or ''\">$ "
+"1.00</td>\n"
+"        </tr>\n"
+"        <tr>\n"
+"            <td></td>\n"
+"            <td></td>\n"
+"            <td></td>\n"
+"            <td></td>\n"
+"            <td style=\"width: 100%; font-size: 13px; border-top: 1px solid "
+"black;\"><strong>Total</strong></td>\n"
+"            <td style=\"width: 100%; font-size: 13px; border-top: 1px solid "
+"black;\" align=\"right\"><strong t-out=\"order.get('amount_total') and "
+"format_amount(order['amount_total'], currency) or ''\">$ 10.00</strong></"
+"td>\n"
+"        </tr>\n"
+"    </tbody>\n"
 "</table>\n"
-"</td></tr>\n"
-"<!-- POWERED BY -->\n"
-"<tr><td align=\"center\" style=\"min-width: 590px;\">\n"
-"    <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: #F1F1F1; color: #454748; padding: 8px; border-collapse:separate;\">\n"
-"      <tr><td style=\"text-align: center; font-size: 13px;\">\n"
-"        Powered by <a target=\"_blank\" href=\"https://www.odoo.com\" style=\"color: #875A7B;\">Odoo</a>\n"
-"      </td></tr>\n"
-"    </table>\n"
-"</td></tr>\n"
-"</table>\n"
-"        "
+"\n"
+"<p>Do not hesitate to contact us if you have any questions.</p>\n"
+"        </t>"
 msgstr ""
-"<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"padding-top: 16px; background-color: #F1F1F1; font-family:Verdana, Arial,sans-serif; color: #454748; width: 100%; border-collapse:separate;\"><tr><td align=\"center\">\n"
-"<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"padding: 16px; background-color: white; color: #454748; border-collapse:separate;\">\n"
-"<tbody>\n"
-"    <!-- HEADER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\">\n"
-"                    <span style=\"font-size: 10px;\">Ordine pranzo</span><br/>\n"
-"                </td><td valign=\"middle\" align=\"right\">\n"
-"                    <img t-attf-src=\"/logo.png?company={{ user.company_id.id }}\" style=\"padding: 0px; margin: 0px; height: auto; width: 80px;\" t-att-alt=\"user.company_id.name\"/>\n"
-"                </td></tr>\n"
-"                <tr><td colspan=\"2\" style=\"text-align:center;\">\n"
-"                  <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin:16px 0px 16px 0px;\"/>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"    <!-- CONTENT -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr>\n"
-"                    <td valign=\"top\" style=\"font-size: 13px;\">\n"
-"    <div>\n"
-"        <t t-set=\"lines\" t-value=\"ctx.get('lines', [])\"/>\n"
-"        <t t-set=\"order\" t-value=\"ctx.get('order')\"/>\n"
-"        <t t-set=\"currency\" t-value=\"user.env['res.currency'].browse(order.get('currency_id'))\"/>\n"
-"        <p>\n"
-"        Gentile <t t-out=\"order.get('supplier_name', '')\">Laurie Poiret</t>,\n"
-"        </p><p>\n"
-"        di seguito gli ordini di oggi per <t t-out=\"order.get('company_name', '')\">LunchCompany</t>:\n"
-"        </p>\n"
+"<t>\n"
+"<t t-set=\"lines\" t-value=\"ctx.get('lines', [])\"></t>\n"
+"<t t-set=\"order\" t-value=\"ctx.get('order', {})\"></t>\n"
+"<t t-set=\"currency\" t-value=\"user.env['res.currency'].browse(order.get"
+"('currency_id'))\"></t>\n"
+"<p>\n"
+"Ciao <t t-out=\"order.get('supplier_name', '')\">Laurie Poiret</t>,\n"
+"</p><p>\n"
+"ecco gli ordini di oggi per <t t-out=\"order.get('company_name', '')\">"
+"LunchCompany</t>:\n"
+"</p>\n"
 "\n"
-"        <t t-if=\"sites\">\n"
-"            <br/>\n"
-"            <p>Luogo</p>\n"
-"            <t t-foreach=\"site\" t-as=\"site\">\n"
-"                <p><t t-out=\"site['name'] or ''\"/> : <t t-out=\"site['address'] or ''\"/></p>\n"
+"<t t-if=\"sites\">\n"
+"    <br>\n"
+"    <p>Luogo</p>\n"
+"    <p t-foreach=\"site\" t-as=\"site\">\n"
+"        <t t-out=\"site['name'] or ''\"></t> : <t t-out=\"site['address'] or "
+"''\"></t>\n"
+"    </p>\n"
+"    <br>\n"
+"</t>\n"
+"\n"
+"<table>\n"
+"    <thead>\n"
+"        <tr style=\"background-color:rgb(233,232,233);\">\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\">"
+"<strong>Prodotto</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\">"
+"<strong>Commenti</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\">"
+"<strong>Persona</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\">"
+"<strong>Sito</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+"align=\"center\"><strong>Qtà</strong></th>\n"
+"            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+"align=\"center\"><strong>Prezzo</strong></th>\n"
+"        </tr>\n"
+"    </thead>\n"
+"    <tbody>\n"
+"        <tr t-foreach=\"lines\" t-as=\"line\">\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+"out=\"line['product'] or ''\">Sushi con salmone</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\">\n"
+"            <t t-if=\"line['toppings']\">\n"
+"                <t t-out=\"line['toppings'] or ''\">Salsa di soia</t>\n"
 "            </t>\n"
-"            <br/>\n"
-"        </t>\n"
+"            <t t-if=\"line['note']\">\n"
+"                <div style=\"color: rgb(173,181,189);\" t-out=\"line['note'] "
+"or ''\">Con wasabi.</div>\n"
+"            </t>\n"
+"            </td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+"out=\"line['username'] or ''\">lap</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+"out=\"line['site'] or ''\">Ufficio 1</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+"align=\"right\" t-out=\"line['quantity'] or ''\">10</td>\n"
+"            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+"align=\"right\" t-out=\"format_amount(line['price'], currency) or ''\">1,00 "
+"$</td>\n"
+"        </tr>\n"
+"        <tr>\n"
+"            <td></td>\n"
+"            <td></td>\n"
+"            <td></td>\n"
+"            <td></td>\n"
+"            <td style=\"width: 100%; font-size: 13px; border-top: 1px solid "
+"black;\"><strong>Totale</strong></td>\n"
+"            <td style=\"width: 100%; font-size: 13px; border-top: 1px solid "
+"black;\" align=\"right\"><strong t-out=\"order.get('amount_total') and "
+"format_amount(order['amount_total'], currency) or ''\">10,00 $ </strong></td>"
 "\n"
-"        <table>\n"
-"            <thead>\n"
-"                <tr style=\"background-color:rgb(233,232,233);\">\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Prodotto</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Commenti</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Persona</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\"><strong>Sito</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" align=\"center\"><strong>Qtà</strong></th>\n"
-"                    <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" align=\"center\"><strong>Prezzo</strong></th>\n"
-"                </tr>\n"
-"            </thead>\n"
-"            <tbody>\n"
-"                <tr t-foreach=\"lines\" t-as=\"line\">\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-out=\"line['product'] or ''\">Sushi al salmone</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\">\n"
-"                    <t t-if=\"line['toppings']\">\n"
-"                        <t t-out=\"line['toppings'] or ''\">Salsa di soia</t>\n"
-"                    </t>\n"
-"                    <t t-if=\"line['note']\">\n"
-"                        <div style=\"color: rgb(173,181,189);\" t-out=\"line['note'] or ''\">con wasabi.</div>\n"
-"                    </t>\n"
-"                    </td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-out=\"line['username'] or ''\">lap</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-out=\"line['site'] or ''\">Ufficio 1</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" align=\"right\" t-out=\"line['quantity'] or ''\">10</td>\n"
-"                    <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" align=\"right\" t-out=\"format_amount(line['price'], currency) or ''\">$ 1.00</td>\n"
-"                </tr>\n"
-"                <tr>\n"
-"                    <td/>\n"
-"                    <td/>\n"
-"                    <td/>\n"
-"                    <td/>\n"
-"                    <td style=\"width: 100%; font-size: 13px; border-top: 1px solid black;\"><strong>Totale</strong></td>\n"
-"                    <td style=\"width: 100%; font-size: 13px; border-top: 1px solid black;\" align=\"right\"><strong t-out=\"format_amount(order['amount_total'], currency) or ''\">$ 10.00</strong></td>\n"
-"                </tr>\n"
-"            </tbody>\n"
-"        </table>\n"
+"        </tr>\n"
+"    </tbody>\n"
+"</table>\n"
 "\n"
-"        <p>Se hai domande, non esitare a contattarci.</p>\n"
-"    </div>\n"
-"                    </td>\n"
-"                </tr>\n"
-"                <tr>\n"
-"                    <td style=\"text-align:center;\">\n"
-"                        <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin: 16px 0px 16px 0px;\"/>\n"
-"                    </td>\n"
-"                </tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"    <!-- FOOTER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: white; font-size: 11px; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\" align=\"left\">\n"
-"                    <t t-out=\"user.company_id.name or ''\">NomeAzienda</t>\n"
-"                </td></tr>\n"
-"                <tr><td valign=\"middle\" align=\"left\" style=\"opacity: 0.7;\">\n"
-"                    <t t-out=\"user.company_id.phone or ''\">+1 650-123-4567</t>\n"
-"                    <t t-if=\"user.company_id.phone and (user.company_id.email or user.company_id.website)\">|</t>\n"
-"                    <t t-if=\"user.company_id.email\">\n"
-"                        <a t-attf-href=\"'mailto:%s' % {{ user.company_id.email }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"user.company_id.email or ''\">info@yourcompany.com</a>\n"
-"                    </t>\n"
-"                    <t t-if=\"user.company_id.email and user.company_id.website\">|</t>\n"
-"                    <t t-if=\"user.company_id.website\">\n"
-"                        <a t-attf-href=\"'%s' % {{ user.company_id.website }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"user.company_id.website or ''\">http://www.example.com</a>\n"
-"                    </t>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"</tbody>\n"
-"</table>\n"
-"</td></tr>\n"
-"<!-- POWERED BY -->\n"
-"<tr><td align=\"center\" style=\"min-width: 590px;\">\n"
-"    <table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"590\" style=\"min-width: 590px; background-color: #F1F1F1; color: #454748; padding: 8px; border-collapse:separate;\">\n"
-"      <tr><td style=\"text-align: center; font-size: 13px;\">\n"
-"        Powered by <a target=\"_blank\" href=\"https://www.odoo.com\" style=\"color: #875A7B;\">Odoo</a>\n"
-"      </td></tr>\n"
-"    </table>\n"
-"</td></tr>\n"
-"</table>\n"
-"        "
+"<p>Non esitare a contattarci in caso di domande.</p>\n"
+"        </t>"
 
 #. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_cashmove_report_action_control_accounts
@@ -369,8 +340,10 @@ msgid ""
 "            A payment represents the employee reimbursement to the company."
 msgstr ""
 "Un movimento di cassa può essere sia una spesa che un pagamento.<br>\n"
-"            Alla ricezione dell'ordine viene creata automaticamente una spesa.<br>\n"
-"            Un pagamento rappresenta il rimborso all'azienda da parte del dipendente."
+"            Alla ricezione dell'ordine viene creata automaticamente una "
+"spesa.<br>\n"
+"            Un pagamento rappresenta il rimborso all'azienda da parte del "
+"dipendente."
 
 #. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_product_action
@@ -381,10 +354,9 @@ msgstr ""
 "fornitore."
 
 #. module: lunch
-#: model:ir.model.fields.selection,name:lunch.selection__lunch_alert__notification_moment__am
-#: model:ir.model.fields.selection,name:lunch.selection__lunch_supplier__moment__am
-msgid "AM"
-msgstr "Mattino"
+#: model:ir.model,name:lunch.model_res_groups
+msgid "Access Groups"
+msgstr "Gruppi di accesso"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__message_needaction
@@ -410,6 +382,11 @@ msgstr "Attività"
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__activity_exception_decoration
 msgid "Activity Exception Decoration"
 msgstr "Decorazione eccezione attività"
+
+#. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__activity_plans_ids
+msgid "Activity Plans"
+msgstr "Piani attività"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__activity_state
@@ -458,6 +435,12 @@ msgid "Alerts"
 msgstr "Avvisi"
 
 #. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Already Paid"
+msgstr "Già pagato"
+
+#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_cashmove__amount
 #: model:ir.model.fields,field_description:lunch.field_lunch_cashmove_report__amount
 msgid "Amount"
@@ -488,13 +471,24 @@ msgstr "Numero allegati"
 
 #. module: lunch
 #: model:ir.model.constraint,message:lunch.constraint_lunch_supplier_automatic_email_time_range
-msgid "Automatic Email Sending Time should be between 0 and 12"
-msgstr "L'orario di invio automatico delle e-mail deve essere tra 0 e 12"
+msgid "Automatic Email Sending Time should be between 0 and 24"
+msgstr "L'ora di invio automatico delle e-mail deve essere compresa tra 0 e 24"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_supplier_view_form
 msgid "Availability"
 msgstr "Disponibilità"
+
+#. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Available Balance"
+msgstr "Saldo disponibile"
+
+#. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_order__available_on_date
+msgid "Available On Date"
+msgstr "Disponibile in data"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_product_view_search
@@ -523,6 +517,14 @@ msgid "Bacon"
 msgstr "Pancetta"
 
 #. module: lunch
+#: model:res.groups,comment:lunch.group_lunch_manager
+msgid ""
+"Be able to create new products, cashmoves and to confirm or cancel orders."
+msgstr ""
+"Essere in grado di creare nuovi prodotti, movimenti di cassa e confermare o "
+"annullare gli ordini."
+
+#. module: lunch
 #: model_terms:lunch.product,description:lunch.product_bacon
 #: model_terms:lunch.product,description:lunch.product_bacon_0
 msgid "Beef, Bacon, Salad, Cheddar, Fried Onion, BBQ Sauce"
@@ -535,7 +537,6 @@ msgid "Beef, Cheddar, Salad, Fried Onions, BBQ Sauce"
 msgstr "Manzo, cheddar, insalata, cipolle fritte, salsa BBQ"
 
 #. module: lunch
-#: model:lunch.order,name:lunch.order_line_1
 #: model:lunch.product,name:lunch.product_Bolognese
 msgid "Bolognese Pasta"
 msgstr "Pasta alla bolognese"
@@ -574,8 +575,8 @@ msgid "Cancelled"
 msgstr "Annullato"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_supplier.py:0
-#, python-format
 msgid "Cannot send an email to this supplier!"
 msgstr "Impossibile inviare un'e-mail al fornitore!"
 
@@ -622,7 +623,6 @@ msgid "Cheese, Ham, Salad, Tomatoes, cucumbers, eggs"
 msgstr "Formaggio, prosciutto, insalata, pomodori, cetrioli, uova"
 
 #. module: lunch
-#: model:lunch.order,name:lunch.order_line_4
 #: model:lunch.product,name:lunch.product_chicken_curry
 msgid "Chicken Curry"
 msgstr "Pollo al curry"
@@ -639,15 +639,41 @@ msgid "City"
 msgstr "Città"
 
 #. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Clear Order"
+msgstr "Elimina ordine"
+
+#. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_order_action_control_suppliers
 msgid ""
-"Click on the <span class=\"fa fa-phone text-success\" title=\"Order button\"></span> to announce that the order is ordered.<br>\n"
-"            Click on the <span class=\"fa fa-check text-success\" title=\"Receive button\"></span> to announce that the order is received.<br>\n"
-"            Click on the <span class=\"fa fa-times-circle text-danger\" title=\"Cancel button\"></span> red X to announce that the order isn't available."
+"Click on the <span class=\"oi text-success\" data-icon=\"phone\" "
+"role=\"img\" aria-label=\"Order button\" title=\"Order button\"></span> to "
+"announce that the order is ordered.<br>\n"
+"            Click on the <span class=\"oi text-success\" data-icon=\"check\" "
+"role=\"img\" aria-label=\"Receive button\" title=\"Receive button\"></span> "
+"to announce that the order is received.<br>\n"
+"            Click on the <span class=\"oi oi-filled text-danger\" data-"
+"icon=\"cancel\" role=\"img\" aria-label=\"Cancel button\" title=\"Cancel "
+"button\"></span> red X to announce that the order isn't available."
 msgstr ""
-"Fare clic su <span class=\"fa fa-phone text-success\" title=\"Pulsante ordina\"></span> per dichiarare che l'ordine è stato effettuato.<br>\n"
-"            Fare clic su <span class=\"fa fa-check text-success\" title=\"Pulsante ricevi\"></span> per dichiarare che l'ordine è stato ricevuto.<br>\n"
-"            Fare clic sulla X rossa <span class=\"fa fa-times-circle text-danger\" title=\"Pulsante annulla\"></span> per dichiarare che l'ordine non è disponibile."
+"Clicca su <span class=\"oi text-success\" data-icon=\"phone\" role=\"img\" "
+"aria-label=\"Pulsante ordina\" title=\"Pulsante Ordina\"></span> per "
+"confermare che l'ordine è stato effettuato.<br>\n"
+"            Clicca sul pulsante <span class=\"oi text-success\" data-"
+"icon=\"check\" role=\"img\" aria-label=\"Pulsante Ricezione\" "
+"title=\"Pulsante Ricezione\"></span> per confermare che l'ordine è stato "
+"ricevuto.<br>\n"
+"            Clicca sulla X rossa <span class=\"oi oi-filled text-danger\" "
+"data-icon=\"cancel\" role=\"img\" aria-label=\"Pulsante Annulla\" "
+"title=\"Pulsante Annulla\"></span> per comunicare che l'ordine non è "
+"disponibile."
+
+#. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Close"
+msgstr "Chiudi"
 
 #. module: lunch
 #: model:lunch.product,name:lunch.product_club
@@ -662,10 +688,6 @@ msgstr "Coca Cola"
 
 #. module: lunch
 #: model:ir.model,name:lunch.model_res_company
-msgid "Companies"
-msgstr "Aziende"
-
-#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_location__company_id
 #: model:ir.model.fields,field_description:lunch.field_lunch_order__company_id
 #: model:ir.model.fields,field_description:lunch.field_lunch_product__company_id
@@ -686,9 +708,8 @@ msgid "Configuration"
 msgstr "Configurazione"
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/js/lunch_controller_common.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/lunch/static/src/mixins/lunch_renderer_mixin.js:0
 msgid "Configure Your Order"
 msgstr "Configurazione ordine"
 
@@ -696,6 +717,11 @@ msgstr "Configurazione ordine"
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_tree
 msgid "Confirm"
 msgstr "Conferma"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_tree
+msgid "Confirm Orders"
+msgstr "Conferma ordini"
 
 #. module: lunch
 #: model:ir.actions.act_window,name:lunch.lunch_cashmove_report_action_control_accounts
@@ -789,6 +815,12 @@ msgid "Date"
 msgstr "Data"
 
 #. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Decrease quantity"
+msgstr "Riduci quantità"
+
+#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__delivery
 #: model:ir.model.fields.selection,name:lunch.selection__lunch_supplier__delivery__delivery
 msgid "Delivery"
@@ -803,14 +835,14 @@ msgid "Description"
 msgstr "Descrizione"
 
 #. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_form
-msgid "Discard"
-msgstr "Abbandona"
-
-#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__mode
 msgid "Display"
 msgstr "Visualizzazione"
+
+#. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_order__display_add_button
+msgid "Display Add Button"
+msgstr "Mostra pulsante aggiungi"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__display_name
@@ -822,6 +854,10 @@ msgstr "Visualizzazione"
 #: model:ir.model.fields,field_description:lunch.field_lunch_product_category__display_name
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__display_name
 #: model:ir.model.fields,field_description:lunch.field_lunch_topping__display_name
+#: model:ir.model.fields,field_description:lunch.field_res_company__display_name
+#: model:ir.model.fields,field_description:lunch.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:lunch.field_res_groups__display_name
+#: model:ir.model.fields,field_description:lunch.field_res_users__display_name
 msgid "Display Name"
 msgstr "Nome visualizzato"
 
@@ -938,11 +974,6 @@ msgid "Followers (Partners)"
 msgstr "Seguito da (partner)"
 
 #. module: lunch
-#: model:ir.model.fields,help:lunch.field_lunch_supplier__activity_type_icon
-msgid "Font awesome icon e.g. fa-tasks"
-msgstr "Icona Font Awesome es. fa-tasks"
-
-#. module: lunch
 #: model:ir.model.fields,help:lunch.field_lunch_supplier__email_formatted
 msgid "Format email address \"Name <email@domain>\""
 msgstr "Formatta l'indirizzo e-mail \"Nome <e-mail@dominio>\""
@@ -953,7 +984,6 @@ msgid "Formatted Email"
 msgstr "E-mail con formattazione"
 
 #. module: lunch
-#: model_terms:lunch.order,product_description:lunch.order_line_2
 #: model_terms:lunch.product,description:lunch.product_italiana
 msgid "Fresh Tomatoes, Basil, Mozzarella"
 msgstr "Pomodori freschi, basilico, mozzarella"
@@ -970,17 +1000,9 @@ msgid "Friday"
 msgstr "Venerdì"
 
 #. module: lunch
-#: model:lunch.order,name:lunch.order_line_3
 #: model:lunch.product,name:lunch.product_gouda
 msgid "Gouda Cheese"
 msgstr "Formaggio di Gouda"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_cashmove_report_view_search_2
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_search
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_product_view_search
-msgid "Group By"
-msgstr "Raggruppa per"
 
 #. module: lunch
 #: model_terms:lunch.product,description:lunch.product_club
@@ -989,18 +1011,14 @@ msgid "Ham, Cheese, Vegetables"
 msgstr "Prosciutto, formaggio, verdure"
 
 #. module: lunch
+#: model:ir.module.module,summary:base.module_lunch
+msgid "Handle lunch orders of your employees"
+msgstr "Gestione ordini mensa dei dipendenti"
+
+#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__has_message
 msgid "Has Message"
 msgstr "Contiene messaggio"
-
-#. module: lunch
-#: model:ir.module.category,description:lunch.module_lunch_category
-msgid ""
-"Helps you handle your lunch needs, if you are a manager you will be able to "
-"create new products, cashmoves and to confirm or cancel orders."
-msgstr ""
-"Aiuta a gestire l'esigenza dei pranzi. Un supervisore è in grado di creare "
-"nuovi prodotti, movimenti di cassa e di confermare o annullare gli ordini."
 
 #. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_product_category_action
@@ -1016,11 +1034,16 @@ msgstr "Qui puoi vedere gli ordini odierni raggruppati per fornitore."
 #. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_cashmove_report_action_account
 msgid ""
-"Here you can see your cash moves.<br>A cash move can either be an expense or a payment.\n"
-"            An expense is automatically created when an order is received while a payment is a reimbursement to the company encoded by the manager."
+"Here you can see your cash moves.<br>A cash move can either be an expense or "
+"a payment.\n"
+"            An expense is automatically created when an order is received "
+"while a payment is a reimbursement to the company encoded by the manager."
 msgstr ""
-"Qui puoi vedere i tuoi movimenti di cassa.<br>Un movimento di cassa può essere sia una spesa che un pagamento.\n"
-"            Alla ricezione dell'ordine viene creata automaticamente una spesa. Un pagamento rappresenta invece il rimborso all'azienda da parte del dipendente, inserito dal supervisore."
+"Qui puoi vedere i tuoi movimenti di cassa.<br>Un movimento di cassa può "
+"essere sia una spesa che un pagamento.\n"
+"            Alla ricezione dell'ordine viene creata automaticamente una "
+"spesa. Un pagamento rappresenta invece il rimborso all'azienda da parte del "
+"dipendente, inserito dal supervisore."
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__id
@@ -1032,6 +1055,10 @@ msgstr ""
 #: model:ir.model.fields,field_description:lunch.field_lunch_product_category__id
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__id
 #: model:ir.model.fields,field_description:lunch.field_lunch_topping__id
+#: model:ir.model.fields,field_description:lunch.field_res_company__id
+#: model:ir.model.fields,field_description:lunch.field_res_config_settings__id
+#: model:ir.model.fields,field_description:lunch.field_res_groups__id
+#: model:ir.model.fields,field_description:lunch.field_res_users__id
 msgid "ID"
 msgstr "ID"
 
@@ -1047,7 +1074,6 @@ msgstr "Icona per indicare un'attività eccezione."
 
 #. module: lunch
 #: model:ir.model.fields,help:lunch.field_lunch_supplier__message_needaction
-#: model:ir.model.fields,help:lunch.field_lunch_supplier__message_unread
 msgid "If checked, new messages require your attention."
 msgstr "Se selezionata, nuovi messaggi richiedono attenzione."
 
@@ -1093,6 +1119,12 @@ msgid "Image 512"
 msgstr "Immagine a 512"
 
 #. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Increase quantity"
+msgstr "Aumenta quantità"
+
+#. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_form
 msgid "Information, allergens, ..."
 msgstr "Informazioni, allergeni..."
@@ -1121,19 +1153,6 @@ msgstr "È nuovo"
 #: model:ir.model.fields,field_description:lunch.field_res_users__last_lunch_location_id
 msgid "Last Lunch Location"
 msgstr "Luogo ultimo pranzo"
-
-#. module: lunch
-#: model:ir.model.fields,field_description:lunch.field_lunch_alert____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_cashmove____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_cashmove_report____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_location____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_order____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_product____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_product_category____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_supplier____last_update
-#: model:ir.model.fields,field_description:lunch.field_lunch_topping____last_update
-msgid "Last Modified on"
-msgstr "Ultima modifica il"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_product__last_order_date
@@ -1181,8 +1200,9 @@ msgid "Locations"
 msgstr "Luoghi"
 
 #. module: lunch
-#: model:ir.module.category,name:lunch.module_lunch_category
+#: model:ir.module.module,shortdesc:base.module_lunch
 #: model:ir.ui.menu,name:lunch.menu_lunch
+#: model:res.groups.privilege,name:lunch.res_groups_privilege_lunch
 #: model_terms:ir.ui.view,arch_db:lunch.res_config_settings_view_form
 msgid "Lunch"
 msgstr "Pranzo"
@@ -1198,10 +1218,10 @@ msgid "Lunch Alerts"
 msgstr "Avvisi pranzo"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_cashmove.py:0
 #: code:addons/lunch/report/lunch_cashmove_report.py:0
 #: model:ir.model,name:lunch.model_lunch_cashmove
-#, python-format
 msgid "Lunch Cashmove"
 msgstr "Movimento di cassa pranzo"
 
@@ -1211,27 +1231,13 @@ msgid "Lunch Extras"
 msgstr "Supplementi pranzo"
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/js/lunch_kanban_view.js:0
-#, python-format
-msgid "Lunch Kanban"
-msgstr "Kanban pranzo"
-
-#. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/js/lunch_list_view.js:0
-#, python-format
-msgid "Lunch List"
-msgstr "Elenco pranzo"
-
-#. module: lunch
+#: model:ir.model,name:lunch.model_lunch_location
 #: model:ir.model.fields,field_description:lunch.field_lunch_order__lunch_location_id
 msgid "Lunch Location"
 msgstr "Luogo per il pranzo"
 
 #. module: lunch
 #: model:ir.actions.act_window,name:lunch.lunch_location_action
-#: model:ir.model,name:lunch.model_lunch_location
 msgid "Lunch Locations"
 msgstr "Luoghi per il pranzo"
 
@@ -1246,9 +1252,21 @@ msgid "Lunch Minimum Threshold"
 msgstr "Soglia minima pranzo"
 
 #. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_res_company__lunch_notify_message
+msgid "Lunch Notify Message"
+msgstr "Messaggio di notifica pranzo"
+
+#. module: lunch
+#. odoo-python
+#: code:addons/lunch/models/lunch_supplier.py:0
 #: model:ir.model,name:lunch.model_lunch_order
 msgid "Lunch Order"
 msgstr "Ordine pranzo"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.res_config_settings_view_form
+msgid "Lunch Overdraft"
+msgstr "Scoperto del pranzo"
 
 #. module: lunch
 #: model:ir.model,name:lunch.model_lunch_product
@@ -1276,6 +1294,17 @@ msgid "Lunch Temaki mix 3pc"
 msgstr "Lunch Temaki misto 3 pz"
 
 #. module: lunch
+#. odoo-python
+#: code:addons/lunch/models/lunch_order.py:0
+msgid "Lunch notification"
+msgstr "Notifica pranzo"
+
+#. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_res_config_settings__company_lunch_notify_message
+msgid "Lunch notification message"
+msgstr "Messaggio di notifica pranzo"
+
+#. module: lunch
 #: model:ir.actions.server,name:lunch.lunch_order_action_cancel
 msgid "Lunch: Cancel meals"
 msgstr "Pranzo: annulla pasti"
@@ -1286,44 +1315,44 @@ msgid "Lunch: Receive meals"
 msgstr "Pranzo: ricevi pasti"
 
 #. module: lunch
-#: model:mail.template,name:lunch.lunch_order_mail_supplier
-msgid "Lunch: Send by email"
-msgstr "Pranzo: Inviare via e-mail"
+#: model:ir.actions.server,name:lunch.lunch_order_action_notify
+msgid "Lunch: Send notifications"
+msgstr "Pranzo: invia notifiche"
 
 #. module: lunch
-#: model:ir.actions.server,name:lunch.lunch_alert_cron_sa_224
+#: model:mail.template,name:lunch.lunch_order_mail_supplier
+msgid "Lunch: Supplier Order"
+msgstr "Pranzo: ordine fornitore"
+
+#. module: lunch
+#: model:ir.actions.server,name:lunch.lunch_alert_cron_sa_245
 msgid "Lunch: alert chat notification (Alert for Office 3)"
 msgstr "Pranzo: avviso di notifica chat ( Avviso per l'ufficio 3)"
 
 #. module: lunch
-#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_225
+#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_246
 msgid "Lunch: send automatic email to Coin gourmand"
 msgstr "Pranzo: invio automatico di email a Coin gourmand"
 
 #. module: lunch
-#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_221
+#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_241
 msgid "Lunch: send automatic email to Lunch Supplier"
 msgstr "Pranzo: invia un'e-mail automatica a Fornitore Pranzo"
 
 #. module: lunch
-#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_226
+#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_247
 msgid "Lunch: send automatic email to Pizza Inn"
 msgstr "Pranzo: invia un'e-mail automatica a Pizza Inn"
 
 #. module: lunch
-#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_228
+#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_249
 msgid "Lunch: send automatic email to Sushi Shop"
 msgstr "Pranzo: invia un'e-mail automatica a Sushi Shop"
 
 #. module: lunch
-#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_227
+#: model:ir.actions.server,name:lunch.lunch_supplier_cron_sa_248
 msgid "Lunch: send automatic email to The Corner"
 msgstr "Pranzo: invio automatico di email a The Corner"
-
-#. module: lunch
-#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__message_main_attachment_id
-msgid "Main Attachment"
-msgstr "Allegato principale"
 
 #. module: lunch
 #: model:ir.model.fields,help:lunch.field_res_config_settings__currency_id
@@ -1334,6 +1363,11 @@ msgstr "Valuta principale dell'azienda."
 #: model:ir.ui.menu,name:lunch.menu_lunch_admin
 msgid "Manager"
 msgstr "Supervisore"
+
+#. module: lunch
+#: model:ir.model.fields,help:lunch.field_lunch_supplier__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr "Icona Material Symbols, ad es. elenco di controllo"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_res_config_settings__company_lunch_minimum_threshold
@@ -1359,11 +1393,6 @@ msgstr "Errore di consegna messaggio"
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__message_ids
 msgid "Messages"
 msgstr "Messaggi"
-
-#. module: lunch
-#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__moment
-msgid "Moment"
-msgstr "Momento"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__mon
@@ -1405,7 +1434,7 @@ msgstr "Raggruppato per conto"
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__my_activity_date_deadline
 msgid "My Activity Deadline"
-msgstr "Scadenza mia attività"
+msgstr "Scadenza mie attività"
 
 #. module: lunch
 #: model:ir.ui.menu,name:lunch.menu_lunch_title
@@ -1470,6 +1499,11 @@ msgid "Next Activity Type"
 msgstr "Tipologia prossima attività"
 
 #. module: lunch
+#: model:res.groups.privilege,placeholder:lunch.res_groups_privilege_lunch
+msgid "No"
+msgstr "No"
+
+#. module: lunch
 #: model:ir.model.fields.selection,name:lunch.selection__lunch_supplier__delivery__no_delivery
 msgid "No Delivery"
 msgstr "Nessuna consegna"
@@ -1480,6 +1514,18 @@ msgid "No cash move yet"
 msgstr "Ancora nessun movimento di cassa"
 
 #. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/views/no_content_helper.xml:0
+msgid "No location found"
+msgstr "Nessun luogo trovato"
+
+#. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "No lunch location available."
+msgstr "Nessun luogo per il pranzo disponibile."
+
+#. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_order_action_control_suppliers
 msgid "No lunch order yet"
 msgstr "Ancora nessun ordine pranzo"
@@ -1488,11 +1534,6 @@ msgstr "Ancora nessun ordine pranzo"
 #: model_terms:ir.actions.act_window,help:lunch.lunch_order_action
 msgid "No previous order found"
 msgstr "Nessun ordine precedente trovato"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.res_config_settings_view_form
-msgid "None"
-msgstr "Nessuno"
 
 #. module: lunch
 #: model:ir.model.fields.selection,name:lunch.selection__lunch_supplier__topping_quantity_1__0_more
@@ -1507,13 +1548,6 @@ msgid "Not Received"
 msgstr "Non ricevuto"
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/js/lunch_controller_common.js:0
-#, python-format
-msgid "Not enough money in your wallet"
-msgstr "Denaro non sufficiente nel portafoglio"
-
-#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_order__note
 msgid "Notes"
 msgstr "Note"
@@ -1524,9 +1558,10 @@ msgid "Nothing to order today"
 msgstr "Nulla da ordinare oggi"
 
 #. module: lunch
-#: model:ir.model.fields,field_description:lunch.field_lunch_alert__notification_moment
-msgid "Notification Moment"
-msgstr "Momento di notifica"
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Nothing to order, add some meals to begin."
+msgstr "Nulla da ordinare, aggiungi alcuni piatti per iniziare."
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__notification_time
@@ -1535,8 +1570,13 @@ msgstr "Orario di notifica"
 
 #. module: lunch
 #: model:ir.model.constraint,message:lunch.constraint_lunch_alert_notification_time_range
-msgid "Notification time must be between 0 and 12"
-msgstr "L'orario di notifica deve essere tra 0 e 12"
+msgid "Notification time must be between 0 and 24"
+msgstr "Il tempo di notifica deve essere compreso tra 0 e 24"
+
+#. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_order__notified
+msgid "Notified"
+msgstr "Notificato"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__message_needaction_counter
@@ -1550,7 +1590,7 @@ msgstr "Numero di errori"
 
 #. module: lunch
 #: model:ir.model.fields,help:lunch.field_lunch_supplier__message_needaction_counter
-msgid "Number of messages which requires an action"
+msgid "Number of messages requiring action"
 msgstr "Numero di messaggi che richiedono un'azione"
 
 #. module: lunch
@@ -1559,9 +1599,14 @@ msgid "Number of messages with delivery error"
 msgstr "Numero di messaggi con errore di consegna"
 
 #. module: lunch
-#: model:ir.model.fields,help:lunch.field_lunch_supplier__message_unread_counter
-msgid "Number of unread messages"
-msgstr "Numero di messaggi non letti"
+#. odoo-python
+#: code:addons/lunch/models/lunch_order.py:0
+msgid ""
+"Oh no! You don’t have enough money in your wallet to order your selected "
+"lunch! Contact your lunch manager to add some money to your wallet."
+msgstr ""
+"Oh no! Non hai abbastanza credito nel portafoglio per ordinare il pranzo "
+"selezionato! Contatta il manager per aggiungere credito al portafoglio."
 
 #. module: lunch
 #: model:ir.model.fields.selection,name:lunch.selection__lunch_supplier__topping_quantity_1__1_more
@@ -1589,6 +1634,18 @@ msgid "Order Date"
 msgstr "Data ordine"
 
 #. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_order__order_deadline_passed
+#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__order_deadline_passed
+msgid "Order Deadline Passed"
+msgstr "Scadenza ordine superata"
+
+#. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Order Now"
+msgstr "Ordina ora"
+
+#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__automatic_email_time
 msgid "Order Time"
 msgstr "Orario ordine"
@@ -1600,15 +1657,8 @@ msgstr "Ordina il pranzo"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_tree
-msgid "Order lines Tree"
-msgstr "Albero righe ordine"
-
-#. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/xml/lunch_templates.xml:0
-#, python-format
-msgid "Order now"
-msgstr "Ordina ora"
+msgid "Order lines List"
+msgstr "Elenco righe ordine"
 
 #. module: lunch
 #: model:ir.model.fields.selection,name:lunch.selection__lunch_order__state__ordered
@@ -1622,8 +1672,8 @@ msgstr "Ordini"
 
 #. module: lunch
 #: model:mail.template,subject:lunch.lunch_order_mail_supplier
-msgid "Orders for {{ ctx['order']['company_name'] }}"
-msgstr "Ordini per {{ ctx['order']['company_name'] }}"
+msgid "Orders for {{ ctx.get('order', {}).get('company_name') }}"
+msgstr "Ordini per {{ ctx.get('order', {}).get('company_name') }}"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.res_config_settings_view_form
@@ -1631,10 +1681,10 @@ msgid "Overdraft"
 msgstr "Scoperto"
 
 #. module: lunch
-#: model:ir.model.fields.selection,name:lunch.selection__lunch_alert__notification_moment__pm
-#: model:ir.model.fields.selection,name:lunch.selection__lunch_supplier__moment__pm
-msgid "PM"
-msgstr "Pomeriggio"
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Passed orders"
+msgstr "Ordini passati"
 
 #. module: lunch
 #: model:lunch.product.category,name:lunch.categ_pasta
@@ -1673,7 +1723,6 @@ msgid "Pizza Funghi"
 msgstr "Pizza ai funghi"
 
 #. module: lunch
-#: model:lunch.order,name:lunch.order_line_2
 #: model:lunch.product,name:lunch.product_italiana
 msgid "Pizza Italiana"
 msgstr "Pizza con pomodori freschi"
@@ -1688,6 +1737,12 @@ msgstr "Pizza Margherita"
 #: model:lunch.product,name:lunch.product_vege
 msgid "Pizza Vegetarian"
 msgstr "Pizza vegetariana"
+
+#. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/views/no_content_helper.xml:0
+msgid "Please create a location to start ordering."
+msgstr "Crea un luogo per iniziare a ordinare."
 
 #. module: lunch
 #: model_terms:lunch.alert,message:lunch.alert_office_3
@@ -1739,6 +1794,7 @@ msgstr "Numero prodotti"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_product__product_image
+#: model_terms:ir.ui.view,arch_db:lunch.view_lunch_product_kanban
 msgid "Product Image"
 msgstr "Immagine prodotto"
 
@@ -1754,10 +1810,15 @@ msgid "Product Search"
 msgstr "Ricerca prodotto"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_order.py:0
-#, python-format
 msgid "Product is no longer available."
 msgstr "Prodotto non più disponibile."
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_product_view_form
+msgid "Product's Name"
+msgstr "Nome del prodotto"
 
 #. module: lunch
 #: model:ir.actions.act_window,name:lunch.lunch_product_action
@@ -1775,13 +1836,9 @@ msgstr "Scheda prodotti"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_product_category_view_tree
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_product_view_tree
 msgid "Products List"
 msgstr "Elenco prodotti"
-
-#. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_product_view_tree
-msgid "Products Tree"
-msgstr "Albero prodotti"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_order__quantity
@@ -1804,6 +1861,11 @@ msgstr "Ricevi"
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_search
 msgid "Received"
 msgstr "Ricevuto"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.res_config_settings_view_form
+msgid "Reception notification"
+msgstr "Notifica di ricezione"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__recipients
@@ -1852,15 +1914,21 @@ msgid "Saturday"
 msgstr "Sabato"
 
 #. module: lunch
-#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_form
-msgid "Save"
-msgstr "Salva"
-
-#. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_alert_view_search
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_search
 msgid "Search"
 msgstr "Cerca"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
+msgid "Send"
+msgstr "Invia"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_kanban
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_tree
+msgid "Send Notification"
+msgstr "Invia notifica"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__send_by
@@ -1868,10 +1936,40 @@ msgid "Send Order By"
 msgstr "Invio ordine via"
 
 #. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_tree
+msgid "Send Orders"
+msgstr "Invia ordini"
+
+#. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.res_config_settings_view_form
+msgid "Send this message to your users when their order has been delivered."
+msgstr "Invia il messaggio agli utenti quando l'ordine è stato consegnato."
+
+#. module: lunch
+#: model:ir.model.fields.selection,name:lunch.selection__lunch_order__state__sent
+msgid "Sent"
+msgstr "Invio effettuato"
+
+#. module: lunch
+#: model:mail.template,description:lunch.lunch_order_mail_supplier
+msgid "Sent to vendor with the order of the day"
+msgstr "E-mail con l'ordine del giorno inviata al fornitore"
+
+#. module: lunch
 #: model:ir.actions.act_window,name:lunch.lunch_config_settings_action
 #: model:ir.ui.menu,name:lunch.lunch_settings_menu
 msgid "Settings"
 msgstr "Impostazioni"
+
+#. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__show_confirm_button
+msgid "Show Confirm Button"
+msgstr "Mostra pulsante conferma"
+
+#. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__show_order_button
+msgid "Show Order Button"
+msgstr "Mostra pulsante ordine"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__until
@@ -1887,7 +1985,7 @@ msgstr "Tonno piccante"
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__state_id
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_supplier_view_form
 msgid "State"
-msgstr "Stato/Provincia"
+msgstr "Stato"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_order__state
@@ -1965,23 +2063,27 @@ msgid "The Country"
 msgstr "Campagnolo"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_product.py:0
-#, python-format
 msgid ""
-"The following product categories are archived. You should either unarchive the categories or change the category of the product.\n"
+"The following product categories are archived. You should either unarchive "
+"the categories or change the category of the product.\n"
 "%s"
 msgstr ""
-"Le seguenti categorie di prodotto sono archiviate. Dovresti o rimuoverle dall'archivio o cambiare la categoria del prodotto. \n"
+"Le seguenti categorie di prodotto sono archiviate. Deve essere annullata "
+"l'archiviazione o cambiata la categoria.\n"
 "%s"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_product.py:0
-#, python-format
 msgid ""
-"The following suppliers are archived. You should either unarchive the suppliers or change the supplier of the product.\n"
+"The following suppliers are archived. You should either unarchive the "
+"suppliers or change the supplier of the product.\n"
 "%s"
 msgstr ""
-"I seguenti fornitori sono archiviati. Dovresti disarchiviare i fornitori o cambiare il fornitore del prodotto.\n"
+"I seguenti fornitori sono archiviati. Deve essere annullata l'archiviazione "
+"o cambiato il fornitore del prodotto.\n"
 "%s"
 
 #. module: lunch
@@ -1990,26 +2092,50 @@ msgid "The number of products related to this category"
 msgstr "Numero di prodotti relativi alla categoria"
 
 #. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_form
+msgid "The orders for this vendor have already been sent."
+msgstr "Gli ordini di questo venditore sono stati già inviati."
+
+#. module: lunch
+#. odoo-python
+#: code:addons/lunch/models/lunch_supplier.py:0
+msgid "The orders have been confirmed!"
+msgstr "Gli ordini sono stati confermati!"
+
+#. module: lunch
+#. odoo-python
+#: code:addons/lunch/models/lunch_supplier.py:0
+msgid "The orders have been sent!"
+msgstr "Gli ordini sono stati inviati!"
+
+#. module: lunch
 #: model:ir.model.fields,help:lunch.field_lunch_supplier__responsible_id
 msgid ""
-"The responsible is the person that will order lunch for everyone. It will be"
-" used as the 'from' when sending the automatic email."
+"The responsible is the person that will order lunch for everyone. It will be "
+"used as the 'from' when sending the automatic email."
 msgstr ""
 "Il responsabile è la persona che ordina il pranzo per tutti. Nell'invio "
 "della e-mail automatica viene utilizzato in \"Da\"."
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_order.py:0
+msgid "The vendor related to this order is not available at the selected date."
+msgstr ""
+"Il venditore relativo a questo ordine non è disponibile nella data "
+"selezionata."
+
+#. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_order.py:0
-#, python-format
 msgid "The vendor related to this order is not available today."
 msgstr "Il venditore relativo a questo ordine non è disponibile oggi."
 
 #. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_order_action
 msgid ""
-"There is no previous order recorded. Click on \"My Lunch\" and then create a"
-" new lunch order."
+"There is no previous order recorded. Click on \"My Lunch\" and then create a "
+"new lunch order."
 msgstr ""
 "Non sono presenti ordini registrati in precedenza. Fare clic su \"Il mio "
 "pranzo\" e creare un nuovo ordine."
@@ -2020,16 +2146,12 @@ msgid "There is no product available today"
 msgstr "Nessun prodotto disponibile in data ordierna"
 
 #. module: lunch
-#: model:ir.model.fields,help:lunch.field_lunch_topping__topping_category
-msgid "This field is a technical field"
-msgstr "Questo è un campo tecnico"
-
-#. module: lunch
 #: model:ir.model.fields,help:lunch.field_lunch_supplier__recurrency_end_date
 msgid "This field is used in order to "
-msgstr "Questo campo è usato per"
+msgstr "Questo campo è usato per "
 
 #. module: lunch
+#: model:ir.model.fields,field_description:lunch.field_lunch_order__available_today
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__available_today
 msgid "This is True when if the supplier is available today"
 msgstr "Vero se il fornitore è disponibile in data odierna"
@@ -2052,12 +2174,15 @@ msgid "Timezone"
 msgstr "Fuso orario"
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/js/lunch_widget.js:0
 #: model:ir.model.fields.selection,name:lunch.selection__lunch_order__state__new
-#, python-format
 msgid "To Order"
 msgstr "Da ordinare"
+
+#. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "To Pay"
+msgstr "Da pagare"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_payment_dialog
@@ -2073,8 +2198,8 @@ msgstr "Per vedere qualche luogo, creane uno utilizzando il pulsante crea"
 #. module: lunch
 #: model_terms:ir.actions.act_window,help:lunch.lunch_product_action_order
 msgid ""
-"To see some products, check if your vendors are available today and that you"
-" have configured some products"
+"To see some products, check if your vendors are available today and that you "
+"have configured some products"
 msgstr ""
 "Per vederne, controllare che oggi il fornitore sia disponibile e che sia "
 "stato configurato qualche prodotto."
@@ -2091,7 +2216,6 @@ msgid "Today's Orders"
 msgstr "Ordini odierni"
 
 #. module: lunch
-#: model_terms:lunch.order,product_description:lunch.order_line_5
 #: model_terms:lunch.product,description:lunch.product_4formaggi
 msgid "Tomato sauce, Olive oil, Fresh Tomatoes, Onions, Vegetables, Parmesan"
 msgstr ""
@@ -2140,13 +2264,12 @@ msgid "Topping Ids 3"
 msgstr "ID condimento 3"
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/xml/lunch_templates.xml:0
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_cashmove_report_view_tree
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_cashmove_report_view_tree_2
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_cashmove_view_tree
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_tree
-#, python-format
 msgid "Total"
 msgstr "Totale"
 
@@ -2182,33 +2305,23 @@ msgid "Type of the exception activity on record."
 msgstr "Tipo di attività eccezione sul record."
 
 #. module: lunch
-#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__message_unread
-msgid "Unread Messages"
-msgstr "Messaggi non letti"
-
-#. module: lunch
-#: model:ir.model.fields,field_description:lunch.field_lunch_supplier__message_unread_counter
-msgid "Unread Messages Counter"
-msgstr "Numero messaggi non letti"
-
-#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__recurrency_end_date
 msgid "Until"
 msgstr "Fino a"
 
 #. module: lunch
+#: model:ir.model,name:lunch.model_res_users
 #: model:ir.model.fields,field_description:lunch.field_lunch_cashmove__user_id
 #: model:ir.model.fields,field_description:lunch.field_lunch_cashmove_report__user_id
 #: model:ir.model.fields,field_description:lunch.field_lunch_order__user_id
-#: model:res.groups,name:lunch.group_lunch_user
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_search
 msgid "User"
 msgstr "Utente"
 
 #. module: lunch
-#: model:ir.model,name:lunch.model_res_users
-msgid "Users"
-msgstr "Utenti"
+#: model:res.groups,name:lunch.group_lunch_user
+msgid "User : Order your meal"
+msgstr "Utente: ordina il tuo pasto"
 
 #. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_order__supplier_id
@@ -2233,6 +2346,14 @@ msgid "Vendors"
 msgstr "Fornitori"
 
 #. module: lunch
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_location_form_view
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_product_category_view_form
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_product_view_form
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_supplier_view_form
+msgid "Visible to all"
+msgstr "Visibile a tutti"
+
+#. module: lunch
 #: model:ir.model.fields,field_description:lunch.field_lunch_alert__wed
 #: model:ir.model.fields,field_description:lunch.field_lunch_supplier__wed
 msgid "Wed"
@@ -2244,8 +2365,8 @@ msgid "Wednesday"
 msgstr "Mercoledì"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/controllers/main.py:0
-#, python-format
 msgid ""
 "You are trying to impersonate another user, but this can only be done by a "
 "lunch manager"
@@ -2254,45 +2375,37 @@ msgstr ""
 "supervisore pranzi"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_order.py:0
-#, python-format
 msgid "You have to order one and only one %s"
 msgstr "Deve essere ordinato uno e solo uno: %s"
 
 #. module: lunch
+#. odoo-python
 #: code:addons/lunch/models/lunch_order.py:0
-#, python-format
 msgid "You should order at least one %s"
 msgstr "Almeno uno deve essere ordinato: %s"
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/xml/lunch_templates.xml:0
-#, python-format
-msgid "Your Account"
-msgstr "Il tuo conto"
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Your Cart ("
+msgstr "Il tuo carrello ("
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/xml/lunch_templates.xml:0
-#, python-format
-msgid ""
-"Your cart\n"
-"                ("
-msgstr ""
-"Carrello\n"
-"                ("
+#. odoo-python
+#: code:addons/lunch/models/lunch_alert.py:0
+msgid "Your Lunch Order"
+msgstr "Il tuo ordine per il pranzo"
 
 #. module: lunch
-#. openerp-web
-#: code:addons/lunch/static/src/xml/lunch_templates.xml:0
-#, python-format
-msgid "Your order"
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "Your Order"
 msgstr "Il tuo ordine"
 
 #. module: lunch
-#: code:addons/lunch/models/lunch_order.py:0
-#, python-format
+#: model_terms:ir.ui.view,arch_db:lunch.lunch_order_view_form
 msgid ""
 "Your wallet does not contain enough money to order that. To add some money "
 "to your wallet, please contact your lunch manager."
@@ -2325,8 +2438,8 @@ msgstr "scheda movimento di cassa"
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_cashmove_report_view_tree
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_cashmove_report_view_tree_2
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_cashmove_view_tree
-msgid "cashmove tree"
-msgstr "albero movimenti di cassa"
+msgid "cashmove list"
+msgstr "elenco movimenti di cassa"
 
 #. module: lunch
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_alert_view_form
@@ -2358,3 +2471,170 @@ msgstr "alle"
 #: model_terms:ir.ui.view,arch_db:lunch.lunch_alert_view_kanban
 msgid "to"
 msgstr "per"
+
+#. module: lunch
+#. odoo-javascript
+#: code:addons/lunch/static/src/components/lunch_dashboard.xml:0
+msgid "x"
+msgstr "x"
+
+#~ msgid ""
+#~ "<t>\n"
+#~ "<t t-set=\"lines\" t-value=\"ctx.get('lines', [])\"/>\n"
+#~ "<t t-set=\"order\" t-value=\"ctx.get('order', {})\"/>\n"
+#~ "<t t-set=\"currency\" t-"
+#~ "value=\"user.env['res.currency'].browse(order.get('currency_id'))\"/>\n"
+#~ "<p>\n"
+#~ "Dear <t t-out=\"order.get('supplier_name', '')\">Laurie Poiret</t>,\n"
+#~ "</p><p>\n"
+#~ "Here is, today orders for <t t-out=\"order.get('company_name', '')"
+#~ "\">LunchCompany</t>:\n"
+#~ "</p>\n"
+#~ "\n"
+#~ "<t t-if=\"sites\">\n"
+#~ "    <br/>\n"
+#~ "    <p>Location</p>\n"
+#~ "    <p t-foreach=\"site\" t-as=\"site\">\n"
+#~ "        <t t-out=\"site['name'] or ''\"/> : <t t-out=\"site['address'] or "
+#~ "''\"/>\n"
+#~ "    </p>\n"
+#~ "    <br/>\n"
+#~ "</t>\n"
+#~ "\n"
+#~ "<table>\n"
+#~ "    <thead>\n"
+#~ "        <tr style=\"background-color:rgb(233,232,233);\">\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Product</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Comments</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Person</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Site</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+#~ "align=\"center\"><strong>Qty</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+#~ "align=\"center\"><strong>Price</strong></th>\n"
+#~ "        </tr>\n"
+#~ "    </thead>\n"
+#~ "    <tbody>\n"
+#~ "        <tr t-foreach=\"lines\" t-as=\"line\">\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+#~ "out=\"line['product'] or ''\">Sushi salmon</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\">\n"
+#~ "            <t t-if=\"line['toppings']\">\n"
+#~ "                <t t-out=\"line['toppings'] or ''\">Soy sauce</t>\n"
+#~ "            </t>\n"
+#~ "            <t t-if=\"line['note']\">\n"
+#~ "                <div style=\"color: rgb(173,181,189);\" t-"
+#~ "out=\"line['note'] or ''\">With wasabi.</div>\n"
+#~ "            </t>\n"
+#~ "            </td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+#~ "out=\"line['username'] or ''\">lap</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+#~ "out=\"line['site'] or ''\">Office 1</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+#~ "align=\"right\" t-out=\"line['quantity'] or ''\">10</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+#~ "align=\"right\" t-out=\"format_amount(line['price'], currency) or ''\">$ "
+#~ "1.00</td>\n"
+#~ "        </tr>\n"
+#~ "        <tr>\n"
+#~ "            <td/>\n"
+#~ "            <td/>\n"
+#~ "            <td/>\n"
+#~ "            <td/>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px; border-top: 1px "
+#~ "solid black;\"><strong>Total</strong></td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px; border-top: 1px "
+#~ "solid black;\" align=\"right\"><strong t-out=\"order.get('amount_total') "
+#~ "and format_amount(order['amount_total'], currency) or ''\">$ 10.00</"
+#~ "strong></td>\n"
+#~ "        </tr>\n"
+#~ "    </tbody>\n"
+#~ "</table>\n"
+#~ "\n"
+#~ "<p>Do not hesitate to contact us if you have any questions.</p>\n"
+#~ "        </t>"
+#~ msgstr ""
+#~ "<t>\n"
+#~ "<t t-set=\"lines\" t-value=\"ctx.get('lines', [])\"/>\n"
+#~ "<t t-set=\"order\" t-value=\"ctx.get('order', {})\"/>\n"
+#~ "<t t-set=\"currency\" t-"
+#~ "value=\"user.env['res.currency'].browse(order.get('currency_id'))\"/>\n"
+#~ "<p>\n"
+#~ "Ciao <t t-out=\"order.get('supplier_name', '')\">Laurie Poiret</t>,\n"
+#~ "</p><p>\n"
+#~ "ecco gli ordini di oggi per <t t-out=\"order.get('company_name', '')"
+#~ "\">LunchCompany</t>:\n"
+#~ "</p>\n"
+#~ "\n"
+#~ "<t t-if=\"sites\">\n"
+#~ "    <br/>\n"
+#~ "    <p>Luogo</p>\n"
+#~ "    <p t-foreach=\"site\" t-as=\"site\">\n"
+#~ "        <t t-out=\"site['name'] or ''\"/> : <t t-out=\"site['address'] or "
+#~ "''\"/>\n"
+#~ "    </p>\n"
+#~ "    <br/>\n"
+#~ "</t>\n"
+#~ "\n"
+#~ "<table>\n"
+#~ "    <thead>\n"
+#~ "        <tr style=\"background-color:rgb(233,232,233);\">\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Prodotto</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Note</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Persona</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;"
+#~ "\"><strong>Destinazione</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+#~ "align=\"center\"><strong>Qtà</strong></th>\n"
+#~ "            <th style=\"width: 100%; min-width: 96px; font-size: 13px;\" "
+#~ "align=\"center\"><strong>Prezzo</strong></th>\n"
+#~ "        </tr>\n"
+#~ "    </thead>\n"
+#~ "    <tbody>\n"
+#~ "        <tr t-foreach=\"lines\" t-as=\"line\">\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+#~ "out=\"line['product'] or ''\">Sushi al salmone</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\">\n"
+#~ "            <t t-if=\"line['toppings']\">\n"
+#~ "                <t t-out=\"line['toppings'] or ''\">Salsa di soia</t>\n"
+#~ "            </t>\n"
+#~ "            <t t-if=\"line['note']\">\n"
+#~ "                <div style=\"color: rgb(173,181,189);\" t-"
+#~ "out=\"line['note'] or ''\">Wasabi.</div>\n"
+#~ "            </t>\n"
+#~ "            </td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+#~ "out=\"line['username'] or ''\">lap</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" t-"
+#~ "out=\"line['site'] or ''\">Ufficio 1</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+#~ "align=\"right\" t-out=\"line['quantity'] or ''\">10</td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px;\" valign=\"top\" "
+#~ "align=\"right\" t-out=\"format_amount(line['price'], currency) or "
+#~ "''\">1,00 $</td>\n"
+#~ "        </tr>\n"
+#~ "        <tr>\n"
+#~ "            <td/>\n"
+#~ "            <td/>\n"
+#~ "            <td/>\n"
+#~ "            <td/>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px; border-top: 1px "
+#~ "solid black;\"><strong>Totale</strong></td>\n"
+#~ "            <td style=\"width: 100%; font-size: 13px; border-top: 1px "
+#~ "solid black;\" align=\"right\"><strong t-out=\"order.get('amount_total') "
+#~ "and format_amount(order['amount_total'], currency) or ''\">10,00 $</"
+#~ "strong></td>\n"
+#~ "        </tr>\n"
+#~ "    </tbody>\n"
+#~ "</table>\n"
+#~ "\n"
+#~ "<p>Non esitare a contattarci se hai domante.</p>\n"
+#~ "        </t>"

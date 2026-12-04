@@ -1,30 +1,29 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* website_event_track_quiz
-# 
-# Translators:
-# Erwin van der Ploeg <erwin@odooexperts.nl>, 2021
-# Martin Trigaux, 2023
-# Jolien De Paepe, 2023
-# 
+# * website_event_track_quiz
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# Bren Driesen <brdri@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 19.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 12:28+0000\n"
-"Last-Translator: Jolien De Paepe, 2023\n"
-"Language-Team: Dutch (https://app.transifex.com/odoo/teams/41243/nl/)\n"
+"POT-Creation-Date: 2026-08-28 17:44+0000\n"
+"PO-Revision-Date: 2026-08-31 20:31+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Dutch <https://translate.odoo.com/projects/odoo-s19-4/"
+"website_event_track_quiz/nl/>\n"
+"Language: nl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: nl\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__quiz_questions_count
 msgid "# Quiz Questions"
-msgstr "# quiz vragen"
+msgstr "# Quizvragen"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_leaderboard
@@ -33,8 +32,8 @@ msgstr ". Probeer een andere zoekopdracht."
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.all_visitor_card
-msgid "<span class=\"text-muted small font-weight-bold\">Points</span>"
-msgstr "<span class=\"text-muted small font-weight-bold\">Punten</span>"
+msgid "<span class=\"text-muted small fw-bold\">Points</span>"
+msgstr "<span class=\"text-muted small fw-bold\">Punten</span>"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.top3_visitor_card
@@ -47,10 +46,14 @@ msgid "Add Quiz"
 msgstr "Quiz toevoegen"
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
-msgid "All questions must be answered !"
+#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_form
+msgid "All Events"
+msgstr "Alle evenementen"
+
+#. module: website_event_track_quiz
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
+msgid "All questions must be answered!"
 msgstr "Alle vragen moeten beantwoord worden!"
 
 #. module: website_event_track_quiz
@@ -65,17 +68,14 @@ msgid "Answer"
 msgstr "Antwoord"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Check answers"
 msgstr "Bekijk antwoorden"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Check your answers"
 msgstr "Controleer je antwoorden"
 
@@ -90,9 +90,8 @@ msgid "Concrete Blocks Wall"
 msgstr "Betonblokken muur"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Congratulations, you scored a total of"
 msgstr "Gefeliciteerd, je hebt in totaal een"
 
@@ -112,11 +111,10 @@ msgid "Correct Answer"
 msgstr "Correct antwoord"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Correct."
-msgstr "Juist."
+msgstr "Correct."
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__create_uid
@@ -133,9 +131,12 @@ msgid "Created on"
 msgstr "Aangemaakt op"
 
 #. module: website_event_track_quiz
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_event__display_name
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__display_name
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__display_name
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_question__display_name
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__display_name
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track_visitor__display_name
 msgid "Display Name"
 msgstr "Schermnaam"
 
@@ -161,7 +162,7 @@ msgstr "Evenement"
 #. module: website_event_track_quiz
 #: model:ir.actions.act_window,name:website_event_track_quiz.event_quiz_question_action
 msgid "Event Quiz Questions"
-msgstr "Evenement quiz vragen"
+msgstr "Evenement quizvragen"
 
 #. module: website_event_track_quiz
 #: model:ir.actions.act_window,name:website_event_track_quiz.event_quiz_action
@@ -190,8 +191,7 @@ msgstr ""
 #. module: website_event_track_quiz
 #: model_terms:ir.actions.act_window,help:website_event_track_quiz.event_quiz_action
 msgid ""
-"From here you will be able to overview all quizzes you have linked to "
-"Tracks."
+"From here you will be able to overview all quizzes you have linked to Tracks."
 msgstr ""
 "Vanaf hier heb je een overzicht van alle quizzen die je aan Tracks hebt "
 "gekoppeld."
@@ -202,12 +202,6 @@ msgid "Go to Quiz"
 msgstr "Ga naar Quiz"
 
 #. module: website_event_track_quiz
-#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_question_view_search
-#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_search
-msgid "Group By"
-msgstr "Groeperen op"
-
-#. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_5_question_1_0
 msgid "Hammer"
 msgstr "Hamer"
@@ -215,12 +209,15 @@ msgstr "Hamer"
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,comment:website_event_track_quiz.event_7_track_5_question_1_0
 msgid "Hammer won't be of any help here!"
-msgstr "Hammer zal hier niet helpen!"
+msgstr "Een hamer zal hier niet helpen!"
 
 #. module: website_event_track_quiz
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_event__id
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__id
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__id
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_question__id
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__id
+#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track_visitor__id
 msgid "ID"
 msgstr "ID"
 
@@ -234,9 +231,8 @@ msgstr ""
 "transport beveiligen!"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Incorrect."
 msgstr "Niet correct."
 
@@ -244,13 +240,6 @@ msgstr "Niet correct."
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__is_quiz_completed
 msgid "Is Quiz Done"
 msgstr "Is de quiz gedaan."
-
-#. module: website_event_track_quiz
-#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz____last_update
-#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer____last_update
-#: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_question____last_update
-msgid "Last Modified on"
-msgstr "Laatst gewijzigd op"
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz__write_uid
@@ -269,7 +258,7 @@ msgstr "Laatst bijgewerkt op"
 #. module: website_event_track_quiz
 #: model:ir.model.fields,help:website_event_track_quiz.field_event_quiz__repeatable
 msgid "Let attendees reset the quiz and try again."
-msgstr "Laat deelnemers de quiz resetten en probeer het opnieuw."
+msgstr "Laat deelnemers de quiz resetten en het opnieuw proberen."
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,comment:website_event_track_quiz.event_7_track_1_question_1_1
@@ -322,9 +311,8 @@ msgid "Number of Points"
 msgstr "Aantal punten"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Oopsie, you did not score any point on this quiz."
 msgstr "Oeps, je hebt geen punt gescoord op deze quiz."
 
@@ -339,17 +327,15 @@ msgid "OpenWood is not an Open Source congres about Apps."
 msgstr "OpenWood is geen Open Source congres over Apps."
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Point"
 msgstr "Punt"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_quiz_answer__awarded_points
-#, python-format
 msgid "Points"
 msgstr "Punten"
 
@@ -365,8 +351,8 @@ msgid "Question"
 msgstr "Vraag"
 
 #. module: website_event_track_quiz
+#. odoo-python
 #: code:addons/website_event_track_quiz/models/event_quiz.py:0
-#, python-format
 msgid ""
 "Question \"%s\" must have 1 correct answer and at least 1 incorrect answer "
 "to be valid."
@@ -375,8 +361,8 @@ msgstr ""
 "geldig te zijn."
 
 #. module: website_event_track_quiz
+#. odoo-python
 #: code:addons/website_event_track_quiz/models/event_quiz.py:0
-#, python-format
 msgid "Question \"%s\" must have 1 correct answer to be valid."
 msgstr "Vraag \"%s\" moet 1 juist antwoord hebben om geldig te zijn."
 
@@ -404,24 +390,23 @@ msgstr "Quiz"
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track__quiz_points
 #: model:ir.model.fields,field_description:website_event_track_quiz.field_event_track_visitor__quiz_points
 msgid "Quiz Points"
-msgstr "Quiz punten"
+msgstr "Quizpunten"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_question_view_form
 msgid "Quiz Question"
-msgstr "Quiz vraag"
+msgstr "Quizvraag"
 
 #. module: website_event_track_quiz
 #: model:ir.ui.menu,name:website_event_track_quiz.event_quiz_question_menu
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_question_view_search
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_question_view_tree
 msgid "Quiz Questions"
-msgstr "Quiz vragen"
+msgstr "Quizvragen"
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
 msgid "Quiz validation error"
 msgstr "Quiz validatiefout"
 
@@ -431,12 +416,21 @@ msgstr "Quiz validatiefout"
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_search
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_tree
 msgid "Quizzes"
-msgstr "Toetsen"
+msgstr "Quizzen"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#: model:ir.module.module,shortdesc:base.module_website_event_track_quiz
+msgid "Quizzes on Tracks"
+msgstr ""
+
+#. module: website_event_track_quiz
+#: model:ir.module.module,summary:base.module_website_event_track_quiz
+msgid "Quizzes on tracks"
+msgstr ""
+
+#. module: website_event_track_quiz
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "Reset"
 msgstr "Reset"
 
@@ -448,17 +442,12 @@ msgstr "Plakband"
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.leaderboard_search_bar
 msgid "Search"
-msgstr "Zoek"
+msgstr "Zoeken"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.leaderboard_search_bar
 msgid "Search Attendees"
 msgstr "Zoek deelnemers"
-
-#. module: website_event_track_quiz
-#: model_terms:ir.ui.view,arch_db:website_event_track_quiz.leaderboard_search_bar
-msgid "Search courses"
-msgstr "Zoek cursussen"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.leaderboard_search_bar
@@ -483,7 +472,7 @@ msgstr "Stalen muur"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_1_question_1_1
-msgid "Stores !"
+msgid "Stores!"
 msgstr "Winkels!"
 
 #. module: website_event_track_quiz
@@ -492,37 +481,38 @@ msgid "Take the Quiz"
 msgstr "Doe de quiz."
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "The correct answer was:"
 msgstr "Het juiste antwoord luidde:"
 
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_leaderboard
 msgid "There is currently no leaderboard available"
-msgstr "Er is momenteel geen scorebord beschikbaar."
+msgstr "Er is momenteel geen leaderboard beschikbaar."
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
 msgid "There was an error validating this quiz."
 msgstr "Er was een fout in het bevestigen van de quiz."
 
 #. module: website_event_track_quiz
 #: model:ir.model.fields,help:website_event_track_quiz.field_event_quiz_answer__comment
 msgid ""
-"This comment will be displayed to the user if he selects this answer, after submitting the quiz.\n"
-"                It is used as a small informational text helping to understand why this answer is correct / incorrect."
+"This comment will be displayed to the user if they select this answer, after "
+"submitting the quiz.\n"
+"                It is used as a small informational text helping to "
+"understand why this answer is correct / incorrect."
 msgstr ""
-"Deze opmerking wordt aan de gebruiker getoond als hij dit antwoord selecteert, na het indienen van de quiz.\n"
-"               Het wordt gebruikt als een kleine informatieve tekst die helpt te begrijpen waarom dit antwoord juist/onjuist is."
+"Deze opmerking wordt aan de gebruiker getoond als hij dit antwoord "
+"selecteert, na het indienen van de quiz.\n"
+"                Het wordt gebruikt als een kleine informatieve tekst die "
+"helpt te begrijpen waarom dit antwoord correct / onjuist is."
 
 #. module: website_event_track_quiz
-#. openerp-web
-#: code:addons/website_event_track_quiz/static/src/js/event_quiz.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/website_event_track_quiz/static/src/interactions/quiz.js:0
 msgid "This quiz is already done. Retaking it is not possible."
 msgstr "Deze quiz is al voltooid. Deze quiz kan niet opnieuw gedaan worden."
 
@@ -534,7 +524,7 @@ msgstr "Spanbanden en andere houten vastzetten."
 #. module: website_event_track_quiz
 #: model_terms:ir.ui.view,arch_db:website_event_track_quiz.event_quiz_view_search
 msgid "Track"
-msgstr "Volg"
+msgstr "Volgen"
 
 #. module: website_event_track_quiz
 #: model:ir.model,name:website_event_track_quiz.model_event_track_visitor
@@ -548,7 +538,7 @@ msgstr "Het is veilig om hout van de winkel naar je huis te vervoeren."
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_1_question_1_0
-msgid "Trees !"
+msgid "Trees!"
 msgstr "Bomen!"
 
 #. module: website_event_track_quiz
@@ -573,23 +563,23 @@ msgstr "Waar dit evenement over gaat."
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_5_question_1
-msgid "What kind of tool are needed to secure your lumber ?"
-msgstr "Wat voor gereedschap is er nodig om je hout te beveiligen?"
+msgid "What kind of tool are needed to secure your lumber?"
+msgstr "Wat voor gereedschap heb je nodig om je hout te beveiligen?"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_13_question_0
-msgid "What kind of wall is transformed here ?"
-msgstr "Wat voor soort muur wordt hier gemaakt?"
+msgid "What kind of wall is transformed here?"
+msgstr "Wat voor soort muur wordt hier omgebouwd?"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_1_question_0
-msgid "What will we talk about during this event ?"
+msgid "What will we talk about during this event?"
 msgstr "Waar zullen we het tijdens dit evenement over hebben?"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.question,name:website_event_track_quiz.event_7_track_1_question_1
-msgid "Where does lumber comes from ?"
-msgstr "Waar komt hout vandaan?"
+msgid "Where does lumber comes from?"
+msgstr "Waar komt het hout vandaan?"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,text_value:website_event_track_quiz.event_7_track_1_question_0_0
@@ -609,7 +599,7 @@ msgstr "Jij"
 
 #. module: website_event_track_quiz
 #: model:event.quiz.answer,comment:website_event_track_quiz.event_7_track_1_question_0_0
-msgid "You're really smart !"
+msgid "You're really smart!"
 msgstr "Je bent echt slim!"
 
 #. module: website_event_track_quiz
@@ -623,15 +613,13 @@ msgid "e.g. What is Joe's favorite motto?"
 msgstr "bijv. Wat is het favoriete motto van Joe?"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "point!"
 msgstr "punt!"
 
 #. module: website_event_track_quiz
-#. openerp-web
+#. odoo-javascript
 #: code:addons/website_event_track_quiz/static/src/xml/quiz_templates.xml:0
-#, python-format
 msgid "points!"
 msgstr "punten!"

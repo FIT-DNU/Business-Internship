@@ -6,35 +6,44 @@
         <field name="arch" type="xml">
             <form string="Payment Methods">
                 <sheet>
-                    <widget name="web_ribbon" title="Archived" bg_color="bg-danger" attrs="{'invisible': [('active', '=', True)]}"/>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
                     <field name="active" invisible="1"/>
-                    <field name="type" invisible="1" />
-                    <div class="oe_title">
-                        <label for="name"/>
-                        <h1><field name="name" placeholder="e.g. Cash" class="oe_inline"/></h1>
+                    <field name="type" invisible="1"/>
+                    <field name="all_providers_installed" invisible="1"/>
+                    <div class="d-flex justify-content-between">
+                        <div class="oe_title">
+                            <label for="name"/>
+                            <h1><field name="name" placeholder="e.g. Cash" class="oe_inline"/></h1>
+                        </div>
+                        <field name="image" class="oe_avatar" widget='image'/>
                     </div>
+                    <group>
+                        <field name="type" widget="radio" options="{'horizontal': True}" readonly="open_session_ids" />
+                    </group>
                     <group name="Payment methods">
-                        <field name="hide_use_payment_terminal" invisible="1"/>
                         <group>
-                            <field name="split_transactions"/>
-                            <field name="journal_id" attrs="{'required': [('split_transactions', '=', False)]}" placeholder="Leave empty to use the receivable account of customer" />
-                            <field name="outstanding_account_id" groups="account.group_account_readonly" attrs="{'invisible': [('type', '!=', 'bank')]}" placeholder="Leave empty to use the default account from the company setting" />
-                            <field name="receivable_account_id" groups="account.group_account_readonly" attrs="{'invisible': [('split_transactions', '=', True)]}" placeholder="Leave empty to use the default account from the company setting" />
+                            <field name="journal_id" invisible="type not in ['cash', 'bank']" required="type in ['cash', 'bank']" readonly="open_session_ids and journal_id" force_save="1" placeholder="Select a journal" />
+                            <field name="outstanding_account_id" groups="account.group_account_readonly" invisible="type != 'bank'" required="type == 'bank'" readonly="open_session_ids and journal_id and outstanding_account_id" force_save="1" placeholder="Selection of outstanding account is required" />
+                            <field name="receivable_account_id" groups="account.group_account_readonly" invisible="type == 'pay_later'" widget="many2one" readonly="open_session_ids" placeholder="PoS Config default partner receivable"/>
                             <field name="company_id" readonly="1" groups="base.group_multi_company" />
+                            <field name="currency_ids"
+                                widget="many2many_tags"
+                                placeholder="Company currency"
+                                options="{'no_create': True}"
+                                invisible="type not in ['cash', 'bank']"
+                                readonly="open_session_ids"
+                                domain="[('active', '=', True)]"/>
+                            <field name="config_ids" widget="many2many_tags" placeholder="No Point of Sale" />
                         </group>
-                        <group attrs="{'invisible': ['|', ('hide_use_payment_terminal', '=', False), ('type', 'in', ['cash', 'pay_later'])]}">
-                            <div>
-                                <h2>Tips:</h2>
-                                <p>
-                                    Go to <a href="#" name="%(action_pos_configuration)d" type="action" class="btn-link o_form_uri" role="button">Configurations > Settings</a>
-                                    <strong> > Payment Terminals</strong>
-                                    in order to install a Payment Terminal and make a fully integrated payment method.
-                                </p>
-                            </div>
-                        </group>
-                        <group attrs="{'invisible': [('hide_use_payment_terminal', '=', True)]}">
-                            <field name="use_payment_terminal" />
-                        </group>
+                        <div>
+                            <group>
+                                <field name="hide_qr_code_method" invisible="1"/>
+                                <field name="payment_method_type" invisible="not available_payment_method_types" widget="filterable_selection" options="{'whitelist_fname': 'available_payment_method_types'}" />
+                                <field name="payment_provider" string="Integrate with" invisible="not available_payment_providers" widget="filterable_selection" options="{'whitelist_fname': 'available_payment_providers'}" placeholder="None"/>
+                                <field name="qr_code_method" invisible="hide_qr_code_method" required="payment_method_type == 'bank_qr_code'"/>
+                            </group>
+                            <widget name="pos_payment_provider_cards" invisible="all_providers_installed or payment_provider or payment_method_type not in ['terminal', 'external_qr', 'cash_machine']" />
+                        </div>
                     </group>
                 </sheet>
             </form>
@@ -42,18 +51,19 @@
     </record>
 
     <record id="pos_payment_method_view_tree" model="ir.ui.view">
-        <field name="name">pos.payment.method.tree</field>
+        <field name="name">pos.payment.method.list</field>
         <field name="model">pos.payment.method</field>
         <field name="arch" type="xml">
-            <tree string="Payment Methods" create="1" delete="1">
-                <field name="type" invisible="1"/>
+            <list string="Payment Methods" create="1" delete="1">
+                <field name="type" column_invisible="True"/>
+                <field name="sequence" widget="handle"/>
                 <field name="name" />
-                <field name="split_transactions" optional="hide" />
-                <field name="journal_id" attrs="{'required': [('split_transactions', '=', False)]}" />
-                <field name="outstanding_account_id" groups="account.group_account_readonly" optional="hide" attrs="{'invisible': [('type', '!=', 'bank')]}" />
-                <field name="receivable_account_id" groups="account.group_account_readonly" optional="hide" attrs="{'invisible': [('split_transactions', '=', True)]}" />
+                <field name="journal_id" required="type != 'pay_later'" />
+                <field name="outstanding_account_id" groups="account.group_account_readonly" optional="hide" invisible="type != 'bank'" />
+                <field name="receivable_account_id" groups="account.group_account_readonly" optional="hide" invisible="type == 'pay_later'" />
                 <field name="company_id" groups="base.group_multi_company" />
-            </tree>
+                <field name="config_ids" widget="many2many_tags"/>
+            </list>
         </field>
     </record>
 
@@ -64,8 +74,11 @@
             <search string="Payment Methods">
                 <field name="name"/>
                 <field name="receivable_account_id" groups="account.group_account_readonly" />
-                <group expand="1" string="Group By">
+                <group>
                     <filter name="group_by_receivable_account" string="Account" domain="[]"  context="{'group_by':'receivable_account_id'}"/>
+                    <filter name="group_by_pos_config" string="Point of Sale" domain="[]" context="{'group_by':'config_ids'}"/>
+                    <filter name="group_by_method_name" string="Method Name" domain="[]" context="{'group_by':'name'}"/>
+                    <filter name="group_by_journal_id" string="Journal" domain="[]" context="{'group_by':'journal_id'}"/>
                 </group>
                 <filter string="Archived" name="active" domain="[('active', '=', False)]"/>
             </search>
@@ -74,9 +87,8 @@
 
     <record id="action_pos_payment_method_form" model="ir.actions.act_window">
         <field name="name">Payment Methods</field>
-        <field name="type">ir.actions.act_window</field>
         <field name="res_model">pos.payment.method</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">list,kanban,form</field>
         <field name="view_id" eval="False"/>
         <field name="domain">[]</field>
         <field name="context">{'search_default_group_by_account': 1}</field>
@@ -92,6 +104,53 @@
         </field>
     </record>
 
+    <record id="view_pos_payment_method_kanban" model="ir.ui.view">
+        <field name="name">pos.payment.method.kanban</field>
+        <field name="model">pos.payment.method</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile" create="1" sample="1">
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex align-items-center mb-3">
+                            <field name="name" class="fw-bold fs-4"/>
+                            <field name="image" widget="image" class="ms-auto border rounded oe_avatar" options="{'size': [55, 55]}"/>
+                        </div>
+                        <div class="row g-1">
+                            <div class="col-4 fw-semibold text-dark">
+                                Journal:
+                            </div>
+                            <div class="col-8 text-muted">
+                                <t t-if="record.journal_id.raw_value">
+                                    <field name="journal_id"/>
+                                </t>
+                                <t t-else="">
+                                    <span class="text-muted">No Journal</span>
+                                </t>
+                            </div>
+                            <div class="col-4 fw-semibold text-dark" groups="base.group_multi_company">
+                                Company:
+                            </div>
+                            <div class="col-8 text-muted" groups="base.group_multi_company">
+                                <field name="company_id"/>
+                            </div>
+                            <div class="col-4 fw-semibold text-dark">
+                                Point of Sale:
+                            </div>
+                            <div class="col-8">
+                                <t t-if="record.config_ids.raw_value.length">
+                                    <field name="config_ids" widget="many2many_tags" class="text-muted"/>
+                                </t>
+                                <t t-else="">
+                                    <span class="text-muted">No Point of Sale</span>
+                                </t>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
     <menuitem id="menu_pos_payment_method" parent="menu_point_config_product" action="action_pos_payment_method_form" sequence="3" groups="group_pos_manager,group_pos_user"/>
 
     <record id="action_payment_methods_tree" model="ir.actions.act_window">
@@ -99,6 +158,6 @@
         <field name="name">Payments Methods</field>
         <field name="res_model">pos.payment.method</field>
         <field name="view_id" ref="pos_payment_method_view_tree"/>
-        <field name="view_mode">tree,form,kanban</field>
+        <field name="view_mode">list,form,kanban</field>
     </record>
 </odoo>

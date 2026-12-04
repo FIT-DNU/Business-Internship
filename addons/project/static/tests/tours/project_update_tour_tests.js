@@ -1,185 +1,172 @@
-/** @odoo-module **/
+import { registry } from "@web/core/registry";
+import { stepUtils } from "@web_tour/tour_utils";
 
-import tour from 'web_tour.tour';
-
-function openProjectUpdateAndReturnToTasks(view, viewClass) {
-    return [{
-            trigger: '.o_project_updates_breadcrumb',
-            content: 'Open Project Update from view : ' + view,
-            extra_trigger: "." + viewClass,
-        }, {
-            trigger: ".o-kanban-button-new",
-            content: "Create a new update from project task view : " + view,
-            extra_trigger: '.o_pupdate_kanban',
-        }, {
-            trigger: "button.o_form_button_cancel",
-            content: "Discard project update from project task view : " + view,
-        }, {
-            trigger: ".o_switch_view.o_list",
-            content: "Go to list of project update from view " + view,
-        }, {
-            trigger: '.o_back_button',
-            content: 'Go back to the task view : ' + view,
-            extra_trigger: '.o_list_view',
-        },
-    ];
-}
-
-tour.register('project_update_tour', {
-    test: true,
-    url: '/web',
-},
-[tour.stepUtils.showAppsMenuItem(), {
+registry.category("web_tour.tours").add('project_update_tour', {
+    steps: () => [stepUtils.showAppsMenuItem(), {
     trigger: '.o_app[data-menu-xmlid="project.menu_main_pm"]',
-}, {
+    run: "click",
+},
+{
+    trigger: ".o_project_kanban",
+},
+{
     trigger: '.o-kanban-button-new',
-    extra_trigger: '.o_project_kanban',
-    width: 200,
+    run: "click",
 }, {
-    trigger: 'input.o_project_name',
-    run: 'text New Project'
+    isActive: ['.o-kanban-button-new.dropdown'], // if the project template dropdown is active
+    trigger: 'button.o-dropdown-item:contains("New Project")',
+    run: "click",
+}, {
+    trigger: '.o_project_name input',
+    run: "edit New Project",
 }, {
     trigger: '.o_open_tasks',
-    run: function (actions) {
-        actions.auto('.modal:visible .btn.btn-primary');
-    },
+    run: "click .modal:visible .btn.btn-primary",
 }, {
-    trigger: ".o_kanban_project_tasks .o_column_quick_create .input-group",
-    run: function (actions) {
-        actions.text("New", this.$anchor.find("input"));
-    },
+    trigger: ".o_kanban_project_tasks .o_column_quick_create .input-group input",
+    run: "edit New",
 }, {
+    isActive: ["auto"],
     trigger: ".o_kanban_project_tasks .o_column_quick_create .o_kanban_add",
-    auto: true,
+    run: "click",
+},
+{
+    trigger: ".o_kanban_group",
+},
+{
+    trigger: ".o_kanban_project_tasks .o_column_quick_create .input-group input",
+    run: "edit Done",
 }, {
-    trigger: ".o_kanban_project_tasks .o_column_quick_create .input-group",
-    extra_trigger: '.o_kanban_group',
-    run: function (actions) {
-        actions.text("Done", this.$anchor.find("input"));
-    },
-}, {
+    isActive: ["auto"],
     trigger: ".o_kanban_project_tasks .o_column_quick_create .o_kanban_add",
-    auto: true,
-}, {
+    run: "click",
+},
+{
+    trigger: ".o_kanban_group:eq(0)",
+},
+{
     trigger: '.o-kanban-button-new',
-    extra_trigger: '.o_kanban_group:eq(0)'
-}, {
-    trigger: '.o_kanban_quick_create input.o_field_char[name=name]',
-    extra_trigger: '.o_kanban_project_tasks',
-    run: 'text New task'
-}, {
+    run: "click",
+},
+{
+    trigger: ".o_kanban_project_tasks",
+},
+{
+    trigger: '.o_kanban_quick_create div.o_field_char[name=display_name] input',
+    run: "edit New task",
+},
+{
+    trigger: ".o_kanban_project_tasks",
+},
+{
     trigger: '.o_kanban_quick_create .o_kanban_add',
-    extra_trigger: '.o_kanban_project_tasks'
-}, {
+    run: "click",
+},
+{
+    trigger: ".o_kanban_group:eq(0)",
+},
+{
     trigger: '.o-kanban-button-new',
-    extra_trigger: '.o_kanban_group:eq(0)'
-}, {
-    trigger: '.o_kanban_quick_create input.o_field_char[name=name]',
-    extra_trigger: '.o_kanban_project_tasks',
-    run: 'text Second task'
-}, {
+    run: "click",
+},
+{
+    trigger: ".o_kanban_project_tasks",
+},
+{
+    trigger: '.o_kanban_quick_create:not(.o_disabled) div.o_field_char[name=display_name] input',
+    run: "edit Second task",
+},
+{
+    trigger: ".o_kanban_project_tasks",
+},
+{
     trigger: '.o_kanban_quick_create .o_kanban_add',
-    extra_trigger: '.o_kanban_project_tasks'
+    run: "click",
 }, {
-    trigger: '.o_kanban_header:eq(1)',
-    run: function () {
-        $('.o_kanban_config.dropdown .dropdown-toggle').eq(1).click();
-    }
+    trigger: ".o_kanban_group:nth-child(2) .o_kanban_header",
+    run: "hover && click .o_kanban_group:nth-child(2) .o_kanban_header .dropdown-toggle",
 }, {
-    trigger: ".dropdown-item.o_column_edit",
+    trigger: ".dropdown-item.o_group_edit",
+    run: "click",
 }, {
-    trigger: ".o_field_widget[name=fold] input",
+    trigger: ".modal .o_field_widget[name=fold] input",
+    run: "click",
 }, {
-    trigger: ".modal-footer button",
+    trigger: ".modal .modal-footer button",
+    run: "click",
+},
+{
+    trigger: "body:not(:has(.modal))",
+},
+{
+    trigger: '.o_kanban_project_tasks',
+},
+{
+    trigger: ".o_kanban_record",
+    run: "drag_and_drop(.o_kanban_group:eq(1))",
 }, {
-    trigger: ".o_kanban_record .oe_kanban_content",
-    extra_trigger: '.o_kanban_project_tasks',
-    run: "drag_and_drop .o_kanban_group:eq(1) ",
+    trigger: ".breadcrumb-item.o_back_button",
+    run: "click",
 }, {
-    trigger: ".o_project_updates_breadcrumb",
-    content: 'Open Updates'
+    trigger: ".o_kanban_record:contains('New Project')",
 }, {
-    trigger: ".o_add_milestone a",
-    content: "Add a first milestone"
+    trigger: ".o_switch_view.o_list",
+    run: "click",
 }, {
-    trigger: "input.o_field_widget[name=name]",
-    run: 'text New milestone'
+    trigger: "tr.o_data_row td[name='name']:contains('New Project')",
+    run: "click",
 }, {
-    trigger: "input.datetimepicker-input[name=deadline]",
-    run: 'text 12/12/2099'
+    trigger: ".nav-link:contains('Settings')",
+    run: "click",
 }, {
-    trigger: ".modal-footer button"
+    trigger: "div[name='allow_milestones'] input",
+    run: "click",
 }, {
-    trigger: ".o_add_milestone a",
+    trigger: ".o_form_button_save",
+    run: "click",
 }, {
-    trigger: "input.o_field_widget[name=name]",
-    run: 'text Second milestone'
+    trigger: "button[name='action_view_tasks']",
+    run: "click",
 }, {
-    trigger: "input.datetimepicker-input[name=deadline]",
-    run: 'text 12/12/2022'
+    trigger: ".o_control_panel_navigation button i[data-icon='tune']",
+    content: 'Open embedded actions',
+    run: "click",
 }, {
-    trigger: ".modal-footer button"
+    trigger: "span.o-dropdown-item:contains('Top Menu')",
+    run: "click",
 }, {
-    trigger: ".o_open_milestone:eq(1) .o_milestone_detail span:eq(0)",
-    extra_trigger: ".o_add_milestone a",
-    run: function () {
-        setTimeout(() => {
-            this.$anchor.click();
-        }, 500);
-    },
+    trigger: ".o-dropdown-item div span:contains('Updates')",
+    content: "Put Updates in the embedded actions",
+    run: "click",
 }, {
-    trigger: "input.datetimepicker-input[name=deadline]",
-    run: 'text 12/12/2100'
+    trigger: ".o_embedded_actions button span:contains('Updates')",
+    content: "Open Updates",
+    run: "click",
 }, {
-    trigger: ".modal-footer button"
+    trigger: ".o_list_button_add",
+    content: "Create a new update",
+    run: "click",
 }, {
-    trigger: ".o-kanban-button-new",
-    content: "Create a new update"
+    trigger: "div.o_field_widget[name=name] input",
+    run: "edit New update",
 }, {
-    trigger: "input.o_field_widget[name=name]",
-    run: 'text New update'
-}, {
-    trigger: ".o_form_button_save"
-}, {
-    trigger: ".o_field_widget[name=description] h1:contains('Activities')",
-    run: function () {},
-}, {
-    trigger: ".o_field_widget[name=description] h3:contains('Milestones')",
-    run: function () {},
-}, {
-    trigger: ".o_field_widget[name=description] div[name='milestone'] ul li:contains('(12/12/2099 => 12/12/2100)')",
-    run: function () {},
-}, {
-    trigger: ".o_field_widget[name=description] div[name='milestone'] ul li:contains('(due 12/12/2022)')",
-    run: function () {},
-}, {
-    trigger: ".o_field_widget[name=description] div[name='milestone'] ul li:contains('(due 12/12/2100)')",
-    run: function () {},
+    trigger: ".o_form_button_save",
+    run: "click",
 }, {
     trigger: '.o_back_button',
     content: 'Go back to the kanban view the project',
+    run: "click",
 }, {
-    trigger: '.o_switch_view.o_list',
-    content: 'Open List View of Project Updates',
-}, {
+    trigger: '.o_switch_view.o_kanban',
+    content: 'Open Kanban View of Updates',
+    run: "click",
+},
+{
+    trigger: '.o_kanban_view',
+},
+{
     trigger: '.o_back_button',
-    content: 'Go back to the kanban view the project',
-    extra_trigger: '.o_list_view',
-}, {
-    trigger: '.o_switch_view.o_graph',
-    content: 'Open Graph View of Tasks',
-}, ...openProjectUpdateAndReturnToTasks("Graph", "o_graph_view"), {
-    trigger: '.o_switch_view.o_list',
-    content: 'Open List View of Tasks',
-    extra_trigger: '.o_graph_view',
-}, ...openProjectUpdateAndReturnToTasks("List", "o_list_view"), {
-    trigger: '.o_switch_view.o_pivot',
-    content: 'Open Pivot View of Tasks',
-}, ...openProjectUpdateAndReturnToTasks("Pivot", "o_pivot_view"), {
-    trigger: '.o_switch_view.o_calendar',
-    content: 'Open Calendar View of Tasks',
-}, ...openProjectUpdateAndReturnToTasks("Calendar", "o_calendar_view"), {
-    trigger: '.o_switch_view.o_activity',
-    content: 'Open Activity View of Tasks',
-}, ...openProjectUpdateAndReturnToTasks("Activity", "o_activity_view"),
-]);
+    content: 'Go back to the list view the project',
+    run: "click",
+},
+]});

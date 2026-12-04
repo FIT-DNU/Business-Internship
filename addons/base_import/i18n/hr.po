@@ -1,80 +1,119 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* base_import
-# 
+# * base_import
+#
 # Translators:
-# Vojislav Opačić <vojislav.opacic@gmail.com>, 2022
-# Tina Milas, 2022
 # Đurđica Žarković <durdica.zarkovic@storm.hr>, 2022
 # Igor Krizanovic <krizanovic.igor@gmail.com>, 2022
-# Martin Trigaux, 2022
+# Tina Milas, 2022
+# Vojislav Opačić <vojislav.opacic@gmail.com>, 2022
 # Vladimir Olujić <olujic.vladimir@storm.hr>, 2022
+# Martin Trigaux, 2022
 # Bole <bole@dajmi5.com>, 2023
-# 
+# Weblate <noreply-mt-weblate@weblate.org>, 2025, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server 15.5alpha1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-11-16 13:19+0000\n"
-"PO-Revision-Date: 2021-09-14 12:20+0000\n"
-"Last-Translator: Bole <bole@dajmi5.com>, 2023\n"
-"Language-Team: Croatian (https://app.transifex.com/odoo/teams/41243/hr/)\n"
+"POT-Creation-Date: 2026-08-28 17:41+0000\n"
+"PO-Revision-Date: 2026-08-31 14:11+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Croatian <https://translate.odoo.com/projects/odoo-s19-4/"
+"base_import/hr/>\n"
+"Language: hr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: hr\n"
-"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "%d records successfully imported"
-msgstr "%d zapisa uspješno uveženo"
+#: model:ir.module.module,description:base.module_base_import
+msgid ""
+"\n"
+"New extensible file import for Odoo\n"
+"======================================\n"
+"\n"
+"Re-implement Odoo's file import system:\n"
+"\n"
+"* Server side, the previous system forces most of the logic into the\n"
+"  client which duplicates the effort (between clients), makes the\n"
+"  import system much harder to use without a client (direct RPC or\n"
+"  other forms of automation) and makes knowledge about the\n"
+"  import/export system much harder to gather as it is spread over\n"
+"  3+ different projects.\n"
+"\n"
+"* In a more extensible manner, so users and partners can build their\n"
+"  own front-end to import from other file formats (e.g. OpenDocument\n"
+"  files) which may be simpler to handle in their work flow or from\n"
+"  their data production sources.\n"
+"\n"
+"* In a module, so that administrators and users of Odoo who do not\n"
+"  need or want an online import can avoid it being available to users.\n"
+msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.js:0
+msgid "%(number)s file(s) selected"
+msgstr "%(number)s datoteka odabrano"
+
+#. module: base_import
+#. odoo-python
+#: code:addons/base_import/models/base_import.py:0
+msgid "%(property_string)s (%(parent_name)s)"
+msgstr "%(property_string)s (%(parent_name)s)"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "%s at multiple rows"
+msgstr "%s u više redaka"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
+msgid "%s records successfully imported"
+msgstr "%s zapisa uspješno uvezeno"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid ""
 "A single column was found in the file, this often means the file separator "
-"is incorrect"
+"is incorrect."
 msgstr ""
 "U datoteci je nađena samo jedna kolona, to često znači da je format "
 "razdjelnika neispravan."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.js:0
 msgid "Additional Fields"
 msgstr "Dodatna polja"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Advanced"
-msgstr "Napredno"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Allow matching with subfields"
-msgstr "Dozvoli usklađivanje za podređenim poljima"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
 msgid ""
 "An unknown issue occurred during import (possibly lost connection, data "
-"limit exceeded or memory limits exceeded). Please retry in case the issue is"
-" transient. If the issue still occurs, try to split the file rather than "
+"limit exceeded or memory limits exceeded). Please retry in case the issue is "
+"transient. If the issue still occurs, try to split the file rather than "
 "import it at once."
 msgstr ""
+"Došlo je do nepoznatog problema tijekom uvoza (moguće izgubljena veza, "
+"premašeno ograničenje podataka ili premašene memorijske granice). Pokušajte "
+"ponovno u slučaju privremenog problema. Ako se problem i dalje pojavljuje, "
+"pokušajte podijeliti datoteku umjesto uvoza odjednom."
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+#, fuzzy
+msgid "Attachments"
+msgstr "Privitci"
 
 #. module: base_import
 #: model:ir.model,name:base_import.model_base
@@ -89,47 +128,60 @@ msgstr "Osnova uvoza"
 #. module: base_import
 #: model:ir.model,name:base_import.model_base_import_mapping
 msgid "Base Import Mapping"
-msgstr "Osnovno mapiranje za import"
+msgstr "Osnovno mapiranje za uvoz"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Batch Import"
-msgstr "Skupni uvoz"
+#: model:ir.module.module,shortdesc:base.module_base_import
+msgid "Base import"
+msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Batch limit"
-msgstr "Skupni limit"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
+#, fuzzy
+msgid "Batch"
+msgstr "Količina"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Cancel"
-msgstr "Odustani"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+msgid "Batch interval"
+msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Click 'Resume' to proceed with the import, resuming at line"
-msgstr "Kliknite \"Nastavi\" za nastavak uvoza od stavke"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+msgid "Batch max size"
+msgstr ""
 
 #. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+msgid "Batch size"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Click 'Resume' to proceed with the import, resuming at line %s."
+msgstr "Kliknite \"Nastavi\" za nastavak uvoza od retka %s."
+
+#. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
-msgid "Column %s contains incorrect values (value: %s)"
-msgstr "Kolona %s sadrži neispravne vrijednosti (vrijednost: %s)"
+msgid "Column %(column)s contains incorrect values (value: %(value)s)"
+msgstr ""
+"Kolona %(column)s sadrži neispravne vrijednosti (vrijednost: %(value)s)"
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
-msgid "Column %s contains incorrect values. Error in line %d: %s"
-msgstr "Kolona %s sadrži neispravne vrijednosti. Pogreška u redu %d: %s"
+msgid ""
+"Column %(column)s contains incorrect values. Error in line %(line)d: %"
+"(error)s"
+msgstr ""
+"Kolona %(column)s sadrži neispravne vrijednosti. Pogreška u redu %(line)d: %"
+"(error)s"
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__column_name
@@ -137,199 +189,173 @@ msgid "Column Name"
 msgstr "Naziv kolone"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "Comma"
 msgstr "Zarez"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Comments"
-msgstr "Komentari"
-
-#. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
+#, fuzzy
 msgid ""
-"Could not retrieve URL: %(url)s [%(field_name)s: L%(line_number)d]: "
-"%(error)s"
+"Could not retrieve URL: %(url)s [%(field_name)s: L%(line_number)d]: %(error)s"
 msgstr ""
+"Nije moguće dohvatiti URL: %(url)s [%(field_name)s: L%(line_number)d]: %"
+"(error)s"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.js:0
 msgid "Create new values"
 msgstr "Kreiraj nove vrijednosti"
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_import__create_uid
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__create_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__create_uid
 msgid "Created by"
 msgstr "Kreirao"
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_import__create_date
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__create_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__create_date
 msgid "Created on"
 msgstr "Kreirano"
 
 #. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__currency_id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__currency_id
-msgid "Currency"
-msgstr "Valuta"
-
-#. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#: code:addons/base_import/models/base_import.py:0
-#, python-format
 msgid "Database ID"
 msgstr "ID baze podataka"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Date Format:"
-msgstr "Format datuma:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid "Date Format"
+msgstr "Oblik datuma"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Datetime Format:"
-msgstr "Format datuma i vremena:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Datetime Format"
+msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Decimal Separator:"
-msgstr "Decimalni separator:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Decimals Separator"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Defines how many megabytes can be imported in each batch"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.js:0
+msgid ""
+"Defines the number of records that will be imported in one transaction. "
+"Reduce the batch size in case of heavy imports"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Delay applied after each batch to prevent unthrottled calls"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Delimiter"
+msgstr ""
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_import__display_name
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__display_name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__display_name
+#: model:ir.model.fields,field_description:base_import.field_res_users__display_name
 msgid "Display Name"
 msgstr "Naziv"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+#, fuzzy
+msgid "Documentation"
+msgstr "Dokumentacija"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "Dot"
 msgstr "Točka"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
 msgid "Download"
 msgstr "Preuzimanje"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Download Template"
-msgstr "Preuzmi predložak"
-
-#. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__dt
-msgid "Dt"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Encoding:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid "Encoding"
 msgstr "Kodna stranica:"
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
-msgid "Error Parsing Date [%s:L%d]: %s"
-msgstr "Greška pri čitanju datuma [%s:L%d]: %s"
+msgid "Error Parsing Date [%(field)s:L%(line)d]: %(error)s"
+msgstr "Greška pri čitanju datuma [%(field)s:L%(line)d]: %(error)s"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Error at row %(row)s: \"%(error)s\""
+msgstr "Greška u retku %(row)s: \"%(error)s\""
+
+#. module: base_import
+#. odoo-python
+#: code:addons/base_import/models/base_import.py:0
+#, fuzzy
+msgid ""
+"Error while importing records: Text Delimiter should be a single character."
+msgstr "Pogreška pri uvozu zapisa: razdjelnik teksta mora biti jedan znak."
+
+#. module: base_import
+#. odoo-python
+#: code:addons/base_import/models/base_import.py:0
+#, fuzzy
+msgid ""
+"Error while importing records: all rows should be of the same size, but the "
+"title row has %(title_row_entries)d entries while the first row has %"
+"(first_row_entries)d. You may need to change the separator character."
+msgstr ""
+"Pogreška pri uvozu zapisa: svi redovi moraju biti iste veličine, ali red "
+"naslova ima %(title_row_entries)d unosa, dok prvi red ima %"
+"(first_row_entries)d. Možda trebate promijeniti znak razdjelnika."
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
 msgid "Estimated time left:"
 msgstr "Procjena preostalog vremena:"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "Everything seems valid."
 msgstr "Sve se čini u redu."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Excel files are recommended as formatting is automatic."
-msgstr "Excel datoteke su preporučene jer je formatiranje automatsko."
-
-#. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#: code:addons/base_import/models/base_import.py:0
-#, python-format
 msgid "External ID"
 msgstr "Vanjski ID"
 
@@ -344,12 +370,8 @@ msgid "File"
 msgstr "Datoteka"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
 msgid "File Column"
 msgstr "Kolona u datoteci"
 
@@ -364,361 +386,300 @@ msgid "File Type"
 msgstr "Vrsta datoteke"
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#: code:addons/base_import/models/base_import.py:0
-#, python-format
 msgid "File size exceeds configured maximum (%s bytes)"
-msgstr "Datoteka prekoračuje definirani maksimum (%s bitova)"
+msgstr "Datoteka prekoračuje definirani maksimum (%s bajtova)"
 
 #. module: base_import
 #: model:ir.model.fields,help:base_import.field_base_import_import__file
-msgid "File to check and/or import, raw binary (not base64)"
-msgstr "Datoteke za provjeru i/ili uvoz, raw binary ( ne base64)"
+msgid "File to check and/or import"
+msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
+#, fuzzy
 msgid "Finalizing current batch before interrupting..."
 msgstr "Dovršavam trenutnu skupinu prije prekida..."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
+#, fuzzy
 msgid "For CSV files, you may need to select the correct separator."
-msgstr ""
+msgstr "Za CSV datoteke možda trebate odabrati ispravan razdjelnik."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
 msgid "Formatting"
 msgstr "Formatiranje"
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
 msgid ""
-"Found invalid image data, images should be imported as either URLs or "
-"base64-encoded data."
+"Found invalid image data, images should be imported as either URLs or base64-"
+"encoded data."
 msgstr ""
-"Pronađeni neispravni podaci slike, slike bi trebale biti importirane ili kao"
-" URL ili kao base-64 kodirani podaci."
+"Pronađeni neispravni podaci slike, slike bi trebale biti importirane ili kao "
+"URL ili kao base-64 kodirani podaci."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Go to Import FAQ"
-msgstr "Idi na često postavljana pitanja oko uvoza"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
 msgid "Help"
 msgstr "Pomoć"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
 msgid "Here is the start of the file we could not import:"
 msgstr "Ovo je početni dio datoteke koju nismo uspjeli uvesti:"
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_import__id
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__id
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__id
+#: model:ir.model.fields,field_description:base_import.field_res_users__id
 msgid "ID"
 msgstr "ID"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.js:0
+msgid ""
+"If checked, the changes are tracked in the chatter and notifications can be "
+"sent to followers, which could slow down the import"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.js:0
+msgid "If checked, the first row of the sheet will not be imported"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
+#, fuzzy
 msgid ""
 "If the file contains\n"
 "                    the column names, Odoo can try auto-detecting the\n"
 "                    field corresponding to the column. This makes imports\n"
 "                    simpler especially when the file has many columns."
 msgstr ""
+"Ako datoteka sadrži\n"
+"                    nazive stupaca, Odoo može pokušati automatski otkriti\n"
+"                    polje koje odgovara stupcu. To čini uvoz\n"
+"                    jednostavnijim, posebno kada datoteka ima mnogo stupaca."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid ""
-"If the model uses openchatter, history tracking will set up subscriptions "
-"and send notifications during the import, but lead to a slower import."
-msgstr ""
-
-#. module: base_import
-#: code:addons/base_import/models/base_import.py:0
-#, python-format
-msgid ""
-"Image size excessive, imported images must be smaller than 42 million pixel"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
+#: code:addons/base_import/static/src/import_records/import_records.xml:0
 msgid "Import"
 msgstr "Uvoz"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Import FAQ"
-msgstr "Uvoz FAQ"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "Import failed: see errors below"
+msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Import a File"
-msgstr "Import datoteke"
-
-#. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
 msgid "Import file has no content or is corrupt"
 msgstr "Datoteka za uvoz ne sadrži podatke ili je oštećena"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Import preview failed due to:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
+#, fuzzy
+msgid "Import preview failed due to: \""
 msgstr "Predpregled uvoza nije uspio zbog:"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/import_records/import_records.xml:0
-#, python-format
-msgid "Import records"
-msgstr "Uvezi zapise"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
+#, fuzzy
+msgid "Imported records"
+msgstr "Uvezeni zapisi"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid ""
-"Import timed out. Please retry. If you still encounter this issue, the file "
-"may be too big for the system's configuration, try to split it (import less "
-"records per file)."
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Imported file"
-msgstr "Uvežena datoteka"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
 msgid "Importing"
 msgstr "Uvozim"
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
+#, fuzzy
+msgid ""
+"Invalid cell format at row %(row)s, column %(col)s: %(cell_value)s, with "
+"format: %(cell_format)s, as (%(format_type)s) formats are not supported."
+msgstr ""
+"Neispravan format ćelije u redu %(row)s, stupcu %(col)s: %(cell_value)s, s "
+"formatom: %(cell_format)s, jer (%(format_type)s) formati nisu podržani."
+
+#. module: base_import
+#. odoo-python
+#: code:addons/base_import/models/base_import.py:0
+#, fuzzy
 msgid "Invalid cell value at row %(row)s, column %(col)s: %(cell_value)s"
+msgstr ""
+"Neispravna vrijednost ćelije u redu %(row)s, stupcu %(col)s: %(cell_value)s"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
+msgid "Lang:"
 msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Label"
-msgstr "Oznaka"
-
-#. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_import____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_mapping____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child____last_update
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview____last_update
-msgid "Last Modified on"
-msgstr "Zadnja promjena"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
+msgid "Language"
+msgstr ""
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_import__write_uid
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__write_uid
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__write_uid
 msgid "Last Updated by"
 msgstr "Promijenio"
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_import__write_date
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_complex__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__write_date
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__write_date
 msgid "Last Updated on"
 msgstr "Vrijeme promjene"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Load File"
-msgstr "Učitaj datoteku"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
 msgid "Loading file..."
 msgstr "Učitavam datoteku ..."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_block_ui.xml:0
+msgid "Loading..."
+msgstr "Učitavanje..."
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+msgid "Mb"
+msgstr "Mb"
+
+#. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_import__res_model
-#, python-format
 msgid "Model"
 msgstr "Model"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_column_error/import_data_column_error.xml:0
+#, fuzzy
 msgid "Multiple errors occurred"
 msgstr "Pojavilo se više grešaka"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__name
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__name
-#, python-format
-msgid "Name"
-msgstr "Naziv"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Need Help?"
-msgstr "Trebate pomoć?"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "No Separator"
 msgstr "Bez separatora"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "No matching records found for"
-msgstr "Nije pronađen odgovarajući zapis za"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "No matching records found for the following"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "No date detected"
 msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid "No datetime detected"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.js:0
+#, fuzzy
+msgid "No file selected"
+msgstr "Nije odabrana datoteka"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_column_error/import_data_column_error.xml:0
+#, fuzzy
+msgid "No matching records found for the following name"
+msgstr "Nije pronađen odgovarajući zapis za"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
 msgid "Odoo Field"
 msgstr "Polje"
 
 #. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__othervalue
-msgid "Other Variable"
-msgstr "Druga varijabla"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid "Other"
+msgstr "Ostalo"
 
 #. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__parent_id
-msgid "Parent"
-msgstr "Nadređeni"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
+msgid "Please upload a single file."
+msgstr "Molimo učitajte jednu datoteku"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
+#, fuzzy
+msgid "Please upload an Excel (.xls or .xlsx) or .csv file to import."
+msgstr "Učitajte Excel (.xls ili .xlsx) ili .csv datoteku za uvoz."
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.js:0
 msgid "Prevent import"
 msgstr "Zabrani uvoz"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
 msgid "Preview"
 msgstr "Pregled"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
+msgid "Progress bar"
+msgstr "Traka napretka"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
+msgid "Re-Upload"
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.js:0
 msgid "Relation Fields"
 msgstr "Relacijska polja"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.js:0
+msgid "Required Fields"
+msgstr ""
 
 #. module: base_import
 #: model:ir.model.fields,field_description:base_import.field_base_import_mapping__res_model
@@ -726,314 +687,194 @@ msgid "Res Model"
 msgstr "Model"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
 msgid "Resume"
 msgstr "Nastavi"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Search for a field..."
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
+msgid "Search a field..."
 msgstr "Traži polje ..."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
+msgid "Search a language..."
+msgstr ""
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_column_error/import_data_column_error.xml:0
+#, fuzzy
 msgid "See possible values"
 msgstr "Vidi moguće vrijednosti"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "Selected Sheet:"
 msgstr "Odabran list:"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "Semicolon"
 msgstr "Točka-zarez"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Separator:"
-msgstr "Razdjelnik:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid "Separator"
+msgstr "Separator"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Set to:"
-msgstr "Postavi na:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.js:0
+msgid "Set to: %s"
+msgstr "Postavi na: %s"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.js:0
 msgid "Set to: False"
 msgstr "Postavi na : Netočno"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.js:0
 msgid "Set to: True"
 msgstr "Postavi na : Točno"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.js:0
 msgid "Set value as empty"
 msgstr "Postavi vrijednost kao praznu"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
 msgid "Sheet:"
 msgstr "List"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.js:0
 msgid "Skip record"
 msgstr "Preskoči zapis"
 
 #. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_preview__somevalue
-msgid "Some Value"
-msgstr "Neka vrijednost"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "Space"
 msgstr "Razmak"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.js:0
 msgid "Standard Fields"
 msgstr "Standardna polja"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Start at line"
-msgstr "Počinje u retku"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
 msgid "Stop Import"
 msgstr "Zaustavi uvoz"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.js:0
 msgid "Suggested Fields"
 msgstr "Predložena polja"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
 msgid "Tab"
 msgstr "Tabulator"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
 msgid "Test"
 msgstr "Test"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.js:0
 msgid "Testing"
 msgstr "Testiranje"
 
 #. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_preview
-msgid "Tests : Base Import Model Preview"
+#. odoo-python
+#: code:addons/base_import/models/base_import.py:0
+#, fuzzy
+msgid ""
+"There was an issue decoding the file using encoding “%s”.\n"
+"This encoding was automatically detected."
 msgstr ""
+"Došlo je do problema pri dekodiranju datoteke koristeći kodiranje \"%s\".\n"
+"Ovo kodiranje automatski je otkriveno."
 
 #. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_char
-msgid "Tests : Base Import Model, Character"
+#. odoo-python
+#: code:addons/base_import/models/base_import.py:0
+#, fuzzy
+msgid ""
+"There was an issue decoding the file using encoding “%s”.\n"
+"This encoding was manually selected."
 msgstr ""
+"Došlo je do problema pri dekodiranju datoteke koristeći kodiranje \"%s\".\n"
+"Ovo kodiranje je ručno odabrano."
 
 #. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_char_noreadonly
-msgid "Tests : Base Import Model, Character No readonly"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_char_readonly
-msgid "Tests : Base Import Model, Character readonly"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_char_required
-msgid "Tests : Base Import Model, Character required"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_char_states
-msgid "Tests : Base Import Model, Character states"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_char_stillreadonly
-msgid "Tests : Base Import Model, Character still readonly"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_m2o
-msgid "Tests : Base Import Model, Many to One"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_m2o_related
-msgid "Tests : Base Import Model, Many to One related"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_m2o_required
-msgid "Tests : Base Import Model, Many to One required"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_m2o_required_related
-msgid "Tests : Base Import Model, Many to One required related"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_o2m
-msgid "Tests : Base Import Model, One to Many"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_o2m_child
-msgid "Tests : Base Import Model, One to Many child"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_complex
-msgid "Tests: Base Import Model Complex"
-msgstr ""
-
-#. module: base_import
-#: model:ir.model,name:base_import.model_base_import_tests_models_float
-msgid "Tests: Base Import Model Float"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Text Delimiter:"
-msgstr "Razdjelnik teksta:"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "The file contains blocking errors (see below)"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "The file contains non-blocking warnings (see below)"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "The file will be imported by batches"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
 msgid "This column will be concatenated in field"
-msgstr ""
+msgstr "Ovaj stupac bit će spojen u polje"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "This file has been successfully imported up to line %d."
-msgstr ""
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid "Thousands Separator"
+msgstr "Separator tisućica"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Thousands Separator:"
-msgstr "Razdjelnik tisućica:"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid "To import multiple values, separate them by a comma."
+msgstr "Za uvoz više vrijednosti razdvojite ih zarezom."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "To import multiple values, separate them by a comma"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
 msgid "To import, select a field..."
+msgstr "Za uvoz odaberite polje..."
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+msgid "Track changes in chatter"
 msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Track history during import"
-msgstr "Prati povijest tijekom uvoza"
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/js/import_action.js:0
-#, python-format
-msgid "Type"
-msgstr "Vrsta"
-
-#. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
-msgid "Unable to load \"{extension}\" file: requires Python module \"{modname}\""
+msgid ""
+"Unable to load \"{extension}\" file: requires Python module \"{modname}\""
 msgstr ""
-"Nije moguće učitati \"{extension}\" file: requires Python module "
-"\"{modname}\""
+"Nije moguće učitati \"{extension}\" file: requires Python module \"{modname}"
+"\""
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
 msgid ""
 "Unsupported file format \"{}\", import only supports CSV, ODS, XLS and XLSX"
 msgstr ""
@@ -1041,149 +882,163 @@ msgstr ""
 "formate"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_content/import_data_content.xml:0
 msgid "Untitled"
 msgstr "Bez naslova"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Upload File"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+#, fuzzy
+msgid "Upload"
+msgstr "Učitaj"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.js:0
+msgid ""
+"Upload attachments such as images or files that can be mapped with imported "
+"data"
 msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "Upload an Excel or CSV file to import"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid ""
+"Use HH for hours in a 24h system, use II in conjonction with 'p' for a 12h "
+"system. You can use a custom format in addition to the suggestions provided. "
+"Leave empty to let Odoo guess the format (recommended)"
 msgstr ""
+"Koristite HH za sate u 24-satnom sustavu, koristite II u kombinaciji s 'p' "
+"za 12-satni sustav. Možete koristiti prilagođeni format uz navedene "
+"prijedloge. Ostavite prazno kako bi Odoo pogodio format (preporučeno)"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
+msgid ""
+"Use YYYY to represent the year, MM for the month and DD for the day. Include "
+"separators such as a dot, forward slash or dash. You can use a custom format "
+"in addition to the suggestions provided. Leave empty to let Odoo guess the "
+"format (recommended)"
+msgstr ""
+"Koristite YYYY za predstavljanje godine, MM za mjesec i DD za dan. Uključite "
+"razdjelnike kao što su točka, kosa crta ili crtica. Možete koristiti "
+"prilagođeni format uz navedene prijedloge. Ostavite prazno kako bi Odoo "
+"pogodio format (preporučeno)"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+#, fuzzy
 msgid "Use first row as header"
+msgstr "Koristi prvi red kao zaglavlje"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+msgid ""
+"Use unique key across objects for External ID's, for example \"lead_1\" "
+"instead of \"1\""
 msgstr ""
 
 #. module: base_import
 #: model:ir.model,name:base_import.model_res_users
-msgid "Users"
-msgstr "Korisnici"
+msgid "User"
+msgstr "Korisnik"
 
 #. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_noreadonly__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_readonly__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_required__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_states__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_char_stillreadonly__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_related__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_m2o_required_related__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m__value
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_o2m_child__value
-msgid "Value"
-msgstr "Vrijednost"
-
-#. module: base_import
-#: model:ir.model.fields,field_description:base_import.field_base_import_tests_models_float__value2
-msgid "Value2"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid ""
-"Warning: ignores the labels line, empty lines and lines composed only of "
-"empty cells"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_options/import_data_options.xml:0
+#, fuzzy
 msgid "When a value cannot be matched:"
-msgstr ""
+msgstr "Kada vrijednost ne može biti usklađena:"
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
+#, fuzzy
 msgid ""
-"You can not import images via URL, check with your administrator or support "
+"You can not import file via URL, check with your administrator or support "
 "for the reason."
 msgstr ""
+"Ne možete uvesti datoteku putem URL-a, provjerite s administratorom ili "
+"podrškom razlog."
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_model.js:0
+#, fuzzy
 msgid "You can test or reload your file before resuming the import."
-msgstr ""
+msgstr "Možete testirati ili ponovno učitati datoteku prije nastavka uvoza."
 
 #. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
 msgid "You must configure at least one field to import"
 msgstr "Definirajte barem jedno polje za uvoz"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_column_error/import_data_column_error.xml:0
+#, fuzzy
 msgid "at multiple rows"
-msgstr ""
+msgstr "u više redaka"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_column_error/import_data_column_error.xml:0
+#, fuzzy
 msgid "at row"
-msgstr ""
+msgstr "u retku"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "batch"
-msgstr ""
-
-#. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_column_error/import_data_column_error.xml:0
+#, fuzzy
 msgid "in field"
-msgstr ""
+msgstr "u polju"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
 msgid "minutes"
 msgstr "minuta"
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
-msgid "more)"
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_column_error/import_data_column_error.xml:0
+#, fuzzy
+msgid "more"
+msgstr "više"
+
+#. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_action/import_action.xml:0
+msgid "or drag a file"
 msgstr ""
 
 #. module: base_import
-#. openerp-web
-#: code:addons/base_import/static/src/legacy/xml/base_import.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
+#, fuzzy
 msgid "out of"
-msgstr ""
+msgstr "od"
 
 #. module: base_import
+#. odoo-javascript
+#: code:addons/base_import/static/src/import_data_progress/import_data_progress.xml:0
+#: code:addons/base_import/static/src/import_data_sidepanel/import_data_sidepanel.xml:0
+msgid "seconds"
+msgstr "sekundi"
+
+#. module: base_import
+#. odoo-python
 #: code:addons/base_import/models/base_import.py:0
-#, python-format
+#, fuzzy
 msgid "unknown error code %s"
-msgstr ""
+msgstr "nepoznat kod pogreške %s"

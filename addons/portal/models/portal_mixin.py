@@ -1,21 +1,27 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 import uuid
+from ast import literal_eval
 from werkzeug.urls import url_encode
 from odoo import api, exceptions, fields, models, _
 
 
 class PortalMixin(models.AbstractModel):
-    _name = "portal.mixin"
+    _name = 'portal.mixin'
     _description = 'Portal Mixin'
 
     access_url = fields.Char(
         'Portal Access URL', compute='_compute_access_url',
         help='Customer Portal URL')
-    access_token = fields.Char('Security Token', copy=False)
+    access_token = fields.Char('Security Token', search='_search_access_token', copy=False)
 
     # to display the warning from specific model
     access_warning = fields.Text("Access warning", compute="_compute_access_warning")
+
+    def _search_access_token(self, operator, value):
+        if operator not in ('in', 'not in'):
+            return NotImplemented
+        return [('access_token', operator, value)]
 
     def _compute_access_warning(self):
         for mixin in self:
@@ -46,64 +52,45 @@ class PortalMixin(models.AbstractModel):
         :return: the url of the record with access parameters, if any.
         """
         self.ensure_one()
-        params = {
-            'model': self._name,
-            'res_id': self.id,
-        }
+        if redirect:
+            # model / res_id used by mail/view to check access on record
+            params = {
+                'model': self._name,
+                'res_id': self.id,
+            }
+        else:
+            params = {}
         if share_token and hasattr(self, 'access_token'):
+            self.check_access('read')
             params['access_token'] = self._portal_ensure_token()
-        if pid:
+        if pid and (sign_token := self._sign_token(pid)):
             params['pid'] = pid
-            params['hash'] = self._sign_token(pid)
+            params['hash'] = sign_token
         if signup_partner and hasattr(self, 'partner_id') and self.partner_id:
             params.update(self.partner_id.signup_get_auth_param()[self.partner_id.id])
 
         return '%s?%s' % ('/mail/view' if redirect else self.access_url, url_encode(params))
 
-    def _notify_get_groups(self, msg_vals=None):
-        access_token = self._portal_ensure_token()
-        groups = super(PortalMixin, self)._notify_get_groups(msg_vals=msg_vals)
-        local_msg_vals = dict(msg_vals or {})
-
-        if access_token and 'partner_id' in self._fields and self['partner_id']:
-            customer = self['partner_id']
-            local_msg_vals['access_token'] = self.access_token
-            local_msg_vals.update(customer.signup_get_auth_param()[customer.id])
-            access_link = self._notify_get_action_link('view', **local_msg_vals)
-
-            new_group = [
-                ('portal_customer', lambda pdata: pdata['id'] == customer.id, {
-                    'has_button_access': False,
-                    'button_access': {
-                        'url': access_link,
-                    },
-                    'notification_is_customer': True,
-                })
-            ]
-        else:
-            new_group = []
-        return new_group + groups
-
-    def get_access_action(self, access_uid=None):
+    def _get_access_action(self, access_uid=None, force_website=False):
         """ Instead of the classic form view, redirect to the online document for
-        portal users or if force_website=True in the context. """
+        portal users or if force_website=True. """
         self.ensure_one()
 
         user, record = self.env.user, self
         if access_uid:
             try:
-                record.check_access_rights('read')
-                record.check_access_rule("read")
+                record.check_access('read')
             except exceptions.AccessError:
-                return super(PortalMixin, self).get_access_action(access_uid)
+                return super(PortalMixin, self)._get_access_action(
+                    access_uid=access_uid, force_website=force_website
+                )
             user = self.env['res.users'].sudo().browse(access_uid)
             record = self.with_user(user)
-        if user.share or self.env.context.get('force_website'):
+        if user.share or force_website:
             try:
-                record.check_access_rights('read')
-                record.check_access_rule('read')
+                record.check_access('read')
             except exceptions.AccessError:
-                if self.env.context.get('force_website'):
+                if force_website:
                     return {
                         'type': 'ir.actions.act_url',
                         'url': record.access_url,
@@ -119,32 +106,42 @@ class PortalMixin(models.AbstractModel):
                     'target': 'self',
                     'res_id': record.id,
                 }
-        return super(PortalMixin, self).get_access_action(access_uid)
+        return super(PortalMixin, self)._get_access_action(
+            access_uid=access_uid, force_website=force_website
+        )
 
     @api.model
     def action_share(self):
         action = self.env["ir.actions.actions"]._for_xml_id("portal.portal_share_action")
         action['context'] = {'active_id': self.env.context['active_id'],
-                             'active_model': self.env.context['active_model']}
+                             'active_model': self.env.context['active_model'],
+                             **literal_eval(action['context'])}
         return action
 
-    def get_portal_url(self, suffix=None, report_type=None, download=None, query_string=None, anchor=None):
+    def get_portal_url(self, suffix=None, report_type=None, download=None, query_string=None, anchor=None, share_token=True):
         """
-            Get a portal url for this model, including access_token.
+            Get a portal url for this model, including access_token if enabled.
             The associated route must handle the flags for them to have any effect.
             - suffix: string to append to the url, before the query string
             - report_type: report_type query string, often one of: html, pdf, text
             - download: set the download query string to true
             - query_string: additional query string
             - anchor: string to append after the anchor #
+            - share_token: boolean to add the access token of the record in portal url
         """
         self.ensure_one()
-        url = self.access_url + '%s?access_token=%s%s%s%s%s' % (
-            suffix if suffix else '',
-            self._portal_ensure_token(),
-            '&report_type=%s' % report_type if report_type else '',
-            '&download=true' if download else '',
-            query_string if query_string else '',
-            '#%s' % anchor if anchor else ''
-        )
+        url = self.access_url + (suffix if suffix else '')
+        query_params = []
+        if share_token:
+            query_params.append('access_token=%s' % self._portal_ensure_token())
+        if report_type:
+            query_params.append('report_type=%s' % report_type)
+        if download:
+            query_params.append('download=true')
+        if query_string:
+            query_params.append(query_string.lstrip('&'))
+        if query_params:
+            url += '?' + '&'.join(query_params)
+        if anchor:
+            url += '#%s' % anchor
         return url

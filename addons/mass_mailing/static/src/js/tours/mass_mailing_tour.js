@@ -1,89 +1,108 @@
-odoo.define('mass_mailing.mass_mailing_tour', function (require) {
-    "use strict";
+    import { registry } from "@web/core/registry";
+    import { stepUtils } from "@web_tour/tour_utils";
+    import { searchOrCreateMany2X } from "@web_tour/tour_scenarios";
+    import { _t } from "@web/core/l10n/translation";
 
-    const {_t} = require('web.core');
-    const {Markup} = require('web.utils');
-    var tour = require('web_tour.tour');
-    var now = moment();
+    import { markup } from "@odoo/owl";
 
-    tour.register('mass_mailing_tour', {
-        url: '/web',
-        rainbowManMessage: _t('Congratulations, I love your first mailing. :)'),
-        sequence: 200,
-    }, [tour.stepUtils.showAppsMenuItem(), {
+    registry.category("web_tour.tours").add('mass_mailing_tour', {
+        steps: () => [stepUtils.showAppsMenuItem(), {
+        isActive: ["enterprise"],
         trigger: '.o_app[data-menu-xmlid="mass_mailing.mass_mailing_menu_root"]',
         content: _t("Let's try the Email Marketing app."),
-        width: 225,
-        position: 'bottom',
-        edition: 'enterprise',
+        run: "click",
     }, {
+        isActive: ["community"],
         trigger: '.o_app[data-menu-xmlid="mass_mailing.mass_mailing_menu_root"]',
         content: _t("Let's try the Email Marketing app."),
-        edition: 'community',
-    }, {
+        run: "click",
+    },
+    {
+        isActive: ["desktop"],
+        trigger: ".o_mass_mailing_mailing_tree",
+    },
+    {
+        isActive: ["mobile"],
+        trigger: ".o_kanban_view",
+    },
+    {
+        isActive: ["desktop"],
         trigger: '.o_list_button_add',
-        extra_trigger: '.o_mass_mailing_mailing_tree',
-        content: Markup(_t("Start by creating your first <b>Mailing</b>.")),
-        position: 'bottom',
+        content: markup(_t("Start by creating your first <b>Mailing</b>.")),
+        run: "click",
     }, {
-        trigger: 'input[name="subject"]',
-        content: Markup(_t('Pick the <b>email subject</b>.')),
-        position: 'bottom',
-        run: 'text ' + now.format("MMMM") + " Newsletter",
+        isActive: ["mobile"],
+        trigger: 'button.o-kanban-button-new',
+        content: _t("Start by creating your first Mailing."),
+        run: "click",
     }, {
-        trigger: 'div[name="contact_list_ids"] > .o_input_dropdown > input[type="text"]',
-        run: 'click',
-        auto: true,
-    }, {
-        trigger: 'li.ui-menu-item',
-        run: 'click',
-        auto: true,
-    }, {
-        trigger: 'div[name="body_arch"] iframe #newsletter',
-        content: Markup(_t('Choose this <b>theme</b>.')),
-        position: 'left',
-        edition: 'enterprise',
-        run: 'click',
-    }, {
-        trigger: 'div[name="body_arch"] iframe #default',
-        content: Markup(_t('Choose this <b>theme</b>.')),
-        position: 'right',
-        edition: 'community',
+        trigger: 'div[name="subject"] input',
+        content: markup(_t('Pick the <b>email subject</b>.')),
+        run: "edit Newsletter",
+    },
+    ...searchOrCreateMany2X({
+        trigger: 'div[name="contact_list_ids"] input',
+        label: "mailing list",
+        searchText: "Newsletter",
+        selectExisting: true,
+    }),
+    {
+        trigger: 'div[name="body_arch"] :iframe .o_mail_templates_grid .dropdown-item:contains("Welcome Message")',
+        content: markup(_t('Choose a <b>template</b>.')),
+        tooltipPosition: 'top',
         run: 'click',
     }, {
-        trigger: 'div[name="body_arch"] iframe div.s_text_block',
-        content: _t('Click on this paragraph to edit it.'),
-        position: 'top',
-        edition: 'enterprise',
+        trigger: 'div[name="body_arch"] :iframe section:has(p)',
+        content: _t('Click on this block to edit it.'),
+        tooltipPosition: 'top',
         run: 'click',
     }, {
-        trigger: 'div[name="body_arch"] iframe div.o_mail_block_title_text',
-        content: _t('Click on this paragraph to edit it.'),
-        position: 'top',
-        edition: 'community',
+        isActive: ["desktop"],
+        trigger: 'button[title="Save & Quit"]',
+        content: _t("Save your changes."),
         run: 'click',
     }, {
-        trigger: 'button[name="action_test"]',
-        content: _t("Test this mailing by sending a copy to yourself."),
-        position: 'bottom',
+        isActive: ["mobile"],
+        trigger: '.o_form_button_save',
+        content: _t("Save your changes."),
+        run: 'click',
     }, {
+        trigger: '.o_action_manager button[data-tooltip="Actions"]',
+        content: _t('Click on the actions gear icon.'),
+        run: 'click',
+    },
+    {
+        trigger: '.o-dropdown-item.o_save_as_template',
+        content: _t('Click on the "Save as Template" button to add this mailing to your templates.'),
+        run: 'click',
+    },
+    {
+        trigger: '.o_notification_content',
+        content: 'Wait for the template creation to finish.'
+    },
+    ...stepUtils.statusbarButtonsSteps(
+        "Test",
+        _t("Test this mailing by sending a copy to yourself."),
+    ),
+    {
         trigger: 'button[name="send_mail_test"]',
         content: _t("Check the email address and click send."),
-        position: 'bottom',
+        run: "click",
+    }, {
+        trigger: "button.btn-close",
+        content: _t("Alright, let's send this mailing"),
+        run: "click",
     }, {
         trigger: 'button[name="action_launch"]',
         content: _t("Ready for take-off!"),
-        position: 'bottom',
+        run: "click",
     }, {
-        trigger: '.btn-primary:contains("Ok")',
+        trigger: '.btn-primary:contains("Send to all")',
         content: _t("Don't worry, the mailing contact we created is an internal user."),
-        position: 'bottom',
         run: "click",
     }, {
         trigger: '.o_back_button',
-        content: Markup(_t("By using the <b>Breadcrumb</b>, you can navigate back to the overview.")),
-        position: 'bottom',
+        content: markup(_t("By using the <b>Breadcrumb</b>, you can navigate back to the overview.")),
         run: 'click',
     }]
-    );
 });

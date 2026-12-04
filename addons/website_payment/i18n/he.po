@@ -1,455 +1,314 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* website_payment
-# 
+# * website_payment
+#
 # Translators:
-# Martin Trigaux, 2021
-# ExcaliberX <excaliberx@gmail.com>, 2021
-# Yihya Hugirat <hugirat@gmail.com>, 2021
-# שהאב חוסיין <shhab89@gmail.com>, 2021
-# ZVI BLONDER <ZVIBLONDER@gmail.com>, 2021
+# Jonathan Spier, 2022
+# Yihya Hugirat <hugirat@gmail.com>, 2022
+# Martin Trigaux, 2022
 # Lilach Gilliam <lilach.gilliam@gmail.com>, 2022
-# Netta Waizer, 2022
+# ExcaliberX <excaliberx@gmail.com>, 2022
+# שהאב חוסיין <shhab89@gmail.com>, 2022
+# Roy Sayag, 2022
+# ZVI BLONDER <ZVIBLONDER@gmail.com>, 2022
+# NoaFarkash, 2022
 # Ha Ketem <haketem@gmail.com>, 2022
-# 
+# Netta Waizer, 2023
+# or balmas <or@laylinetech.com>, 2025.
+# Weblate <noreply-mt-weblate@weblate.org>, 2025.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 16.0beta\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 12:28+0000\n"
-"Last-Translator: Ha Ketem <haketem@gmail.com>, 2022\n"
-"Language-Team: Hebrew (https://app.transifex.com/odoo/teams/41243/he/)\n"
+"POT-Creation-Date: 2026-08-28 17:43+0000\n"
+"PO-Revision-Date: 2026-08-31 20:37+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Hebrew <https://translate.odoo.com/projects/odoo-s19-4/"
+"website_payment/he/>\n"
+"Language: he\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: he\n"
-"Plural-Forms: nplurals=4; plural=(n == 1 && n % 1 == 0) ? 0 : (n == 2 && n % 1 == 0) ? 1: (n % 10 == 0 && n % 1 == 0 && n > 10) ? 2 : 3;\n"
+"Plural-Forms: nplurals=4; plural=(n == 1) ? 0 : ((n == 2) ? 1 : ((n > 10 && "
+"n % 10 == 0) ? 2 : 3));\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
+#: model:ir.module.module,description:base.module_website_payment
 msgid ""
-".\n"
-"                        <br/>\n"
-"                        We appreciate your support for our organization as such.\n"
-"                        <br/>\n"
-"                        Regards."
+"\n"
+"This is a bridge module that adds multi-website support for payment "
+"providers.\n"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "<b>Comment:</b>"
-msgstr "<b>הערה:</b>"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "<b>Donation Date:</b>"
-msgstr "<b>תאריך תרומה: </b>"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "<b>Donor Email:</b>"
-msgstr "<b>דוא\"ל תורמ.ת:</b>"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "<b>Donor Name:</b>"
-msgstr "<b>שם תורמ.ת:</b>"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "<b>Payment ID:</b>"
-msgstr "<b>מזהה תשלום:</b>"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "<b>Payment Method:</b>"
-msgstr "<b>צורת תשלום:</b>"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid "<option value=\"\">Country...</option>"
-msgstr ""
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_pay
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
 msgid ""
-"<strong>No suitable payment option could be found.</strong><br/>\n"
-"                                If you believe that it is an error, please contact the website administrator."
-msgstr ""
-"<strong>לא נמצאה אפשרות תשלום מתאימה.</strong><br/>\n"
-"                                אם לדעתך מדובר בטעות, נא ליצור קשר עם מנהלי האתר."
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_pay
-msgid "<strong>Warning</strong> The currency is missing or incorrect."
-msgstr "<strong>אזהרה</strong> המטבע אינו תקין או חסר."
-
-#. module: website_payment
-#: code:addons/website_payment/models/payment_transaction.py:0
-#, python-format
-msgid "A donation has been made on your website"
+"<span class=\"oe_inline pe-0\">\n"
+"                            Install a payment provider to accept online "
+"payments.\n"
+"                        </span>"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
-msgid "A year of cultural awakening."
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "<span class=\"oe_inline px-0\">or</span>"
 msgstr ""
 
 #. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/options.js:0
-#, python-format
-msgid "Add a description here"
-msgstr "הוסף תיאור כאן"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/options.js:0
-#, python-format
-msgid "Add new pre-filled option"
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Align Left"
 msgstr ""
 
 #. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#, python-format
-msgid "Amount"
-msgstr "סכום"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid "Amount ("
-msgstr "סכום ("
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "Amount("
-msgstr "סכום ("
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
-msgid "Caring for a baby for 1 month."
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Align Right"
 msgstr ""
 
 #. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#, python-format
-msgid "Choose Your Amount"
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Alignment"
 msgstr ""
 
 #. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Country"
-msgstr "ארץ"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid ""
-"Country\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-msgstr ""
-"ארץ\n"
-"<span class=\"s_website_form_mark\">*</span>"
-
-#. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
-msgid "Country is required."
+#: model_terms:ir.ui.view,arch_db:website_payment.payment_provider_form
+msgid "All Websites"
 msgstr ""
 
 #. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_input
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-#, python-format
-msgid "Custom Amount"
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Center"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "Dear"
-msgstr "יקר"
+#: model:ir.model,name:website_payment.model_res_config_settings
+msgid "Config Settings"
+msgstr "הגדר הגדרות"
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "Default Amount"
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Configure"
+msgstr "הגדר"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Configure Payment Methods"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "Display Options"
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Connect"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
-msgid "Donate Now"
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Connect Stripe"
 msgstr ""
 
 #. module: website_payment
-#: model:mail.template,name:website_payment.mail_template_donation
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid "Donation"
-msgstr "תרומה"
+#: model:ir.model.fields,field_description:website_payment.field_payment_provider__display_name
+#: model:ir.model.fields,field_description:website_payment.field_res_config_settings__display_name
+msgid "Display Name"
+msgstr "שם לתצוגה"
 
 #. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
-msgid "Donation amount must be at least %.2f."
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Find a Payment Provider"
 msgstr ""
 
 #. module: website_payment
-#: code:addons/website_payment/models/payment_transaction.py:0
-#, python-format
-msgid "Donation confirmation"
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Find another provider"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "Donation notification"
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Height"
+msgstr "גובה"
+
+#. module: website_payment
+#: model:ir.model.fields,field_description:website_payment.field_payment_provider__id
+#: model:ir.model.fields,field_description:website_payment.field_res_config_settings__id
+msgid "ID"
+msgstr "מזהה"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Limit"
+msgstr "גבול"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/snippets/s_supported_payment_methods/000.edit.xml:0
+msgid "No published payment methods"
 msgstr ""
 
 #. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Email"
-msgstr "דוא\"ל"
+#: model:ir.model,name:website_payment.model_payment_provider
+msgid "Payment Provider"
+msgstr "ספק תשלום"
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid ""
-"Email\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-msgstr ""
-"דוא\"ל\n"
-"<span class=\"s_website_form_mark\">*</span>"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Email is invalid"
-msgstr "כתובת הדוא\"ל לא תקפה"
-
-#. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
-msgid "Email is required."
-msgstr "יש צורך בדוא\"ל."
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Field '%s' is mandatory"
+#: model:ir.module.module,summary:base.module_website_payment
+msgid "Payment integration with website"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "Input"
-msgstr "קלט"
-
-#. module: website_payment
-#: model:ir.model.fields,field_description:website_payment.field_account_payment__is_donation
-msgid "Is Donation"
-msgstr "האם תרומה"
-
-#. module: website_payment
-#: model:ir.model.fields,field_description:website_payment.field_payment_transaction__is_donation
-msgid "Is donation"
-msgstr "האם תרומה"
-
-#. module: website_payment
-#: model:ir.model.fields,help:website_payment.field_account_payment__is_donation
-#: model:ir.model.fields,help:website_payment.field_payment_transaction__is_donation
-msgid "Is the payment a donation"
-msgstr "האם התשלום הוא עבור תרומה"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation
-msgid "Make a Donation"
-msgstr "בצע תרומה"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Name"
-msgstr "שם"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid ""
-"Name\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-msgstr ""
-"שם\n"
-"<span class=\"s_website_form_mark\">* </span>"
-
-#. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
-msgid "Name is required."
-msgstr "יש צורך בשם."
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "None"
-msgstr "אף אחד"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
-msgid "One year in elementary school."
-msgstr ""
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
-msgid "One year in high school."
-msgstr ""
-
-#. module: website_payment
-#: model:ir.model,name:website_payment.model_payment_acquirer
-msgid "Payment Acquirer"
-msgstr "ספק שירות תשלומים"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid "Payment Details"
-msgstr "פרטי תשלום"
-
-#. module: website_payment
-#: model:ir.model,name:website_payment.model_payment_transaction
-msgid "Payment Transaction"
-msgstr "עסקת תשלום"
-
-#. module: website_payment
-#: code:addons/website_payment/models/payment_transaction.py:0
-#, python-format
-msgid "Payment received from donation with following details:"
-msgstr ""
-
-#. module: website_payment
-#: model:ir.model,name:website_payment.model_account_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
 msgid "Payments"
 msgstr "תשלומים"
 
 #. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.js:0
-#, python-format
-msgid "Please select or enter an amount"
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid ""
+"Stripe Connect is not available in your country, please use another payment "
+"provider."
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "Pre-filled Options"
+#: model_terms:ir.ui.view,arch_db:website_payment.snippets
+msgid "Supported Payment Methods"
+msgstr "שיטות תשלום נתמכות"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/snippets/s_supported_payment_methods/000.edit.xml:0
+msgid "View providers"
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "Recipient Email"
-msgstr "דוא\"ל הנמען"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Server Error"
-msgstr "שגיאת שרת"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "Slider"
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid ""
+"Visa, Mastercard, Maestro, UPI, Netbanking, PayNow, Klarna, etc., as well as "
+"recurring charges."
 msgstr ""
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation
-msgid "Small or large, your contribution is essential."
-msgstr ""
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Some information is missing to process your payment."
-msgstr ""
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "Thank you for your donation of"
-msgstr ""
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.js:0
-#, python-format
-msgid "The minimum donation amount is %s%s%s"
-msgstr ""
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_pay
-msgid "There is nothing to pay."
-msgstr "אין על מה לשלם."
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Validation Error"
-msgstr "שגיאת אימות"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "We could not obtain payment fees."
-msgstr ""
-
-#. module: website_payment
-#: model:ir.model.fields,field_description:website_payment.field_payment_acquirer__website_id
+#: model:ir.model.fields,field_description:website_payment.field_payment_provider__website_id
 msgid "Website"
 msgstr "אתר אינטרנט"
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid "Write us a comment"
+#: model:ir.module.module,shortdesc:base.module_website_payment
+msgid "Website Payment"
 msgstr ""
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid "Your comment"
-msgstr ""
+msgid "<b>Comment:</b>"
+msgstr "<b>הערה:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-msgid "made on"
-msgstr ""
+msgid "<b>Donation Date:</b>"
+msgstr "<b>תאריך תרומה: </b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Descriptions"
-msgstr ""
+msgid "<b>Donor Email:</b>"
+msgstr "<b>דוא\"ל תורם\\מת:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Maximum"
-msgstr ""
+msgid "<b>Donor Name:</b>"
+msgstr "<b>שם תורמ.ת:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Minimum"
-msgstr ""
+msgid "<b>Payment ID:</b>"
+msgstr "<b>מזהה תשלום:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Step"
-msgstr ""
+msgid "<b>Payment Method:</b>"
+msgstr "<b>צורת תשלום:</b>"
+
+msgid "<strong>Warning</strong> The currency is missing or incorrect."
+msgstr "<strong>אזהרה</strong> המטבע אינו תקין או חסר."
+
+msgid "A donation has been made on your website"
+msgstr "בוצעה תרומה באתר האינטרנט שלך."
+
+msgid "Add"
+msgstr "הוסף"
+
+msgid "Add a description here"
+msgstr "הוסף תיאור כאן"
+
+msgid "Amount"
+msgstr "סכום כולל"
+
+msgid "Amount ("
+msgstr "סכום ("
+
+msgid "Amount("
+msgstr "סכום ("
+
+msgid "Country"
+msgstr "ארץ"
+
+msgid "Custom Amount"
+msgstr "כמות מותאמת אישית"
+
+msgid "Dear"
+msgstr "יקר"
+
+msgid "Descriptions"
+msgstr "תיאורים"
+
+msgid "Donate"
+msgstr "תרום"
+
+msgid "Donate Now"
+msgstr "תרום עכשיו"
+
+msgid "Donation"
+msgstr "תרומה"
+
+msgid "Donation Button"
+msgstr "לחצן תרומה"
+
+msgid "Donation notification"
+msgstr "התראה על תרומה"
+
+msgid "Email"
+msgstr "דוא\"ל"
+
+msgid "Email is required."
+msgstr "יש צורך בדוא\"ל."
+
+msgid "Input"
+msgstr "קלט"
+
+msgid "Is Donation"
+msgstr "האם תרומה"
+
+msgid "Is donation"
+msgstr "האם תרומה"
+
+msgid "Make a Donation"
+msgstr "בצע תרומה"
+
+msgid "Maximum"
+msgstr "מקסימום"
+
+msgid "Minimum"
+msgstr "מינימום"
+
+msgid "Name"
+msgstr "שם"
+
+msgid "Name is required."
+msgstr "יש צורך בשם."
+
+msgid "None"
+msgstr "אף אחד"
+
+msgid "Payment Details"
+msgstr "פרטי תשלום"
+
+msgid "Payment Transaction"
+msgstr "עסקת תשלום"
+
+msgid "Recipient Email"
+msgstr "דוא\"ל הנמען"
+
+msgid "Step"
+msgstr "צעד מספרי"
+
+msgid "There is nothing to pay."
+msgstr "אין על מה לשלם."

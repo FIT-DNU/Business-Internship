@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class MailingContact(models.Model):
@@ -10,5 +10,12 @@ class MailingContact(models.Model):
 
     mobile = fields.Char(string='Mobile')
 
-    def _phone_get_number_fields(self):
-        return ['mobile']
+    @api.model
+    def _from_partners_get_match_unique_field_names(self):
+        return super()._from_partners_get_match_unique_field_names() + ['phone_sanitized']
+
+    @api.model
+    def _from_partners_get_create_vals(self, partner):
+        return super()._from_partners_get_create_vals(partner) | {
+            'mobile': partner.phone,
+        }

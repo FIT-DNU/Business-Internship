@@ -1,79 +1,73 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
+
+from odoo.fields import Command
+from odoo.tests import tagged
 
 from odoo.addons.event_booth_sale.tests.common import TestEventBoothSaleCommon
 from odoo.addons.website_event_sale.tests.common import TestWebsiteEventSaleCommon
 from odoo.addons.website_sale.controllers.main import WebsiteSale
-from odoo.addons.website.tools import MockRequest
-from odoo.tests import tagged
+from odoo.addons.website_sale.tests.common import MockRequest
 
 
 @tagged('post_install', '-at_install')
 class TestWebsiteBoothPriceList(TestEventBoothSaleCommon, TestWebsiteEventSaleCommon):
 
+    _test_user_groups = (
+        'base.group_user',
+        'product.group_product_manager',
+        'sales_team.group_sale_manager',  # FIXME: use sales_team.group_sale_salesman
+    )
+
+    _test_user_name = 'Test Sales & Product Manager'
+
     @classmethod
     def setUpClass(cls):
-        super(TestWebsiteBoothPriceList, cls).setUpClass()
+        super().setUpClass()
 
         cls.WebsiteSaleController = WebsiteSale()
         cls.booth_1 = cls.env['event.booth'].create({
             'booth_category_id': cls.event_booth_category_1.id,
-            'event_id': cls.event_0.id,
+            'event_id': cls.event.id,
             'name': 'Test Booth 1',
         })
 
         cls.booth_2 = cls.env['event.booth'].create({
             'booth_category_id': cls.event_booth_category_1.id,
-            'event_id': cls.event_0.id,
+            'event_id': cls.event.id,
             'name': 'Test Booth 2',
         })
 
     def test_pricelist_different_currency(self):
-        so_line = self.env['sale.order.line'].create({
-            'event_booth_category_id': self.event_booth_category_1.id,
-            'event_booth_pending_ids': (self.booth_1 + self.booth_2).ids,
-            'event_id': self.event_0.id,
-            'order_id': self.so.id,
-            'product_id': self.event_booth_product.id,
-        })
-        # set pricelist to 0 - currency: company
-        self.pricelist.write({
-            'currency_id': self.env.company.currency_id.id,
-            'discount_policy': 'with_discount',
-            'item_ids': [(5, 0, 0), (0, 0, {
-                'applied_on': '3_global',
-                'compute_price': 'percentage',
-                'percent_price': 0,
-            })],
-            'name': 'With Discount Included',
-        })
-        with MockRequest(self.env, sale_order_id=self.so.id, website=self.current_website):
-            self.WebsiteSaleController.pricelist('With Discount Included')
-            self.so._cart_update(line_id=so_line.id, product_id=self.event_booth_product.id, set_qty=1)
-        self.assertEqual(so_line.price_reduce, 40)
+        order = self._create_so(
+            order_line=[
+                Command.create({
+                    'event_booth_category_id': self.event_booth_category_1.id,
+                    'event_booth_pending_ids': (self.booth_1 + self.booth_2).ids,
+                    'event_id': self.event.id,
+                    'product_id': self.event_booth_product.id,
+                })
+            ]
+        )
+        so_line = order.order_line
+        self.assertEqual(so_line.price_reduce_taxexcl, 40)
 
         # set pricelist to 10% - without discount
-        self.pricelist.write({
+        pl2 = self.pricelist.sudo().copy({
             'currency_id': self.currency_test.id,
-            'discount_policy': 'without_discount',
-            'item_ids': [(5, 0, 0), (0, 0, {
-                'applied_on': '3_global',
-                'compute_price': 'percentage',
-                'percent_price': 10,
-            })],
-            'name': 'Without Discount Included',
+            'item_ids': [
+                Command.create({
+                    'applied_on': '3_global',
+                    'compute_price': 'discount',
+                    'price_discount': 10,
+                }),
+            ],
+            'name': 'Test pricelist (with discount)',
+            'selectable': True,
         })
-        with MockRequest(self.env, sale_order_id=self.so.id, website=self.current_website):
-            self.WebsiteSaleController.pricelist('Without Discount Included')
-            self.so._cart_update(line_id=so_line.id, product_id=self.event_booth_product.id, set_qty=1)
-        self.assertEqual(so_line.price_reduce, 360, 'Incorrect amount based on the pricelist and its currency.')
-
-        # set pricelist to 10% - with discount
-        self.pricelist.write({
-            'discount_policy': 'with_discount',
-            'name': 'With Discount Included',
-        })
-        with MockRequest(self.env, sale_order_id=self.so.id, website=self.current_website):
-            self.WebsiteSaleController.pricelist('With Discount Included')
-            self.so._cart_update(line_id=so_line.id, product_id=self.event_booth_product.id, set_qty=1)
-        self.assertEqual(so_line.price_reduce, 360, 'Incorrect amount based on the pricelist and its currency.')
+        with MockRequest(
+            self.env, website=self.website, sale_order_id=order.id,
+            website_sale_current_pl=self.pricelist.id,
+        ) as req:
+            self.assertEqual(req.pricelist, self.pricelist)
+            self.WebsiteSaleController.pricelist_change(pl2.id)
+            self.assertEqual(so_line.price_reduce_taxexcl, 360, 'Incorrect amount based on the pricelist "Without Discount" and its currency.')

@@ -1,91 +1,77 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import logging
 from datetime import timedelta
-from dateutil.relativedelta import relativedelta
 
-from odoo import api, fields, models
-from odoo.tools import plaintext2html
+from markupsafe import Markup
 
-_logger = logging.getLogger(__name__)
+from odoo import _, api, fields, models
+from odoo.tools.sql import SQL
 
 
-class AlarmManager(models.AbstractModel):
+class CalendarAlarm_Manager(models.AbstractModel):
     _name = 'calendar.alarm_manager'
     _description = 'Event Alarm Manager'
 
     def _get_next_potential_limit_alarm(self, alarm_type, seconds=None, partners=None):
+        # flush models before making queries
+        for model_name in ('calendar.alarm', 'calendar.event', 'calendar.recurrence'):
+            self.env[model_name].flush_model()
+
         result = {}
-        delta_request = """
+        delta_request = SQL("""
             SELECT
-                rel.calendar_event_id, max(alarm.duration_minutes) AS max_delta,min(alarm.duration_minutes) AS min_delta
+                rel.calendar_event_id,
+                max(alarm.duration_minutes) AS max_delta,
+                min(alarm.duration_minutes) AS min_delta
             FROM
                 calendar_alarm_calendar_event_rel AS rel
             LEFT JOIN calendar_alarm AS alarm ON alarm.id = rel.calendar_alarm_id
             WHERE alarm.alarm_type = %s
             GROUP BY rel.calendar_event_id
-        """
-        base_request = """
-                    SELECT
-                        cal.id,
-                        cal.start - interval '1' minute  * calcul_delta.max_delta AS first_alarm,
-                        CASE
-                            WHEN cal.recurrency THEN rrule.until - interval '1' minute  * calcul_delta.min_delta
-                            ELSE cal.stop - interval '1' minute  * calcul_delta.min_delta
-                        END as last_alarm,
-                        cal.start as first_event_date,
-                        CASE
-                            WHEN cal.recurrency THEN rrule.until
-                            ELSE cal.stop
-                        END as last_event_date,
-                        calcul_delta.min_delta,
-                        calcul_delta.max_delta,
-                        rrule.rrule AS rule
-                    FROM
-                        calendar_event AS cal
-                    RIGHT JOIN calcul_delta ON calcul_delta.calendar_event_id = cal.id
-                    LEFT JOIN calendar_recurrence as rrule ON rrule.id = cal.recurrence_id
-             """
-
-        filter_user = """
-                RIGHT JOIN calendar_event_res_partner_rel AS part_rel ON part_rel.calendar_event_id = cal.id
-                    AND part_rel.res_partner_id IN %s
-        """
-
-        # Add filter on alarm type
-        tuple_params = (alarm_type,)
-
-        # Add filter on partner_id
-        if partners:
-            base_request += filter_user
-            tuple_params += (tuple(partners.ids), )
+        """, alarm_type)
+        base_request = SQL("""
+            SELECT
+                cal.id,
+                cal.start - interval '1' minute * calcul_delta.max_delta AS first_alarm,
+                cal.stop - interval '1' minute * calcul_delta.min_delta AS last_alarm,
+                cal.start AS first_meeting,
+                cal.stop AS last_meeting,
+                calcul_delta.min_delta,
+                calcul_delta.max_delta
+            FROM
+                calendar_event AS cal
+            INNER JOIN calcul_delta ON calcul_delta.calendar_event_id = cal.id
+            %s
+        """, SQL("""
+            INNER JOIN calendar_event_res_partner_rel AS part_rel
+                ON part_rel.calendar_event_id = cal.id
+                AND part_rel.res_partner_id IN %s
+            WHERE cal.active = True
+        """, tuple(partners.ids)) if partners else SQL("WHERE cal.active = True"))
 
         # Upper bound on first_alarm of requested events
-        first_alarm_max_value = ""
         if seconds is None:
             # first alarm in the future + 3 minutes if there is one, now otherwise
-            first_alarm_max_value = """
+            first_alarm_max_value = SQL("""
                 COALESCE((SELECT MIN(cal.start - interval '1' minute  * calcul_delta.max_delta)
                 FROM calendar_event cal
                 RIGHT JOIN calcul_delta ON calcul_delta.calendar_event_id = cal.id
-                WHERE cal.start - interval '1' minute  * calcul_delta.max_delta > now() at time zone 'utc'
-            ) + interval '3' minute, now() at time zone 'utc')"""
+                WHERE cal.start - interval '1' minute  * calcul_delta.max_delta > %(now)s
+            ) + interval '3' minute, %(now)s)""", now=self.env.cr.now())
         else:
             # now + given seconds
-            first_alarm_max_value = "(now() at time zone 'utc' + interval '%s' second )"
-            tuple_params += (seconds,)
+            first_alarm_max_value = SQL("(%(now)s + interval %s second )", seconds, now=self.env.cr.now())
 
-        self.flush()
-        self._cr.execute("""
+        self.env.flush_all()
+        self.env.cr.execute(SQL("""
             WITH calcul_delta AS (%s)
             SELECT *
-                FROM ( %s WHERE cal.active = True ) AS ALL_EVENTS
-               WHERE ALL_EVENTS.first_alarm < %s
-                 AND ALL_EVENTS.last_event_date > (now() at time zone 'utc')
-        """ % (delta_request, base_request, first_alarm_max_value), tuple_params)
+                FROM ( %s ) AS ALL_EVENTS
+            WHERE ALL_EVENTS.first_alarm < %s
+                AND ALL_EVENTS.last_alarm > (%s)
+        """, delta_request, base_request, first_alarm_max_value, self.env.cr.now()))
 
-        for event_id, first_alarm, last_alarm, first_meeting, last_meeting, min_duration, max_duration, rule in self._cr.fetchall():
+        for event_id, first_alarm, last_alarm, first_meeting, last_meeting, min_duration, max_duration in self.env.cr.fetchall():
             result[event_id] = {
                 'event_id': event_id,
                 'first_alarm': first_alarm,
@@ -94,14 +80,13 @@ class AlarmManager(models.AbstractModel):
                 'last_meeting': last_meeting,
                 'min_duration': min_duration,
                 'max_duration': max_duration,
-                'rrule': rule
             }
 
         # determine accessible events
         events = self.env['calendar.event'].browse(result)
         result = {
             key: result[key]
-            for key in set(events._filter_access_rules('read').ids)
+            for key in events._filtered_access('read').ids
         }
         return result
 
@@ -137,6 +122,14 @@ class AlarmManager(models.AbstractModel):
             })
         return result
 
+    @api.model
+    def _get_notify_alert_extra_conditions(self, alarm_type=None):
+        """
+        To be overriden on inherited modules
+        adding extra conditions to extract only the unsynced events
+        """
+        return SQL("")
+
     def _get_events_by_alarm_to_notify(self, alarm_type):
         """
         Get the events with an alarm of the given type between the cron
@@ -147,20 +140,28 @@ class AlarmManager(models.AbstractModel):
         design. The attendees receive an invitation for any new event
         already.
         """
-        lastcall = self.env.context.get('lastcall', False) or fields.date.today() - relativedelta(weeks=1)
-        self.env.cr.execute('''
-            SELECT "alarm"."id", "event"."id"
-              FROM "calendar_event" AS "event"
-              JOIN "calendar_alarm_calendar_event_rel" AS "event_alarm_rel"
-                ON "event"."id" = "event_alarm_rel"."calendar_event_id"
-              JOIN "calendar_alarm" AS "alarm"
-                ON "event_alarm_rel"."calendar_alarm_id" = "alarm"."id"
-             WHERE (
-                   "alarm"."alarm_type" = %s
-               AND "event"."active"
-               AND "event"."start" - CAST("alarm"."duration" || ' ' || "alarm"."interval" AS Interval) >= %s
-               AND "event"."start" - CAST("alarm"."duration" || ' ' || "alarm"."interval" AS Interval) < now() at time zone 'utc'
-             )''', [alarm_type, lastcall])
+        lastcall = self.env.context.get('lastcall', False) or fields.Date.today() - timedelta(weeks=1)
+        extra_conditions = self._get_notify_alert_extra_conditions(alarm_type)
+        now = fields.Datetime.now()
+        self.env.cr.execute(SQL("""
+            SELECT alarm.id, event.id
+              FROM calendar_event AS event
+              JOIN calendar_alarm_calendar_event_rel AS event_alarm_rel
+                ON event.id = event_alarm_rel.calendar_event_id
+              JOIN calendar_alarm AS alarm
+                ON event_alarm_rel.calendar_alarm_id = alarm.id
+             WHERE alarm.alarm_type = %s
+               AND event.active
+               AND event.is_draft IS NOT TRUE
+               AND event.start - CAST(alarm.duration || ' ' || alarm.interval AS Interval) >= %s
+               AND event.start - CAST(alarm.duration || ' ' || alarm.interval AS Interval) < %s
+               %s
+        """,
+            alarm_type,
+            lastcall,
+            now,
+            extra_conditions,
+        ))
 
         events_by_alarm = {}
         for alarm_id, event_id in self.env.cr.fetchall():
@@ -174,20 +175,24 @@ class AlarmManager(models.AbstractModel):
         if not events_by_alarm:
             return
 
+        # force_send limit should apply to the total nb of attendees, not per alarm
+        force_send_limit = self.env['ir.config_parameter'].sudo().get_int('mail.mail_force_send_limit', 100)
+
         event_ids = list(set(event_id for event_ids in events_by_alarm.values() for event_id in event_ids))
         events = self.env['calendar.event'].browse(event_ids)
-        attendees = events.attendee_ids.filtered(lambda a: a.state != 'declined')
+        now = fields.Datetime.now()
+        attendees = events.filtered(lambda e: e.stop > now).attendee_ids.filtered(lambda a: a.state != 'declined')
         alarms = self.env['calendar.alarm'].browse(events_by_alarm.keys())
         for alarm in alarms:
             alarm_attendees = attendees.filtered(lambda attendee: attendee.event_id.id in events_by_alarm[alarm.id])
-            alarm_attendees.with_context(
-                mail_notify_force_send=True,
-                calendar_template_ignore_recurrence=True,
-                mail_notify_author=True
-            )._send_mail_to_attendees(
+            alarm_attendees.with_context(calendar_template_ignore_recurrence=True)._notify_attendees(
                 alarm.mail_template_id,
-                force_send=True
+                force_send=len(attendees) <= force_send_limit,
+                notify_author=True,
+                completion_log_message=_('The %s reminder was sent', Markup('<i>%s</i>') % alarm.name)
             )
+
+        events._setup_event_recurrent_alarms(events_by_alarm)
 
     @api.model
     def get_next_notif(self):
@@ -214,10 +219,6 @@ class AlarmManager(models.AbstractModel):
         meeting = self.env['calendar.event'].browse(alert['event_id'])
 
         if alarm.alarm_type == 'notification':
-            message = meeting.display_time
-            if alarm.body:
-                message += '<p>%s</p>' % plaintext2html(alarm.body)
-
             delta = alert['notify_at'] - fields.Datetime.now()
             delta = delta.seconds + delta.days * 3600 * 24
 
@@ -225,17 +226,42 @@ class AlarmManager(models.AbstractModel):
                 'alarm_id': alarm.id,
                 'event_id': meeting.id,
                 'title': meeting.name,
-                'message': message,
+                'message': self._format_notification_message(meeting, alarm),
                 'timer': delta,
                 'notify_at': fields.Datetime.to_string(alert['notify_at']),
             }
 
     def _notify_next_alarm(self, partner_ids):
         """ Sends through the bus the next alarm of given partners """
-        notifications = []
-        users = self.env['res.users'].search([('partner_id', 'in', tuple(partner_ids))])
+        users = self.env['res.users'].search([
+            ('partner_id', 'in', tuple(partner_ids)),
+            ('share', '=', False),
+        ])
         for user in users:
-            notif = self.with_user(user).with_context(allowed_company_ids=user.company_ids.ids).get_next_notif()
-            notifications.append([user.partner_id, 'calendar.alarm', notif])
-        if len(notifications) > 0:
-            self.env['bus.bus']._sendmany(notifications)
+            notif = self.with_user(user).with_context(allowed_company_ids=user.sudo().company_ids.ids).get_next_notif()
+            user._bus_send("calendar.alarm", notif)
+
+    def _format_notification_message(self, event, alarm):
+        is_event_today = fields.Datetime.context_timestamp(event, event.start).date() == fields.Date.context_today(event)
+        date_start, time_start = self.env['calendar.event'].get_formatted_date_and_time(event.start, "d MMMM", "short")
+        date_stop, time_stop = self.env['calendar.event'].get_formatted_date_and_time(event.stop, "d MMMM", "short")
+
+        if is_event_today:
+            if date_start == date_stop:
+                schedule = _("%(time_start)s - %(time_stop)s",
+                    time_start=time_start, time_stop=time_stop)
+            else:
+                schedule = _("%(time_start)s - %(date_stop)s, %(time_stop)s",
+                    time_start=time_start, date_stop=date_stop, time_stop=time_stop)
+        else:
+            if event.duration < 24:
+                schedule = _("%(date_start)s, %(time_start)s - %(time_stop)s",
+                    date_start=date_start, time_start=time_start, time_stop=time_stop)
+            else:
+                schedule = _("%(date_start)s, %(time_start)s - %(date_stop)s, %(time_stop)s",
+                    date_start=date_start, time_start=time_start, date_stop=date_stop, time_stop=time_stop)
+
+        location = event.location if event.location else _("Online")
+        body = alarm.body if alarm.body else ""
+
+        return Markup("<br/>%(schedule)s<br/>%(location)s<br/>%(body)s") % {'schedule': schedule, 'location': location, 'body': body}

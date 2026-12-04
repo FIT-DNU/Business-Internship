@@ -1,9 +1,8 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-from odoo import fields, models, api, _
-from odoo.exceptions import ValidationError
+from odoo import fields, models, api
+
 
 class ResCompany(models.Model):
-
     _inherit = "res.company"
 
     l10n_ar_gross_income_number = fields.Char(
@@ -16,6 +15,9 @@ class ResCompany(models.Model):
         domain="[('code', 'in', [1, 4, 6])]", related='partner_id.l10n_ar_afip_responsibility_type_id', readonly=False)
     l10n_ar_company_requires_vat = fields.Boolean(compute='_compute_l10n_ar_company_requires_vat', string='Company Requires Vat?')
     l10n_ar_afip_start_date = fields.Date('Activities Start')
+    l10n_ar_arca_activity_id = fields.Many2one(
+        'l10n_ar.arca.activity', string='Principal Activity',
+        help="Principal registered activity of the company. This is used to generate the IVA Simple CSV Tax Reports.")
 
     @api.onchange('country_id')
     def onchange_country(self):
@@ -33,12 +35,4 @@ class ResCompany(models.Model):
     def _localization_use_documents(self):
         """ Argentinean localization use documents """
         self.ensure_one()
-        return self.account_fiscal_country_id.code == "AR" or super()._localization_use_documents()
-
-    @api.constrains('l10n_ar_afip_responsibility_type_id')
-    def _check_accounting_info(self):
-        """ Do not let to change the AFIP Responsibility of the company if there is already installed a chart of
-        account and if there has accounting entries """
-        if self.env['account.chart.template'].existing_accounting(self):
-            raise ValidationError(_(
-                'Could not change the AFIP Responsibility of this company because there are already accounting entries.'))
+        return self.chart_template in {'ar_base', 'ar_ex', 'ar_ri'} or self.account_fiscal_country_id.code == "AR" or super()._localization_use_documents()

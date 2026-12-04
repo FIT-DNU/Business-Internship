@@ -9,8 +9,8 @@
                 <button type="object"
                     name="action_view_dropship"
                     class="oe_stat_button"
-                    icon="fa-truck"
-                    attrs="{'invisible': [('dropship_picking_count', '=', 0)]}" groups="stock.group_stock_user">
+                    icon="local_shipping"
+                    invisible="dropship_picking_count == 0" groups="stock.group_stock_user">
                     <field name="dropship_picking_count" widget="statinfo" string="Dropship"/>
                 </button>
             </xpath>

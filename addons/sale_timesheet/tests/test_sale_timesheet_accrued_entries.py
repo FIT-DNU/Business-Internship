@@ -8,22 +8,22 @@ from odoo.exceptions import UserError
 @tagged('post_install', '-at_install')
 class TestAccruedTimeSheetSaleOrders(TestCommonSaleTimesheet):
 
+    _test_user_groups = None  # FIXME list needed groups
+
     @classmethod
-    def setUpClass(cls, chart_template_ref=None):
-        super().setUpClass(chart_template_ref=chart_template_ref)
+    def setUpClass(cls):
+        super().setUpClass()
 
         cls.sale_order = cls.env['sale.order'].create({
             'partner_id': cls.partner_a.id,
             'partner_invoice_id': cls.partner_a.id,
             'partner_shipping_id': cls.partner_a.id,
-            'pricelist_id': cls.company_data['default_pricelist'].id,
             'date_order': '2020-01-01',
         })
         so_line_deliver_global_project = cls.env['sale.order.line'].create({
             'name': cls.product_delivery_timesheet2.name,
             'product_id': cls.product_delivery_timesheet2.id,
             'product_uom_qty': 50,
-            'product_uom': cls.product_delivery_timesheet2.uom_id.id,
             'price_unit': cls.product_delivery_timesheet2.list_price,
             'order_id': cls.sale_order.id,
         })
@@ -50,6 +50,7 @@ class TestAccruedTimeSheetSaleOrders(TestCommonSaleTimesheet):
         wizard = self.env['account.accrued.orders.wizard'].with_context({
             'active_model': 'sale.order',
             'active_ids': self.sale_order.ids,
+            'default_accrual_type': 'invoice_to_be_issued',
         }).create({
             'account_id': self.company_data['default_account_expense'].id,
             'date': '2020-01-01',
@@ -101,6 +102,7 @@ class TestAccruedTimeSheetSaleOrders(TestCommonSaleTimesheet):
         wizard = self.env['account.accrued.orders.wizard'].with_context({
             'active_model': 'sale.order',
             'active_ids': self.sale_order.ids,
+            'default_accrual_type': 'invoice_to_be_issued',
         }).create({
             'account_id': self.company_data['default_account_expense'].id,
             'date': '2020-01-02',

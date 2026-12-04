@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
+from odoo import models, fields
 
-from odoo import fields, models
 
 class MrpBom(models.Model):
     _inherit = 'mrp.bom'
 
-    analytic_account_id = fields.Many2one('account.analytic.account', 'Analytic Account', company_dependent=True, copy=True,
-        help="Analytic account in which cost and revenue entries will take place for financial management of the manufacturing order.")
+    currency_id = fields.Many2one('res.currency', related='company_id.currency_id', string='Currency')
+    extra_cost = fields.Monetary(string='Extra Cost', currency_field='currency_id', default=0.0, store=True, readonly=False, help="Set an additional cost per manufactured unit (e.g. labour, energy, packaging)")

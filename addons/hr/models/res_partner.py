@@ -1,41 +1,119 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import fields, models, _
-from odoo.exceptions import AccessError
+from odoo import api, fields, models, _
+from odoo.exceptions import RedirectWarning, UserError
+from odoo.addons.mail.tools.discuss import Store
 
 
-class Partner(models.Model):
-    _inherit = ['res.partner']
+class ResPartner(models.Model):
+    _inherit = 'res.partner'
+    _explanation = "In the HR context, partners also represent employees."
 
     employee_ids = fields.One2many(
-        'hr.employee', 'address_home_id', string='Employees', groups="hr.group_hr_user",
+        'hr.employee', 'work_contact_id', string='Employees', groups="hr.group_hr_user",
         help="Related employees based on their private address")
     employees_count = fields.Integer(compute='_compute_employees_count', groups="hr.group_hr_user")
-
-    def name_get(self):
-        """ Override to allow an employee to see its private address in his profile.
-            This avoids to relax access rules on `res.parter` and to add an `ir.rule`.
-            (advantage in both security and performance).
-            Use a try/except instead of systematically checking to minimize the impact on performance.
-            """
-        try:
-            return super(Partner, self).name_get()
-        except AccessError as e:
-            if len(self) == 1 and self in self.env.user.employee_ids.mapped('address_home_id'):
-                return super(Partner, self.sudo()).name_get()
-            raise e
+    employee = fields.Boolean(help="Whether this contact is an Employee.", compute='_compute_employee', store=True, readonly=False, copy=False)
 
     def _compute_employees_count(self):
         for partner in self:
-            partner.employees_count = len(partner.employee_ids)
+            partner.employees_count = len(partner.sudo().employee_ids.filtered(lambda e: e.company_id in self.env.companies))
 
     def action_open_employees(self):
         self.ensure_one()
+        if self.employees_count > 1:
+            return {
+                'name': _('Related Employees'),
+                'type': 'ir.actions.act_window',
+                'res_model': 'hr.employee',
+                'view_mode': 'kanban',
+                'views': [(False, 'kanban')],
+                'domain': [('id', 'in', self.employee_ids.ids),
+                           ('company_id', 'in', self.env.companies.ids)],
+            }
         return {
-            'name': _('Related Employees'),
+            'name': _('Employee'),
             'type': 'ir.actions.act_window',
             'res_model': 'hr.employee',
-            'view_mode': 'kanban,tree,form',
-            'domain': [('id', 'in', self.employee_ids.ids)],
+            'res_id': self.employee_ids.filtered(lambda e: e.company_id in self.env.companies).id,
+            'view_mode': 'form',
+            'views': [(False, 'form')],
         }
+
+    def _get_all_addr(self):
+        """Prepend the private address of the partner's employee (if any) to the partner's addresses.
+
+        :return: list of address dicts; the employee one has ``contact_type: 'employee'``
+        :rtype: list[dict]
+        """
+        self.ensure_one()
+        employee_id = self.env['hr.employee'].search(
+            [('id', 'in', self.employee_ids.ids)],
+            limit=1,
+        )
+        if not employee_id:
+            return super()._get_all_addr()
+
+        pstl_addr = {
+            'contact_type': 'employee',
+            'street': employee_id.private_street,
+            'street2': employee_id.private_street2,
+            'zip': employee_id.private_zip,
+            'city': employee_id.private_city,
+            'state': employee_id.private_state_id.code,
+            'country': employee_id.private_country_id.code,
+        }
+        return [pstl_addr] + super()._get_all_addr()
+
+    @api.depends('employee_ids')
+    def _compute_employee(self):
+        employee_data = self.env['hr.employee']._read_group(
+            domain=[('work_contact_id', 'in', self.ids)],
+            groupby=['work_contact_id'],
+        )
+        employees = {employee for [employee] in employee_data}
+        for partner in self:
+            partner.employee = partner in employees
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_contact_rel_employee(self):
+        partners = self.filtered(lambda partner: partner.sudo().employee_ids)
+        if len(self) == 1 and len(partners) == 1 and self.id == partners[0].id:
+            raise UserError(_('You cannot delete contact that are linked to an employee, please archive them instead.'))
+        if partners:
+            error_msg = _(
+                'You cannot delete contact(s) linked to employee(s).\n'
+                'Please archive them instead.\n\n'
+                'Affected contact(s): %(names)s', names=", ".join([u.name for u in partners]),
+            )
+            action_error = partners._action_show()
+            raise RedirectWarning(error_msg, action_error, _('Go to contact'))
+
+    def _action_show(self):
+        """If self is a singleton, directly access the form view. If it is a recordset, open a list view"""
+        view_id = self.env.ref('base.view_partner_form').id
+        action = {
+            'type': 'ir.actions.act_window',
+            'res_model': 'res.partner',
+            'context': {'create': False},
+        }
+        if len(self) > 1:
+            action.update({
+                'name': _('Contacts'),
+                'view_mode': 'list,form',
+                'views': [[None, 'list'], [view_id, 'form']],
+                'domain': [('id', 'in', self.ids)],
+            })
+        else:
+            action.update({
+                'view_mode': 'form',
+                'views': [[view_id, 'form']],
+                'res_id': self.id,
+            })
+        return action
+
+    def _store_avatar_card_fields(self, res: Store.FieldList):
+        super()._store_avatar_card_fields(res)
+        if res.is_for_internal_users():
+            # sudo: res.partner - internal users can access employee information of accessible partner
+            res.many("employee_ids", "_store_avatar_card_fields", sudo=True)

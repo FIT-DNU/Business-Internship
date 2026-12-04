@@ -1,19 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data>
-        <!-- ACTIONS -->
-        <record id="action_current_rank_users" model="ir.actions.act_window">
-            <field name="name">Users</field>
-            <field name="res_model">res.users</field>
-            <field name="view_mode">tree,form</field>
-            <field name="domain">[('rank_id', '=', active_id)]</field>
-        </record>
 
         <!-- Ranks views -->
         <record id="gamification_karma_ranks_action" model="ir.actions.act_window">
             <field name="name">Ranks</field>
             <field name="res_model">gamification.karma.rank</field>
-            <field name="view_mode">tree,form</field>
+            <field name="path">ranks</field>
+            <field name="view_mode">list,form</field>
             <field name="help" type="html">
                 <p class="o_view_nocontent_smiling_face">
                     Create a new rank
@@ -38,14 +32,14 @@
         </record>
 
         <record id="gamification_karma_ranks_view_tree" model="ir.ui.view">
-            <field name="name">gamification.karma.ranks.view.tree</field>
+            <field name="name">gamification.karma.ranks.view.list</field>
             <field name="model">gamification.karma.rank</field>
             <field name="arch" type="xml">
-                <tree string="Ranks List">
+                <list string="Ranks List">
                     <field name="name"/>
                     <field name="karma_min"/>
                     <field name="rank_users_count"/>
-                </tree>
+                </list>
             </field>
         </record>
 
@@ -56,7 +50,7 @@
                 <form string="Rank">
                     <sheet>
                         <div class="oe_button_box" name="button_box">
-                            <button type="action" class="oe_stat_button" icon="fa-users" name="%(action_current_rank_users)d">
+                            <button type="action" class="oe_stat_button" icon="group" icon_class="oi-filled" name="%(action_current_rank_users)d">
                                 <div class="o_form_field o_stat_info">
                                     <span class="o_stat_value">
                                         <field name="rank_users_count" />
@@ -81,14 +75,12 @@
                                 <field name="description" placeholder="e.g. A Master Chief knows quite everything on the forum! You cannot beat him!"/>
                             </page>
                             <page string="Motivational" name="motivational">
-                                <field name="description_motivational" placeholder="e.g. Reach this rank to gain a free mug !"/>
+                                <field name="description_motivational" placeholder="e.g. Reach this rank to gain a free mug!"/>
                             </page>
                         </notebook>
                     </sheet>
                 </form>
             </field>
         </record>
-
-        <menuitem id="gamification_karma_ranks_menu" parent="gamification_menu" action="gamification_karma_ranks_action" sequence="40"/>
     </data>
 </odoo>

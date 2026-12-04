@@ -1,17 +1,22 @@
-/** @odoo-module **/
-
-import { browser } from "../browser/browser";
-import { isIOS } from "../browser/feature_detection";
-import { session } from "../../session";
-import { ConnectionLostError, RPCError } from "../network/rpc_service";
-import { registry } from "../registry";
+import { usePlugin } from "@odoo/owl";
+import { DebugModePlugin } from "@web/core/debug_mode_plugin";
 import {
     ClientErrorDialog,
     ErrorDialog,
     NetworkErrorDialog,
+    RequestEntityTooLargeErrorDialog,
     RPCErrorDialog,
-} from "./error_dialogs";
-import { UncaughtClientError, UncaughtCorsError, UncaughtPromiseError } from "./error_service";
+} from "@web/core/errors/error_dialogs";
+import {
+    ThirdPartyScriptError,
+    UncaughtClientError,
+    UncaughtPromiseError,
+} from "@web/core/errors/error_service";
+import { RequestEntityTooLargeError, RPCError } from "@web/core/network/rpc";
+import { registry } from "@web/core/registry";
+import { user } from "@web/core/user";
+import { useService } from "@web/core/utils/hooks";
+import { session } from "@web/session";
 
 /**
  * @typedef {import("../../env").OdooEnv} OdooEnv
@@ -21,55 +26,6 @@ import { UncaughtClientError, UncaughtCorsError, UncaughtPromiseError } from "./
 const errorHandlerRegistry = registry.category("error_handlers");
 const errorDialogRegistry = registry.category("error_dialogs");
 const errorNotificationRegistry = registry.category("error_notifications");
-
-// -----------------------------------------------------------------------------
-// CORS errors
-// -----------------------------------------------------------------------------
-
-/**
- * @param {OdooEnv} env
- * @param {UncaughError} error
- * @returns {boolean}
- */
-function corsErrorHandler(env, error) {
-    if (error instanceof UncaughtCorsError) {
-        // In Safari 16.4+ (as of Jun 14th 2023), an error occurs
-        // when going back and forward through the browser when the
-        // cache is enabled. A feedback has been reported but in the
-        // meantime, hide any script error in these versions.
-        if (isIOS() && session.is_frontend && odoo.debug !== "assets") {
-            return true;
-        }
-        env.services.dialog.add(NetworkErrorDialog, {
-            traceback: error.traceback,
-            message: error.message,
-            name: error.name,
-        });
-        return true;
-    }
-}
-errorHandlerRegistry.add("corsErrorHandler", corsErrorHandler, { sequence: 95 });
-
-// -----------------------------------------------------------------------------
-// Client errors
-// -----------------------------------------------------------------------------
-
-/**
- * @param {OdooEnv} env
- * @param {UncaughError} error
- * @returns {boolean}
- */
-function clientErrorHandler(env, error) {
-    if (error instanceof UncaughtClientError) {
-        env.services.dialog.add(ClientErrorDialog, {
-            traceback: error.traceback,
-            message: error.message,
-            name: error.name,
-        });
-        return true;
-    }
-}
-errorHandlerRegistry.add("clientErrorHandler", clientErrorHandler, { sequence: 96 });
 
 // -----------------------------------------------------------------------------
 // RPC errors
@@ -85,6 +41,10 @@ export function rpcErrorHandler(env, error, originalError) {
     if (!(error instanceof UncaughtPromiseError)) {
         return false;
     }
+
+    const notification = useService("notification");
+    const dialog = useService("dialog");
+
     if (originalError instanceof RPCError) {
         // When an error comes from the server, it can have an exeption name.
         // (or any string truly). It is used as key in the error dialog from
@@ -99,7 +59,7 @@ export function rpcErrorHandler(env, error, originalError) {
         if (!ErrorComponent && exceptionName) {
             if (errorNotificationRegistry.contains(exceptionName)) {
                 const notif = errorNotificationRegistry.get(exceptionName);
-                env.services.notification.add(notif.message || originalError.data.message, notif);
+                notification.add(notif.message || originalError.data.message, notif);
                 return true;
             }
             if (errorDialogRegistry.contains(exceptionName)) {
@@ -113,7 +73,7 @@ export function rpcErrorHandler(env, error, originalError) {
             }
         }
 
-        env.services.dialog.add(ErrorComponent || RPCErrorDialog, {
+        dialog.add(ErrorComponent || RPCErrorDialog, {
             traceback: error.traceback,
             message: originalError.message,
             name: originalError.name,
@@ -122,85 +82,38 @@ export function rpcErrorHandler(env, error, originalError) {
             subType: originalError.subType,
             code: originalError.code,
             type: originalError.type,
+            serverHost: error.event?.target?.location.host,
+            model: originalError.model,
         });
         return true;
     }
 }
+
 errorHandlerRegistry.add("rpcErrorHandler", rpcErrorHandler, { sequence: 97 });
 
 // -----------------------------------------------------------------------------
-// Lost connection errors
+// Request entity too large errors
 // -----------------------------------------------------------------------------
 
-let connectionLostNotifRemove = null;
 /**
  * @param {OdooEnv} env
  * @param {UncaughError} error
  * @param {Error} originalError
  * @returns {boolean}
  */
-export function lostConnectionHandler(env, error, originalError) {
+export function requestEntityTooLargeHandler(env, error, originalError) {
     if (!(error instanceof UncaughtPromiseError)) {
         return false;
     }
-    if (originalError instanceof ConnectionLostError) {
-        if (connectionLostNotifRemove) {
-            // notification already displayed (can occur if there were several
-            // concurrent rpcs when the connection was lost)
-            return true;
-        }
-        connectionLostNotifRemove = env.services.notification.add(
-            env._t("Connection lost. Trying to reconnect..."),
-            { sticky: true }
-        );
-        let delay = 2000;
-        browser.setTimeout(function checkConnection() {
-            env.services
-                .rpc("/web/webclient/version_info", {})
-                .then(function () {
-                    if (connectionLostNotifRemove) {
-                        connectionLostNotifRemove();
-                        connectionLostNotifRemove = null;
-                    }
-                    env.services.notification.add(
-                        env._t("Connection restored. You are back online."),
-                        {
-                            type: "info",
-                        }
-                    );
-                })
-                .catch(() => {
-                    // exponential backoff, with some jitter
-                    delay = delay * 1.5 + 500 * Math.random();
-                    browser.setTimeout(checkConnection, delay);
-                });
-        }, delay);
+
+    const dialog = useService("dialog");
+
+    if (originalError instanceof RequestEntityTooLargeError) {
+        dialog.add(RequestEntityTooLargeErrorDialog);
         return true;
     }
 }
-errorHandlerRegistry.add("lostConnectionHandler", lostConnectionHandler, { sequence: 98 });
-
-// -----------------------------------------------------------------------------
-// Empty rejection errors
-// -----------------------------------------------------------------------------
-
-/**
- * @param {OdooEnv} env
- * @param {UncaughError} error
- * @returns {boolean}
- */
-function emptyRejectionErrorHandler(env, error) {
-    if (!(error instanceof UncaughtPromiseError)) {
-        return false;
-    }
-    env.services.dialog.add(ClientErrorDialog, {
-        traceback: error.traceback,
-        message: error.message,
-        name: error.name,
-    });
-    return true;
-}
-errorHandlerRegistry.add("emptyRejectionErrorHandler", emptyRejectionErrorHandler, {
+errorHandlerRegistry.add("requestEntityTooLargeHandler", requestEntityTooLargeHandler, {
     sequence: 99,
 });
 
@@ -208,17 +121,58 @@ errorHandlerRegistry.add("emptyRejectionErrorHandler", emptyRejectionErrorHandle
 // Default handler
 // -----------------------------------------------------------------------------
 
+const defaultDialogs = new Map([
+    [UncaughtClientError, ClientErrorDialog],
+    [UncaughtPromiseError, ClientErrorDialog],
+    [ThirdPartyScriptError, NetworkErrorDialog],
+]);
+
 /**
+ * Handles the errors based on the very general error categories emitted by the
+ * error service. Notice how we do not look at the original error at all.
+ *
  * @param {OdooEnv} env
  * @param {UncaughError} error
  * @returns {boolean}
  */
-function defaultHandler(env, error) {
-    env.services.dialog.add(ErrorDialog, {
+export function defaultHandler(env, error) {
+    const dialog = useService("dialog");
+    const DialogComponent = defaultDialogs.get(error.constructor) || ErrorDialog;
+    dialog.add(DialogComponent, {
         traceback: error.traceback,
         message: error.message,
         name: error.name,
+        serverHost: error.event?.target?.location.host,
     });
     return true;
 }
 errorHandlerRegistry.add("defaultHandler", defaultHandler, { sequence: 100 });
+
+// -----------------------------------------------------------------------------
+// Frontend visitors errors
+// -----------------------------------------------------------------------------
+
+/**
+ * We don't want to show tracebacks to non internal users. This handler swallows
+ * all errors if we're not an internal user (except in debug or test mode).
+ */
+export function swallowAllVisitorErrors(env, error, originalError) {
+    const debugMode = usePlugin(DebugModePlugin);
+    if (!user.isInternalUser && !debugMode.isActive() && !session.test_mode) {
+        return true;
+    }
+}
+
+if (user.isInternalUser === undefined) {
+    // Only warn about this while on the "frontend": the session info might
+    // apparently not be present in all Odoo screens at the moment... TODO ?
+    if (session.is_frontend) {
+        console.warn(
+            "isInternalUser information is required for this handler to work. It must be available in the page."
+        );
+    }
+} else {
+    registry
+        .category("error_handlers")
+        .add("swallowAllVisitorErrors", swallowAllVisitorErrors, { sequence: 0 });
+}

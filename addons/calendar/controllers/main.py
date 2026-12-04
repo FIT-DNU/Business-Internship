@@ -1,16 +1,17 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import odoo.http as http
 
 from odoo.http import request
+from odoo.http.stream import content_disposition
+from odoo.tools import consteq
 from odoo.tools.misc import get_lang
 
 
 class CalendarController(http.Controller):
 
     # YTI Note: Keep id and kwargs only for retrocompatibility purpose
-    @http.route('/calendar/meeting/accept', type='http', auth="calendar")
+    @http.route('/calendar/meeting/accept', type='http', auth="calendar", methods=['POST'])
     def accept_meeting(self, token, id, **kwargs):
         attendee = request.env['calendar.attendee'].sudo().search([
             ('access_token', '=', token),
@@ -32,7 +33,7 @@ class CalendarController(http.Controller):
             attendees.do_accept()
         return self.view_meeting(token, id)
 
-    @http.route('/calendar/meeting/decline', type='http', auth="calendar")
+    @http.route('/calendar/meeting/decline', type='http', auth="calendar", methods=['POST'])
     def decline_meeting(self, token, id, **kwargs):
         attendee = request.env['calendar.attendee'].sudo().search([
             ('access_token', '=', token),
@@ -68,8 +69,8 @@ class CalendarController(http.Controller):
 
         # If user is internal and logged, redirect to form view of event
         # otherwise, display the simplifyed web page with event informations
-        if request.session.uid and request.env['res.users'].browse(request.session.uid).user_has_groups('base.group_user'):
-            return request.redirect('/web?db=%s#id=%s&view_type=form&model=calendar.event' % (request.env.cr.dbname, id))
+        if request.env.user._is_internal():
+            return request.redirect('/odoo/calendar.event/%s?db=%s' % (id, request.env.cr.dbname))
 
         # NOTE : we don't use request.render() since:
         # - we need a template rendering which is not lazy, to render before cursor closing
@@ -83,6 +84,22 @@ class CalendarController(http.Controller):
             })
         return request.make_response(response_content, headers=[('Content-Type', 'text/html')])
 
+    @http.route(['/calendar/ics/<int:calendar_event_id>/<string:access_token>'], type='http', auth="public", website=True)
+    def calendar_get_ics_file(self, calendar_event_id, access_token, **kwargs):
+        """ Route generating an ics file for users to manually add the calendar event
+        in their iCal/Outlook/Apple calendar.
+        """
+        event = request.env['calendar.event'].sudo().browse(calendar_event_id)
+        if not event.exists() or not event.attendee_ids or not consteq(event.access_token, access_token):
+            return request.not_found()
+        files = event._get_ics_file()
+        content = files[event.id]
+        return request.make_response(content, [
+            ('Content-Type', 'application/octet-stream'),
+            ('Content-Length', len(content)),
+            ('Content-Disposition', content_disposition(event._get_customer_summary() + '.ics')),
+        ])
+
     @http.route('/calendar/meeting/join', type='http', auth="user", website=True)
     def calendar_join_meeting(self, token, **kwargs):
         event = request.env['calendar.event'].sudo().search([
@@ -94,10 +111,23 @@ class CalendarController(http.Controller):
         return request.redirect('/calendar/meeting/view?token=%s&id=%s' % (attendee.access_token, event.id))
 
     # Function used, in RPC to check every 5 minutes, if notification to do for an event or not
-    @http.route('/calendar/notify', type='json', auth="user")
+    @http.route('/calendar/notify', type='jsonrpc', auth="user")
     def notify(self):
         return request.env['calendar.alarm_manager'].get_next_notif()
 
-    @http.route('/calendar/notify_ack', type='json', auth="user")
+    @http.route('/calendar/notify_ack', type='jsonrpc', auth="user")
     def notify_ack(self):
         return request.env['res.partner'].sudo()._set_calendar_last_notif_ack()
+
+    @http.route('/calendar/join_videocall/<string:access_token>', type='http', auth='public')
+    def calendar_join_videocall(self, access_token):
+        event = request.env['calendar.event'].sudo().search([('access_token', '=', access_token)])
+        if not event:
+            return request.not_found()
+
+        # if channel doesn't exist, create it as the organizer, who is shown as the inviter
+        if not event.videocall_channel_id:
+            # sudo: calendar.event - holders of the access token can create the event's channel
+            event.with_user(event.user_id or event.env.user).sudo()._create_videocall_channel()
+
+        return request.redirect(event.videocall_channel_id.invitation_url)

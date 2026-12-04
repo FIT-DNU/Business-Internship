@@ -7,58 +7,55 @@
             <field name="model">hr.job</field>
             <field name="arch" type="xml">
                 <form string="Job">
-                    <header>
-                        <button name="set_recruit" string="Start Recruitment" states="open" type="object" class="oe_highlight" groups="base.group_user"/>
-                        <button name="set_open" string="Stop Recruitment" states="recruit" type="object" groups="base.group_user"/>
-                        <field name="state" widget="statusbar" statusbar_visible="recruit,open"/>
-                    </header>
+                    <header/> <!-- inherited in other module -->
+                    <field name="active" invisible="1"/>
                     <sheet>
                         <div class="oe_button_box" name="button_box"/>
+                        <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
                         <div class="oe_title">
                             <label for="name"/>
-                            <h1><field name="name" placeholder="e.g. Sales Manager"/></h1>
+                            <h1>
+                                <field name="name" options="{'line_breaks': False}" widget="text" placeholder="e.g. Sales Manager"/>
+                            </h1>
                         </div>
-                        <notebook> 
-                            <page string="Job Description">
-                                <field name="description" options="{'collaborative': true}" attrs="{'invisible': [('state', '!=', 'recruit')]}"/>
-                            </page>
-                            <page string="Recruitment">
+                        <notebook>
+                            <page string="Details" name="recruitment_page" invisible="1" groups="hr.group_hr_user">
                                 <group>
-                                    <group name="recruitment">
+                                    <group name="hiring_process" string="Hiring Process" invisible="1">
+                                        <field name="recruiter_id" widget="many2one_avatar_employee"/>
+                                        <label name="no_of_recruitment_label" for="no_of_recruitment"/>
+                                        <div class="o_row" name="recruitment_target">
+                                            <field name="no_of_recruitment" class="o_hr_narrow_field"/>
+                                            <span>employees</span>
+                                        </div>
+                                    </group>
+                                    <group name="job" string="Job">
                                         <field name="company_id" options="{'no_create': True}" groups="base.group_multi_company"/>
                                         <field name="department_id"/>
                                     </group>
-                                    <group>
-                                        <field name="no_of_recruitment"/>
+                                    <group name="contract" string="Contract">
+                                        <field name="employee_type_id"/>
                                     </group>
                                 </group>
                             </page>
+                            <page string="Summary" name="job_description_page" invisible="1" groups="hr.group_hr_user">
+                                <field name="description" options="{'collaborative': true}" placeholder="e.g. Summarize the position in one or two lines..."/>
+                            </page>
                         </notebook>
                     </sheet>
-                    <div class="oe_chatter">
-                        <field name="message_follower_ids" options="{'open_attachments': True}"/>
-                        <field name="message_ids"/>
-                    </div>
                 </form>
             </field>
         </record>
 
         <record id="view_hr_job_tree" model="ir.ui.view">
-            <field name="name">hr.job.tree</field>
+            <field name="name">hr.job.list</field>
             <field name="model">hr.job</field>
             <field name="arch" type="xml">
-                <tree string="Job" sample="1">
+                <list string="Job" sample="1" multi_edit="1">
                     <field name="sequence" widget="handle"/>
                     <field name="name"/>
-                    <field name="department_id"/>
-                    <field name="no_of_employee"/>
-                    <field name="no_of_recruitment"/>
-                    <field name="expected_employees"/>
-                    <field name="no_of_hired_employee"/>
-                    <field name="state"/>
-                    <field name="message_needaction" invisible="1"/>
-                    <field name="company_id" groups="base.group_multi_company"/>
-                </tree>
+                    <field name="no_of_employee" optional="hide" string="Number of Employees"/>
+                </list>
             </field>
         </record>
 
@@ -68,21 +65,12 @@
             <field name="arch" type="xml">
                 <kanban class="o_kanban_mobile" sample="1">
                     <templates>
-                        <t t-name="kanban-box">
-                            <div class="oe_kanban_global_click">
-                                <div>
-                                    <strong><field name="name"/></strong>
-                                </div>
-                                <div>
-                                    <span><field name="department_id"/>&amp;nbsp;</span>
-                                </div>
-                                <div t-if="!selection_mode">
-                                    <span>Vacancies : <field name="expected_employees"/></span>
-                                    <span t-att-class="record.state.raw_value == 'recruit'  and 'float-right badge badge-success' or 'float-right badge badge-danger'">
-                                        <field name="state"/>
-                                    </span>
-                                </div>
-                            </div>
+                        <t t-name="card">
+                            <field class="fw-bold" name="name"/>
+                            <field name="department_id"/>
+                            <span t-if="!selection_mode" groups="hr.group_hr_user">
+                                Vacancies: <field name="expected_employees"/>
+                            </span>
                         </t>
                     </templates>
                 </kanban>
@@ -96,31 +84,40 @@
                 <search string="Jobs">
                     <field name="name" string="Job Position"/>
                     <field name="department_id" operator="child_of"/>
-                    <filter name="in_position" string="In Position" domain="[('state', '=', 'open')]"/>
-                    <filter name="in_recruitment" string="In Recruitment" domain="[('state', '=', 'recruit')]"/>
                     <separator/>
-                    <filter name="message_needaction" string="Unread Messages" domain="[('message_needaction', '=', True)]"/>
-                    <group expand="0" string="Group By">
+                    <filter name="message_needaction" string="Unread Messages" domain="[('message_needaction', '=', True)]" groups="mail.group_mail_notification_type_inbox"/>
+                    <separator/>
+                    <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                    <group>
                         <filter string="Department" name="department" domain="[]" context="{'group_by': 'department_id'}"/>
-                        <filter string="Status" name="status" domain="[]" context="{'group_by': 'state'}"/>
                         <filter string="Company" name="company" domain="[]" context="{'group_by': 'company_id'}" groups="base.group_multi_company"/>
+                        <filter string="Employee Type" name="contract_type" domain="[]" context="{'group_by': 'employee_type_id'}"/>
                     </group>
                 </search>
             </field>
         </record>
 
+        <record id="action_create_job_position" model="ir.actions.act_window">
+            <field name="name">Create a Job Position</field>
+            <field name="res_model">hr.job</field>
+            <field name="view_mode">form</field>
+            <field name="view_id" ref="hr.view_hr_job_form"/>
+            <field name="target">current</field>
+        </record>
+
         <record id="action_hr_job" model="ir.actions.act_window">
             <field name="name">Job Positions</field>
             <field name="res_model">hr.job</field>
-            <field name="view_mode">tree,form</field>
+            <field name="view_mode">list,form</field>
             <field name="search_view_id" ref="view_job_filter"/>
             <field name="context">{"search_default_Current":1}</field>
             <field name="help" type="html">
-              <p class="o_view_nocontent_smiling_face">
-                Ready to recruit more efficiently?
-              </p><p>
-                Let's create a job position.
-              </p>
+                <p class="o_view_nocontent_smiling_face">
+                    Ready to recruit more efficiently?
+                </p>
+                <a name="%(hr.action_create_job_position)d" class="btn btn-link" type="action">
+                    Let's create a job position
+                </a>
             </field>
         </record>
 

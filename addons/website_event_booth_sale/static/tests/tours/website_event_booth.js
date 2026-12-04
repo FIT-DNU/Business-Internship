@@ -1,54 +1,58 @@
-/** @odoo-module **/
+import { registry } from "@web/core/registry";
+import * as wsTourUtils from '@website_sale/js/tours/tour_utils';
 
-import tour from 'web_tour.tour';
 
-tour.register('website_event_booth_tour', {
-    test: true,
-    url: '/event',
-}, [
+registry.category("web_tour.tours").add('website_event_booth_tour', {
+    steps: () => [
 {
     content: 'Open "Test Event Booths" event',
-    trigger: 'h5.card-title span:contains("Test Event Booths")',
+    trigger: 'h2.card-title span:contains("Test Event Booths")',
+    run: "click",
+    expectUnloadPage: true,
 }, {
-    content: 'Go to "Get A Booth" page',
-    trigger: 'li.nav-item a:has(span:contains("Get A Booth"))',
+    content: 'Go to "Booth" page',
+    trigger: 'a:contains("Become exhibitor")',
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: 'Select the first two booths',
-    trigger: '.o_wbooth_booths input[name="event_booth_ids"]',
-    run: function () {
-        $('.o_wbooth_booths input[name="event_booth_ids"]:lt(2)').click();
+    trigger: ".o_wbooth_booths input[name=event_booth_ids]:not(:visible)",
+    run() {
+        document.querySelectorAll('.o_wbooth_booths input[name="event_booth_ids"]')[0].click();
+        document.querySelectorAll('.o_wbooth_booths input[name="event_booth_ids"]')[1].click();
     },
 }, {
     content: 'Confirm the booths by clicking the submit button',
     trigger: 'button.o_wbooth_registration_submit',
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: 'Fill in your contact information',
     trigger: 'input[name="contact_name"]',
-    run: function () {
-        $('input[name="contact_name"]').val('John Doe');
-        $('input[name="contact_email"]').val('jdoe@example.com');
+    run() {
+        this.anchor.value = 'John Doe';
+        document.querySelector('input[name="contact_email"]').value = 'jdoe@example.com';
     },
 }, {
     content: 'Submit your informations',
     trigger: 'button[type="submit"]',
+    run: "click",
+    expectUnloadPage: true,
 }, {
-    content: 'Check if the price is correct',
-    trigger: 'tr#order_total_untaxed .oe_currency_value:containsExact(200.00)',
-    run: function () {},
-}, {
-    content: 'Check if the tax is correct',
-    trigger: 'tr#order_total_taxes .oe_currency_value:containsExact(20.00)',
-    run: function () {},
-}, {
-    content: 'Click confirm to continue',
-    trigger: 'a[role="button"] span:contains("Confirm")',
-}, {
-    content: 'Check if the price is correct',
-    trigger: 'tr#order_total_untaxed .oe_currency_value:containsExact(200.00)',
-    run: function () {},
-}, {
-    content: 'Check if the total price is correct',
-    trigger: 'tr#order_total .oe_currency_value:containsExact(220.00)',
-    run: function () {},
+    content: 'Order summary',
+    trigger: 'h4:contains("Order summary")',
 },
-]);
+...wsTourUtils.assertCartAmounts({
+    taxes: '20.00',
+    total: '220.00',
+}),
+wsTourUtils.goToCheckout(),
+{
+    content: 'Payment',
+    trigger: '.o_wizard [name=step_name].fw-bold:contains("Payment")',
+},
+...wsTourUtils.assertCartAmounts({
+    taxes: '20.00',
+    total: '220.00',
+}),
+]});

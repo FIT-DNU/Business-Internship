@@ -1,227 +1,332 @@
 import uuid
-import json
-from markupsafe import Markup
-from odoo import _, fields, models, api
-from odoo.tools import float_repr
-from datetime import datetime
-from base64 import b64decode, b64encode
-from lxml import etree
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from cryptography.hazmat.backends import default_backend
-from cryptography.x509 import load_der_x509_certificate
+from collections import defaultdict
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError, ValidationError
+
+TRANSACTION_TYPES = ('party', 'nominal', 'export', 'summary', 'self_bill')
 
 
 class AccountMove(models.Model):
     _inherit = 'account.move'
 
-    l10n_sa_uuid = fields.Char(string='Document UUID (SA)', copy=False, help="Universally unique identifier of the Invoice")
-
-    l10n_sa_invoice_signature = fields.Char("Unsigned XML Signature", copy=False)
-
-    l10n_sa_chain_index = fields.Integer(
-        string="ZATCA chain index", copy=False, readonly=True,
-        help="Invoice index in chain, set if and only if an in-chain XML was submitted and did not error",
+    l10n_sa_edi_transaction_type_ids = fields.Many2many(
+        comodel_name="l10n_sa_edi.transaction.type",
+        string="Transaction type",
+        compute="_compute_l10n_sa_edi_transaction_type_ids",
+        store=True,
+        readonly=False,
     )
+    l10n_sa_is_csid_ready = fields.Boolean(compute='_compute_l10n_sa_is_csid_ready')
+    l10n_sa_compliance_checks_passed = fields.Boolean(related='journal_id.l10n_sa_compliance_checks_passed')
 
-    def _l10n_sa_is_simplified(self):
-        """
-            Returns True if the customer is an individual, i.e: The invoice is B2C
-        :return:
-        """
-        self.ensure_one()
-        return self.partner_id.company_type == 'person'
-
-    @api.depends('amount_total_signed', 'amount_tax_signed', 'l10n_sa_confirmation_datetime', 'company_id',
-                 'company_id.vat', 'journal_id', 'journal_id.l10n_sa_production_csid_json', 'edi_document_ids',
-                 'l10n_sa_invoice_signature', 'l10n_sa_chain_index', 'state')
-    def _compute_qr_code_str(self):
-        """ Override to update QR code generation in accordance with ZATCA Phase 2"""
-        phase_one_moves = self.env['account.move']
+    @api.depends('commercial_partner_id.country_id')
+    def _compute_l10n_sa_edi_transaction_type_ids(self):
         for move in self:
-            zatca_document = move.edi_document_ids.filtered(lambda d: d.edi_format_id.code == 'sa_zatca')
-            if move.country_code == 'SA' and move.move_type in ('out_invoice', 'out_refund') and zatca_document and move.state != 'draft':
-                qr_code_str = ''
-                if move._l10n_sa_is_simplified():
-                    x509_cert = json.loads(move.journal_id.sudo().l10n_sa_production_csid_json)['binarySecurityToken']
-                    xml_content = self.env.ref('l10n_sa_edi.edi_sa_zatca')._l10n_sa_generate_zatca_template(move)
-                    qr_code_str = move._l10n_sa_get_qr_code(move.journal_id, xml_content, b64decode(x509_cert),
-                                                            move.l10n_sa_invoice_signature, True)
-                    qr_code_str = b64encode(qr_code_str).decode()
-                elif zatca_document.state == 'sent' and zatca_document.attachment_id.datas:
-                    document_xml = zatca_document.attachment_id.with_context(bin_size=False).datas.decode()
-                    root = etree.fromstring(b64decode(document_xml))
-                    qr_node = root.xpath('//*[local-name()="ID"][text()="QR"]/following-sibling::*/*')[0]
-                    qr_code_str = qr_node.text
-                move.l10n_sa_qr_code_str = qr_code_str
+            if move.commercial_partner_id.country_id.code != 'SA' and move.l10n_sa_invoice_type == 'tax':
+                move.l10n_sa_edi_transaction_type_ids = self.env.ref('l10n_sa_edi.transaction_type_export', raise_if_not_found=False)
             else:
-                # In the case where the Invoice is not a ZATCA invoice, or is Phase 1, or is not confirmed,
-                # we call super to trigger the initial QR code generation for Phase 1
-                phase_one_moves |= move
-        super(AccountMove, phase_one_moves)._compute_qr_code_str()
+                move.l10n_sa_edi_transaction_type_ids = None
 
+    @api.depends('journal_id.l10n_sa_production_csid_json')
+    def _compute_l10n_sa_is_csid_ready(self):
+        for move in self:
+            move.l10n_sa_is_csid_ready = bool(move.journal_id.sudo().l10n_sa_production_csid_json)
 
-    def _l10n_sa_get_qr_code_encoding(self, tag, field, int_length=1):
-        """
-            Helper function to encode strings for the QR code generation according to ZATCA specs
-        """
-        company_name_tag_encoding = tag.to_bytes(length=1, byteorder='big')
-        company_name_length_encoding = len(field).to_bytes(length=int_length, byteorder='big')
-        return company_name_tag_encoding + company_name_length_encoding + field
+    def _l10n_sa_is_phase_2_applicable(self, check_document=True):
+        return self._l10n_sa_is_phase_1_applicable() and self.is_sale_document() and self.state == 'posted' and \
+               self.journal_id._l10n_sa_ready_to_submit_einvoices() and (self.l10n_sa_edi_document_id or not check_document)
 
-    def _l10n_sa_check_refund_reason(self):
+    @api.ondelete(at_uninstall=False)
+    def _prevent_zatca_rejected_invoice_deletion(self):
+        # Prevent deletion of ZATCA-rejected invoices in production mode
+        descr = 'Rejected ZATCA Document not to be deleted - ثيقة ZATCA المرفوضة لا يجوز حذفها'
+        for move in self:
+            if move.country_code == "SA" and \
+               move.company_id.l10n_sa_edi_is_production and \
+               move.attachment_ids.filtered(lambda a: a.description == descr and a.res_model == 'account.move'):
+                raise UserError(_("The Invoice(s) are linked to a validated EDI document and cannot be modified according to ZATCA rules"))
+
+    def _l10n_sa_get_alerts(self):
+        res = {}
+        invalid_moves_dict = defaultdict(lambda: self.env['account.move'])
+        invalid_moves_msg_dict = {
+            'l10n_sa_edi_invalid_partner': self.env._("Invoice cannot be posted as the Supplier and Buyer are the same."),
+            'l10n_sa_edi_no_tax_lines': self.env._("Invoice lines need at least one tax. Please input it and try again."),
+            'l10n_sa_edi_invalid_date_moves': self.env._("Please set the Invoice Date to be either less than or equal to today as per the Asia/Riyadh time zone, since ZATCA does not allow future-dated invoicing."),
+            'l10n_sa_edi_empty_reason_moves': self.env._("Please make sure the 'ZATCA Reason' for the issuance of the Credit/Debit Note is specified."),
+            'l10n_sa_edi_invalid_ref_moves': self.env._("Please make sure the 'Customer Reference' contains the sequential number of the original invoice(s) that the Credit/Debit Note is related to."),
+            'l10n_sa_edi_empty_supply_end_date': self.env._("To issue the selected Invoice and Transaction Type, please fill in the 'Supply End Date' by going to Other Info > Supply End Date."),
+            'l10n_sa_edi_invalid_supply_end_date': self.env._("Supply Date cannot be greater than the Supply End Date. Please adapt it."),
+        }
+        invalid_scheme_partners = self.env['res.partner']
+        empty_vat_partners = self.env['res.partner']
+
+        if invalid_companies := self.filtered(
+            lambda move: move.country_code == 'SA' and move.state == 'posted' and move.is_sale_document()
+        ).company_id.filtered(
+            lambda company: not company._l10n_sa_check_organization_unit()
+        ):
+            res['l10n_sa_edi_company_vat_invalid'] = {
+                'message': self.env._("The company VAT identification must contain 15 digits, with the first and last digits being '3' as per the BR-KSA-39 and BR-KSA-40 of ZATCA KSA business rule."),
+                'level': 'danger',
+                'action_text': self.env._("View Companies"),
+                'action': invalid_companies._get_records_action(),
+            }
+        edi_moves = self.filtered(lambda move: move._l10n_sa_is_phase_2_applicable())
+        for move in edi_moves:
+            if move.commercial_partner_id == move.company_id.partner_id.commercial_partner_id:
+                invalid_moves_dict['l10n_sa_edi_invalid_partner'] += move
+
+            if invalid_lines := move.invoice_line_ids.filtered(lambda line: line.display_type == 'product' and line._check_edi_line_tax_required() and not line.tax_ids):
+                invalid_moves_dict['l10n_sa_edi_no_tax_lines'] |= invalid_lines.move_id
+
+            if move.invoice_date > fields.Date.context_today(self.with_context(tz='Asia/Riyadh')):
+                invalid_moves_dict['l10n_sa_edi_invalid_date_moves'] += move
+
+            if move.l10n_sa_show_reason and not move.l10n_sa_reason:
+                invalid_moves_dict['l10n_sa_edi_empty_reason_moves'] += move
+
+            if move.l10n_sa_show_reason and not move._l10n_sa_check_billing_reference():
+                invalid_moves_dict['l10n_sa_edi_invalid_ref_moves'] += move
+
+            if move.l10n_sa_invoice_type == 'simplified' and 'summary' in move.l10n_sa_edi_transaction_type_ids.mapped('code') and not move.l10n_sa_edi_supply_end_date:
+                invalid_moves_dict['l10n_sa_edi_empty_supply_end_date'] += move
+
+            if move.l10n_sa_edi_supply_end_date and move.l10n_sa_edi_supply_end_date < move.delivery_date:
+                invalid_moves_dict['l10n_sa_edi_invalid_supply_end_date'] += move
+
+            if (
+                any(
+                    tax.ubl_cii_tax_exemption_reason_code in ('VATEX-SA-HEA', 'VATEX-SA-EDU')
+                    for tax in move.invoice_line_ids.filtered(
+                        lambda line: line.display_type == 'product',
+                    ).tax_ids
+                )
+                and (
+                    move.commercial_partner_id.l10n_sa_edi_additional_identification_scheme != 'NAT'
+                    or not move.commercial_partner_id.l10n_sa_edi_additional_identification_number
+                )
+            ):
+                invalid_scheme_partners |= move.commercial_partner_id
+
+            if move.commercial_partner_id.l10n_sa_edi_additional_identification_scheme == 'TIN' and not move.commercial_partner_id.vat:
+                empty_vat_partners |= move.commercial_partner_id
+
+        for error_key, error_moves in invalid_moves_dict.items():
+            res[error_key] = {
+                'message': invalid_moves_msg_dict[error_key],
+                'level': 'danger',
+                'action_text': self.env._("View Invoices"),
+                'action': error_moves._get_records_action(),
+            }
+
+        if invalid_journals := edi_moves.journal_id.filtered(lambda journal: not journal._l10n_sa_ready_to_submit_einvoices()):
+            res['l10n_sa_edi_journals_not_onboarded'] = {
+                'message': self.env._("The Journals are not onboarded yet. Please onboard them and try again."),
+                'level': 'danger',
+                'action_text': self.env._("View Journals"),
+                'action': invalid_journals._get_records_action(),
+            }
+
+        if invalid_companies := edi_moves.journal_id.company_id.sudo().filtered(lambda company: not company.l10n_sa_private_key_id):
+            res['l10n_sa_edi_company_key_invalid'] = {
+                'message': self.env._("No Private Key was generated for these companies. A Private Key is mandatory in order to generate Certificate Signing Requests (CSR)."),
+                'level': 'danger',
+                'action_text': self.env._("View Companies"),
+                'action': invalid_companies._get_records_action(),
+            }
+
+        if invalid_scheme_partners:
+            res['l10n_sa_edi_invalid_scheme_customers'] = {
+                'message': self.env._("Please set the Identification Scheme as National ID and Identification Number as the respective number on the Customer, as the Tax Exemption Reason is set either as VATEX-SA-HEA or VATEX-SA-EDU"),
+                'level': 'danger',
+                'action_text': self.env._("View Partners"),
+                'action': invalid_scheme_partners._get_records_action(),
+            }
+
+        if empty_vat_partners:
+            res['l10n_sa_edi_empty_vat_customers'] = {
+                'message': self.env._("Please set the VAT Number as the Identification Scheme is Tax Identification Number"),
+                'level': 'danger',
+                'action_text': self.env._("View Partners"),
+                'action': empty_vat_partners._get_records_action(),
+            }
+
+        return res
+
+    def _l10n_sa_handle_alerts(self):
+        return self.action_send_and_print()
+
+    def _l10n_sa_check_billing_reference(self):
         """
-            Make sure credit/debit notes have a valid reason and reversal reference
+        Make sure credit/debit notes have a either a reveresed move or debited move or a customer reference
         """
         self.ensure_one()
-        return self.reversed_entry_id or self.ref
+        return self.debit_origin_id or self.reversed_entry_id or self.ref
 
-    @api.model
-    def _l10n_sa_get_qr_code(self, journal_id, unsigned_xml, x509_cert, signature, is_b2c=False):
+    @api.depends('state')
+    def _compute_show_reset_to_draft_button(self):
         """
-            Generate QR code string based on XML content of the Invoice UBL file, X509 Production Certificate
-            and company info.
-
-            :return b64 encoded QR code string
+        Override to hide the Reset to Draft button for ZATCA Invoices that have been successfully submitted
+        in Production mode.
         """
+        super()._compute_show_reset_to_draft_button()
+        for move in self:
+            # The "Reset to Draft" button should be hidden in the following cases:
+            # - Invoice has been successfully submitted in Production mode.
+            # - The invoice submission encountered a timed out, regardless of the API mode.
+            if move.l10n_sa_chain_index and (move.company_id.l10n_sa_edi_is_production or not move.l10n_sa_edi_document_id._l10n_sa_is_in_chain()):
+                move.show_reset_to_draft_button = False
 
-        def xpath_ns(expr):
-            return root.xpath(expr, namespaces=edi_format._l10n_sa_get_namespaces())[0].text.strip()
+    def _post(self, soft=True):
+        res = super()._post(soft)
+        for record in self.filtered(lambda rec: rec._l10n_sa_is_phase_2_applicable(check_document=False)):
+            record._l10n_sa_edi_create_document()
+        return res
 
-        qr_code_str = ''
-        root = etree.fromstring(unsigned_xml)
-        edi_format = self.env['account.edi.xml.ubl_21.zatca']
+    def button_draft(self):
+        # OVERRIDE
+        sa_moves = self.filtered(lambda move: move.country_code == "SA")
+        sa_documents = sa_moves.l10n_sa_edi_document_id
 
-        # Indent XML content to avoid indentation mismatches
-        etree.indent(root, space='    ')
+        # Batch sending runs in a cron, so the user can reset a move while it is still being sent to ZATCA.
+        # ZATCA never cancels an acceptance, if the reset applies after the send ends, the move becomes a
+        # draft with an accepted document, and the user can send it twice. Refuse the reset instead.
+        # Lock both, the send hook starts from the move, the other senders only use the document.
+        self.env['res.company']._with_locked_records(sa_moves)
+        self.env['res.company']._with_locked_records(sa_documents)
 
-        invoice_date = xpath_ns('//cbc:IssueDate')
-        invoice_time = xpath_ns('//cbc:IssueTime')
-        invoice_datetime = datetime.strptime(invoice_date + ' ' + invoice_time, '%Y-%m-%d %H:%M:%S')
+        # Read the index again, a send that finished after this transaction started is not visible yet.
+        sa_documents.invalidate_recordset(['l10n_sa_chain_index'])
 
-        if invoice_datetime and journal_id.company_id.vat and x509_cert:
-            prehash_content = etree.tostring(root)
-            invoice_hash = edi_format._l10n_sa_generate_invoice_xml_hash(prehash_content, 'digest')
+        if any(document.l10n_sa_chain_index and document.company_id.l10n_sa_edi_is_production for document in sa_documents):
+            raise UserError(self.env._("The Invoice(s) are linked to a validated EDI document and cannot be modified according to ZATCA rules"))
 
-            amount_total = float(xpath_ns('//cbc:TaxInclusiveAmount'))
-            amount_tax = float(xpath_ns('//cac:TaxTotal/cbc:TaxAmount'))
-            x509_certificate = load_der_x509_certificate(b64decode(x509_cert), default_backend())
-            seller_name_enc = self._l10n_sa_get_qr_code_encoding(1, journal_id.company_id.display_name.encode())
-            seller_vat_enc = self._l10n_sa_get_qr_code_encoding(2, journal_id.company_id.vat.encode())
-            timestamp_enc = self._l10n_sa_get_qr_code_encoding(3,
-                                                               invoice_datetime.strftime("%Y-%m-%dT%H:%M:%S").encode())
-            amount_total_enc = self._l10n_sa_get_qr_code_encoding(4, float_repr(abs(amount_total), 2).encode())
-            amount_tax_enc = self._l10n_sa_get_qr_code_encoding(5, float_repr(abs(amount_tax), 2).encode())
-            invoice_hash_enc = self._l10n_sa_get_qr_code_encoding(6, invoice_hash)
-            signature_enc = self._l10n_sa_get_qr_code_encoding(7, signature.encode())
-            public_key_enc = self._l10n_sa_get_qr_code_encoding(8,
-                                                                x509_certificate.public_key().public_bytes(Encoding.DER,
-                                                                                                           PublicFormat.SubjectPublicKeyInfo))
+        res = super().button_draft()
+        sa_documents.write({
+            'state': 'to_send',
+            'l10n_sa_chain_index': False,
+        })
 
-            qr_code_str = (seller_name_enc + seller_vat_enc + timestamp_enc + amount_total_enc +
-                           amount_tax_enc + invoice_hash_enc + signature_enc + public_key_enc)
-
-            if is_b2c:
-                qr_code_str += self._l10n_sa_get_qr_code_encoding(9, x509_certificate.signature)
-
-        return qr_code_str
-
-    @api.depends('state', 'edi_document_ids.state')
-    def _compute_edi_show_cancel_button(self):
-        """
-            Override to hide the EDI Cancellation button at all times for ZATCA Invoices
-        """
-        super()._compute_edi_show_cancel_button()
-        for move in self.filtered(lambda m: m.is_invoice() and m.country_code == 'SA'):
-            move.edi_show_cancel_button = False
+        return res
 
     def _l10n_sa_generate_unsigned_data(self):
         """
-            Generate UUID and digital signature to be used during both Signing and QR code generation.
-            It is necessary to save the signature as it changes everytime it is generated and both the signing and the
-            QR code expect to have the same, identical signature.
+        Generate UUID and digital signature to be used during both Signing and QR code generation.
+        It is necessary to save the signature as it changes everytime it is generated and both the signing and the
+        QR code expect to have the same, identical signature.
         """
         self.ensure_one()
-        edi_format = self.env.ref('l10n_sa_edi.edi_sa_zatca')
         # Build the dict of values to be used for generating the Invoice XML content
         # Set Invoice field values required for generating the XML content, hash and signature
-        self.l10n_sa_uuid = uuid.uuid4()
+        self.l10n_sa_uuid = self.l10n_sa_uuid or str(uuid.uuid4())
         # We generate the XML content
-        xml_content = edi_format._l10n_sa_generate_zatca_template(self)
+        xml_content = self._l10n_sa_generate_zatca_template()
         # Once the required values are generated, we hash the invoice, then use it to generate a Signature
         invoice_hash_hex = self.env['account.edi.xml.ubl_21.zatca']._l10n_sa_generate_invoice_xml_hash(xml_content).decode()
-        self.l10n_sa_invoice_signature = edi_format._l10n_sa_get_digital_signature(self.journal_id.company_id,
+        self.l10n_sa_invoice_signature = self.env['l10n_sa_edi.document']._l10n_sa_get_digital_signature(self.journal_id.company_id,
                                                                                    invoice_hash_hex).decode()
         return xml_content
 
-    def _l10n_sa_log_results(self, xml_content, response_data=None, error=False):
+    def _is_l10n_sa_eligibile_invoice(self):
+        self.ensure_one()
+        return self.is_invoice() and self.l10n_sa_confirmation_datetime and self.country_code == 'SA'
+
+    def _l10n_sa_is_legal(self):
+        # Extends l10n_sa
+        # Accounts for both ZATCA phases
+        # Phase 1: no documents
+        # Phase 2: checks the state of documents
+        self.ensure_one()
+        result = super()._l10n_sa_is_legal()
+        zatca_document = self.l10n_sa_edi_document_id
+        return result or (self.company_id.country_id.code == 'SA' and zatca_document and self.l10n_sa_edi_state in {"accepted", "warning"})
+
+    def _get_report_base_filename(self):
         """
-            Save submitted invoice XML hash in case of either Rejection or Acceptance.
+        Generate the name of the invoice PDF file according to ZATCA business rules:
+        Seller Vat Number (BT-31), Date (BT-2), Time (KSA-25), Invoice Number (BT-1)
+        """
+        if self._is_l10n_sa_eligibile_invoice():
+            return self.with_context(l10n_sa_file_format=False).env['account.edi.xml.ubl_21.zatca']._export_invoice_filename(self)
+        return super()._get_report_base_filename()
+
+    def _get_invoice_report_filename(self, extension='pdf', report=None):
+        if self._is_l10n_sa_eligibile_invoice():
+            return self.with_context(l10n_sa_file_format=extension).env['account.edi.xml.ubl_21.zatca']._export_invoice_filename(self)
+        return super()._get_invoice_report_filename(extension, report)
+
+    def _prepare_tax_lines_for_taxes_computation(self, tax_amls, round_from_tax_lines):
+        """
+        If the final invoice has downpayment lines, we skip the tax correction, as we need to recalculate tax amounts
+        without taking into account those lines
+        """
+        if self.country_code == 'SA' and not self._is_downpayment() and self.line_ids._get_downpayment_lines():
+            return []
+        return super()._prepare_tax_lines_for_taxes_computation(tax_amls, round_from_tax_lines)
+
+    def _get_l10n_sa_totals(self):
+        self.ensure_one()
+        invoice_node = self.env['account.edi.xml.ubl_21.zatca']._get_invoice_node({'invoice': self})
+        return {
+            'total_amount': invoice_node['cac:LegalMonetaryTotal']['cbc:TaxInclusiveAmount']['_text'],
+            'total_tax': invoice_node['cac:TaxTotal'][-1]['cbc:TaxAmount']['_text'],
+        }
+
+    def _get_l10n_sa_journal(self):
+        self.ensure_one()
+        return self.journal_id
+
+    def _get_l10n_sa_edi_invoice_type_code(self):
+        """
+        Generates 7-character ZATCA transaction code (NNPNESB).
+
+        Structure Breakdown:
+        - NN (Pos 1-2): Invoice type ('01' = Tax, '02' = Simplified)
+        - P  (Pos 3)  : Third Party
+        - N  (Pos 4)  : Nominal
+        - E  (Pos 5)  : Export
+        - S  (Pos 6)  : Summary
+        - B  (Pos 7)  : Self-billed
         """
         self.ensure_one()
-        self.journal_id.l10n_sa_latest_submission_hash = self.env['account.edi.xml.ubl_21.zatca']._l10n_sa_generate_invoice_xml_hash(
-            xml_content)
-        bootstrap_cls, title, content = ("success", _("Invoice Successfully Submitted to ZATCA"),
-                                         "" if (not error or not response_data) else response_data)
-        if error:
-            bootstrap_cls, title = ("danger", _("Invoice was rejected by ZATCA"))
-            content = Markup("""
-                <p class='mb-0'>
-                    %s
-                </p>
-                <hr>
-                <p class='mb-0'>
-                    %s
-                </p>
-            """) % (_('The invoice was rejected by ZATCA. Please, check the response below:'), response_data)
-        if response_data and response_data.get('validationResults', {}).get('warningMessages'):
-            bootstrap_cls, title = ("warning", _("Invoice was Accepted by ZATCA (with Warnings)"))
-            content = Markup("""
-                <p class='mb-0'>
-                    %s
-                </p>
-                <hr>
-                <p class='mb-0'>
-                    %s
-                </p>
-            """) % (_('The invoice was accepted by ZATCA, but returned warnings. Please, check the response below:'), "<br/>".join([Markup("<b>%s</b> : %s") % (m['code'], m['message']) for m in response_data['validationResults']['warningMessages']]))
-        self.message_post(body=Markup("""
-            <div role='alert' class='alert alert-%s'>
-                <h4 class='alert-heading'>%s</h4>%s
-            </div>
-        """) % (bootstrap_cls, title, content))
 
-    def _l10n_sa_is_in_chain(self):
-        """
-        If the invoice was successfully posted and confirmed by the government, then this would return True.
-        If the invoice timed out, then its edi_document should still be in the 'to_send' state.
-        """
-        zatca_doc_ids = self.edi_document_ids.filtered(lambda d: d.edi_format_id.code == 'sa_zatca')
-        return len(zatca_doc_ids) > 0 and not any(zatca_doc_ids.filtered(lambda d: d.state == 'to_send'))
+        code = '01' if self.l10n_sa_invoice_type == 'tax' else '02'
+        active_transaction_types = self.l10n_sa_edi_transaction_type_ids.mapped('code')
+        # as of now Third party and Self-billed are not implemented
+        for transaction_type in TRANSACTION_TYPES:
+            code += '1' if transaction_type in active_transaction_types else '0'
+        return code
+
+    def _l10n_sa_generate_zatca_template(self):
+        """Render the ZATCA UBL file"""
+        self.ensure_one()
+        xml_content, errors = self.env['account.edi.xml.ubl_21.zatca']._export_invoice(self)
+        if errors:
+            raise ValidationError(self.env._("Could not generate Invoice UBL content: %s", ", \n".join(errors)))
+
+        return self.env['l10n_sa_edi.document']._l10n_sa_postprocess_zatca_template(xml_content)
 
 
 class AccountMoveLine(models.Model):
     _inherit = 'account.move.line'
 
-    def _apply_retention_tax_filter(self, tax_values):
-        return not tax_values['tax_id'].l10n_sa_is_retention
-
-    def _is_global_discount_line(self):
-        """
-            Any line that has a negative amount and is not linked to a down-payment is considered as a
-            global discount line. These can be created either manually, or through a promotions program.
-        """
-        self.ensure_one()
-        return not self._get_downpayment_lines() and self.price_subtotal < 0
-
     @api.depends('price_subtotal', 'price_total')
     def _compute_tax_amount(self):
         super()._compute_tax_amount()
-        taxes_vals_by_move = {}
-        for record in self:
-            move = record.move_id
-            if move.country_code == 'SA':
-                taxes_vals = taxes_vals_by_move.get(move.id)
-                if not taxes_vals:
-                    taxes_vals = move._prepare_edi_tax_details(filter_to_apply=self._apply_retention_tax_filter)
-                    taxes_vals_by_move[move.id] = taxes_vals
-                record.l10n_gcc_invoice_tax_amount = abs(taxes_vals.get('invoice_line_tax_details', {}).get(record, {}).get('tax_amount_currency', 0))
+        AccountTax = self.env['account.tax']
+        for line in self:
+            if (
+                line.move_id.country_code == 'SA'
+                and line.move_id.is_invoice(include_receipts=True)
+                and line.display_type == 'product'
+            ):
+                base_line = line.move_id._prepare_product_base_line_for_taxes_computation(line)
+                AccountTax._add_tax_details_in_base_line(base_line, line.company_id)
+                AccountTax._round_base_lines_tax_details([base_line], line.company_id)
+                line.l10n_gcc_invoice_tax_amount = sum(
+                    tax_data['tax_amount_currency']
+                    for tax_data in base_line['tax_details']['taxes_data']
+                    if tax_data['tax'].amount > 0
+                )

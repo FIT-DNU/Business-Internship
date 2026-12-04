@@ -1,25 +1,28 @@
-# -*- coding: utf-8 -*-
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
+import logging
 
-from . import models
-from . import tools
+from . import controllers, demo, models, tools, wizard
 
-from odoo import api, SUPERUSER_ID
+_logger = logging.getLogger(__name__)
 
 
-def _l10n_it_edi_update_export_tax(env):
-    chart_template = env.ref('l10n_it.l10n_it_chart_template_generic', raise_if_not_found=False)
-    if chart_template:
-        for company in env['res.company'].search([('chart_template_id', '=', chart_template.id)]):
-            tax = env.ref(f'l10n_it.{company.id}_00eu', raise_if_not_found=False)
-            if tax:
-                tax.write({
-                    'l10n_it_has_exoneration': True,
-                    'l10n_it_kind_exoneration': 'N3.2',
-                    'l10n_it_law_reference': 'Art. 41, DL n. 331/93',
-                })
+def _l10n_it_edi_post_init(env):
+    env['ir.config_parameter'].set_str('l10n_it_edi.proxy_user_edi_mode', 'prod')
+
+    # Set Italian EDI fields on taxes (we don't need to rewrite them entirely)
+    ChartTemplate = env['account.chart.template']
+    edi_fields_taxes = ChartTemplate._parse_csv('it', 'account.tax', module='l10n_it_edi')
+    ChartTemplate._deref_account_tags('it', edi_fields_taxes)
+
+    for company in env['res.company'].search([('chart_template', '=', 'it'), ('parent_id', '=', False)]):
+        CompanyChartTemplate = ChartTemplate.with_company(company)
+        CompanyChartTemplate._load_data({
+            'account.tax': {
+                xmlid: vals
+                for xmlid, vals in edi_fields_taxes.items()
+                if CompanyChartTemplate.ref(xmlid, raise_if_not_found=False)
+            }
+        })
 
 
-def _l10n_it_edi_post_init(cr, registry):
-    env = api.Environment(cr, SUPERUSER_ID, {})
-    _l10n_it_edi_update_export_tax(env)
+def uninstall_hook(env):
+    env["res.partner"]._clear_removed_edi_formats("it_edi_xml")

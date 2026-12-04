@@ -1,38 +1,43 @@
-odoo.define('website_livechat.tour', function(require) {
-'use strict';
+import {
+    start,
+    closeChat,
+    goodRating,
+    okRating,
+    sadRating,
+    feedback,
+    downloadTranscript,
+    emailTranscript,
+    close,
+    confirmnClose,
+} from "./website_livechat_common";
+import { registry } from "@web/core/registry";
 
-var commonSteps = require("website_livechat.tour_common");
-var tour = require("web_tour.tour");
+registry.category("web_tour.tours").add("website_livechat_complete_flow_tour", {
+    steps: () =>
+        [].concat(start, closeChat, confirmnClose, okRating, feedback, downloadTranscript, close),
+});
 
-tour.register('website_livechat_complete_flow_tour', {
-    test: true,
-    url: '/',
-}, [].concat(commonSteps.startStep, commonSteps.endDiscussionStep, commonSteps.okRatingStep, commonSteps.feedbackStep, commonSteps.transcriptStep, commonSteps.closeStep));
+registry.category("web_tour.tours").add("website_livechat_complete_flow_tour_logged_in", {
+    steps: () =>
+        [].concat(start, closeChat, confirmnClose, okRating, feedback, emailTranscript, close),
+});
 
-tour.register('website_livechat_happy_rating_tour', {
-    test: true,
-    url: '/',
-}, [].concat(commonSteps.startStep, commonSteps.endDiscussionStep, commonSteps.goodRatingStep));
+registry.category("web_tour.tours").add("website_livechat_happy_rating_tour", {
+    steps: () => [].concat(start, closeChat, confirmnClose, goodRating, feedback),
+});
 
-tour.register('website_livechat_ok_rating_tour', {
-    test: true,
-    url: '/',
-}, [].concat(commonSteps.startStep, commonSteps.endDiscussionStep, commonSteps.okRatingStep, commonSteps.feedbackStep));
+registry.category("web_tour.tours").add("website_livechat_ok_rating_tour", {
+    steps: () => [].concat(start, closeChat, confirmnClose, okRating, feedback),
+});
 
-tour.register('website_livechat_sad_rating_tour', {
-    test: true,
-    url: '/',
-}, [].concat(commonSteps.startStep, commonSteps.endDiscussionStep, commonSteps.sadRatingStep, commonSteps.feedbackStep));
+registry.category("web_tour.tours").add("website_livechat_sad_rating_tour", {
+    steps: () => [].concat(start, closeChat, confirmnClose, sadRating, feedback),
+});
 
-tour.register('website_livechat_no_rating_tour', {
-    test: true,
-    url: '/',
-}, [].concat(commonSteps.startStep, commonSteps.endDiscussionStep, commonSteps.transcriptStep, commonSteps.closeStep));
+registry.category("web_tour.tours").add("website_livechat_no_rating_tour", {
+    steps: () => [].concat(start, closeChat, confirmnClose, downloadTranscript, close),
+});
 
-tour.register('website_livechat_no_rating_no_close_tour', {
-    test: true,
-    url: '/',
-}, [].concat(commonSteps.startStep));
-
-return {};
+registry.category("web_tour.tours").add("website_livechat_no_rating_no_close_tour", {
+    steps: () => [].concat(start),
 });

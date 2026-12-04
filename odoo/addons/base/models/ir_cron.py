@@ -1,30 +1,51 @@
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
+from __future__ import annotations
+
+import contextvars
+import copy
+import enum
 import logging
+import math
+import os
 import threading
 import time
-import os
+import typing
+from datetime import datetime, timedelta, timezone
+
 import psycopg2
-import pytz
-from datetime import datetime, timedelta
+import psycopg2.errors
 from dateutil.relativedelta import relativedelta
 
-import odoo
-from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo import api, fields, models, sql_db
+from odoo.exceptions import LockError, UserError
+from odoo.http.dispatcher import serialize_exception
+from odoo.modules import Manifest
+from odoo.tools import SQL, config
+from odoo.tools.constants import GC_UNLINK_LIMIT
+from odoo.tools.func import deprecated
 
-from psycopg2 import sql
+if typing.TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from odoo.sql_db import BaseCursor
 
 _logger = logging.getLogger(__name__)
 
-BASE_VERSION = odoo.modules.load_information_from_description_file('base')['version']
+BASE_VERSION = Manifest.for_addon('base')['version']
 MAX_FAIL_TIME = timedelta(hours=5)  # chosen with a fair roll of the dice
+MIN_RUNS_PER_JOB = 10
+MIN_TIME_PER_JOB = 120  # seconds
+CONSECUTIVE_TIMEOUT_FOR_FAILURE = 3
+MIN_FAILURE_COUNT_BEFORE_DEACTIVATION = 5
+MIN_DELTA_BEFORE_DEACTIVATION = timedelta(days=7)
+# crons must satisfy both minimum thresholds before deactivation
 
-# custom function to call instead of NOTIFY postgresql command (opt-in)
-ODOO_NOTIFY_FUNCTION = os.environ.get('ODOO_NOTIFY_FUNCTION')
+# custom function to call instead of default PostgreSQL's `pg_notify`
+ODOO_NOTIFY_FUNCTION = os.getenv('ODOO_NOTIFY_FUNCTION', 'pg_notify')
 
 
 class BadVersion(Exception):
     pass
+
 
 class BadModuleState(Exception):
     pass
@@ -33,13 +54,43 @@ class BadModuleState(Exception):
 _intervalTypes = {
     'days': lambda interval: relativedelta(days=interval),
     'hours': lambda interval: relativedelta(hours=interval),
-    'weeks': lambda interval: relativedelta(days=7*interval),
+    'weeks': lambda interval: relativedelta(days=7 * interval),
     'months': lambda interval: relativedelta(months=interval),
     'minutes': lambda interval: relativedelta(minutes=interval),
 }
 
 
-class ir_cron(models.Model):
+class CompletionStatus(enum.StrEnum):
+    FULLY_DONE = 'fully done'
+    PARTIALLY_DONE = 'partially done'
+    FAILED = 'failed'
+
+
+class ListLogHandler(logging.Handler):
+    def __init__(self, logger, level=logging.NOTSET):
+        super().__init__(level)
+        self.logger = logger
+        self.list_log_handler = contextvars.ContextVar('list_log_handler', default=None)
+
+    def emit(self, record):
+        logs = self.list_log_handler.get(None)
+        if logs is None:
+            return
+        record = copy.copy(record)
+        logs.append(record)
+
+    def __enter__(self):
+        # set a list in the current context
+        logs = []
+        self.list_log_handler.set(logs)
+        self.logger.addHandler(self)
+        return logs
+
+    def __exit__(self, *exc):
+        self.logger.removeHandler(self)
+
+
+class IrCron(models.Model):
     """ Model describing cron jobs (also called actions or tasks).
     """
 
@@ -47,127 +98,163 @@ class ir_cron(models.Model):
     # that would cause database wake-up even if the database has not been
     # loaded yet or was already unloaded (e.g. 'force_db_wakeup' or something)
     # See also odoo.cron
-
-    _name = "ir.cron"
-    _order = 'cron_name'
-    _description = 'Scheduled Actions'
+    _name = 'ir.cron'
+    _order = 'cron_name, id'
+    _description = 'Scheduled Action'
     _allow_sudo_commands = False
 
+    _inherits = {'ir.actions.server': 'ir_actions_server_id'}
+
     ir_actions_server_id = fields.Many2one(
-        'ir.actions.server', 'Server action',
+        'ir.actions.server', 'Server action', index=True,
         delegate=True, ondelete='restrict', required=True)
-    cron_name = fields.Char('Name', related='ir_actions_server_id.name', store=True, readonly=False)
+    cron_name = fields.Char('Name', compute='_compute_cron_name', store=True)
     user_id = fields.Many2one('res.users', string='Scheduler User', default=lambda self: self.env.user, required=True)
     active = fields.Boolean(default=True)
-    interval_number = fields.Integer(default=1, help="Repeat every x.")
+    interval_number = fields.Integer(default=1, help="Repeat every x.", required=True, aggregator='avg')
     interval_type = fields.Selection([('minutes', 'Minutes'),
                                       ('hours', 'Hours'),
                                       ('days', 'Days'),
                                       ('weeks', 'Weeks'),
-                                      ('months', 'Months')], string='Interval Unit', default='months')
-    numbercall = fields.Integer(string='Number of Calls', default=1, help='How many times the method is called,\na negative number indicates no limit.')
-    doall = fields.Boolean(string='Repeat Missed', help="Specify if missed occurrences should be executed when the server restarts.")
+                                      ('months', 'Months')], string='Interval Unit', default='months', required=True)
     nextcall = fields.Datetime(string='Next Execution Date', required=True, default=fields.Datetime.now, help="Next planned execution date for this job.")
     lastcall = fields.Datetime(string='Last Execution Date', help="Previous time the cron ran successfully, provided to the job through the context on the `lastcall` key")
-    priority = fields.Integer(default=5, help='The priority of the job, as an integer: 0 means higher priority, 10 means lower priority.')
+    priority = fields.Integer(default=5, aggregator=None, help='The priority of the job, as an integer: 0 means higher priority, 10 means lower priority.')
+    failure_count = fields.Integer(default=0, help="The number of consecutive failures of this job. It is automatically reset on success.")
+    first_failure_date = fields.Datetime(string='First Failure Date', help="The first time the cron failed. It is automatically reset on success.")
 
-    @api.model
-    def create(self, values):
-        values['usage'] = 'ir_cron'
+    _check_strictly_positive_interval = models.Constraint(
+        'CHECK(interval_number > 0)',
+        "The interval number must be a strictly positive number.",
+    )
+
+    @api.depends('ir_actions_server_id.name')
+    def _compute_cron_name(self):
+        for cron in self.with_context(lang='en_US'):
+            cron.cron_name = cron.ir_actions_server_id.name
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            vals['usage'] = 'ir_cron'
         if os.getenv('ODOO_NOTIFY_CRON_CHANGES'):
-            self._cr.postcommit.add(self._notifydb)
-        return super(ir_cron, self).create(values)
+            self.env.cr.postcommit.add(self._notifydb)
+        return super().create(vals_list)
 
     @api.model
-    def default_get(self, fields_list):
+    def default_get(self, fields):
         # only 'code' state is supported for cron job so set it as default
-        if not self._context.get('default_state'):
-            self = self.with_context(default_state='code')
-        return super(ir_cron, self).default_get(fields_list)
-
-    @api.onchange('active', 'interval_number')
-    def _onchange_interval_number(self):
-        if self.active and self.interval_number <= 0:
-            self.active = False
-            return {'warning': {
-                'title': _("Scheduled action disabled"),
-                'message': _("This scheduled action has been disabled because its interval number is not a strictly positive value.")}
-            }
+        model = self
+        if not model.env.context.get('default_state'):
+            model = model.with_context(default_state='code')
+        return super(IrCron, model).default_get(fields)
 
     def method_direct_trigger(self):
-        self.check_access_rights('write')
-        for cron in self:
-            cron._try_lock()
-            _logger.info('Manually starting job `%s`.', cron.name)
-            cron.with_user(cron.user_id).with_context(lastcall=cron.lastcall).ir_actions_server_id.run()
-            cron.flush()
-            _logger.info('Job `%s` done.', cron.name)
-            cron.lastcall = fields.Datetime.now()
+        """Run the CRON job in the current (HTTP) thread.
+
+        The job is still ran as it would be by the scheduler: a new cursor
+        is used for the execution of the job.
+
+        :raises UserError: when the job is already running
+        """
+        self.ensure_one()
+        self.browse().check_access('write')
+        # cron will be run in a separate transaction, flush before and
+        # invalidate because data will be changed by that transaction
+        self.env.invalidate_all(flush=True)
+        cron_cr = self.env.cr
+        job = self._acquire_one_job(cron_cr, self.id, include_not_ready=True)
+        if not job:
+            raise UserError(self.env._("Job '%s' already executing", self.name))
+
+        with ListLogHandler(_logger, logging.ERROR) as capture:
+            self._process_job(cron_cr, job)
+        if log_record := next((lr for lr in capture if getattr(lr, 'exc_info', None)), None):
+            _exc_type, exception, _traceback = log_record.exc_info
+            e = RuntimeError()
+            e.__cause__ = exception
+            error = {
+                'code': 0,  # we don't care of this code
+                'message': "Odoo Server Error",
+                'data': serialize_exception(e),
+            }
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_exception',
+                'params': error,
+            }
         return True
 
-    @classmethod
-    def _process_jobs(cls, db_name):
+    @staticmethod
+    def _process_jobs(db_name: str) -> None:
         """ Execute every job ready to be run on this database. """
         try:
-            db = odoo.sql_db.db_connect(db_name)
+            db = sql_db.db_connect(db_name)
             threading.current_thread().dbname = db_name
             with db.cursor() as cron_cr:
+                cls = IrCron
                 cls._check_version(cron_cr)
                 jobs = cls._get_all_ready_jobs(cron_cr)
                 if not jobs:
                     return
                 cls._check_modules_state(cron_cr, jobs)
-
-                for job_id in (job['id'] for job in jobs):
-                    try:
-                        job = cls._acquire_one_job(cron_cr, (job_id,))
-                    except psycopg2.extensions.TransactionRollbackError:
-                        cron_cr.rollback()
-                        _logger.debug("job %s has been processed by another worker, skip", job_id)
-                        continue
-                    if not job:
-                        _logger.debug("another worker is processing job %s, skip", job_id)
-                        continue
-                    _logger.debug("job %s acquired", job_id)
-                    # take into account overridings of _process_job() on that database
-                    registry = odoo.registry(db_name)
-                    registry[cls._name]._process_job(db, cron_cr, job)
-                    cron_cr.commit()
-                    _logger.debug("job %s updated and released", job_id)
-
+                cls._process_jobs_loop(cron_cr, job_ids=[job['id'] for job in jobs])
         except BadVersion:
             _logger.warning('Skipping database %s as its base version is not %s.', db_name, BASE_VERSION)
         except BadModuleState:
             _logger.warning('Skipping database %s because of modules to install/upgrade/remove.', db_name)
-        except psycopg2.ProgrammingError as e:
-            if e.pgcode == '42P01':
-                # Class 42 — Syntax Error or Access Rule Violation; 42P01: undefined_table
-                # The table ir_cron does not exist; this is probably not an OpenERP database.
-                _logger.warning('Tried to poll an undefined table on database %s.', db_name)
-            else:
-                raise
+        except psycopg2.errors.UndefinedTable:
+            # The table ir_cron does not exist; this is probably not an OpenERP database.
+            _logger.warning('Tried to poll an undefined table on database %s.', db_name)
+        except psycopg2.ProgrammingError:
+            raise
         except Exception:
             _logger.warning('Exception in cron:', exc_info=True)
         finally:
             if hasattr(threading.current_thread(), 'dbname'):
                 del threading.current_thread().dbname
 
-    @classmethod
-    def _check_version(cls, cron_cr):
+    @staticmethod
+    def _process_jobs_loop(cron_cr: BaseCursor, *, job_ids: Iterable[int] = ()):
+        """ Process ready jobs to run on this database.
+
+        The `cron_cr` is used to lock the currently processed job and relased
+        by committing after each job.
+        """
+        for job_id in job_ids:
+            try:
+                job = IrCron._acquire_one_job(cron_cr, job_id)
+            except psycopg2.extensions.TransactionRollbackError:
+                cron_cr.rollback()
+                _logger.debug("job %s has been processed by another worker, skip", job_id)
+                continue
+            if not job:
+                _logger.debug("job %s is being processed by another worker, skip", job_id)
+                continue
+            _logger.debug("job %s acquired", job_id)
+            # take into account overridings of _process_job() on that database, check_signaling
+            registry = api.Environment(cron_cr, api.SUPERUSER_ID, {}).registry
+            # run each job in an insolated context from other jobs
+            contextvars.copy_context().run(registry[IrCron._name]._process_job, cron_cr, job)
+            cron_cr.commit()
+            _logger.debug("job %s updated and released", job_id)
+
+    @staticmethod
+    def _check_version(cron_cr):
         """ Ensure the code version matches the database version """
         cron_cr.execute("""
             SELECT latest_version
             FROM ir_module_module
              WHERE name='base'
-        """)
+        """, log_exceptions=False)
         (version,) = cron_cr.fetchone()
         if version is None:
             raise BadModuleState()
         if version != BASE_VERSION:
             raise BadVersion()
 
-    @classmethod
-    def _check_modules_state(cls, cr, jobs):
+    @staticmethod
+    def _check_modules_state(cr, jobs):
         """ Ensure no module is installing or upgrading """
         cr.execute("""
             SELECT COUNT(*)
@@ -181,10 +268,10 @@ class ir_cron(models.Model):
         if not jobs:
             raise BadModuleState()
 
-        oldest = min([
-            fields.Datetime.from_string(job['nextcall'])
-            for job in jobs
-        ])
+        # use the max(job['nextcall'], job['write_date']) to avoid the cron
+        # reset_module_state for an ongoing module installation process
+        # right after installing a module with an old 'nextcall' cron in data
+        oldest = min(max(job['nextcall'], job['write_date'] or job['nextcall']) for job in jobs)
         if datetime.now() - oldest < MAX_FAIL_TIME:
             raise BadModuleState()
 
@@ -192,65 +279,69 @@ class ir_cron(models.Model):
         # per minute for 5h) in which case we assume that the crons are stuck
         # because the db has zombie states and we force a call to
         # reset_module_states.
-        odoo.modules.reset_modules_state(cr.dbname)
+        from odoo.modules.loading import reset_modules_state  # noqa: PLC0415
+        reset_modules_state(cr)
+        cr.commit()
 
-    @classmethod
-    def _get_all_ready_jobs(cls, cr):
-        """ Return a list of all jobs that are ready to be executed """
-        cr.execute("""
-            SELECT *
-            FROM ir_cron
-            WHERE active = true
-              AND numbercall != 0
-              AND (nextcall <= (now() at time zone 'UTC')
-                OR id in (
+    @staticmethod
+    def _get_ready_sql_condition(cr: BaseCursor) -> SQL:
+        return SQL("""
+            active IS TRUE
+            AND (nextcall <= %(now)s
+                OR id IN (
                     SELECT cron_id
                     FROM ir_cron_trigger
-                    WHERE call_at <= (now() at time zone 'UTC')
+                    WHERE call_at <= %(now)s
                 )
-              )
-            ORDER BY priority
-        """)
+            )
+        """, now=cr.now())
+
+    @staticmethod
+    def _get_all_ready_jobs(cr: BaseCursor) -> list[dict]:
+        """ Return a list of all jobs that are ready to be executed """
+        cr.execute(SQL("""
+            SELECT *
+            FROM ir_cron
+            WHERE %s
+            ORDER BY failure_count, priority, id
+        """, IrCron._get_ready_sql_condition(cr)))
         return cr.dictfetchall()
 
-    @classmethod
-    def _acquire_one_job(cls, cr, job_ids):
+    @staticmethod
+    def _acquire_one_job(cr: BaseCursor, job_id: int, *, include_not_ready: bool = False) -> dict | None:
         """
-        Acquire for update one job that is ready from the job_ids tuple.
+        Acquire for update the job with id ``job_id``.
 
-        The jobs that have already been processed in this worker should
-        be excluded from the tuple.
+        The job should not have been processed yet by the current
+        worker. Another worker may process the job again, may that job
+        become ready again quickly enough (e.g. self-triggering, high
+        frequency, or partially done jobs).
 
-        This function raises a ``psycopg2.errors.SerializationFailure``
-        when the ``nextcall`` of one of the job_ids is modified in
-        another transaction. You should rollback the transaction and try
-        again later.
+        Note: It is possible that this function raises a
+              ``psycopg2.errors.SerializationFailure`` in case the job
+              has been processed in another worker. In such case it is
+              advised to roll back the transaction and to go on with the
+              other jobs.
         """
 
-        # We have to make sure ALL jobs are executed ONLY ONCE no matter
-        # how many cron workers may process them. The exlusion mechanism
-        # is twofold: (i) prevent parallel processing of the same job,
-        # and (ii) prevent re-processing jobs that have been processed
-        # already.
+        # The query must make sure that (i) two cron workers cannot
+        # process a given job at a same time. The query must also make
+        # sure that (ii) a job already processed in another worker
+        # should not be processed again by this one (or at least not
+        # before the job becomes ready again).
         #
-        # (i) is implemented via `LIMIT 1 FOR UPDATE SKIP LOCKED`, each
+        # (i) is implemented via `FOR NO KEY UPDATE SKIP LOCKED`, each
         # worker just acquire one available job at a time and lock it so
         # the other workers don't select it too.
         # (ii) is implemented via the `WHERE` statement, when a job has
-        # been processed, its nextcall is updated to a date in the
-        # future and the optional triggers are removed.
-        #
-        # Note about (ii): it is possible that a job becomes available
-        # again quickly (e.g. high frequency or self-triggering cron).
-        # This function doesn't prevent from acquiring that job multiple
-        # times at different moments. This can block a worker on
-        # executing a same job in loop. To prevent this problem, the
-        # callee is responsible of providing a `job_ids` tuple without
-        # the jobs it has executed already.
+        # been processed and is fully done, its nextcall is updated to a
+        # date in the future and the optional triggers are removed. In
+        # case a job has only been partially done, the job is left ready
+        # to be acquired again by another cron worker.
         #
         # An `UPDATE` lock type is the strongest row lock, it conflicts
         # with ALL other lock types. Among them the `KEY SHARE` row lock
-        # which is implicitely aquired by foreign keys to prevent the
+        # which is implicitly acquired by foreign keys to prevent the
         # referenced record from being removed while in use. Because we
         # never delete acquired cron jobs, foreign keys are safe to
         # concurrently reference cron jobs. Hence, the `NO KEY UPDATE`
@@ -259,229 +350,424 @@ class ir_cron(models.Model):
         #
         # Learn more: https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS
 
-        query = """
+        where_clause = SQL("id = %s", job_id)
+        if not include_not_ready:
+            where_clause = SQL("%s AND %s", where_clause, IrCron._get_ready_sql_condition(cr))
+        query = SQL("""
+            WITH last_cron_progress AS (
+                SELECT id as progress_id, cron_id, timed_out_counter, done, remaining
+                FROM ir_cron_progress
+                WHERE cron_id = %(cron_id)s
+                ORDER BY id DESC
+                LIMIT 1
+            )
             SELECT *
             FROM ir_cron
-            WHERE active = true
-              AND numbercall != 0
-              AND (nextcall <= (now() at time zone 'UTC')
-                OR EXISTS (
-                    SELECT cron_id
-                    FROM ir_cron_trigger
-                    WHERE call_at <= (now() at time zone 'UTC')
-                      AND cron_id = ir_cron.id
-                )
-              )
-              AND id in %s
-            ORDER BY priority
-            LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED
-        """
+            LEFT JOIN last_cron_progress lcp ON lcp.cron_id = ir_cron.id
+            WHERE %(where)s
+            FOR NO KEY UPDATE SKIP LOCKED
+        """, cron_id=job_id, where=where_clause)
         try:
-            cr.execute(query, [job_ids], log_exceptions=False)
+            cr.execute(query, log_exceptions=False)
         except psycopg2.extensions.TransactionRollbackError:
             # A serialization error can occur when another cron worker
             # commits the new `nextcall` value of a cron it just ran and
-            # that commit occured just before this query. The error is
+            # that commit occurred just before this query. The error is
             # genuine and the job should be skipped in this cron worker.
             raise
         except Exception as exc:
             _logger.error("bad query: %s\nERROR: %s", query, exc)
             raise
-        return cr.dictfetchone()
+
+        job = cr.dictfetchone()
+
+        if not job:     # Job is already taken
+            return None
+
+        for field_name in ('done', 'remaining', 'timed_out_counter'):
+            job[field_name] = job[field_name] or 0
+        return job
+
+    def _notify_admin(self, message):
+        """
+        Notify ``message`` to some administrator.
+
+        The base implementation of this method does nothing. It is
+        supposed to be overridden with some actual communication
+        mechanism.
+        """
+        _logger.warning(message)
 
     @classmethod
-    def _process_job(cls, db, cron_cr, job):
-        """ Execute a cron job and re-schedule a call for later. """
+    def _process_job(cls, cron_cr: BaseCursor, job) -> None:
+        """
+        Execute the cron's server action in a dedicated transaction.
 
-        # Compute how many calls were missed and at what time we should
-        # recall the cron next. In the example bellow, we fake a cron
-        # with an interval of 30 (starting at 0) that was last executed
-        # at 15 and that is executed again at 135.
-        #
-        #    0          60          120         180
-        #  --|-----|-----|-----|-----|-----|-----|----> time
-        #    1     2*    *     *     *  3  4
-        #
-        # 1: lastcall, the last time the cron was executed
-        # 2: past_nextcall, the cron nextcall as seen from lastcall
-        # *: missed_call, a total of 4 calls are missing
-        # 3: now
-        # 4: future_nextcall, the cron nextcall as seen from now
+        In case the previous process actually timed out, the cron's
+        server action is not executed and the cron is considered
+        ``'failed'``.
 
-        if job['interval_number'] <= 0:
-            _logger.error("Job %s %r has been disabled because its interval number is null or negative.", job['id'], job['cron_name'])
-            cron_cr.execute("UPDATE ir_cron SET active=false WHERE id=%s", [job['id']])
-            return
+        The server action can use the progress API via the method
+        :meth:`_commit_progress` to report how many records are done
+        in each batch.
+        Those progress notifications are used to determine the job's
+        ``CompletionStatus`` and to determine the next time the cron
+        will be executed:
+
+        - ``'fully done'``: the cron is rescheduled later, it'll be
+          executed again after its regular time interval or upon a new
+          trigger.
+
+        - ``'partially done'``: the cron is rescheduled ASAP, it'll be
+          executed again by this or another cron worker once the other
+          ready cron jobs have been executed.
+
+        - ``'failed'``: the cron is deactivated if it failed too many
+          times over a given time span; otherwise it is rescheduled
+          later.
+        """
+        env = api.Environment(cron_cr, job['user_id'], {})
+        ir_cron = env[cls._name]
+
+        ir_cron._clear_schedule(job)
+        failed_by_timeout = (
+            job['timed_out_counter'] >= CONSECUTIVE_TIMEOUT_FOR_FAILURE
+            and not job['done']
+        )
+
+        if not failed_by_timeout:
+            status = cls._run_job(job)
+        else:
+            status = CompletionStatus.FAILED
+            cron_cr.execute("""
+                UPDATE ir_cron_progress
+                SET timed_out_counter = 0
+                WHERE id = %s
+            """, (job['progress_id'],))
+            _logger.error("Job %r (%s) timed out", job['cron_name'], job['id'])
+
+        ir_cron._update_failure_count(job, status)
+
+        if status in (CompletionStatus.FULLY_DONE, CompletionStatus.FAILED):
+            ir_cron._reschedule_later(job)
+        elif status == CompletionStatus.PARTIALLY_DONE:
+            ir_cron._reschedule_asap(job)
+            if os.getenv('ODOO_NOTIFY_CRON_CHANGES'):
+                cron_cr.postcommit.add(ir_cron._notifydb)  # See: `_notifydb`
+        else:
+            raise RuntimeError(f"unreachable {status=}")
+
+    @classmethod
+    def _run_job(cls, job) -> CompletionStatus:
+        """
+        Execute the job's server action multiple times until it
+        completes. The completion status is returned.
+
+        It is considered completed when either:
+
+        - the server action doesn't use the progress API, or returned
+          and notified that all records has been processed: ``'fully done'``;
+
+        - the server action returned and notified that there are
+          remaining records to process, but this cron worker ran this
+          server action 10 times already: ``'partially done'``;
+
+        - the server action was able to commit and notify some work done,
+          but later crashed due to an exception: ``'partially done'``;
+
+        - the server action failed due to an exception and no progress
+          was notified: ``'failed'``.
+        """
+        timed_out_counter = job['timed_out_counter']
 
         with cls.pool.cursor() as job_cr:
-            lastcall = fields.Datetime.to_datetime(job['lastcall'])
-            interval = _intervalTypes[job['interval_type']](job['interval_number'])
-            env = api.Environment(job_cr, job['user_id'], {'lastcall': lastcall})
-            ir_cron = env[cls._name]
+            start_time = time.monotonic()
+            env = api.Environment(job_cr, job['user_id'], {
+                'lastcall': job['lastcall'],
+                'cron_id': job['id'],
+                'cron_end_time': start_time + MIN_TIME_PER_JOB,
+            })
+            cron = env[cls._name].browse(job['id'])
 
-            # Use the user's timezone to compare and compute datetimes,
-            # otherwise unexpected results may appear. For instance, adding
-            # 1 month in UTC to July 1st at midnight in GMT+2 gives July 30
-            # instead of August 1st!
-            now = fields.Datetime.context_timestamp(ir_cron, datetime.utcnow())
-            past_nextcall = fields.Datetime.context_timestamp(
-                ir_cron, fields.Datetime.to_datetime(job['nextcall']))
+            status = None
+            loop_count = 0
+            _logger.info('Job %r (%s) starting', job['cron_name'], job['id'])
 
-            # Compute how many call were missed
-            missed_call = past_nextcall
-            missed_call_count = 0
-            while missed_call <= now:
-                missed_call += interval
-                missed_call_count += 1
-            future_nextcall = missed_call
+            # stop after MIN_RUNS_PER_JOB runs and MIN_TIME_PER_JOB seconds, or
+            # upon full completion or failure
+            while status is None and (
+                loop_count < MIN_RUNS_PER_JOB
+                or time.monotonic() < env.context['cron_end_time']
+            ):
+                cron, progress = cron._add_progress(timed_out_counter=timed_out_counter)
+                job_cr.commit()
 
-            # Compute how many time we should run the cron
-            effective_call_count = (
-                     1 if not missed_call_count                    # run at least once
-                else 1 if not job['doall']                         # run once for all
-                else missed_call_count if job['numbercall'] == -1  # run them all
-                else min(missed_call_count, job['numbercall'])     # run maximum numbercall times
-            )
-            call_count_left = max(job['numbercall'] - effective_call_count, -1)
+                success = False
+                try:
+                    # signaling check and commit is done inside `_callback`
+                    cron._callback(job['cron_name'], job['ir_actions_server_id'])
+                    success = True
+                except Exception:  # noqa: BLE001
+                    _logger.exception('Job %r (%s) server action #%s failed',
+                        job['cron_name'], job['id'], job['ir_actions_server_id'])
+                finally:
+                    done, remaining = progress.done, progress.remaining
+                    match (success, done, remaining):
+                        case (False, d, r) if d and r:
+                            # The cron action failed but was nonetheless able
+                            # to commit some progress.
+                            # Hopefully this failure is temporary.
+                            pass
 
-            # The actual cron execution
-            for call in range(effective_call_count):
-                ir_cron._callback(job['cron_name'], job['ir_actions_server_id'], job['id'])
+                        case (False, _, _):
+                            # The cron action failed, and was unable to commit
+                            # any progress this time. Consider it failed even
+                            # if it progressed in a previous loop iteration.
+                            status = CompletionStatus.FAILED
 
-        # Update the cron with the information computed above
-        cron_cr.execute("""
+                        case (True, _, 0):
+                            # The cron action completed. Either it doesn't use
+                            # the progress API, either it reported no remaining
+                            # stuff to process.
+                            status = CompletionStatus.FULLY_DONE
+                            if progress.deactivate:
+                                job['active'] = False
+
+                        case (True, 0, _) if loop_count == 0:
+                            # The cron action was able to determine there are
+                            # remaining records to process, but couldn't
+                            # process any of them.
+                            # Hopefully this condition is temporary.
+                            status = CompletionStatus.PARTIALLY_DONE
+                            _logger.warning("Job %r (%s) processed no record",
+                                job['cron_name'], job['id'])
+
+                        case (True, 0, _):
+                            # The cron action was able to determine there are
+                            # remaining records to process, did process some
+                            # records in a previous loop iteration, but
+                            # processed none this time.
+                            status = CompletionStatus.PARTIALLY_DONE
+
+                        case (True, _, _):
+                            # The cron action was able to process some but not
+                            # all records. Loop.
+                            pass
+
+                    loop_count += 1
+                    progress.timed_out_counter = 0
+                    timed_out_counter = 0
+                    job_cr.commit()  # ensure we have no leftovers
+
+                    _logger.debug('Job %r (%s) processed %s records, %s records remaining',
+                        job['cron_name'], job['id'], done, remaining)
+
+            status = status or CompletionStatus.PARTIALLY_DONE
+            _logger.info(
+                'Job %r (%s) %s (#loop %s; done %s; remaining %s; duration %.2fs)',
+                job['cron_name'], job['id'], status,
+                loop_count, done, remaining, time.monotonic() - start_time)
+
+        return status
+
+    @api.model
+    def _update_failure_count(self, job: dict, status: CompletionStatus) -> None:
+        """
+        Update cron ``failure_count`` and ``first_failure_date`` given
+        the job's completion status. Deactivate the cron when BOTH the
+        counter reaches ``MIN_FAILURE_COUNT_BEFORE_DEACTIVATION`` AND
+        the time delta reaches ``MIN_DELTA_BEFORE_DEACTIVATION``.
+
+        On ``'fully done'`` and ``'partially done'``, the counter and
+        failure date are reset.
+
+        On ``'failed'`` the counter is increased and the first failure
+        date is set if the counter was 0. In case both thresholds are
+        reached, ``active`` is set to ``False`` and both values are
+        reset.
+        """
+        if status == CompletionStatus.FAILED:
+            now = self.env.cr.now().replace(microsecond=0)
+            failure_count = job['failure_count'] + 1
+            first_failure_date = job['first_failure_date'] or now
+            active = job['active']
+            if (
+                failure_count >= MIN_FAILURE_COUNT_BEFORE_DEACTIVATION
+                and first_failure_date + MIN_DELTA_BEFORE_DEACTIVATION < now
+            ):
+                failure_count = 0
+                first_failure_date = None
+                active = False
+                self._notify_admin(self.env._(
+                    "Cron job %(name)s (%(id)s) has been deactivated after failing %(count)s times. "
+                    "More information can be found in the server logs around %(time)s.",
+                    name=repr(job['cron_name']),
+                    id=job['id'],
+                    count=MIN_FAILURE_COUNT_BEFORE_DEACTIVATION,
+                    time=now,
+                ))
+            elif (
+                # the minimum time has passed, and the fail count is low
+                first_failure_date + MIN_DELTA_BEFORE_DEACTIVATION < now
+                and MIN_FAILURE_COUNT_BEFORE_DEACTIVATION // 2 <= failure_count <= MIN_FAILURE_COUNT_BEFORE_DEACTIVATION
+            ) or (
+                # we fail often but we have some time before deactivation
+                failure_count > MIN_FAILURE_COUNT_BEFORE_DEACTIVATION
+                and first_failure_date + MIN_DELTA_BEFORE_DEACTIVATION / 2 < now
+                # throttle: number with 1 digit followed only by 0's
+                and len(str(failure_count).rstrip('0')) == 1
+            ):
+                self._notify_admin(self.env._(
+                    "Cron job %(name)s (%(id)s) is failing and will be deactivated if you don't take action. "
+                    "More information can be found in the server logs around %(time)s.",
+                    name=repr(job['cron_name']),
+                    id=job['id'],
+                    time=now,
+                ))
+        else:
+            failure_count = 0
+            first_failure_date = None
+            active = job['active']
+
+        self.env.cr.execute("""
             UPDATE ir_cron
-            SET nextcall=%s,
-                numbercall=%s,
-                lastcall=%s,
-                active=%s
-            WHERE id=%s
+            SET failure_count = %s,
+                first_failure_date = %s,
+                active = %s
+            WHERE id = %s
         """, [
-            fields.Datetime.to_string(future_nextcall.astimezone(pytz.UTC)),
-            call_count_left,
-            fields.Datetime.to_string(now.astimezone(pytz.UTC)),
-            job['active'] and bool(call_count_left),
+            failure_count,
+            first_failure_date,
+            active,
             job['id'],
         ])
 
-        cron_cr.execute("""
+    @api.model
+    def _clear_schedule(self, job):
+        """Remove triggers for the given job."""
+        now = self.env.cr.now().replace(microsecond=0)
+        self.env.cr.execute("""
             DELETE FROM ir_cron_trigger
             WHERE cron_id = %s
-              AND call_at < (now() at time zone 'UTC')
-        """, [job['id']])
+              AND call_at <= %s
+        """, [job['id'], now])
 
     @api.model
-    def _callback(self, cron_name, server_action_id, job_id):
+    def _reschedule_later(self, job: dict) -> None:
+        """
+        Reschedule the job to be executed later, after its regular
+        interval or upon a trigger.
+        """
+        now = self.env.cr.now().replace(microsecond=0)
+        nextcall = job['nextcall']
+        # Use the timezone of the user when adding the interval. When adding a
+        # day or more, the user may want to keep the same hour each day.
+        # The interval won't be fixed, but the hour will stay the same,
+        # even when changing DST.
+        interval = _intervalTypes[job['interval_type']](job['interval_number'])
+        while nextcall <= now:
+            nextcall = fields.Datetime.context_timestamp(self, nextcall)
+            nextcall += interval
+            nextcall = nextcall.astimezone(timezone.utc).replace(tzinfo=None)
+
+        self.env.cr.execute("""
+            UPDATE ir_cron
+            SET nextcall = %s,
+                lastcall = %s
+            WHERE id = %s
+        """, [nextcall, now, job['id']])
+
+    @api.model
+    def _reschedule_asap(self, job: dict) -> None:
+        """
+        Reschedule the job to be executed ASAP, after the other cron
+        jobs had a chance to run.
+        """
+        now = self.env.cr.now().replace(microsecond=0)
+        self.env.cr.execute("""
+            INSERT INTO ir_cron_trigger(call_at, cron_id)
+            VALUES (%s, %s)
+        """, [now, job['id']])
+
+    def _callback(self, cron_name, server_action_id):
         """ Run the method associated to a given job. It takes care of logging
         and exception handling. Note that the user running the server action
         is the user calling this method. """
+        self.ensure_one()
         try:
-            if self.pool != self.pool.check_signaling():
-                # the registry has changed, reload self in the new registry
-                self.env.reset()
-                self = self.env()[self._name]
-
-            log_depth = (None if _logger.isEnabledFor(logging.DEBUG) else 1)
-            odoo.netsvc.log(_logger, logging.DEBUG, 'cron.object.execute', (self._cr.dbname, self._uid, '*', cron_name, server_action_id), depth=log_depth)
-            start_time = False
-            _logger.info('Starting job `%s`.', cron_name)
-            if _logger.isEnabledFor(logging.DEBUG):
-                start_time = time.time()
+            _logger.debug(
+                "cron.object.execute(%r, %d, '*', %r, %d)",
+                self.env.cr.dbname,
+                self.env.uid,
+                cron_name,
+                server_action_id,
+            )
             self.env['ir.actions.server'].browse(server_action_id).run()
-            self.env['ir.actions.server'].flush()
-            _logger.info('Job `%s` done.', cron_name)
-            if start_time and _logger.isEnabledFor(logging.DEBUG):
-                end_time = time.time()
-                _logger.debug('%.3fs (cron %s, server action %d with uid %d)', end_time - start_time, cron_name, server_action_id, self.env.uid)
-            self.pool.signal_changes()
-        except Exception as e:
-            self.pool.reset_changes()
-            _logger.exception("Call from cron %s for server action #%s failed in Job #%s",
-                              cron_name, server_action_id, job_id)
-            self._handle_callback_exception(cron_name, server_action_id, job_id, e)
-
-    @api.model
-    def _handle_callback_exception(self, cron_name, server_action_id, job_id, job_exception):
-        """ Method called when an exception is raised by a job.
-
-        Simply logs the exception and rollback the transaction. """
-        self._cr.rollback()
-
-    def _try_lock(self, lockfk=False):
-        """Try to grab a dummy exclusive write-lock to the rows with the given ids,
-           to make sure a following write() or unlink() will not block due
-           to a process currently executing those cron tasks.
-
-           :param lockfk: acquire a strong row lock which conflicts with
-                          the lock aquired by foreign keys when they
-                          reference this row.
-        """
-        row_level_lock = "UPDATE" if lockfk else "NO KEY UPDATE"
-        try:
-            self._cr.execute(f"""
-                SELECT id
-                FROM "{self._table}"
-                WHERE id IN %s
-                FOR {row_level_lock} NOWAIT
-            """, [tuple(self.ids)], log_exceptions=False)
-        except psycopg2.OperationalError:
-            self._cr.rollback()  # early rollback to allow translations to work for the user feedback
-            raise UserError(_("Record cannot be modified right now: "
-                              "This cron task is currently being executed and may not be modified "
-                              "Please try again in a few minutes"))
+            self.env.flush_all()
+            self.env.cr.commit()
+        except Exception:
+            self.env.cr.rollback()
+            raise
 
     def write(self, vals):
-        self._try_lock()
-        if ('nextcall' in vals or vals.get('active')) and os.getenv('ODOO_NOTIFY_CRON_CHANGES'):
-            self._cr.postcommit.add(self._notifydb)
-        return super(ir_cron, self).write(vals)
-
-    def unlink(self):
-        self._try_lock(lockfk=True)
-        return super(ir_cron, self).unlink()
-
-    def try_write(self, values):
         try:
-            with self._cr.savepoint():
-                self._cr.execute(f"""
-                    SELECT id
-                    FROM "{self._table}"
-                    WHERE id IN %s
-                    FOR NO KEY UPDATE NOWAIT
-                """, [tuple(self.ids)], log_exceptions=False)
-        except psycopg2.OperationalError:
-            pass
-        else:
-            return super(ir_cron, self).write(values)
-        return False
+            self.lock_for_update(allow_referencing=True)
+        except LockError:
+            raise UserError(self.env._(
+                "Record cannot be modified right now: "
+                "This cron task is currently being executed and may not be modified "
+                "Please try again in a few minutes"
+            )) from None
+        if ('nextcall' in vals or vals.get('active')) and os.getenv('ODOO_NOTIFY_CRON_CHANGES'):
+            self.env.cr.postcommit.add(self._notifydb)
+        return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_unless_running(self):
+        try:
+            self.lock_for_update()
+        except LockError:
+            raise UserError(self.env._(
+                "Record cannot be modified right now: "
+                "This cron task is currently being executed and may not be modified "
+                "Please try again in a few minutes"
+            )) from None
 
     @api.model
     def toggle(self, model, domain):
         # Prevent deactivated cron jobs from being re-enabled through side effects on
         # neutralized databases.
-        if self.env['ir.config_parameter'].sudo().get_param('database.is_neutralized'):
+        if self.env['ir.config_parameter'].sudo().get_bool('database.is_neutralized'):
             return True
 
         active = bool(self.env[model].search_count(domain))
-        return self.try_write({'active': active})
+        try:
+            self.lock_for_update(allow_referencing=True)
+        except LockError:
+            return True
+        return self.write({'active': active})
 
-    @api.model
-    def _trigger(self, at=None):
+    def _trigger(self, at: datetime | Iterable[datetime] | None = None, *, coalesce: int = 0):
         """
         Schedule a cron job to be executed soon independently of its
         ``nextcall`` field value.
 
-        By default the cron is scheduled to be executed in the next batch but
-        the optional `at` argument may be given to delay the execution later
-        with a precision down to 1 minute.
+        By default, the cron is scheduled to be executed the next time
+        the cron worker wakes up, but the optional `at` argument may be
+        given to delay the execution later, with a precision down to 1
+        minute.
 
-        The method may be called with a datetime or an iterable of datetime.
-        The actual implementation is in :meth:`~._trigger_list`, which is the
-        recommended method for overrides.
+        The method may be called with a datetime or an iterable of
+        datetime. The actual implementation is in :meth:`~._trigger_list`,
+        which is the recommended method for overrides.
 
-        :param Optional[Union[datetime.datetime, list[datetime.datetime]]] at:
-            When to execute the cron, at one or several moments in time instead
-            of as soon as possible.
+        :param at:
+            When to execute the cron, at one or several moments in time
+            instead of as soon as possible.
+        :param coalesce: coalescing window, in minutes, every trigger
+            is shifted to the end of the window, this allows limiting
+            the number or frequency of wakeups for less pressing triggers
+        :return: the created triggers records
         """
         if at is None:
             at_list = [fields.Datetime.now()]
@@ -491,15 +777,22 @@ class ir_cron(models.Model):
             at_list = list(at)
             assert all(isinstance(at, datetime) for at in at_list)
 
-        self._trigger_list(at_list)
+        if coalesce:
+            factor = coalesce * 60
+            at_list = [
+                datetime.fromtimestamp(
+                    math.ceil(dt.timestamp() / factor) * factor,
+                )
+                for dt in at_list
+            ]
+        return self._trigger_list(at_list)
 
-    @api.model
-    def _trigger_list(self, at_list):
+    def _trigger_list(self, at_list: list[datetime]):
         """
         Implementation of :meth:`~._trigger`.
 
-        :param list[datetime.datetime] at_list:
-            Execute the cron later, at precise moments in time.
+        :param at_list: Execute the cron later, at precise moments in time.
+        :return: the created triggers records
         """
         self.ensure_one()
         now = fields.Datetime.now()
@@ -509,41 +802,165 @@ class ir_cron(models.Model):
             at_list = [at for at in at_list if at > now]
 
         if not at_list:
-            return
+            return self.env['ir.cron.trigger']
 
-        self.env['ir.cron.trigger'].sudo().create([
+        triggers = self.env['ir.cron.trigger'].sudo().create([
             {'cron_id': self.id, 'call_at': at}
             for at in at_list
         ])
         if _logger.isEnabledFor(logging.DEBUG):
             ats = ', '.join(map(str, at_list))
-            _logger.debug("will execute '%s' at %s", self.sudo().name, ats)
+            _logger.debug('Job %r (%s) will execute at %s', self.sudo().name, self.id, ats)
 
         if min(at_list) <= now or os.getenv('ODOO_NOTIFY_CRON_CHANGES'):
-            self._cr.postcommit.add(self._notifydb)
+            self.env.cr.postcommit.add(self._notifydb)
+        return triggers
 
+    @api.model
     def _notifydb(self):
         """ Wake up the cron workers
         The ODOO_NOTIFY_CRON_CHANGES environment variable allows to force the notifydb on both
-        ir_cron modification and on trigger creation (regardless of call_at)
+        IrCron modification and on trigger creation (regardless of call_at)
         """
-        with odoo.sql_db.db_connect('postgres').cursor() as cr:
-            if ODOO_NOTIFY_FUNCTION:
-                query = sql.SQL("SELECT {}('cron_trigger', %s)").format(sql.Identifier(ODOO_NOTIFY_FUNCTION))
-            else:
-                query = "NOTIFY cron_trigger, %s"
-            cr.execute(query, [self.env.cr.dbname])
+        with sql_db.db_connect(config['db_system']).cursor() as cr:
+            cr.execute(SQL("SELECT %s('cron_trigger', %s)", SQL.identifier(ODOO_NOTIFY_FUNCTION), self.env.cr.dbname))
         _logger.debug("cron workers notified")
 
+    def _add_progress(self, *, timed_out_counter=None):
+        """
+        Create a progress record for the given cron and add it to its
+        context.
 
-class ir_cron_trigger(models.Model):
+        :param int timed_out_counter: the number of times the cron has
+            consecutively timed out
+        :return: a pair ``(cron, progress)``, where the progress has
+            been injected inside the cron's context
+        """
+        progress = self.env['ir.cron.progress'].sudo().create([{
+            'cron_id': self.id,
+            'remaining': 0,
+            'done': 0,
+            # we use timed_out_counter + 1 so that if the current execution
+            # times out, the counter already takes it into account
+            'timed_out_counter': 0 if timed_out_counter is None else timed_out_counter + 1,
+        }])
+        return self.with_context(ir_cron_progress_id=progress.id), progress
+
+    @deprecated("Since 19.0, use _commit_progress")
+    def _notify_progress(self, *, done: int, remaining: int, deactivate: bool = False):
+        """
+        Log the progress of the cron job.
+        Use ``_commit_progress()`` instead.
+
+        :param int done: the number of tasks already processed
+        :param int remaining: the number of tasks left to process
+        :param bool deactivate: whether the cron will be deactivated
+        """
+        if not (progress_id := self.env.context.get('ir_cron_progress_id')):
+            return
+        if done < 0 or remaining < 0:
+            raise ValueError("`done` and `remaining` must be positive integers.")
+        progress = self.env['ir.cron.progress'].sudo().browse(progress_id)
+        assert progress.cron_id.id == self.env.context.get('cron_id'), "Progress on the wrong cron_id"
+        progress.write({
+            'remaining': remaining,
+            'done': done,
+            'deactivate': deactivate,
+        })
+
+    @api.model
+    def _commit_progress(
+        self,
+        processed: int = 0,
+        *,
+        remaining: int | None = None,
+        deactivate: bool = False,
+    ) -> float:
+        """
+        Commit and log progress for the batch from a cron function.
+
+        The number of items processed is added to the current done count.
+        If you don't specify a remaining count, the number of items processed
+        is subtracted from the existing remaining count.
+
+        If called from outside the cron job, the progress function call will
+        just commit.
+
+        :param processed: number of processed items in this step
+        :param remaining: set the remaining count to the given count
+        :param deactivate: deactivate the cron after running it
+        :return: remaining time (seconds) for the cron run
+        """
+        # Typical use case:
+        # https://www.odoo.com/documentation/latest/developer/reference/backend/actions.html#writing-cron-functions
+        ctx = self.env.context
+        progress = self.env['ir.cron.progress'].sudo().browse(ctx.get('ir_cron_progress_id'))
+        if not progress:
+            # not called during a cron, just commit
+            self.env.cr.commit()
+            return float('inf')
+        assert processed >= 0, 'processed must be positive'
+        assert (remaining or 0) >= 0, "remaining must be positive"
+        assert progress.cron_id.id == ctx.get('cron_id'), "Progress on the wrong cron_id"
+        if remaining is None:
+            remaining = max(progress.remaining - processed, 0)
+        done = progress.done + processed
+        vals = {
+            'remaining': remaining,
+            'done': done,
+        }
+        if deactivate:
+            vals['deactivate'] = True
+        progress.write(vals)
+        self.env.cr.commit()
+        return max(ctx.get('cron_end_time', float('inf')) - time.monotonic(), 0)
+
+    @api.model
+    def _rollback_progress(self) -> None:
+        """The rollback with the same logic as the commit for cron jobs."""
+        self.env.cr.rollback()
+
+    def action_open_parent_action(self):
+        return self.ir_actions_server_id.action_open_parent_action()
+
+    def action_open_scheduled_action(self):
+        return self.ir_actions_server_id.action_open_scheduled_action()
+
+
+class IrCronTrigger(models.Model):
     _name = 'ir.cron.trigger'
-    _description = 'Triggered actions'
+    _description = 'Triggered Action'
+    _rec_name = 'cron_id'
     _allow_sudo_commands = False
 
-    cron_id = fields.Many2one("ir.cron", index=True)
-    call_at = fields.Datetime()
+    cron_id = fields.Many2one("ir.cron", index=True, required=True, ondelete="cascade")
+    call_at = fields.Datetime(index=True, required=True)
 
     @api.autovacuum
     def _gc_cron_triggers(self):
-        self.search([('call_at', '<', datetime.now() + relativedelta(weeks=-1))]).unlink()
+        # active cron jobs are cleared by `_clear_schedule` when the job starts
+        domain = [
+            ('call_at', '<', datetime.now() + relativedelta(weeks=-1)),
+            ('cron_id.active', '=', False),
+        ]
+        records = self.search(domain, limit=GC_UNLINK_LIMIT)
+        records.unlink()
+        return len(records), len(records) == GC_UNLINK_LIMIT  # done, remaining
+
+
+class IrCronProgress(models.Model):
+    _name = 'ir.cron.progress'
+    _description = 'Progress of Scheduled Action'
+    _rec_name = 'cron_id'
+
+    cron_id = fields.Many2one("ir.cron", required=True, index=True, ondelete='cascade')
+    remaining = fields.Integer(default=0)
+    done = fields.Integer(default=0)
+    deactivate = fields.Boolean()
+    timed_out_counter = fields.Integer(default=0)
+
+    @api.autovacuum
+    def _gc_cron_progress(self):
+        records = self.search([('create_date', '<', datetime.now() - relativedelta(weeks=1))], limit=GC_UNLINK_LIMIT)
+        records.unlink()
+        return len(records), len(records) == GC_UNLINK_LIMIT  # done, remaining

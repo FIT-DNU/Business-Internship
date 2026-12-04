@@ -1,40 +1,63 @@
-# -*- coding: utf-8 -*-
-from lxml import etree
-
-from odoo import models, fields, api, Command, _
+from itertools import zip_longest
+from odoo import models, fields, api, _, Command
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import SQL
 
 
 class AccountPayment(models.Model):
-    _name = "account.payment"
-    _inherits = {'account.move': 'move_id'}
-    _inherit = ['mail.thread', 'mail.activity.mixin']
-    _description = "Payments"
+    _name = 'account.payment'
+    _inherit = ['mail.thread.main.attachment', 'mail.activity.mixin']
+    _description = "Payment"
+    _explanation = "Represents incoming (customer) or outgoing (vendor) payments. It handles the actual transfer of money and is used to reconcile open invoices or bills."
     _order = "date desc, name desc"
     _check_company_auto = True
 
-    def _get_default_journal(self):
-        r''' Retrieve the default journal for the account.payment.
-        /!\ This method will not override the method in 'account.move' because the ORM
-        doesn't allow overriding methods using _inherits. Then, this method will be called
-        manually in 'create' and 'new'.
-        :return: An account.journal record.
-        '''
-        return self.env['account.move']._search_default_journal(('bank', 'cash'))
-
     # == Business fields ==
+    name = fields.Char(string="Number", compute='_compute_name', store=True)
+    date = fields.Date(default=fields.Date.context_today, required=True, tracking=True)
     move_id = fields.Many2one(
         comodel_name='account.move',
-        string='Journal Entry', required=True, readonly=True, ondelete='cascade',
+        string='Journal Entry',
+        index=True,
+        copy=False,
         check_company=True)
-
+    journal_id = fields.Many2one(
+        comodel_name='account.journal',
+        compute='_compute_journal_id', store=True, readonly=False, precompute=True,
+        check_company=True,
+        index=False,  # covered by account_payment_journal_id_company_id_idx
+        required=True,
+    )
+    company_id = fields.Many2one(
+        comodel_name='res.company',
+        compute='_compute_company_id', store=True, readonly=False, precompute=True,
+        index=True,
+        required=True
+    )
+    state = fields.Selection(
+        selection=[
+            ('draft', "Draft"),
+            ('paid', "Paid"),
+            ('reconciled', "Reconciled"),
+            ('canceled', "Canceled"),
+            ('rejected', "Rejected"),
+        ],
+        required=True,
+        default='draft',
+        compute='_compute_state', store=True, readonly=False,
+        tracking=True,
+        copy=False,
+    )
     is_reconciled = fields.Boolean(string="Is Reconciled", store=True,
-        compute='_compute_reconciliation_status',
-        help="Technical field indicating if the payment is already reconciled.")
+        compute='_compute_reconciliation_status')
     is_matched = fields.Boolean(string="Is Matched With a Bank Statement", store=True,
-        compute='_compute_reconciliation_status',
-        help="Technical field indicating if the payment has been matched with a statement line.")
+        compute='_compute_reconciliation_status')
+    is_sent = fields.Boolean(string="Is Sent", readonly=True, copy=False)
     available_partner_bank_ids = fields.Many2many(
+        comodel_name='res.partner.bank',
+        compute='_compute_available_partner_bank_ids',
+    )
+    available_return_partner_bank_ids = fields.Many2many(
         comodel_name='res.partner.bank',
         compute='_compute_available_partner_bank_ids',
     )
@@ -42,17 +65,32 @@ class AccountPayment(models.Model):
         readonly=False, store=True, tracking=True,
         compute='_compute_partner_bank_id',
         domain="[('id', 'in', available_partner_bank_ids)]",
-        check_company=True)
-    is_internal_transfer = fields.Boolean(string="Internal Transfer",
+        check_company=True,
+        ondelete='restrict',
+    )
+    return_partner_bank_id = fields.Many2one(
+        comodel_name='res.partner.bank',
+        string="Returns Bank Account",
+        compute='_compute_return_partner_bank_id',
         readonly=False, store=True,
-        tracking=True,
-        compute="_compute_is_internal_transfer")
-    qr_code = fields.Char(string="QR Code",
-        compute="_compute_qr_code",
-        help="QR-code report URL to use to generate the QR-code to scan with a banking app to perform this payment.")
+        domain="[('id', 'in', available_return_partner_bank_ids)]",
+        check_company=True,
+        ondelete='restrict',
+    )
+    qr_code = fields.Html(string="QR Code URL",
+        compute="_compute_qr_code")
     paired_internal_transfer_payment_id = fields.Many2one('account.payment',
+        index='btree_not_null',
         help="When an internal transfer is posted, a paired payment is created. "
-        "They are cross referenced trough this field", copy=False)
+        "They are cross referenced through this field", copy=False)
+
+    transaction_uuid = fields.Char(
+        string='Transaction ID',
+        compute='_compute_transaction_uuid',
+        store=True,
+        index=True,
+        help='Unique transaction identifier assigned by the initiating party',
+    )
 
     # == Payment methods fields ==
     payment_method_line_id = fields.Many2one('account.payment.method.line', string='Payment Method',
@@ -60,24 +98,26 @@ class AccountPayment(models.Model):
         compute='_compute_payment_method_line_id',
         domain="[('id', 'in', available_payment_method_line_ids)]",
         help="Manual: Pay or Get paid by any method outside of Odoo.\n"
-        "Payment Acquirers: Each payment acquirer has its own Payment Method. Request a transaction on/to a card thanks to a payment token saved by the partner when buying or subscribing online.\n"
+        "Payment Providers: Each payment provider has its own Payment Method. Request a transaction on/to a card thanks to a payment token saved by the partner when buying or subscribing online.\n"
         "Check: Pay bills by check and print it from Odoo.\n"
         "Batch Deposit: Collect several customer checks at once generating and submitting a batch deposit to your bank. Module account_batch_payment is necessary.\n"
-        "SEPA Credit Transfer: Pay in the SEPA zone by submitting a SEPA Credit Transfer file to your bank. Module account_sepa is necessary.\n"
-        "SEPA Direct Debit: Get paid in the SEPA zone thanks to a mandate your partner will have granted to you. Module account_sepa is necessary.\n")
+        "SEPA Credit Transfer: Pay in the SEPA zone by submitting a SEPA Credit Transfer file to your bank. Module account_iso20022 is necessary.\n"
+        "SEPA Direct Debit: Get paid in the SEPA zone thanks to a mandate your partner will have granted to you. Module account_iso20022 is necessary.\n"
+        "U.S. ISO20022: Pay in the US by submitting an ISO20022 file to your bank. Module account_iso20022 is necessary.\n")
     available_payment_method_line_ids = fields.Many2many('account.payment.method.line',
         compute='_compute_payment_method_line_fields')
-    hide_payment_method_line = fields.Boolean(
-        compute='_compute_payment_method_line_fields',
-        help="Technical field used to hide the payment method if the selected journal has only one available which is 'manual'")
     payment_method_id = fields.Many2one(
         related='payment_method_line_id.payment_method_id',
         string="Method",
         tracking=True,
-        store=True
+        store=True,
+        index=True,
+    )
+    available_journal_ids = fields.Many2many(
+        comodel_name='account.journal',
+        compute='_compute_available_journal_ids'
     )
 
-    # == Synchronized fields with the account.move.lines ==
     amount = fields.Monetary(currency_field='currency_id')
     payment_type = fields.Selection([
         ('outbound', 'Send'),
@@ -87,88 +127,125 @@ class AccountPayment(models.Model):
         ('customer', 'Customer'),
         ('supplier', 'Vendor'),
     ], default='customer', tracking=True, required=True)
+    memo = fields.Char(string="Memo", tracking=True, inverse='_inverse_memo')
     payment_reference = fields.Char(string="Payment Reference", copy=False, tracking=True,
         help="Reference of the document used to issue this payment. Eg. check number, file name, etc.")
-    currency_id = fields.Many2one('res.currency', string='Currency', store=True, readonly=False,
-        compute='_compute_currency_id',
+    currency_id = fields.Many2one(
+        comodel_name='res.currency',
+        string='Currency',
+        compute='_compute_currency_id', store=True, readonly=False, precompute=True,
         help="The payment's currency.")
+    company_currency_id = fields.Many2one(string="Company Currency", related='company_id.currency_id')
     partner_id = fields.Many2one(
         comodel_name='res.partner',
         string="Customer/Vendor",
-        store=True, readonly=False, ondelete='restrict',
-        compute='_compute_partner_id',
-        domain="['|', ('parent_id','=', False), ('is_company','=', True)]",
+        ondelete='restrict',
         tracking=True,
         check_company=True)
+    commercial_partner_id = fields.Many2one(
+        comodel_name='res.partner',
+        string='Commercial Entity',
+        compute='_compute_commercial_partner_id',
+        store=True,
+        readonly=True,
+        index=True,
+        ondelete='restrict',
+        check_company=True,
+    )
     outstanding_account_id = fields.Many2one(
         comodel_name='account.account',
         string="Outstanding Account",
         store=True,
+        index='btree_not_null',
         compute='_compute_outstanding_account_id',
         check_company=True)
+    outstanding_account_type = fields.Selection(
+        related='outstanding_account_id.account_type')
     destination_account_id = fields.Many2one(
         comodel_name='account.account',
         string='Destination Account',
         store=True, readonly=False,
         compute='_compute_destination_account_id',
-        domain="[('user_type_id.type', 'in', ('receivable', 'payable')), ('company_id', '=', company_id)]",
+        domain="[('account_type', 'in', ('asset_receivable', 'liability_payable'))]",
+        index='btree_not_null',
         check_company=True)
-    destination_journal_id = fields.Many2one(
-        comodel_name='account.journal',
-        string='Destination Journal',
-        domain="[('type', 'in', ('bank','cash')), ('company_id', '=', company_id), ('id', '!=', journal_id)]",
-        check_company=True,
-    )
 
     # == Stat buttons ==
+    invoice_ids = fields.Many2many(  # contains the invoice even if they don't have a journal entry and are not reconciled
+        string="Invoices",
+        comodel_name='account.move',
+        relation='account_move__account_payment',
+        column1='payment_id',
+        column2='invoice_id',
+        copy=False,
+    )
     reconciled_invoice_ids = fields.Many2many('account.move', string="Reconciled Invoices",
         compute='_compute_stat_buttons_from_reconciliation',
+        search='_search_reconciled_invoice_ids',
         help="Invoices whose journal items have been reconciled with these payments.")
     reconciled_invoices_count = fields.Integer(string="# Reconciled Invoices",
         compute="_compute_stat_buttons_from_reconciliation")
+
+    # used to determine label 'invoice' or 'credit note' in view
     reconciled_invoices_type = fields.Selection(
         [('credit_note', 'Credit Note'), ('invoice', 'Invoice')],
-        compute='_compute_stat_buttons_from_reconciliation',
-        help="Technical field used to determine label 'invoice' or 'credit note' in view")
+        compute='_compute_stat_buttons_from_reconciliation')
     reconciled_bill_ids = fields.Many2many('account.move', string="Reconciled Bills",
         compute='_compute_stat_buttons_from_reconciliation',
+        search='_search_reconciled_invoice_ids',
         help="Invoices whose journal items have been reconciled with these payments.")
     reconciled_bills_count = fields.Integer(string="# Reconciled Bills",
         compute="_compute_stat_buttons_from_reconciliation")
-    reconciled_statement_ids = fields.Many2many('account.bank.statement', string="Reconciled Statements",
+    reconciled_statement_line_ids = fields.Many2many(
+        comodel_name='account.bank.statement.line',
+        string="Reconciled Bank Transactions",
         compute='_compute_stat_buttons_from_reconciliation',
-        help="Statements matched to this payment")
-    reconciled_statements_count = fields.Integer(string="# Reconciled Statements",
-        compute="_compute_stat_buttons_from_reconciliation")
+        help="Bank transactions matched to this payment",
+    )
+    reconciled_statement_lines_count = fields.Integer(
+        string="# Reconciled Bank Transactions",
+        compute="_compute_stat_buttons_from_reconciliation",
+    )
 
     # == Display purpose fields ==
     payment_method_code = fields.Char(
-        related='payment_method_line_id.code',
-        help="Technical field used to adapt the interface to the payment type selected.")
+        related='payment_method_line_id.code')
+    payment_receipt_title = fields.Char(
+        compute='_compute_payment_receipt_title'
+    )
+
+    need_cancel_request = fields.Boolean(related='move_id.need_cancel_request')
+    # used to know whether the field `partner_bank_id` needs to be displayed or not in the payments form views
     show_partner_bank_account = fields.Boolean(
-        compute='_compute_show_require_partner_bank',
-        help="Technical field used to know whether the field `partner_bank_id` needs to be displayed or not in the payments form views")
+        compute='_compute_show_require_partner_bank')
+    # used to know whether the field `partner_bank_id` needs to be required or not in the payments form views
     require_partner_bank_account = fields.Boolean(
-        compute='_compute_show_require_partner_bank',
-        help="Technical field used to know whether the field `partner_bank_id` needs to be required or not in the payments form views")
+        compute='_compute_show_require_partner_bank')
     country_code = fields.Char(related='company_id.account_fiscal_country_id.code')
     amount_signed = fields.Monetary(
         currency_field='currency_id', compute='_compute_amount_signed', tracking=True,
         help='Negative value of amount field if payment_type is outbound')
     amount_company_currency_signed = fields.Monetary(
-        currency_field='company_currency_id', compute='_compute_amount_company_currency_signed')
+        currency_field='company_currency_id', compute='_compute_amount_company_currency_signed', store=True)
+    # used to get and display duplicate move warning if partner, amount and date match existing payments
+    duplicate_payment_ids = fields.Many2many(comodel_name='account.payment', compute='_compute_duplicate_payment_ids')
+    alerts = fields.Json(compute='_compute_alerts')
+    attachment_ids = fields.One2many('ir.attachment', 'res_id', string='Attachments')
 
-    _sql_constraints = [
-        (
-            'check_amount_not_negative',
-            'CHECK(amount >= 0.0)',
-            "The payment amount cannot be negative.",
-        ),
-    ]
+    _check_amount_not_negative = models.Constraint(
+        'CHECK(amount >= 0.0)',
+        'The payment amount cannot be negative.',
+    )
+    _journal_id_company_id_idx = models.Index("(journal_id, company_id)")
+    _unmatched_idx = models.Index("(journal_id, company_id) WHERE is_matched IS NOT TRUE")
 
     # -------------------------------------------------------------------------
     # HELPERS
     # -------------------------------------------------------------------------
+
+    @api.model
+    def _get_valid_payment_account_types(self):
+        return ['asset_receivable', 'liability_payable']
 
     def _seek_for_lines(self):
         ''' Helper used to dispatch the journal items between:
@@ -179,156 +256,268 @@ class AccountPayment(models.Model):
         '''
         self.ensure_one()
 
-        # liquidity_lines, counterpart_lines, writeoff_lines
-        lines = [self.env['account.move.line'] for _dummy in range(3)]
+        valid_account_types = set(self._get_valid_payment_account_types())
+        valid_liquidity_accounts = set(self._get_valid_liquidity_accounts())
 
-        for line in self.move_id.line_ids:
-            if line.account_id in self._get_valid_liquidity_accounts():
-                lines[0] += line  # liquidity_lines
-            elif line.account_id.internal_type in ('receivable', 'payable') or line.account_id == line.company_id.transfer_account_id:
-                lines[1] += line  # counterpart_lines
-            else:
-                lines[2] += line  # writeoff_lines
+        def categorize(line):
+            if line.account_id in valid_liquidity_accounts:
+                return 'liquidity'
+            if line.account_id.account_type in valid_account_types or line.account_id == line.company_id.transfer_account_id:
+                return 'counterpart'
+            return 'writeoff'
+        groups = self.move_id.line_ids.grouped(categorize)
+        liquidity, counterpart, writeoff = (groups.get(key, self.env['account.move.line']) for key in ('liquidity', 'counterpart', 'writeoff'))
 
         # In some case, there is no liquidity or counterpart line (after changing an outstanding account on the journal for example)
         # In that case, and if there is one writeoff line, we take this line and set it as liquidity/counterpart line
-        if len(lines[2]) == 1:
-            for i in (0, 1):
-                if not lines[i]:
-                    lines[i] = lines[2]
-                    lines[2] -= lines[2]
-
-        return lines
+        if len(writeoff) == 1:
+            if not liquidity:
+                liquidity, writeoff = writeoff, liquidity
+            elif not counterpart:
+                counterpart, writeoff = writeoff, counterpart
+        return liquidity, counterpart, writeoff
 
     def _get_valid_liquidity_accounts(self):
+        self.ensure_one()
         return (
             self.journal_id.default_account_id |
             self.payment_method_line_id.payment_account_id |
-            self.journal_id.company_id.account_journal_payment_debit_account_id |
-            self.journal_id.company_id.account_journal_payment_credit_account_id |
             self.journal_id.inbound_payment_method_line_ids.payment_account_id |
-            self.journal_id.outbound_payment_method_line_ids.payment_account_id
+            self.journal_id.outbound_payment_method_line_ids.payment_account_id |
+            self.outstanding_account_id
         )
 
-    def _prepare_payment_display_name(self):
-        '''
-        Hook method for inherit
-        When you want to set a new name for payment, you can extend this method
-        '''
-        return {
-            'outbound-customer': _("Customer Reimbursement"),
-            'inbound-customer': _("Customer Payment"),
-            'outbound-supplier': _("Vendor Payment"),
-            'inbound-supplier': _("Vendor Reimbursement"),
-        }
+    def _valid_payment_states(self):
+        """ This method is used to know in which edition we are: Community or Enterprise
+            and fetch the payment states accordingly.
+        """
+        return ['paid', 'reconciled'] if self.env['account.move']._get_invoice_in_payment_state() == 'paid' else ['paid']
 
-    def _prepare_move_line_default_vals(self, write_off_line_vals=None):
-        ''' Prepare the dictionary to create the default account.move.lines for the current payment.
-        :param write_off_line_vals: Optional dictionary to create a write-off account.move.line easily containing:
-            * amount:       The amount to be added to the counterpart amount.
-            * name:         The label to set on the line.
-            * account_id:   The account on which create the write-off.
-        :return: A list of python dictionary to be passed to the account.move.line's 'create' method.
-        '''
+    def _get_aml_default_display_name_list(self):
+        """ Hook allowing custom values when constructing the default label to set on the journal items.
+
+        :return: A list of terms to concatenate all together. E.g.
+            [
+                ('label', "Greg's Card"),
+                ('sep', ": "),
+                ('memo', "New Computer"),
+            ]
+        """
         self.ensure_one()
-        write_off_line_vals = write_off_line_vals or {}
+        label = self.payment_method_line_id.name if self.payment_method_line_id else _("No Payment Method")
+
+        if self.memo:
+            return [
+                ('label', label),
+                ('sep', ": "),
+                ('memo', self.memo),
+            ]
+        return [
+            ('label', label),
+        ]
+
+    def _prepare_move_withholding_lines(self, default_values):
+        self.ensure_one()
+        return []
+
+    def _prepare_move_liquidity_lines(self, default_values):
+        self.ensure_one()
 
         if not self.outstanding_account_id:
             raise UserError(_(
-                "You can't create a new payment without an outstanding payments/receipts account set either on the company or the %s payment method in the %s journal.",
-                self.payment_method_line_id.name, self.journal_id.display_name))
+                "You can't create a new payment without an outstanding payments/receipts account set either on the company or the %(payment_method)s payment method in the %(journal)s journal.",
+                payment_method=self.payment_method_line_id.name, journal=self.journal_id.display_name))
 
-        # Compute amounts.
-        write_off_amount_currency = write_off_line_vals.get('amount', 0.0)
+        return [{
+            'name': default_values['name'],
+            'date_maturity': self.date,
+            'partner_id': self.commercial_partner_id.id,
+            'account_id': self.outstanding_account_id.id,
+            'currency_id': self.currency_id.id,
+            'balance': default_values['balance'],
+            'amount_currency': default_values['amount_currency'],
+        }]
 
+    def _prepare_move_counterpart_lines(self, default_values):
+        self.ensure_one()
+        return [{
+            'name': default_values['name'],
+            'date_maturity': self.date,
+            'partner_id': self.commercial_partner_id.id,
+            'account_id': self.destination_account_id.id,
+            'currency_id': self.currency_id.id,
+            'balance': default_values['balance'],
+            'amount_currency': default_values['amount_currency'],
+        }]
+
+    def _prepare_move_lines_per_type(self, write_off_line_vals=None, force_balance=None):
+        ''' Prepare the dictionary containing default vals for account.move.lines for the current payment.
+        returns a dictionary of list of python dictionary containing liquidity, counterpart and writeoff lines.
+            E.g.
+            {
+                'liquidity_lines': [...],
+                'counterpart_lines': [...],
+                'writeoff_lines': [...],
+            }
+        '''
+        self.ensure_one()
+
+        # Compute a default label to set on the journal items.
+        line_name = ''.join(x[1] for x in self._get_aml_default_display_name_list() if x[1])
+
+        # Prepare write-off lines.
+        write_off_lines = write_off_line_vals or []
+        write_off_amount_currency = sum(x['amount_currency'] for x in write_off_lines)
+        write_off_balance = sum(x['balance'] for x in write_off_lines)
+
+        # Prepare withholding lines.
+        withholding_lines = self._prepare_move_withholding_lines({})
+        withholding_amount_currency = sum(x['amount_currency'] for x in withholding_lines)
+        withholding_balance = sum(x['balance'] for x in withholding_lines)
+
+        # We don't support to combine 'write_off_lines' and 'withholding_lines' together because the withholding lines are already
+        # passed as parameter as write-off lines in '_synchronize_to_moves'.
+        if withholding_lines and write_off_lines:
+            write_off_lines = []
+            write_off_amount_currency = 0.0
+            write_off_balance = 0.0
+
+        # Prepare liquidity lines.
         if self.payment_type == 'inbound':
             # Receive money.
             liquidity_amount_currency = self.amount
         elif self.payment_type == 'outbound':
             # Send money.
             liquidity_amount_currency = -self.amount
-            write_off_amount_currency *= -1
         else:
-            liquidity_amount_currency = write_off_amount_currency = 0.0
+            liquidity_amount_currency = 0.0
 
-        write_off_balance = self.currency_id._convert(
-            write_off_amount_currency,
-            self.company_id.currency_id,
-            self.company_id,
-            self.date,
-        )
-        liquidity_balance = self.currency_id._convert(
-            liquidity_amount_currency,
-            self.company_id.currency_id,
-            self.company_id,
-            self.date,
-        )
-        counterpart_amount_currency = -liquidity_amount_currency - write_off_amount_currency
-        counterpart_balance = -liquidity_balance - write_off_balance
-        currency_id = self.currency_id.id
-
-        if self.is_internal_transfer:
-            if self.payment_type == 'inbound':
-                liquidity_line_name = _('Transfer to %s', self.journal_id.name)
-            else: # payment.payment_type == 'outbound':
-                liquidity_line_name = _('Transfer from %s', self.journal_id.name)
+        if not write_off_line_vals and force_balance is not None:
+            sign = 1 if liquidity_amount_currency > 0 else -1
+            liquidity_balance = sign * abs(force_balance)
         else:
-            liquidity_line_name = self.payment_reference
+            liquidity_balance = self.currency_id._convert(
+                liquidity_amount_currency,
+                self.company_id.currency_id,
+                self.company_id,
+                self.date,
+            )
+        liquidity_amount_currency -= withholding_amount_currency
+        liquidity_balance -= withholding_balance
 
-        # Compute a default label to set on the journal items.
+        liquidity_lines = self._prepare_move_liquidity_lines({
+            'name': line_name,
+            'balance': liquidity_balance,
+            'amount_currency': liquidity_amount_currency,
+        })
 
-        payment_display_name = self._prepare_payment_display_name()
+        # Prepare counterpart lines.
+        counterpart_amount_currency = -liquidity_amount_currency - write_off_amount_currency - withholding_amount_currency
+        counterpart_balance = -liquidity_balance - write_off_balance - withholding_balance
+        counterpart_lines = self._prepare_move_counterpart_lines({
+            'name': line_name,
+            'balance': counterpart_balance,
+            'amount_currency': counterpart_amount_currency,
+        })
 
-        default_line_name = self.env['account.move.line']._get_default_line_name(
-            _("Internal Transfer") if self.is_internal_transfer else payment_display_name['%s-%s' % (self.payment_type, self.partner_type)],
-            self.amount,
-            self.currency_id,
-            self.date,
-            partner=self.partner_id,
-        )
+        return {
+            'liquidity_lines': liquidity_lines,
+            'counterpart_lines': counterpart_lines,
+            'write_off_lines': write_off_lines,
+            'withholding_lines': withholding_lines,
+        }
 
-        line_vals_list = [
-            # Liquidity line.
-            {
-                'name': liquidity_line_name or default_line_name,
-                'date_maturity': self.date,
-                'amount_currency': liquidity_amount_currency,
-                'currency_id': currency_id,
-                'debit': liquidity_balance if liquidity_balance > 0.0 else 0.0,
-                'credit': -liquidity_balance if liquidity_balance < 0.0 else 0.0,
-                'partner_id': self.partner_id.id,
-                'account_id': self.outstanding_account_id.id,
-            },
-            # Receivable / Payable.
-            {
-                'name': self.payment_reference or default_line_name,
-                'date_maturity': self.date,
-                'amount_currency': counterpart_amount_currency,
-                'currency_id': currency_id,
-                'debit': counterpart_balance if counterpart_balance > 0.0 else 0.0,
-                'credit': -counterpart_balance if counterpart_balance < 0.0 else 0.0,
-                'partner_id': self.partner_id.id,
-                'account_id': self.destination_account_id.id,
-            },
-        ]
-        if not self.currency_id.is_zero(write_off_amount_currency):
-            # Write-off line.
-            line_vals_list.append({
-                'name': write_off_line_vals.get('name') or default_line_name,
-                'amount_currency': write_off_amount_currency,
-                'currency_id': currency_id,
-                'debit': write_off_balance if write_off_balance > 0.0 else 0.0,
-                'credit': -write_off_balance if write_off_balance < 0.0 else 0.0,
-                'partner_id': self.partner_id.id,
-                'account_id': write_off_line_vals.get('account_id'),
-            })
-        return line_vals_list
+    def _prepare_move_line_default_vals(self, write_off_line_vals=None, force_balance=None):
+        ''' Prepare the dictionary to create the default account.move.lines for the current payment.
+        :param write_off_line_vals: Optional list of dictionaries to create a write-off account.move.line easily containing:
+            * amount:       The amount to be added to the counterpart amount.
+            * name:         The label to set on the line.
+            * account_id:   The account on which create the write-off.
+        :param force_balance: Optional balance.
+        :return: A list of python dictionary to be passed to the account.move.line's 'create' method.
+        '''
+        self.ensure_one()
+
+        line_vals_per_type = self._prepare_move_lines_per_type(write_off_line_vals=write_off_line_vals, force_balance=force_balance)
+        line_vals = []
+        for sub_line_vals in line_vals_per_type.values():
+            line_vals += sub_line_vals
+        return line_vals
 
     # -------------------------------------------------------------------------
     # COMPUTE METHODS
     # -------------------------------------------------------------------------
 
-    @api.depends('move_id.line_ids.amount_residual', 'move_id.line_ids.amount_residual_currency', 'move_id.line_ids.account_id')
+    @api.depends('move_id.name', 'state')
+    def _compute_name(self):
+        for payment in self:
+            if payment.id and (not payment.name or payment.move_id and payment.name != payment.move_id.name) and payment.state in ('paid', 'reconciled'):
+                payment.name = (
+                    payment.move_id.name
+                    or self.env['ir.sequence'].with_company(payment.company_id).next_by_code(
+                        'account.payment',
+                        sequence_date=payment.date,
+                    )
+                )
+
+    @api.depends('partner_id')
+    def _compute_commercial_partner_id(self):
+        for payment in self:
+            payment.commercial_partner_id = payment.partner_id.commercial_partner_id
+
+    @api.depends('company_id', 'partner_id')
+    def _compute_journal_id(self):
+        for payment in self:
+            # default customer payment method logic
+            partner = payment.commercial_partner_id
+            payment_type = payment.payment_type if payment.payment_type in ('inbound', 'outbound') else None
+            if not bool(payment._origin) and (partner or payment_type):
+                field_name = f'property_{payment_type}_payment_method_line_id'
+                default_payment_method_line = partner.with_company(payment.company_id)[field_name]
+                journal = default_payment_method_line.journal_id
+                if journal:
+                    payment.journal_id = journal
+                    continue
+
+            company = payment.company_id or self.env.company
+            if not payment.journal_id or company != payment.journal_id.company_id:
+                payment.journal_id = self.env['account.journal'].search([
+                    *self.env['account.journal']._check_company_domain(company),
+                    ('type', 'in', ['bank', 'cash', 'credit']),
+                ], limit=1)
+
+    @api.depends('journal_id')
+    def _compute_company_id(self):
+        for payment in self:
+            if payment.journal_id.company_id not in payment.company_id.parent_ids:
+                payment.company_id = (payment.journal_id.company_id or self.env.company)._accessible_branches()[:1]
+
+    @api.depends('reconciled_invoice_ids.payment_state', 'reconciled_bill_ids.payment_state', 'move_id.line_ids.amount_residual')
+    def _compute_state(self):
+        paid_payments_to_recompute = self.env['account.payment']
+        for payment in self:
+            if not payment.state:
+                payment.state = 'draft'
+            # paid --> reconciled
+            if (move := payment.move_id) and payment.state in ('paid', 'reconciled'):
+                liquidity, _counterpart, _writeoff = payment._seek_for_lines()
+                payment.state = (
+                    'reconciled'
+                    if move.company_currency_id.is_zero(sum(liquidity.mapped('amount_residual'))) else
+                    'paid'
+                )
+            all_invoices_paid = payment.reconciled_invoice_ids and all(inv.payment_state == 'paid' for inv in payment.reconciled_invoice_ids)
+            all_bills_paid = payment.reconciled_bill_ids and all(bill.payment_state == 'paid' for bill in payment.reconciled_bill_ids)
+            if (
+                payment.state == 'paid'
+                and payment.outstanding_account_type != 'asset_cash'
+                and (all_invoices_paid or all_bills_paid)
+            ):
+                payment.state = 'reconciled'
+                paid_payments_to_recompute |= payment
+        self.env.add_to_compute(self._fields['is_matched'], paid_payments_to_recompute)
+
+    @api.depends('move_id.line_ids.amount_residual', 'move_id.line_ids.amount_residual_currency', 'move_id.line_ids.account_id', 'state')
     def _compute_reconciliation_status(self):
         ''' Compute the field indicating if the payments are already reconciled with something.
         This field is used for display purpose (e.g. display the 'reconcile' button redirecting to the reconciliation
@@ -337,7 +526,10 @@ class AccountPayment(models.Model):
         for pay in self:
             liquidity_lines, counterpart_lines, writeoff_lines = pay._seek_for_lines()
 
-            if not pay.currency_id or not pay.id:
+            if not pay.outstanding_account_id:
+                pay.is_reconciled = False
+                pay.is_matched = pay.state == 'reconciled'
+            elif not pay.currency_id or not pay.id or not pay.move_id:
                 pay.is_reconciled = False
                 pay.is_matched = False
             elif pay.currency_id.is_zero(pay.amount):
@@ -355,6 +547,10 @@ class AccountPayment(models.Model):
                 reconcile_lines = (counterpart_lines + writeoff_lines).filtered(lambda line: line.account_id.reconcile)
                 pay.is_reconciled = pay.currency_id.is_zero(sum(reconcile_lines.mapped(residual_field)))
 
+    def _compute_transaction_uuid(self):
+        # TO BE OVERRIDDEN
+        pass
+
     @api.model
     def _get_method_codes_using_bank_account(self):
         return ['manual']
@@ -363,19 +559,39 @@ class AccountPayment(models.Model):
     def _get_method_codes_needing_bank_account(self):
         return []
 
+    def action_open_business_doc(self):
+        return {
+            'name': _("Payment"),
+            'type': 'ir.actions.act_window',
+            'views': [(False, 'form')],
+            'res_model': 'account.payment',
+            'res_id': self.id,
+        }
+
     @api.depends('payment_method_code')
     def _compute_show_require_partner_bank(self):
         """ Computes if the destination bank account must be displayed in the payment form view. By default, it
         won't be displayed but some modules might change that, depending on the payment type."""
         for payment in self:
-            payment.show_partner_bank_account = payment.payment_method_code in self._get_method_codes_using_bank_account()
+            if payment.journal_id.type == 'cash':
+                payment.show_partner_bank_account = False
+            else:
+                payment.show_partner_bank_account = payment.payment_method_code in self._get_method_codes_using_bank_account()
             payment.require_partner_bank_account = payment.state == 'draft' and payment.payment_method_code in self._get_method_codes_needing_bank_account()
 
-    @api.depends('amount_total_signed', 'payment_type')
+    @api.depends('move_id.amount_total_signed', 'amount', 'payment_type', 'currency_id', 'date', 'company_id', 'company_currency_id')
     def _compute_amount_company_currency_signed(self):
         for payment in self:
-            liquidity_lines = payment._seek_for_lines()[0]
-            payment.amount_company_currency_signed = sum(liquidity_lines.mapped('balance'))
+            if payment.move_id:
+                liquidity_lines = payment._seek_for_lines()[0]
+                payment.amount_company_currency_signed = sum(liquidity_lines.mapped('balance'))
+            else:
+                payment.amount_company_currency_signed = payment.currency_id._convert(
+                    from_amount=payment.amount_signed,
+                    to_currency=payment.company_currency_id,
+                    company=payment.company_id,
+                    date=payment.date,
+                )
 
     @api.depends('amount', 'payment_type')
     def _compute_amount_signed(self):
@@ -385,29 +601,32 @@ class AccountPayment(models.Model):
             else:
                 payment.amount_signed = payment.amount
 
-    @api.depends('partner_id', 'company_id', 'payment_type', 'destination_journal_id', 'is_internal_transfer')
+    @api.depends('partner_id', 'company_id', 'payment_type')
     def _compute_available_partner_bank_ids(self):
         for pay in self:
+            company_banks = pay.journal_id.bank_account_id
+            partner_banks = pay.commercial_partner_id.bank_ids.filtered(lambda x:
+                x.company_id.id in (False, pay.company_id.id)
+            )._origin
             if pay.payment_type == 'inbound':
-                pay.available_partner_bank_ids = pay.journal_id.bank_account_id
-            elif pay.is_internal_transfer:
-                pay.available_partner_bank_ids = pay.destination_journal_id.bank_account_id
+                pay.available_partner_bank_ids = company_banks
+                pay.available_return_partner_bank_ids = partner_banks
             else:
-                pay.available_partner_bank_ids = pay.partner_id.bank_ids\
-                        .filtered(lambda x: x.company_id.id in (False, pay.company_id.id))._origin
+                pay.available_partner_bank_ids = partner_banks
+                pay.available_return_partner_bank_ids = company_banks
 
     @api.depends('available_partner_bank_ids', 'journal_id')
     def _compute_partner_bank_id(self):
         ''' The default partner_bank_id will be the first available on the partner. '''
         for pay in self:
-            pay.partner_bank_id = pay.available_partner_bank_ids[:1]._origin
+            if pay.partner_bank_id not in pay.available_partner_bank_ids:
+                pay.partner_bank_id = pay.available_partner_bank_ids[:1]._origin
 
-    @api.depends('partner_id', 'journal_id', 'destination_journal_id')
-    def _compute_is_internal_transfer(self):
-        for payment in self:
-            payment.is_internal_transfer = payment.partner_id \
-                                           and payment.partner_id == payment.journal_id.company_id.partner_id \
-                                           and payment.destination_journal_id
+    @api.depends('available_return_partner_bank_ids', 'journal_id')
+    def _compute_return_partner_bank_id(self):
+        for pay in self:
+            if pay.return_partner_bank_id not in pay.available_return_partner_bank_ids:
+                pay.return_partner_bank_id = pay.available_return_partner_bank_ids[:1]._origin
 
     @api.depends('available_payment_method_line_ids')
     def _compute_payment_method_line_id(self):
@@ -416,9 +635,13 @@ class AccountPayment(models.Model):
         '''
         for pay in self:
             available_payment_method_lines = pay.available_payment_method_line_ids
-
-            # Select the first available one by default.
-            if pay.payment_method_line_id in available_payment_method_lines:
+            inbound_payment_method = pay.commercial_partner_id.property_inbound_payment_method_line_id
+            outbound_payment_method = pay.commercial_partner_id.property_outbound_payment_method_line_id
+            if pay.payment_type == 'inbound' and inbound_payment_method.id in available_payment_method_lines.ids:
+                pay.payment_method_line_id = inbound_payment_method
+            elif pay.payment_type == 'outbound' and outbound_payment_method.id in available_payment_method_lines.ids:
+                pay.payment_method_line_id = outbound_payment_method
+            elif pay.payment_method_line_id.id in available_payment_method_lines.ids:
                 pay.payment_method_line_id = pay.payment_method_line_id
             elif available_payment_method_lines:
                 pay.payment_method_line_id = available_payment_method_lines[0]._origin
@@ -432,12 +655,23 @@ class AccountPayment(models.Model):
             to_exclude = pay._get_payment_method_codes_to_exclude()
             if to_exclude:
                 pay.available_payment_method_line_ids = pay.available_payment_method_line_ids.filtered(lambda x: x.code not in to_exclude)
-            if pay.payment_method_line_id.id not in pay.available_payment_method_line_ids.ids:
-                # In some cases, we could be linked to a payment method line that has been unlinked from the journal.
-                # In such cases, we want to show it on the payment.
-                pay.hide_payment_method_line = False
+
+    @api.depends('payment_type')
+    def _compute_available_journal_ids(self):
+        """
+        Get all journals having at least one payment method for inbound/outbound depending on the payment_type.
+        """
+        journals = self.env['account.journal'].search([
+            '|',
+            ('company_id', 'parent_of', self.env.company.id),
+            ('company_id', 'child_of', self.env.company.id),
+            ('type', 'in', ('bank', 'cash', 'credit')),
+        ])
+        for pay in self:
+            if pay.payment_type == 'inbound':
+                pay.available_journal_ids = journals.filtered('inbound_payment_method_line_ids')
             else:
-                pay.hide_payment_method_line = len(pay.available_payment_method_line_ids) == 1 and pay.available_payment_method_line_ids.code == 'manual'
+                pay.available_journal_ids = journals.filtered('outbound_payment_method_line_ids')
 
     def _get_payment_method_codes_to_exclude(self):
         # can be overriden to exclude payment methods based on the payment characteristics
@@ -449,67 +683,47 @@ class AccountPayment(models.Model):
         for pay in self:
             pay.currency_id = pay.journal_id.currency_id or pay.journal_id.company_id.currency_id
 
-    @api.depends('is_internal_transfer')
-    def _compute_partner_id(self):
-        for pay in self:
-            if pay.is_internal_transfer:
-                pay.partner_id = pay.journal_id.company_id.partner_id
-            elif pay.partner_id == pay.journal_id.company_id.partner_id:
-                pay.partner_id = False
-            else:
-                pay.partner_id = pay.partner_id
-
-    @api.depends('journal_id', 'payment_type', 'payment_method_line_id')
+    @api.depends('payment_method_line_id')
     def _compute_outstanding_account_id(self):
         for pay in self:
-            if pay.payment_type == 'inbound':
-                pay.outstanding_account_id = (pay.payment_method_line_id.payment_account_id
-                                              or pay.journal_id.company_id.account_journal_payment_debit_account_id)
-            elif pay.payment_type == 'outbound':
-                pay.outstanding_account_id = (pay.payment_method_line_id.payment_account_id
-                                              or pay.journal_id.company_id.account_journal_payment_credit_account_id)
-            else:
-                pay.outstanding_account_id = False
+            pay.outstanding_account_id = pay.payment_method_line_id.payment_account_id
 
-    @api.depends('journal_id', 'partner_id', 'partner_type', 'is_internal_transfer')
+    @api.depends('journal_id', 'partner_id', 'partner_type')
     def _compute_destination_account_id(self):
         self.destination_account_id = False
         for pay in self:
-            if pay.is_internal_transfer:
-                pay.destination_account_id = pay.journal_id.company_id.transfer_account_id
-            elif pay.partner_type == 'customer':
+            if pay.partner_type == 'customer':
                 # Receive money from invoice or send money to refund it.
-                if pay.partner_id:
-                    pay.destination_account_id = pay.partner_id.with_company(pay.company_id).property_account_receivable_id
+                if pay.commercial_partner_id:
+                    pay.destination_account_id = pay.commercial_partner_id.with_company(pay.company_id).property_account_receivable_id
                 else:
-                    pay.destination_account_id = self.env['account.account'].search([
-                        ('company_id', '=', pay.company_id.id),
-                        ('internal_type', '=', 'receivable'),
-                        ('deprecated', '=', False),
+                    pay.destination_account_id = self.env['account.account'].with_company(pay.company_id).search([
+                        *self.env['account.account']._check_company_domain(pay.company_id),
+                        ('account_type', '=', 'asset_receivable'),
                     ], limit=1)
             elif pay.partner_type == 'supplier':
                 # Send money to pay a bill or receive money to refund it.
-                if pay.partner_id:
-                    pay.destination_account_id = pay.partner_id.with_company(pay.company_id).property_account_payable_id
+                if pay.commercial_partner_id:
+                    pay.destination_account_id = pay.commercial_partner_id.with_company(pay.company_id).property_account_payable_id
                 else:
-                    pay.destination_account_id = self.env['account.account'].search([
-                        ('company_id', '=', pay.company_id.id),
-                        ('internal_type', '=', 'payable'),
-                        ('deprecated', '=', False),
+                    pay.destination_account_id = self.env['account.account'].with_company(pay.company_id).search([
+                        *self.env['account.account']._check_company_domain(pay.company_id),
+                        ('account_type', '=', 'liability_payable'),
                     ], limit=1)
 
-    @api.depends('partner_bank_id', 'amount', 'ref', 'currency_id', 'journal_id', 'move_id.state',
+    @api.depends('partner_bank_id', 'amount', 'memo', 'currency_id', 'journal_id', 'move_id.state',
                  'payment_method_line_id', 'payment_type')
     def _compute_qr_code(self):
         for pay in self:
-            if pay.state in ('draft', 'posted') \
+            if pay.state in ('draft', 'paid') \
                 and pay.partner_bank_id \
+                and pay.partner_bank_id.allow_out_payment \
                 and pay.payment_method_line_id.code == 'manual' \
                 and pay.payment_type == 'outbound' \
                 and pay.currency_id:
 
                 if pay.partner_bank_id:
-                    qr_code = pay.partner_bank_id.build_qr_code_base64(pay.amount, pay.ref, pay.ref, pay.currency_id, pay.partner_id)
+                    qr_code = pay.partner_bank_id.build_qr_code_base64(pay.amount, pay.memo, pay.memo, pay.currency_id, pay.partner_id)
                 else:
                     qr_code = None
 
@@ -525,26 +739,26 @@ class AccountPayment(models.Model):
 
             pay.qr_code = None
 
-    @api.depends('move_id.line_ids.matched_debit_ids', 'move_id.line_ids.matched_credit_ids')
+    @api.depends('move_id.line_ids.matched_debit_ids', 'move_id.line_ids.matched_credit_ids', 'invoice_ids')
     def _compute_stat_buttons_from_reconciliation(self):
         ''' Retrieve the invoices reconciled to the payments through the reconciliation (account.partial.reconcile). '''
         stored_payments = self.filtered('id')
         if not stored_payments:
             self.reconciled_invoice_ids = False
             self.reconciled_invoices_count = 0
-            self.reconciled_invoices_type = ''
+            self.reconciled_invoices_type = False
             self.reconciled_bill_ids = False
             self.reconciled_bills_count = 0
-            self.reconciled_statement_ids = False
-            self.reconciled_statements_count = 0
+            self.reconciled_statement_line_ids = False
+            self.reconciled_statement_lines_count = 0
             return
 
-        self.env['account.payment'].flush(fnames=['move_id', 'outstanding_account_id'])
-        self.env['account.move'].flush(fnames=['move_type', 'payment_id', 'statement_line_id'])
-        self.env['account.move.line'].flush(fnames=['move_id', 'account_id', 'statement_line_id'])
-        self.env['account.partial.reconcile'].flush(fnames=['debit_move_id', 'credit_move_id'])
+        self.env['account.payment'].flush_model(fnames=['move_id', 'outstanding_account_id'])
+        self.env['account.move'].flush_model(fnames=['move_type', 'origin_payment_id', 'statement_line_id'])
+        self.env['account.move.line'].flush_model(fnames=['move_id', 'account_id', 'statement_line_id'])
+        self.env['account.partial.reconcile'].flush_model(fnames=['debit_move_id', 'credit_move_id'])
 
-        self._cr.execute('''
+        self.env.cr.execute('''
             SELECT
                 payment.id,
                 ARRAY_AGG(DISTINCT invoice.id) AS invoice_ids,
@@ -562,7 +776,7 @@ class AccountPayment(models.Model):
                 part.credit_move_id = counterpart_line.id
             JOIN account_move invoice ON invoice.id = counterpart_line.move_id
             JOIN account_account account ON account.id = line.account_id
-            WHERE account.internal_type IN ('receivable', 'payable')
+            WHERE account.account_type IN ('asset_receivable', 'liability_payable')
                 AND payment.id IN %(payment_ids)s
                 AND line.id != counterpart_line.id
                 AND invoice.move_type in ('out_invoice', 'out_refund', 'in_invoice', 'in_refund', 'out_receipt', 'in_receipt')
@@ -570,22 +784,27 @@ class AccountPayment(models.Model):
         ''', {
             'payment_ids': tuple(stored_payments.ids)
         })
-        query_res = self._cr.dictfetchall()
-        self.reconciled_invoice_ids = self.reconciled_invoices_count = False
-        self.reconciled_bill_ids = self.reconciled_bills_count = False
+        query_res = self.env.cr.dictfetchall()
+
+        for pay in self:
+            pay.reconciled_invoice_ids = pay.invoice_ids.filtered(lambda m: m.is_sale_document(True))
+            pay.reconciled_bill_ids = pay.invoice_ids.filtered(lambda m: m.is_purchase_document(True))
+
         for res in query_res:
             pay = self.browse(res['id'])
             if res['move_type'] in self.env['account.move'].get_sale_types(True):
-                pay.reconciled_invoice_ids += self.env['account.move'].browse(res.get('invoice_ids', []))
-                pay.reconciled_invoices_count = len(res.get('invoice_ids', []))
+                pay.reconciled_invoice_ids |= self.env['account.move'].browse(res.get('invoice_ids', []))
             else:
-                pay.reconciled_bill_ids += self.env['account.move'].browse(res.get('invoice_ids', []))
-                pay.reconciled_bills_count = len(res.get('invoice_ids', []))
+                pay.reconciled_bill_ids |= self.env['account.move'].browse(res.get('invoice_ids', []))
 
-        self._cr.execute('''
+        for pay in self:
+            pay.reconciled_invoices_count = len(pay.reconciled_invoice_ids)
+            pay.reconciled_bills_count = len(pay.reconciled_bill_ids)
+
+        query_res = dict(self.env.execute_query(SQL('''
             SELECT
                 payment.id,
-                ARRAY_AGG(DISTINCT counterpart_line.statement_id) AS statement_ids
+                ARRAY_AGG(DISTINCT counterpart_line.statement_line_id) AS statement_line_ids
             FROM account_payment payment
             JOIN account_move move ON move.id = payment.move_id
             JOIN account_move_line line ON line.move_id = move.id
@@ -601,36 +820,117 @@ class AccountPayment(models.Model):
             WHERE account.id = payment.outstanding_account_id
                 AND payment.id IN %(payment_ids)s
                 AND line.id != counterpart_line.id
-                AND counterpart_line.statement_id IS NOT NULL
+                AND counterpart_line.statement_line_id IS NOT NULL
             GROUP BY payment.id
-        ''', {
-            'payment_ids': tuple(stored_payments.ids)
-        })
-        query_res = dict((payment_id, statement_ids) for payment_id, statement_ids in self._cr.fetchall())
+        ''', payment_ids=tuple(stored_payments.ids)
+        )))
 
         for pay in self:
-            statement_ids = query_res.get(pay.id, [])
-            pay.reconciled_statement_ids = [(6, 0, statement_ids)]
-            pay.reconciled_statements_count = len(statement_ids)
+            statement_line_ids = query_res.get(pay.id, [])
+            pay.reconciled_statement_line_ids = [Command.set(statement_line_ids)]
+            pay.reconciled_statement_lines_count = len(statement_line_ids)
             if len(pay.reconciled_invoice_ids.mapped('move_type')) == 1 and pay.reconciled_invoice_ids[0].move_type == 'out_refund':
                 pay.reconciled_invoices_type = 'credit_note'
             else:
                 pay.reconciled_invoices_type = 'invoice'
 
+    @api.depends('payment_type', 'partner_type')
+    def _compute_payment_receipt_title(self):
+        for pay in self:
+            pay.payment_receipt_title = self.env._("Payment Receipt")
+            if pay.payment_type == 'outbound' and pay.partner_type == 'supplier':
+                pay.payment_receipt_title = self.env._("Remittance Advice")
+            elif (pay.payment_type == 'outbound' and pay.partner_type == 'customer') or (pay.payment_type == 'inbound' and pay.partner_type == 'supplier'):
+                pay.payment_receipt_title = self.env._("Refund Confirmation")
+
+    @api.depends('partner_id', 'amount', 'date', 'payment_type')
+    def _compute_duplicate_payment_ids(self):
+        """ Retrieve move ids with same partner_id, amount and date as the current payment """
+        payment_to_duplicate_move = self._fetch_duplicate_reference()
+        for payment in self:
+            # Uses payment._origin.id to handle records in edition/existing records and 0 for new records
+            payment.duplicate_payment_ids = payment_to_duplicate_move.get(payment._origin.id, self.env['account.payment'])
+
+    @api.depends('company_id')
+    def _compute_alerts(self):
+        # TO OVERRIDE
+        self.alerts = {}
+
+    def _search_reconciled_invoice_ids(self, operator, value):
+        if operator not in ('in', '='):
+            return NotImplemented
+        invoices = self.env['account.move'].browse(value).filtered(lambda move: move.is_invoice(True))
+        return [('id', 'in', invoices.reconciled_payment_ids.ids)]
+
+    def _fetch_duplicate_reference(self, matching_states=('draft', 'paid')):
+        """ Retrieve move ids for possible duplicates of payments. Duplicates moves:
+        - Have the same partner_id, amount and date as the payment
+        - Are not reconciled
+        - Represent a credit in the same account receivable or a debit in the same account payable as the payment, or
+        - Represent a credit in outstanding receipts or debit in outstanding payments, so bank statement lines with an
+         outstanding counterpart can be matched, or
+        - Are in the suspense account
+        """
+        # Does not perform unnecessary check if partner_id or amount are not set, nor if payment is posted
+        payments = self.filtered(lambda p: p.partner_id and p.amount and p.state != 'paid')
+        if not payments:
+            return {}
+
+        # Update tables involved in the query
+        used_fields = ("company_id", "commercial_partner_id", "date", "state", "amount", 'payment_type')
+        self.flush_model(used_fields)
+
+        payment_table_and_alias = SQL("account_payment AS payment")
+        if not self[0].id:  # if record is under creation/edition in UI, safely inject values in the query
+            # Necessary since new record aren't searchable in the DB and record in edition aren't up to date yet
+            values = {
+                field_name: self._fields[field_name].convert_to_write(self[field_name], self) or None
+                for field_name in used_fields
+            }
+            values["id"] = self._origin.id or 0
+            # The amount total depends on the field line_ids and is calculated upon saving, we needed a way to get it even when the
+            # invoices has not been saved yet.
+            casted_values = SQL(', ').join(
+                SQL("%s::%s", value, SQL.identifier(self._fields[field_name].column_type[0]))
+                for field_name, value in values.items()
+            )
+            column_names = SQL(', ').join(SQL.identifier(field_name) for field_name in values)
+            payment_table_and_alias = SQL("(VALUES (%s)) AS payment(%s)", casted_values, column_names)
+
+        query = SQL(
+            """
+                SELECT payment.id AS payment_id,
+                       ARRAY_AGG(DISTINCT duplicate_payment.id) AS duplicate_payment_ids
+                  FROM %(payment_table_and_alias)s
+                  JOIN account_payment AS duplicate_payment ON payment.id != duplicate_payment.id
+                                                           AND payment.company_id = duplicate_payment.company_id
+                                                           AND payment.commercial_partner_id = duplicate_payment.commercial_partner_id
+                                                           AND payment.date = duplicate_payment.date
+                                                           AND payment.payment_type = duplicate_payment.payment_type
+                                                           AND payment.amount = duplicate_payment.amount
+                                                           AND duplicate_payment.state IN %(matching_states)s
+                 WHERE payment.id = ANY(%(payments)s)
+              GROUP BY payment.id
+            """,
+            payment_table_and_alias=payment_table_and_alias,
+            matching_states=tuple(matching_states),
+            payments=payments.ids or [0],
+        )
+
+        return {
+            payment_id: self.env['account.payment'].browse(duplicate_ids)
+            for payment_id, duplicate_ids in self.env.execute_query(query)
+        }
+
     # -------------------------------------------------------------------------
     # ONCHANGE METHODS
     # -------------------------------------------------------------------------
 
-    @api.onchange('posted_before', 'state', 'journal_id', 'date')
-    def _onchange_journal_date(self):
-        # Before the record is created, the move_id doesn't exist yet, and the name will not be
-        # recomputed correctly if we change the journal or the date, leading to inconsitencies
-        if not self.move_id:
-            self.name = False
-
-    @api.onchange('journal_id')
-    def _onchange_journal(self):
-        self.move_id._onchange_journal()
+    def _inverse_memo(self):
+        for payment in self:
+            move = payment.move_id
+            if move:
+                move.ref = payment.memo
 
     # -------------------------------------------------------------------------
     # CONSTRAINT METHODS
@@ -647,305 +947,303 @@ class AccountPayment(models.Model):
             elif pay.payment_method_line_id.journal_id and pay.payment_method_line_id.journal_id != pay.journal_id:
                 raise ValidationError(_("The selected payment method is not available for this payment, please select the payment method again."))
 
+    @api.constrains('state', 'move_id')
+    def _check_move_id(self):
+        for payment in self:
+            if (
+                payment.state not in ('draft', 'canceled')
+                and not payment.move_id
+                and payment.outstanding_account_id
+            ):
+                raise ValidationError(_("A payment with an outstanding account cannot be confirmed without having a journal entry."))
+
     # -------------------------------------------------------------------------
     # LOW-LEVEL METHODS
     # -------------------------------------------------------------------------
-
-    @api.model
-    def fields_view_get(self, view_id=None, view_type='form', toolbar=False, submenu=False):
-        # OVERRIDE to add the 'available_partner_bank_ids' field dynamically inside the view.
-        # TO BE REMOVED IN MASTER
-        res = super().fields_view_get(view_id=view_id, view_type=view_type, toolbar=toolbar, submenu=submenu)
-        if view_type == 'form':
-            form_view_id = self.env['ir.model.data']._xmlid_to_res_id('account.view_account_payment_form')
-            if res.get('view_id') == form_view_id:
-                tree = etree.fromstring(res['arch'])
-                if len(tree.xpath("//field[@name='available_partner_bank_ids']")) == 0:
-                    # Don't force people to update the account module.
-                    form_view = self.env.ref('account.view_account_payment_form')
-                    arch_tree = etree.fromstring(form_view.arch)
-                    if arch_tree.tag == 'form':
-                        arch_tree.insert(0, etree.Element('field', attrib={
-                            'name': 'available_partner_bank_ids',
-                            'invisible': '1',
-                        }))
-                        form_view.sudo().write({'arch': etree.tostring(arch_tree, encoding='unicode')})
-                        return super().fields_view_get(view_id=view_id, view_type=view_type, toolbar=toolbar, submenu=submenu)
-
-        return res
 
     @api.model_create_multi
     def create(self, vals_list):
         # OVERRIDE
         write_off_line_vals_list = []
+        force_balance_vals_list = []
+        linecomplete_line_vals_list = []
 
         for vals in vals_list:
 
             # Hack to add a custom write-off line.
             write_off_line_vals_list.append(vals.pop('write_off_line_vals', None))
 
-            # Force the move_type to avoid inconsistency with residual 'default_move_type' inside the context.
-            vals['move_type'] = 'entry'
+            # Hack to force a custom balance.
+            force_balance_vals_list.append(vals.pop('force_balance', None))
 
-            # Force the computation of 'journal_id' since this field is set on account.move but must have the
-            # bank/cash type.
-            if 'journal_id' not in vals:
-                vals['journal_id'] = self._get_default_journal().id
-
-            # Since 'currency_id' is a computed editable field, it will be computed later.
-            # Prevent the account.move to call the _get_default_currency method that could raise
-            # the 'Please define an accounting miscellaneous journal in your company' error.
-            if 'currency_id' not in vals:
-                journal = self.env['account.journal'].browse(vals['journal_id'])
-                vals['currency_id'] = journal.currency_id.id or journal.company_id.currency_id.id
+            # Hack to add a custom line.
+            linecomplete_line_vals_list.append(vals.pop('line_ids', None))
 
         payments = super().create(vals_list)
 
-        for i, pay in enumerate(payments):
-            write_off_line_vals = write_off_line_vals_list[i]
+        # Outstanding account should be set on the payment in community edition to force the generation of journal entries on the payment
+        # This is required because no reconciliation is possible in community, which would prevent the user to reconcile the bank statement with the invoice
+        accounting_installed = self.env['account.move']._get_invoice_in_payment_state() == 'in_payment'
 
-            # Write payment_id on the journal entry plus the fields being stored in both models but having the same
-            # name, e.g. partner_bank_id. The ORM is currently not able to perform such synchronization and make things
-            # more difficult by creating related fields on the fly to handle the _inherits.
-            # Then, when partner_bank_id is in vals, the key is consumed by account.payment but is never written on
-            # account.move.
-            to_write = {'payment_id': pay.id}
-            for k, v in vals_list[i].items():
-                if k in self._fields and self._fields[k].store and k in pay.move_id._fields and pay.move_id._fields[k].store:
-                    to_write[k] = v
+        for i, (pay, vals) in enumerate(zip(payments, vals_list)):
+            if (not accounting_installed and not pay.outstanding_account_id) or self.env.context.get('force_payment_move'):
+                outstanding_account = pay._get_outstanding_account(pay.payment_type)
+                pay.outstanding_account_id = outstanding_account.id
 
-            if 'line_ids' not in vals_list[i]:
-                to_write['line_ids'] = [(0, 0, line_vals) for line_vals in pay._prepare_move_line_default_vals(write_off_line_vals=write_off_line_vals)]
-
-            pay.move_id.write(to_write)
-
+            if (
+                write_off_line_vals_list[i] is not None
+                or force_balance_vals_list[i] is not None
+                or linecomplete_line_vals_list[i] is not None
+            ):
+                pay._generate_journal_entry(
+                    write_off_line_vals=write_off_line_vals_list[i],
+                    force_balance=force_balance_vals_list[i],
+                    line_ids=linecomplete_line_vals_list[i],
+                )
+                # propagate the related fields to the move as it is being created after the payment
+                if move_vals := {
+                    fname: value
+                    for fname, value in vals.items()
+                    if self._fields[fname].related and (self._fields[fname].related or '').split('.')[0] == 'move_id'
+                }:
+                    pay.move_id.write(move_vals)
         return payments
 
+    def _get_outstanding_account(self, payment_type):
+        account_ref = 'account_journal_payment_debit_account_id' if payment_type == 'inbound' else 'account_journal_payment_credit_account_id'
+        chart_template = self.with_context(allowed_company_ids=self.company_id.root_id.ids).env['account.chart.template']
+        outstanding_account = (
+            chart_template.ref(account_ref, raise_if_not_found=False)
+            or self.company_id.transfer_account_id
+        )
+        if not outstanding_account:
+            raise UserError(_("No outstanding account could be found to make the payment"))
+        return outstanding_account
+
     def write(self, vals):
-        # OVERRIDE
+        if vals.get('state') in ('paid', 'reconciled') and not vals.get('move_id'):
+            self.filtered(lambda p: not p.move_id)._generate_journal_entry()
+            self.move_id.filtered(lambda m: m.state == 'draft').action_post()
+
         res = super().write(vals)
-        self._synchronize_to_moves(set(vals.keys()))
+        if self.move_id:
+            self._synchronize_to_moves(set(vals.keys()))
         return res
 
     def unlink(self):
-        # OVERRIDE to unlink the inherited account.move (move_id field) as well.
-        moves = self.with_context(force_delete=True).move_id
+        self.move_id.filtered(lambda m: m.state != 'draft').button_draft()
+        self.move_id.unlink()
+
+        linked_invoices = self.reconciled_invoice_ids
         res = super().unlink()
-        moves.unlink()
+        self.env.add_to_compute(linked_invoices._fields['payment_state'], linked_invoices)
         return res
 
     @api.depends('move_id.name')
-    def name_get(self):
-        return [(payment.id, payment.move_id.name != '/' and payment.move_id.name or _('Draft Payment')) for payment in self]
+    def _compute_display_name(self):
+        for payment in self:
+            payment.display_name = payment.name or _('Draft Payment')
+
+    def copy_data(self, default=None):
+        default = dict(default or {})
+        vals_list = super().copy_data(default)
+        for payment, vals in zip(self, vals_list):
+            vals.update({
+                'journal_id': payment.journal_id.id,
+                'payment_method_line_id': payment.payment_method_line_id.id,
+                **(vals or {}),
+            })
+        return vals_list
+
+    def _message_mail_after_hook(self, mails):
+        for payment, mail in zip(self, mails):
+            if (
+                not payment.message_main_attachment_id
+                and (attachments_to_link := mail.attachment_ids.filtered(lambda a: a.res_model == 'mail.message'))
+            ):
+                attachments_to_link.write({'res_model': self._name, 'res_id': payment.id})
+        return super()._message_mail_after_hook(mails)
 
     # -------------------------------------------------------------------------
-    # SYNCHRONIZATION account.payment <-> account.move
+    # SYNCHRONIZATION account.payment -> account.move
     # -------------------------------------------------------------------------
-
-    def _synchronize_from_moves(self, changed_fields):
-        ''' Update the account.payment regarding its related account.move.
-        Also, check both models are still consistent.
-        :param changed_fields: A set containing all modified fields on account.move.
-        '''
-        if self._context.get('skip_account_move_synchronization'):
-            return
-
-        for pay in self.with_context(skip_account_move_synchronization=True):
-
-            # After the migration to 14.0, the journal entry could be shared between the account.payment and the
-            # account.bank.statement.line. In that case, the synchronization will only be made with the statement line.
-            if pay.move_id.statement_line_id:
-                continue
-
-            move = pay.move_id
-            move_vals_to_write = {}
-            payment_vals_to_write = {}
-
-            if 'journal_id' in changed_fields:
-                if pay.journal_id.type not in ('bank', 'cash'):
-                    raise UserError(_("A payment must always belongs to a bank or cash journal."))
-
-            if 'line_ids' in changed_fields:
-                all_lines = move.line_ids
-                liquidity_lines, counterpart_lines, writeoff_lines = pay._seek_for_lines()
-
-                if len(liquidity_lines) != 1:
-                    raise UserError(_(
-                        "Journal Entry %s is not valid. In order to proceed, the journal items must "
-                        "include one and only one outstanding payments/receipts account.",
-                        move.display_name,
-                    ))
-
-                if len(counterpart_lines) != 1:
-                    raise UserError(_(
-                        "Journal Entry %s is not valid. In order to proceed, the journal items must "
-                        "include one and only one receivable/payable account (with an exception of "
-                        "internal transfers).",
-                        move.display_name,
-                    ))
-
-                if writeoff_lines and len(writeoff_lines.account_id) != 1:
-                    raise UserError(_(
-                        "Journal Entry %s is not valid. In order to proceed, "
-                        "all optional journal items must share the same account.",
-                        move.display_name,
-                    ))
-
-                if any(line.currency_id != all_lines[0].currency_id for line in all_lines):
-                    raise UserError(_(
-                        "Journal Entry %s is not valid. In order to proceed, the journal items must "
-                        "share the same currency.",
-                        move.display_name,
-                    ))
-
-                if any(line.partner_id != all_lines[0].partner_id for line in all_lines):
-                    raise UserError(_(
-                        "Journal Entry %s is not valid. In order to proceed, the journal items must "
-                        "share the same partner.",
-                        move.display_name,
-                    ))
-
-                if counterpart_lines.account_id.user_type_id.type == 'receivable':
-                    partner_type = 'customer'
-                else:
-                    partner_type = 'supplier'
-
-                liquidity_amount = liquidity_lines.amount_currency
-
-                move_vals_to_write.update({
-                    'currency_id': liquidity_lines.currency_id.id,
-                    'partner_id': liquidity_lines.partner_id.id,
-                })
-                payment_vals_to_write.update({
-                    'amount': abs(liquidity_amount),
-                    'partner_type': partner_type,
-                    'currency_id': liquidity_lines.currency_id.id,
-                    'destination_account_id': counterpart_lines.account_id.id,
-                    'partner_id': liquidity_lines.partner_id.id,
-                })
-                if liquidity_amount > 0.0:
-                    payment_vals_to_write.update({'payment_type': 'inbound'})
-                elif liquidity_amount < 0.0:
-                    payment_vals_to_write.update({'payment_type': 'outbound'})
-
-            move.write(move._cleanup_write_orm_values(move, move_vals_to_write))
-            pay.write(move._cleanup_write_orm_values(pay, payment_vals_to_write))
 
     def _synchronize_to_moves(self, changed_fields):
-        ''' Update the account.move regarding the modified account.payment.
-        :param changed_fields: A list containing all modified fields on account.payment.
         '''
-        if self._context.get('skip_account_move_synchronization'):
+            Update the account.move regarding the modified account.payment.
+            :param changed_fields: A list containing all modified fields on account.payment.
+        '''
+        if not any(field_name in changed_fields for field_name in self._get_trigger_fields_to_synchronize()):
             return
 
-        if not any(field_name in changed_fields for field_name in (
-            'date', 'amount', 'payment_type', 'partner_type', 'payment_reference', 'is_internal_transfer',
-            'currency_id', 'partner_id', 'destination_account_id', 'partner_bank_id', 'journal_id'
-        )):
-            return
-
-        for pay in self.with_context(skip_account_move_synchronization=True):
+        for pay in self:
+            if pay.move_id.state == 'posted':
+                continue
             liquidity_lines, counterpart_lines, writeoff_lines = pay._seek_for_lines()
+
+            if 'amount' in changed_fields and len(liquidity_lines) > 1:
+                raise UserError(_("You cannot change the amount of a payment with multiple liquidity lines."))
 
             # Make sure to preserve the write-off amount.
             # This allows to create a new payment with custom 'line_ids'.
-
+            write_off_line_vals = []
             if liquidity_lines and counterpart_lines and writeoff_lines:
-                counterpart_amount = sum(counterpart_lines.mapped('amount_currency'))
-                writeoff_amount = sum(writeoff_lines.mapped('amount_currency'))
-
-                # To be consistent with the payment_difference made in account.payment.register,
-                # 'writeoff_amount' needs to be signed regarding the 'amount' field before the write.
-                # Since the write is already done at this point, we need to base the computation on accounting values.
-                if (counterpart_amount > 0.0) == (writeoff_amount > 0.0):
-                    sign = -1
-                else:
-                    sign = 1
-                writeoff_amount = abs(writeoff_amount) * sign
-
-                write_off_line_vals = {
+                write_off_line_vals.append({
                     'name': writeoff_lines[0].name,
-                    'amount': writeoff_amount,
                     'account_id': writeoff_lines[0].account_id.id,
-                }
-            else:
-                write_off_line_vals = {}
+                    'partner_id': writeoff_lines[0].partner_id.id,
+                    'currency_id': writeoff_lines[0].currency_id.id,
+                    'amount_currency': sum(writeoff_lines.mapped('amount_currency')),
+                    'balance': sum(writeoff_lines.mapped('balance')),
+                })
+            line_vals_per_type = pay._prepare_move_lines_per_type(write_off_line_vals=write_off_line_vals)
+            line_ids_commands = []
 
-            line_vals_list = pay._prepare_move_line_default_vals(write_off_line_vals=write_off_line_vals)
+            liquidity_lines_vals = line_vals_per_type.get('liquidity_lines', [])
+            for liquidity_line, newline_val in zip_longest(liquidity_lines, liquidity_lines_vals):
+                if liquidity_line and newline_val:
+                    line_ids_commands.append(Command.update(liquidity_line.id, newline_val))
+                elif not liquidity_line and newline_val:
+                    line_ids_commands.append(Command.create(newline_val))
+                elif liquidity_line and not newline_val:
+                    line_ids_commands.append(Command.delete(liquidity_line.id))
 
-            line_ids_commands = [
-                Command.update(liquidity_lines.id, line_vals_list[0]) if liquidity_lines else Command.create(line_vals_list[0]),
-                Command.update(counterpart_lines.id, line_vals_list[1]) if counterpart_lines else Command.create(line_vals_list[1])
-            ]
+            counterpart_lines_vals = line_vals_per_type.get('counterpart_lines', [])
+            line_ids_commands.append(
+                Command.update(counterpart_lines.id, counterpart_lines_vals[0])
+                if counterpart_lines
+                else Command.create(counterpart_lines_vals[0])
+            )
 
             for line in writeoff_lines:
                 line_ids_commands.append((2, line.id))
-
-            for extra_line_vals in line_vals_list[2:]:
+            for extra_line_vals in line_vals_per_type.get('write_off_lines', []) + line_vals_per_type.get('withholding_lines', []):
                 line_ids_commands.append((0, 0, extra_line_vals))
-
             # Update the existing journal items.
             # If dealing with multiple write-off lines, they are dropped and a new one is generated.
-
-            pay.move_id.write({
-                'partner_id': pay.partner_id.id,
+            to_write = {
+                'date': pay.date,
+                'partner_id': pay.commercial_partner_id.id,
                 'currency_id': pay.currency_id.id,
                 'partner_bank_id': pay.partner_bank_id.id,
                 'line_ids': line_ids_commands,
-            })
+            }
+            if 'journal_id' in changed_fields:
+                to_write.update({
+                    'name': '/',  # Set the name to '/' to allow it to be changed
+                    'journal_id': pay.journal_id.id
+                })
+            pay.move_id.with_context(skip_invoice_sync=True).write(to_write)
 
-    def _create_paired_internal_transfer_payment(self):
-        ''' When an internal transfer is posted, a paired payment is created
-        with opposite payment_type and swapped journal_id & destination_journal_id.
-        Both payments liquidity transfer lines are then reconciled.
-        '''
-        for payment in self:
+    @api.model
+    def _get_trigger_fields_to_synchronize(self):
+        return (
+            'date', 'amount', 'payment_type', 'partner_type', 'payment_reference',
+            'currency_id', 'partner_id', 'destination_account_id', 'partner_bank_id', 'journal_id'
+        )
 
-            paired_payment = payment.copy({
-                'journal_id': payment.destination_journal_id.id,
-                'destination_journal_id': payment.journal_id.id,
-                'payment_type': payment.payment_type == 'outbound' and 'inbound' or 'outbound',
-                'move_id': None,
-                'ref': payment.ref,
-                'paired_internal_transfer_payment_id': payment.id,
-                'date': payment.date,
-            })
-            paired_payment.move_id._post(soft=False)
-            payment.paired_internal_transfer_payment_id = paired_payment
+    def _generate_journal_entry(self, write_off_line_vals=None, force_balance=None, line_ids=None):
+        need_move = self.filtered(lambda p: not p.move_id and p.outstanding_account_id)
+        assert len(self) == 1 or (not write_off_line_vals and not force_balance and not line_ids)
 
-            body = _('This payment has been created from <a href=# data-oe-model=account.payment data-oe-id=%d>%s</a>') % (payment.id, payment.name)
-            paired_payment.message_post(body=body)
-            body = _('A second payment has been created: <a href=# data-oe-model=account.payment data-oe-id=%d>%s</a>') % (paired_payment.id, paired_payment.name)
-            payment.message_post(body=body)
+        move_vals = [
+            pay._generate_move_vals(write_off_line_vals, force_balance, line_ids)
+            for pay in need_move
+        ]
+        moves = self.env['account.move'].create(move_vals)
+        for pay, move in zip(need_move, moves):
+            pay.write({'move_id': move.id, 'state': 'paid'})
 
-            lines = (payment.move_id.line_ids + paired_payment.move_id.line_ids).filtered(
-                lambda l: l.account_id == payment.destination_account_id and not l.reconciled)
-            lines.reconcile()
+    def _generate_move_vals(self, write_off_line_vals=None, force_balance=None, line_ids=None):
+        """ Prepare the values needed to create a move for self. """
+        self.ensure_one()
+        return {
+            'move_type': 'entry',
+            'ref': self.memo,
+            'date': self.date,
+            'journal_id': self.journal_id.id,
+            'company_id': self.company_id.id,
+            'partner_id': self.commercial_partner_id.id,
+            'currency_id': self.currency_id.id,
+            'partner_bank_id': self.partner_bank_id.id,
+            'line_ids': line_ids or [
+                Command.create(line_vals)
+                for line_vals in self._prepare_move_line_default_vals(
+                    write_off_line_vals=write_off_line_vals,
+                    force_balance=force_balance,
+                )
+            ],
+            'origin_payment_id': self.id,
+        }
+
+    def _get_payment_receipt_report_values(self):
+        """ Get the extra values when rendering the Payment Receipt PDF report.
+
+        :return: A dictionary:
+            * display_invoices: Display the invoices table.
+            * display_payment_method: Display the payment method value.
+        """
+        self.ensure_one()
+        return {
+            'display_invoices': True,
+            'display_payment_method': True,
+        }
 
     # -------------------------------------------------------------------------
     # BUSINESS METHODS
     # -------------------------------------------------------------------------
 
     def mark_as_sent(self):
-        self.write({'is_move_sent': True})
+        self.write({'is_sent': True})
 
     def unmark_as_sent(self):
-        self.write({'is_move_sent': False})
+        self.write({'is_sent': False})
 
     def action_post(self):
         ''' draft -> posted '''
-        self.move_id._post(soft=False)
+        # Do not allow posting if the account is required but not trusted
+        for payment in self:
+            if (
+                payment.require_partner_bank_account
+                and not payment.partner_bank_id.allow_out_payment
+                and payment.payment_type == 'outbound'
+            ):
+                raise UserError(_(
+                    "To record payments with %(method_name)s, the recipient bank account must be manually validated. "
+                    "You should go on the partner bank account of %(partner)s in order to validate it.",
+                    method_name=self.payment_method_line_id.name,
+                    partner=payment.partner_id.display_name,
+                ))
+        # Avoid going back one state when clicking on the confirm action in the payment list view and having paid expenses selected
+        # We need to set values to each payment to avoid recomputation later
+        self.filtered(lambda pay: pay.state in {False, 'draft', 'paid'}).state = 'paid'
 
-        self.filtered(
-            lambda pay: pay.is_internal_transfer and not pay.paired_internal_transfer_payment_id
-        )._create_paired_internal_transfer_payment()
+    def action_validate(self):
+        for payment in self:
+            if payment.outstanding_account_type == 'asset_cash':
+                raise UserError(_("Payments linked to an Asset Cash account cannot be reconciled."))
+            if payment.state != 'paid':
+                raise UserError(_("Payment must be in paid state to be reconciled."))
+            payment.state = 'reconciled'
+
+    def action_reject(self):
+        self.state = 'rejected'
 
     def action_cancel(self):
-        ''' draft -> cancelled '''
-        self.move_id.button_cancel()
+        self.state = 'canceled'
+        draft_moves = self.move_id.filtered(lambda m: m.state == 'draft')
+        draft_moves.unlink()
+        (self.move_id - draft_moves).button_cancel()
+
+    def action_print_receipt(self):
+        report_action = self.env.ref("account.action_report_payment_receipt")
+        return report_action.report_action(self)
+
+    def button_request_cancel(self):
+        return self.move_id.button_request_cancel()
 
     def action_draft(self):
-        ''' posted -> draft '''
+        self.state = 'draft'
         self.move_id.button_draft()
 
     def button_open_invoices(self):
@@ -953,24 +1251,11 @@ class AccountPayment(models.Model):
         :return:    An action on account.move.
         '''
         self.ensure_one()
-
-        action = {
-            'name': _("Paid Invoices"),
-            'type': 'ir.actions.act_window',
-            'res_model': 'account.move',
-            'context': {'create': False},
-        }
-        if len(self.reconciled_invoice_ids) == 1:
-            action.update({
-                'view_mode': 'form',
-                'res_id': self.reconciled_invoice_ids.id,
-            })
-        else:
-            action.update({
-                'view_mode': 'list,form',
-                'domain': [('id', 'in', self.reconciled_invoice_ids.ids)],
-            })
-        return action
+        return self.reconciled_invoice_ids.with_context(
+            create=False
+        )._get_records_action(
+            name=_("Paid Invoices"),
+        )
 
     def button_open_bills(self):
         ''' Redirect the user to the bill(s) paid by this payment.
@@ -996,27 +1281,27 @@ class AccountPayment(models.Model):
             })
         return action
 
-    def button_open_statements(self):
+    def button_open_statement_lines(self):
         ''' Redirect the user to the statement line(s) reconciled to this payment.
         :return:    An action on account.move.
         '''
         self.ensure_one()
 
         action = {
-            'name': _("Matched Statements"),
+            'name': _("Matched Transactions"),
             'type': 'ir.actions.act_window',
-            'res_model': 'account.bank.statement',
+            'res_model': 'account.bank.statement.line',
             'context': {'create': False},
         }
-        if len(self.reconciled_statement_ids) == 1:
+        if len(self.reconciled_statement_line_ids) == 1:
             action.update({
                 'view_mode': 'form',
-                'res_id': self.reconciled_statement_ids.id,
+                'res_id': self.reconciled_statement_line_ids.id,
             })
         else:
             action.update({
                 'view_mode': 'list,form',
-                'domain': [('id', 'in', self.reconciled_statement_ids.ids)],
+                'domain': [('id', 'in', self.reconciled_statement_line_ids.ids)],
             })
         return action
 
@@ -1034,19 +1319,12 @@ class AccountPayment(models.Model):
             'res_id': self.move_id.id,
         }
 
-    def action_open_destination_journal(self):
-        ''' Redirect the user to this destination journal.
-        :return:    An action on account.move.
-        '''
-        self.ensure_one()
 
-        action = {
-            'name': _("Destination journal"),
-            'type': 'ir.actions.act_window',
-            'res_model': 'account.journal',
-            'context': {'create': False},
-            'view_mode': 'form',
-            'target': 'new',
-            'res_id': self.destination_journal_id.id,
-        }
-        return action
+# For optimization purpose, creating the reverse relation of m2o in _inherits saves
+
+
+# a lot of SQL queries
+class AccountMove(models.Model):
+    _inherit = 'account.move'
+
+    payment_ids = fields.One2many('account.payment', 'move_id', string='Payments')

@@ -19,7 +19,7 @@
         </xpath>
         <xpath expr="//t[@name='has_packages']" position="after">
             <!-- Additional use case: group by kits when no packages exist and then apply use case 1. (serial/lot numbers used/printed) -->
-            <t t-elif="has_kits and not has_packages">
+            <t t-elif="has_kits and not packages_count">
                 <t t-call="mrp.stock_report_delivery_kit_sections"/>
                 <t t-call="mrp.stock_report_delivery_no_kit_section"/>
             </t>
@@ -27,8 +27,8 @@
     </template>
 
     <template id="stock_report_delivery_kit_sections">
-        <!-- get all kits-related SML, including subkits and excluding the packaged SML -->
-        <t t-set="all_kits_move_lines" t-value="o.move_line_ids.filtered(lambda l: l.move_id.bom_line_id.bom_id.type == 'phantom' and not l.result_package_id)"/>
+        <!-- get all kits-related SML, including subkits -->
+        <t t-set="all_kits_move_lines" t-value="o.move_ids.move_line_ids.filtered(lambda l: l.move_id.bom_line_id.bom_id.type == 'phantom')"/>
         <!-- do another map to get unique top level kits -->
         <t t-set="boms" t-value="has_kits.mapped('move_id.bom_line_id.bom_id')"/>
         <t t-foreach="boms" t-as="bom">
@@ -39,9 +39,9 @@
             <t t-else="">
                 <t t-set="kit_product" t-value="bom.product_tmpl_id"/>
             </t>
-            <tr t-att-class="'bg-200 font-weight-bold o_line_section'">
+            <tr t-att-class="'fw-bold o_line_section'">
                 <td colspan="99">
-                    <span t-esc="kit_product.display_name"/>
+                    <span t-out="kit_product.display_name"/>
                 </td>
             </tr>
             <t t-set="kit_move_lines" t-value="all_kits_move_lines.filtered(lambda l: l.move_id.bom_line_id.bom_id == bom)"/>
@@ -66,9 +66,9 @@
     <!-- No kit section is expected to only be called in no packages case -->
     <template id="stock_report_delivery_no_kit_section">
         <!-- Do another section for kit-less products if they exist -->
-        <t t-set="no_kit_move_lines" t-value="o.move_line_ids.filtered(lambda l: l.move_id.bom_line_id.bom_id.type != 'phantom')"/>
+        <t t-set="no_kit_move_lines" t-value="o.move_ids.move_line_ids.filtered(lambda l: l.move_id.bom_line_id.bom_id.type != 'phantom')"/>
         <t t-if="no_kit_move_lines">
-            <tr t-att-class="'bg-200 font-weight-bold o_line_section'">
+            <tr t-att-class="'fw-bold o_line_section'">
                 <td colspan="99">
                     <span>Products not associated with a kit</span>
                 </td>

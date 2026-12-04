@@ -1,33 +1,22 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import math
-import pytz
-
-from datetime import datetime, time, timedelta
+from collections import defaultdict
+from datetime import datetime, timedelta, UTC
 from textwrap import dedent
+from zoneinfo import ZoneInfo
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models, _
 from odoo.exceptions import UserError
-from odoo.osv import expression
-from odoo.tools import float_round
+from odoo.fields import Domain
+from odoo.tools.date_utils import float_to_time
+from odoo.tools.translate import LazyTranslate
 
 from odoo.addons.base.models.res_partner import _tz_get
 
-
 WEEKDAY_TO_NAME = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-CRON_DEPENDS = {'name', 'active', 'send_by', 'automatic_email_time', 'moment', 'tz'}
+CRON_DEPENDS = {'name', 'active', 'send_by', 'automatic_email_time', 'tz'}
+_lt = LazyTranslate(__name__)
 
-def float_to_time(hours, moment='am'):
-    """ Convert a number of hours into a time object. """
-    if hours == 12.0 and moment == 'pm':
-        return time.max
-    fractional, integral = math.modf(hours)
-    if moment == 'pm':
-        integral += 12
-    return time(int(integral), int(float_round(60 * fractional, precision_digits=0)), 0)
-
-def time_to_float(t):
-    return float_round(t.hour + t.minute/60 + t.second/3600, precision_digits=2)
 
 class LunchSupplier(models.Model):
     _name = 'lunch.supplier'
@@ -49,7 +38,7 @@ class LunchSupplier(models.Model):
     country_id = fields.Many2one('res.country', related='partner_id.country_id', readonly=False)
     company_id = fields.Many2one('res.company', related='partner_id.company_id', readonly=False, store=True)
 
-    responsible_id = fields.Many2one('res.users', string="Responsible", domain=lambda self: [('groups_id', 'in', self.env.ref('lunch.group_lunch_manager').id)],
+    responsible_id = fields.Many2one('res.users', string="Responsible", domain=lambda self: [('all_group_ids', 'in', self.env.ref('lunch.group_lunch_manager').id)],
                                      default=lambda self: self.env.user,
                                      help="The responsible is the person that will order lunch for everyone. It will be used as the 'from' when sending the automatic email.")
 
@@ -73,15 +62,11 @@ class LunchSupplier(models.Model):
     available_location_ids = fields.Many2many('lunch.location', string='Location')
     available_today = fields.Boolean('This is True when if the supplier is available today',
                                      compute='_compute_available_today', search='_search_available_today')
+    order_deadline_passed = fields.Boolean(compute='_compute_order_deadline_passed')
 
     tz = fields.Selection(_tz_get, string='Timezone', required=True, default=lambda self: self.env.user.tz or 'UTC')
 
     active = fields.Boolean(default=True)
-
-    moment = fields.Selection([
-        ('am', 'AM'),
-        ('pm', 'PM'),
-    ], default='am', required=True)
 
     delivery = fields.Selection([
         ('delivery', 'Delivery'),
@@ -107,28 +92,27 @@ class LunchSupplier(models.Model):
         ('1_more', 'One or More'),
         ('1', 'Only One')], 'Extra 3 Quantity', default='0_more', required=True)
 
-    _sql_constraints = [
-        ('automatic_email_time_range',
-         'CHECK(automatic_email_time >= 0 AND automatic_email_time <= 12)',
-         'Automatic Email Sending Time should be between 0 and 12'),
-    ]
+    show_order_button = fields.Boolean(compute='_compute_buttons')
+    show_confirm_button = fields.Boolean(compute='_compute_buttons')
 
-    def name_get(self):
-        res = []
+    _automatic_email_time_range = models.Constraint(
+        'CHECK(automatic_email_time >= 0 AND automatic_email_time <= 24)',
+        'Automatic Email Sending Time should be between 0 and 24',
+    )
+
+    @api.depends('phone')
+    def _compute_display_name(self):
         for supplier in self:
             if supplier.phone:
-                res.append((supplier.id, '%s %s' % (supplier.name, supplier.phone)))
+                supplier.display_name = f'{supplier.name} {supplier.phone}'
             else:
-                res.append((supplier.id, supplier.name))
-        return res
+                supplier.display_name = supplier.name
 
     def _sync_cron(self):
         for supplier in self:
             supplier = supplier.with_context(tz=supplier.tz)
 
-            sendat_tz = pytz.timezone(supplier.tz).localize(datetime.combine(
-                fields.Date.context_today(supplier),
-                float_to_time(supplier.automatic_email_time, supplier.moment)))
+            sendat_tz = datetime.combine(fields.Date.context_today(supplier), float_to_time(supplier.automatic_email_time), tzinfo=ZoneInfo(supplier.tz))
             cron = supplier.cron_id.sudo()
             lc = cron.lastcall
             if ((
@@ -137,7 +121,7 @@ class LunchSupplier(models.Model):
                 not lc and sendat_tz <= fields.Datetime.context_timestamp(supplier, fields.Datetime.now())
             )):
                 sendat_tz += timedelta(days=1)
-            sendat_utc = sendat_tz.astimezone(pytz.UTC).replace(tzinfo=None)
+            sendat_utc = sendat_tz.astimezone(UTC).replace(tzinfo=None)
 
             cron.active = supplier.active and supplier.send_by == 'mail'
             cron.name = f"Lunch: send automatic email to {supplier.name}"
@@ -160,8 +144,6 @@ class LunchSupplier(models.Model):
                 'active': False,
                 'interval_type': 'days',
                 'interval_number': 1,
-                'numbercall': -1,
-                'doall': False,
                 'name': "Lunch: send automatic email",
                 'model_id': self.env['ir.model']._get_id(self._name),
                 'state': 'code',
@@ -184,39 +166,63 @@ class LunchSupplier(models.Model):
         suppliers._sync_cron()
         return suppliers
 
-    def write(self, values):
+    def write(self, vals):
+        values = vals
         for topping in values.get('topping_ids_2', []):
-            topping_values = topping[2]
+            topping_values = topping[2] if len(topping) > 2 else False
             if topping_values:
                 topping_values.update({'topping_category': 2})
         for topping in values.get('topping_ids_3', []):
-            topping_values = topping[2]
+            topping_values = topping[2] if len(topping) > 2 else False
             if topping_values:
                 topping_values.update({'topping_category': 3})
         if values.get('company_id'):
             self.env['lunch.order'].search([('supplier_id', 'in', self.ids)]).write({'company_id': values['company_id']})
-        super().write(values)
+        res = super().write(values)
+        if 'active' in values:
+            active_suppliers = self.filtered(lambda s: s.active)
+            inactive_suppliers = self - active_suppliers
+            Product = self.env['lunch.product'].with_context(active_test=False)
+            Product.search([('supplier_id', 'in', active_suppliers.ids)]).write({'active': True})
+            Product.search([('supplier_id', 'in', inactive_suppliers.ids)]).write({'active': False})
         if not CRON_DEPENDS.isdisjoint(values):
             # flush automatic_email_time field to call _sql_constraints
-            self.flush(['automatic_email_time'])
+            if 'automatic_email_time' in values:
+                self.flush_model(['automatic_email_time'])
             self._sync_cron()
+        days_removed = [val for val in values if val in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun') and not values[val]]
+        if days_removed:
+            self._cancel_future_days(days_removed)
+        return res
 
     def unlink(self):
         crons = self.cron_id.sudo()
         server_actions = crons.ir_actions_server_id
-        super().unlink()
+        res = super().unlink()
         crons.unlink()
         server_actions.unlink()
-
-    def toggle_active(self):
-        """ Archiving related lunch product """
-        res = super().toggle_active()
-        active_suppliers = self.filtered(lambda s: s.active)
-        inactive_suppliers = self - active_suppliers
-        Product = self.env['lunch.product'].with_context(active_test=False)
-        Product.search([('supplier_id', 'in', active_suppliers.ids)]).write({'active': True})
-        Product.search([('supplier_id', 'in', inactive_suppliers.ids)]).write({'active': False})
         return res
+
+    def _cancel_future_days(self, weekdays):
+        weekdays_n = [WEEKDAY_TO_NAME.index(wd) for wd in weekdays]
+        self.env['lunch.order'].search([
+            ('supplier_id', 'in', self.ids),
+            ('state', 'in', ('new', 'ordered')),
+            ('date', '>=', fields.Date.context_today(self.with_context(tz=self.tz))),
+        ]).filtered(lambda lo: lo.date.weekday() in weekdays_n).write({'state': 'cancelled'})
+
+    def _get_current_orders(self, state='ordered'):
+        """ Returns today's orders """
+        available_today = self.filtered('available_today')
+        if not available_today:
+            return self.env['lunch.order']
+
+        orders = self.env['lunch.order'].search([
+            ('supplier_id', 'in', available_today.ids),
+            ('state', '=', state),
+            ('date', '=', fields.Date.context_today(self.with_context(tz=self.tz))),
+        ], order="user_id, product_id")
+        return orders
 
     def _send_auto_email(self):
         """ Send an email to the supplier with the order of the day """
@@ -229,11 +235,7 @@ class LunchSupplier(models.Model):
         if self.send_by != 'mail':
             raise UserError(_("Cannot send an email to this supplier!"))
 
-        orders = self.env['lunch.order'].search([
-            ('supplier_id', '=', self.id),
-            ('state', '=', 'ordered'),
-            ('date', '=', fields.Date.context_today(self.with_context(tz=self.tz))),
-        ], order="user_id, name")
+        orders = self._get_current_orders()
         if not orders:
             return
 
@@ -265,39 +267,99 @@ class LunchSupplier(models.Model):
         } for site in sites]
 
         self.env.ref('lunch.lunch_order_mail_supplier').with_context(
+            email_notification_force_header=True,
+            email_notification_force_footer=True,
+            email_notification_subtitles=[_lt("Lunch Order")],
             order=order, lines=email_orders, sites=email_sites
-        ).send_mail(self.id)
+        ).send_mail_batch(self.ids, email_layout_xmlid='mail.mail_notification_layout')
 
-        orders.action_confirm()
+        orders.action_send()
 
     @api.depends('recurrency_end_date', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
     def _compute_available_today(self):
-        now = fields.Datetime.now().replace(tzinfo=pytz.UTC)
+        now = fields.Datetime.now().replace(tzinfo=UTC)
 
         for supplier in self:
-            now = now.astimezone(pytz.timezone(supplier.tz))
+            supplier_date = now.astimezone(ZoneInfo(supplier.tz))
+            supplier.available_today = supplier._available_on_date(supplier_date)
 
-            if supplier.recurrency_end_date and now.date() >= supplier.recurrency_end_date:
-                supplier.available_today = False
+    def _available_on_date(self, date):
+        self.ensure_one()
+
+        fieldname = WEEKDAY_TO_NAME[date.weekday()]
+        date = fields.Date.to_date(date)
+        return not (self.recurrency_end_date and date >= self.recurrency_end_date) and self[fieldname]
+
+    @api.depends('available_today', 'automatic_email_time', 'send_by')
+    def _compute_order_deadline_passed(self):
+        now = fields.Datetime.now().replace(tzinfo=UTC)
+
+        for supplier in self:
+            if supplier.send_by == 'mail':
+                now = now.astimezone(ZoneInfo(supplier.tz))
+                email_time = datetime.combine(fields.Date.context_today(supplier), float_to_time(supplier.automatic_email_time), tzinfo=ZoneInfo(supplier.tz))
+                supplier.order_deadline_passed = supplier.available_today and now > email_time
             else:
-                fieldname = WEEKDAY_TO_NAME[now.weekday()]
-                supplier.available_today = supplier[fieldname]
+                supplier.order_deadline_passed = not supplier.available_today
 
     def _search_available_today(self, operator, value):
-        if (not operator in ['=', '!=']) or (not value in [True, False]):
-            return []
+        if operator not in ('in', 'not in'):
+            return NotImplemented
 
-        searching_for_true = (operator == '=' and value) or (operator == '!=' and not value)
+        today = fields.Date.context_today(self)
+        fieldname = WEEKDAY_TO_NAME[today.weekday()]
+        truth = operator == 'in'
 
-        now = fields.Datetime.now().replace(tzinfo=pytz.UTC).astimezone(pytz.timezone(self.env.user.tz or 'UTC'))
-        fieldname = WEEKDAY_TO_NAME[now.weekday()]
+        recurrency_domain = Domain('recurrency_end_date', '=', False) \
+            | Domain('recurrency_end_date', '>' if truth else '<', today)
 
-        recurrency_domain = expression.OR([
-            [('recurrency_end_date', '=', False)],
-            [('recurrency_end_date', '>' if searching_for_true else '<', now)]
-        ])
+        return recurrency_domain & Domain(fieldname, operator, value)
 
-        return expression.AND([
-            recurrency_domain,
-            [(fieldname, operator, value)]
-        ])
+    def _compute_buttons(self):
+        self.env.cr.execute("""
+            SELECT supplier_id, state, COUNT(*)
+              FROM lunch_order
+             WHERE supplier_id IN %s
+               AND state in ('ordered', 'sent')
+               AND date = %s
+               AND active
+          GROUP BY supplier_id, state
+        """, (tuple(self.ids), fields.Date.context_today(self)))
+        supplier_orders = defaultdict(dict)
+        for order in self.env.cr.fetchall():
+            supplier_orders[order[0]][order[1]] = order[2]
+        for supplier in self:
+            supplier.show_order_button = supplier_orders[supplier.id].get('ordered', False)
+            supplier.show_confirm_button = supplier_orders[supplier.id].get('sent', False)
+
+    def action_send_orders(self):
+        no_auto_mail = self.filtered(lambda s: s.send_by != 'mail')
+
+        for supplier in self - no_auto_mail:
+            supplier._send_auto_email()
+        orders = no_auto_mail._get_current_orders()
+        orders.action_send()
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'type': 'success',
+                'message': _('The orders have been sent!'),
+                'next': {'type': 'ir.actions.act_window_close'},
+            }
+        }
+
+    def action_confirm_orders(self):
+        orders = self._get_current_orders(state='sent')
+        orders.action_confirm()
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'type': 'success',
+                'message': _('The orders have been confirmed!'),
+                'next': {'type': 'ir.actions.act_window_close'},
+            }
+        }

@@ -1,184 +1,334 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import logging
 import pprint
 
-import requests
-from requests.exceptions import ConnectionError, HTTPError
-from werkzeug import urls
+from werkzeug.exceptions import Forbidden
 
-from odoo import _, http
+from odoo import http
 from odoo.exceptions import ValidationError
 from odoo.http import request
-from odoo.tools import html_escape
 
+from odoo.addons.payment import utils as payment_utils
+from odoo.addons.payment.logging import get_payment_logger
+from odoo.addons.payment_paypal import const
+from odoo.addons.payment_paypal import utils as paypal_utils
 
-_logger = logging.getLogger(__name__)
+_logger = get_payment_logger(__name__)
 
 
 class PaypalController(http.Controller):
-    _return_url = '/payment/paypal/dpn/'
-    _notify_url = '/payment/paypal/ipn/'
+    _webhook_url = "/payment/paypal/webhook/"
 
-    @http.route(
-        _return_url, type='http', auth='public', methods=['GET', 'POST'], csrf=False,
-        save_session=False
-    )
-    def paypal_dpn(self, **data):
-        """ Route used by the PDT notification.
+    @http.route(const.PAYMENT_COMPLETE_ORDER_ROUTE, type="jsonrpc", methods=["POST"], auth="public")
+    def paypal_complete_order(self, reference):
+        """Make a capture request and process the payment data.
 
-        The "PDT notification" is actually POST data sent along the user redirection.
-        The route also allows the GET method in case the user clicks on "go back to merchant site".
+        This is used by the Card, Venmo, and PayPal Pay Later payment methods.
 
-        The route is flagged with `save_session=False` to prevent Odoo from assigning a new session
-        to the user if they are redirected to this route with a POST request. Indeed, as the session
-        cookie is created without a `SameSite` attribute, some browsers that don't implement the
-        recommended default `SameSite=Lax` behavior will not include the cookie in the redirection
-        request from the payment provider to Odoo. As the redirection to the '/payment/status' page
-        will satisfy any specification of the `SameSite` attribute, the session of the user will be
-        retrieved and with it the transaction which will be immediately post-processed.
+        :param str reference: The reference of the transaction whose order must be captured
+        :return: None
         """
-        _logger.info("beginning DPN with post data:\n%s", pprint.pformat(data))
-        if not data:  # The customer has cancelled the payment
-            pass  # Redirect them to the status page to browse the draft transaction
-        else:
-            try:
-                notification_data = self._validate_pdt_data_authenticity(**data)
-            except ValidationError:
-                _logger.exception("could not verify the origin of the PDT; discarding it")
-            else:
-                request.env['payment.transaction'].sudo()._handle_feedback_data(
-                    'paypal', notification_data
-                )
-
-        return request.redirect('/payment/status')
-
-    def _validate_pdt_data_authenticity(self, **data):
-        """ Validate the authenticity of PDT data and return the retrieved notification data.
-
-        The validation is done in four steps:
-
-        1. Make a POST request to Paypal with `tx`, the GET param received with the PDT data, and
-           with the two other required params `cmd` and `at`.
-        2. PayPal sends back a response text starting with either 'SUCCESS' or 'FAIL'. If the
-           validation was a success, the notification data are appended to the response text as a
-           string formatted as follows: 'SUCCESS\nparam1=value1\nparam2=value2\n...'
-        3. Extract the notification data and process these instead of the PDT data.
-        4. Return an empty HTTP 200 response (done at the end of the route controller).
-
-        See https://developer.paypal.com/docs/api-basics/notifications/payment-data-transfer/.
-
-        :param dict data: The data whose authenticity must be checked.
-        :return: The retrieved notification data
-        :raise ValidationError: if the authenticity could not be verified
-        """
-        tx_sudo = request.env['payment.transaction'].sudo()._get_tx_from_feedback_data(
-            'paypal', data
+        tx_sudo = (
+            self
+            .env["payment.transaction"]
+            .sudo()
+            ._search_by_reference("paypal", {"reference_id": reference})
         )
-        if 'tx' not in data:  # PDT is not enabled and PayPal directly sent the notification data.
-            tx_sudo._log_message_on_linked_documents(_(
-                "The status of transaction with reference %(ref)s was not synchronized because the "
-                "'Payment data transfer' option is not enabled on the PayPal dashboard.",
-                ref=tx_sudo.reference,
-            ))
-            raise ValidationError("PayPal: PDT are not enabled; cannot verify data origin")
-        else:
-            acquirer_sudo = tx_sudo.acquirer_id
-            if not acquirer_sudo.paypal_pdt_token:  # We received PDT data but can't verify them
-                record_link = f'<a href=# data-oe-model=payment.acquirer ' \
-                              f'data-oe-id={acquirer_sudo.id}>{html_escape(acquirer_sudo.name)}</a>'
-                tx_sudo._log_message_on_linked_documents(_(
-                    "The status of transaction with reference %(ref)s was not synchronized because "
-                    "the PDT Identify Token is not configured on the acquirer %(acq_link)s.",
-                    ref=tx_sudo.reference, acq_link=record_link
-                ))
-                raise ValidationError("PayPal: The PDT token is not set; cannot verify data origin")
-            else:  # The PayPal account is configured to receive PDT data, and the PDT token is set
-                # Request a PDT data authenticity check and the notification data to PayPal
-                url = acquirer_sudo._paypal_get_api_url()
-                payload = {
-                    'cmd': '_notify-synch',
-                    'tx': data['tx'],
-                    'at': acquirer_sudo.paypal_pdt_token,
-                }
-                try:
-                    response = requests.post(url, data=payload, timeout=10)
-                    response.raise_for_status()
-                except (ConnectionError, HTTPError):
-                    raise ValidationError("PayPal: Encountered an error when verifying PDT origin")
+        if tx_sudo:
+            if tx_sudo.operation == "validation":
+                tx_sudo._record(self._paypal_exchange_setup_token(tx_sudo))
+            else:
+                self._paypal_capture_order(tx_sudo)
+
+    @http.route(const.PAYMENT_RETURN_ROUTE, type="http", methods=["GET"], auth="public")
+    def paypal_return_from_checkout(self, **data):
+        """Process the payment data sent by PayPal after redirection.
+
+        This is used by the PayPal payment method and alternative payment methods.
+
+        :param dict data: The transaction reference embedded in the return URL, together with the
+                          payment data appended by PayPal
+        :return: The redirection to the payment status page
+        """
+        self._handle_redirection(data)
+        return request.redirect("/payment/status")
+
+    @http.route(const.PAYMENT_CANCEL_ROUTE, type="http", methods=["GET"], auth="public")
+    def paypal_cancel_payment(self, **data):
+        """Process the payment cancellation initiated by the customer sent by PayPal after
+        redirection.
+
+        This is used by the PayPal payment method and alternative payment methods.
+
+        :param dict data: The transaction reference embedded in the return URL, together with the
+                          payment data appended by PayPal
+        :return: The redirection to the payment status page
+        """
+        self._handle_redirection(data, is_canceled=True)
+        return request.redirect("/payment/status")
+
+    def _handle_redirection(self, data, is_canceled=False):
+        """Process the payment data of the transaction the customer was redirected back from.
+
+        :param dict data: The transaction reference embedded in the return URL, together with the
+                          payment data appended by PayPal
+        :param bool is_canceled: Whether the customer canceled the payment
+        :rtype: None
+        """
+        _logger.info("Handling redirection from PayPal with data:\n%s", pprint.pformat(data))
+
+        if not payment_utils.check_access_token(data.get("access_token"), data.get("reference")):
+            _logger.warning("Received invalid access token in paypal redirection")
+            raise Forbidden
+
+        tx_sudo = (
+            self
+            .env["payment.transaction"]
+            .sudo()
+            ._search_by_reference("paypal", {"reference_id": data.get("reference")})
+        )
+        if not tx_sudo:
+            return
+        try:
+            if tx_sudo.operation == "validation":
+                if is_canceled:
+                    normalized_data = {"id": tx_sudo.paypal_setup_token_ref}
                 else:
-                    notification_data = self._parse_pdt_validation_response(response.text)
-                    if notification_data is None:
-                        raise ValidationError("PayPal: The PDT origin was not verified by PayPal")
+                    normalized_data = self._paypal_exchange_setup_token(tx_sudo)
+                tx_sudo._record(normalized_data)
+            elif tx_sudo.payment_method_code in {"paypal", "card"}:
+                self._paypal_capture_order(tx_sudo)
+            else:
+                order_id = tx_sudo.provider_reference
+                order_details = tx_sudo._send_api_request("GET", f"/v2/checkout/orders/{order_id}")
+                normalized_data = paypal_utils.normalize_payment_data(order_details)
+                if is_canceled:
+                    normalized_data["status"] = "CANCELED"
+                tx_sudo._record(normalized_data)
+        except ValidationError:
+            _logger.error("Failed to process the return from PayPal.")
 
-        return notification_data
+    def _paypal_exchange_setup_token(self, tx_sudo):
+        """Exchange the approved setup token for a payment token .
 
-    @staticmethod
-    def _parse_pdt_validation_response(response_content):
-        """ Parse the validation response and return the parsed notification data.
+        See https://developer.paypal.com/api/payment-tokens/v3/#payment-tokens_create.
 
-        :param str response_content: The PDT validation request response
-        :return: The parsed notification data
+        :return: The vault data
         :rtype: dict
         """
-        response_items = response_content.splitlines()
-        if response_items[0] == 'SUCCESS':
-            notification_data = {}
-            for notification_data_param in response_items[1:]:
-                key, raw_value = notification_data_param.split('=', 1)
-                notification_data[key] = urls.url_unquote_plus(raw_value)
-            return notification_data
-        return None
-
-    @http.route(_notify_url, type='http', auth='public', methods=['GET', 'POST'], csrf=False)
-    def paypal_ipn(self, **data):
-        """ Route used by the IPN. """
-        _logger.info("beginning IPN with post data:\n%s", pprint.pformat(data))
-        try:
-            self._validate_ipn_data_authenticity(**data)
-            request.env['payment.transaction'].sudo()._handle_feedback_data('paypal', data)
-        except ValidationError:  # Acknowledge the notification to avoid getting spammed
-            _logger.exception("unable to handle the IPN data; skipping to acknowledge the notif")
-        return ''
-
-    def _validate_ipn_data_authenticity(self, **data):
-        """ Validate the authenticity of IPN data.
-
-        The verification is done in three steps:
-
-        1. POST the complete, unaltered, message back to Paypal (preceded by
-           `cmd=_notify-validate`), in the same encoding.
-        2. PayPal sends back either 'VERIFIED' or 'INVALID'.
-        3. Return an empty HTTP 200 response (done at the end of the route method).
-
-        See https://developer.paypal.com/docs/api-basics/notifications/ipn/IPNIntro/.
-
-        :param dict data: The data whose authenticity must be checked.
-        :return: None
-        :raise ValidationError: if the authenticity could not be verified
-        """
-        tx_sudo = request.env['payment.transaction'].sudo()._get_tx_from_feedback_data(
-            'paypal', data
+        vault = tx_sudo._send_api_request(
+            "POST",
+            "/v3/vault/payment-tokens",
+            json={
+                "payment_source": {
+                    "token": {"id": tx_sudo.paypal_setup_token_ref, "type": "SETUP_TOKEN"}
+                }
+            },
+            idempotency_key=payment_utils.generate_idempotency_key(
+                tx_sudo, scope="exchange_setup_token_request"
+            ),
         )
-        acquirer_sudo = tx_sudo.acquirer_id
+        return {
+            "id": vault["id"],
+            "status": "COMPLETED",
+            "payment_source": paypal_utils.format_vault_payment_source(
+                vault, tx_sudo.payment_method_code
+            ),
+        }
 
-        # Request PayPal for an authenticity check
-        data['cmd'] = '_notify-validate'
-        response = requests.post(acquirer_sudo._paypal_get_api_url(), data, timeout=60)
-        response.raise_for_status()
+    def _paypal_capture_order(self, tx_sudo):
+        """Capture the order of the transaction and record the resulting payment data on it.
 
-        # Inspect the response code and raise if not 'VERIFIED'.
-        response_code = response.text
-        if response_code == 'VERIFIED':
-            _logger.info("authenticity of notification data verified")
-        else:
-            if response_code == 'INVALID':
-                error_message = "PayPal: " + _("Notification data were not acknowledged.")
-            else:
-                error_message = "PayPal: " + _(
-                    "Received unrecognized authentication check response code: received %s, "
-                    "expected VERIFIED or INVALID.",
-                    response_code
-                )
-            tx_sudo._set_error(error_message)
-            raise ValidationError(error_message)
+        :param payment.transaction tx_sudo: The sudoed transaction to capture the order for
+        :rtype: None
+        """
+        order_id = tx_sudo.provider_reference
+        if tx_sudo.payment_method_code == "card":
+            order_details = tx_sudo._send_api_request("GET", f"/v2/checkout/orders/{order_id}")
+            card_info = order_details.get("payment_source", {}).get("card", {})
+            auth_result = card_info.get("authentication_result", {})
+            if auth_result and auth_result.get("liability_shift") != "POSSIBLE":
+                tx_sudo._record({
+                    "status": "FAILED",
+                    "state_message": self.env._("3D Secure authentication failed."),
+                })
+                return
+
+        idempotency_key = payment_utils.generate_idempotency_key(tx_sudo, scope="capture_order")
+        response = tx_sudo._send_api_request(
+            "POST", f"/v2/checkout/orders/{order_id}/capture", idempotency_key=idempotency_key
+        )
+        tx_sudo._record(paypal_utils.normalize_payment_data(response, has_capture_data=True))
+
+    @http.route(_webhook_url, type="http", auth="public", methods=["POST"], csrf=False)
+    def paypal_webhook(self):
+        """Process the webhook notification sent by PayPal to the webhook.
+
+        See https://developer.paypal.com/docs/api/webhooks/v1/.
+
+        :return: An empty string to acknowledge the notification
+        :rtype: str
+        """
+        data = request.get_json_data()
+        _logger.info("Notification received from PayPal with data:\n%s", pprint.pformat(data))
+        event_type = data.get("event_type")
+        if event_type in const.CHECKOUT_WEBHOOK_EVENTS:
+            self._handle_checkout_notification(data)
+        elif event_type in const.CAPTURE_WEBHOOK_EVENTS:
+            self._handle_capture_notification(data)
+        elif event_type in const.VAULT_WEBHOOK_EVENTS:
+            self._handle_vault_notification(data)
+        elif event_type in const.MERCHANT_WEBHOOK_EVENTS:
+            self._handle_merchant_notification(data)
+        return request.make_json_response("")
+
+    def _handle_checkout_notification(self, data):
+        """Handle a checkout webhook notification and record the payment data on the transaction.
+
+        :param dict data: The notification data sent by PayPal
+        :return: None
+        """
+        normalized_data = paypal_utils.normalize_payment_data(data.get("resource"))
+        tx_sudo = (
+            self.env["payment.transaction"].sudo()._search_by_reference("paypal", normalized_data)
+        )
+        if not tx_sudo:
+            return
+
+        # Check the origin and integrity of the notification
+        self._verify_notification_origin(data, tx_sudo.provider_id)
+
+        # Normalize and process the notification data
+        if data.get("event_type") == "CHECKOUT.ORDER.DECLINED":
+            normalized_data["status"] = "DECLINED"
+            if errors := normalized_data.get("most_recent_errors"):
+                normalized_data["state_message"] = errors[0].get("description")
+        tx_sudo._record(normalized_data)
+
+    def _handle_capture_notification(self, data):
+        """Process a payment capture notification and record the payment on the transaction.
+
+        :param dict data: The notification data sent by PayPal.
+        :return: None
+        """
+        resource = data.get("resource", {})
+        provider_reference = (
+            resource.get("supplementary_data", {}).get("related_ids", {}).get("order_id")
+        )
+        if not provider_reference:
+            return
+
+        tx_sudo = (
+            self
+            .env["payment.transaction"]
+            .sudo()
+            .search(
+                [("provider_code", "=", "paypal"), ("provider_reference", "=", provider_reference)],
+                limit=1,
+            )
+        )
+        if not tx_sudo:
+            return
+
+        # Check the origin and integrity of the notification
+        self._verify_notification_origin(data, tx_sudo.provider_id)
+
+        # Normalize and process the notification data
+        normalized_data = {
+            "reference_id": tx_sudo.reference,
+            "id": resource.get("id"),
+            "status": resource.get("status"),
+            "amount": resource.get("amount"),
+        }
+        tx_sudo._record(normalized_data)
+
+    def _handle_merchant_notification(self, data):
+        """Handle a merchant webhook onboarding notification and update the provider accordingly.
+
+        :param dict data: The notification data sent by PayPal
+        :rtype: None
+        """
+        # Find the provider linked to the merchant account
+        merchant_id = data.get("resource", {}).get("merchant_id")
+        if not merchant_id:
+            return
+        provider_sudo = (
+            self
+            .env["payment.provider"]
+            .sudo()
+            .search([("code", "=", "paypal"), ("paypal_account_id", "=", merchant_id)], limit=1)
+        )
+        if not provider_sudo:
+            return
+
+        # Check the origin and integrity of the notification
+        self._verify_notification_origin(data, provider_sudo=provider_sudo)
+
+        # The only handled merchant event is the confirmation of the merchant's email address
+        provider_sudo.paypal_email_confirmed = True
+
+    def _handle_vault_notification(self, data):
+        """Create a token from a `VAULT.PAYMENT-TOKEN.CREATED` webhook notification.
+
+        See https://developer.paypal.com/api/rest/webhooks/event-names/#vault.
+
+        :param dict data: The full notification payload
+        :rtype: None
+        """
+        resource = data.get("resource", {})
+        provider_reference = resource.get("metadata", {}).get("order_id")
+        if not provider_reference:
+            return
+
+        tx_sudo = (
+            self
+            .env["payment.transaction"]
+            .sudo()
+            .search(
+                [("provider_code", "=", "paypal"), ("provider_reference", "=", provider_reference)],
+                limit=1,
+            )
+        )
+        if not tx_sudo or tx_sudo.token_id:
+            return
+
+        # Check the origin and integrity of the notification
+        self._verify_notification_origin(data, tx_sudo.provider_id)
+
+        # Normalize and process the notification data
+        normalized_data = paypal_utils.normalize_payment_data(
+            resource,
+            event_type=data.get("event_type"),
+            payment_method_code=tx_sudo.payment_method_code,
+        )
+        tx_sudo._record(normalized_data)
+
+    def _verify_notification_origin(self, payment_data, provider_sudo):
+        """Check that the notification was sent by PayPal.
+
+        See https://developer.paypal.com/docs/api/webhooks/v1/#verify-webhook-signature_post.
+
+        :param dict payment_data: The payment data
+        :param payment.provider provider_sudo: The sudoed provider handling the notification
+        :return: None
+        :raise Forbidden: If the notification origin can't be verified
+        """
+        headers = request.httprequest.headers
+        if not provider_sudo:
+            _logger.warning("Received payment data with no transaction or provider.")
+            raise Forbidden
+        data = {
+            "transmission_id": headers.get("PAYPAL-TRANSMISSION-ID"),
+            "transmission_time": headers.get("PAYPAL-TRANSMISSION-TIME"),
+            "cert_url": headers.get("PAYPAL-CERT-URL"),
+            "auth_algo": headers.get("PAYPAL-AUTH-ALGO"),
+            "transmission_sig": headers.get("PAYPAL-TRANSMISSION-SIG"),
+            "webhook_id": provider_sudo.paypal_webhook_id,
+            "webhook_event": payment_data,
+        }
+        verification = provider_sudo._send_api_request(
+            "POST", "/v1/notifications/verify-webhook-signature", json=data
+        )
+        if verification.get("verification_status") != "SUCCESS":
+            _logger.warning("Received payment data that was not verified by PayPal.")
+            raise Forbidden

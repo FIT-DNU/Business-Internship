@@ -1,9 +1,11 @@
-# coding: utf-8
+# Part of Odoo. See LICENSE file for full copyright and licensing details.
+
 from odoo import fields, models
 
 
 class ResCompany(models.Model):
     _inherit = 'res.company'
 
-    l10n_nl_kvk = fields.Char(related='partner_id.l10n_nl_kvk', readonly=False)
-    l10n_nl_oin = fields.Char(related='partner_id.l10n_nl_oin', readonly=False)
+    l10n_nl_rounding_difference_loss_account_id = fields.Many2one('account.account', check_company=True)
+    l10n_nl_rounding_difference_profit_account_id = fields.Many2one('account.account', check_company=True)
+    l10n_nl_sbr_ob_nummer = fields.Char(related='partner_id.l10n_nl_sbr_ob_nummer', readonly=False)

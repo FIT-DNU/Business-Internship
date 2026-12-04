@@ -1,32 +1,46 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* digest
-# 
+# * digest
+#
 # Translators:
-# 黎伟杰 <674416404@qq.com>, 2021
-# 深圳市耀影科技有限公司_QQ1006399173, 2021
 # Martin Trigaux, 2022
 # 山西清水欧度(QQ:54773801) <54773801@qq.com>, 2022
 # Jeffery CHEN <jeffery9@gmail.com>, 2022
-# 
+# Raymond Yu <cl_yu@hotmail.com>, 2022
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2025.
+# "Chloe Wang (chwa)" <chwa@odoo.com>, 2026.
+# 张飞虎 <feihu.zhang@live.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server 15.5alpha1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-01-24 08:19+0000\n"
-"PO-Revision-Date: 2021-09-14 12:21+0000\n"
-"Last-Translator: Jeffery CHEN <jeffery9@gmail.com>, 2022\n"
-"Language-Team: Chinese (China) (https://app.transifex.com/odoo/teams/41243/zh_CN/)\n"
+"POT-Creation-Date: 2026-08-28 17:42+0000\n"
+"PO-Revision-Date: 2026-10-11 06:35+0000\n"
+"Last-Translator: 张飞虎 <feihu.zhang@live.com>\n"
+"Language-Team: Chinese (Simplified Han script) <https://translate.odoo.com/"
+"projects/odoo-20/digest/zh_Hans/>\n"
+"Language: zh_CN\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: zh_CN\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.8.1\n"
+
+#. module: digest
+#: model:ir.module.module,description:base.module_digest
+msgid ""
+"\n"
+"Send KPI Digests periodically\n"
+"=============================\n"
+msgstr ""
+"\n"
+"定期发送 KPI 摘要\n"
+"=============================\n"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_mail_main
-msgid "<span class=\"button\" id=\"button_open_report\">Open Report</span>"
-msgstr "<span class=\"button\" id=\"button_open_report\">打开报表</span>"
+msgid "<span class=\"button\" id=\"button_open_report\">➔ Open Report</span>"
+msgstr "<span class=\"button\" id=\"button_open_report\">➔ 开启报告</span>"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_mail_main
@@ -35,8 +49,8 @@ msgstr "<span class=\"odoo_link_text\">Odoo</span>"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_mail_main
-msgid "<span style=\"color: #8f8f8f;\">Unsubscribe</span>"
-msgstr "<span style=\"color: #8f8f8f;\">退订</span>"
+msgid "<span style=\"color: #878d97;\">Unsubscribe</span>"
+msgstr "<span style=\"color: #878d97;\">退订</span>"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
@@ -45,6 +59,7 @@ msgstr "激活"
 
 #. module: digest
 #: model:ir.model.fields.selection,name:digest.selection__digest_digest__state__activated
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_search
 msgid "Activated"
 msgstr "已激活"
 
@@ -54,9 +69,14 @@ msgid "Add new users as recipient of a periodic email with key metrics"
 msgstr "添加新用户作为定期关键指标电子邮件的收件人"
 
 #. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_mail_main
+msgid "All Companies"
+msgstr "所有公司"
+
+#. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_tip__group_id
 msgid "Authorized Group"
-msgstr "经授权的群组"
+msgstr "授权群组"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__available_fields
@@ -64,10 +84,20 @@ msgid "Available Fields"
 msgstr "可用字段"
 
 #. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
+msgid "Check our Documentation"
+msgstr "查看我们的文档"
+
+#. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "Choose the metrics you care about"
 msgstr "选择您关系的指标"
+
+#. module: digest
+#: model_terms:digest.tip,tip_description:digest.digest_tip_digest_6
+msgid "Click and hold on a Menu Item to reorder your Apps to your liking."
+msgstr "点击并按住菜单项可根据您的喜好重新排序您的应用程序。"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__company_id
@@ -85,8 +115,8 @@ msgid "Configure Digest Emails"
 msgstr "配置摘要邮件"
 
 #. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "Connect"
 msgstr "连接"
 
@@ -96,28 +126,28 @@ msgid "Connected Users"
 msgstr "已连接用户"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid ""
-"Create or edit the mail template: you may get computed KPI's value using "
-"these fields:"
-msgstr "创建或编辑邮件模板：您可以获得邮件内的关键字段计算的KPI值："
-
-#. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__create_uid
+#: model:ir.model.fields,field_description:digest.field_digest_test__create_uid
 #: model:ir.model.fields,field_description:digest.field_digest_tip__create_uid
 msgid "Created by"
 msgstr "创建人"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__create_date
+#: model:ir.model.fields,field_description:digest.field_digest_test__create_date
 #: model:ir.model.fields,field_description:digest.field_digest_tip__create_date
 msgid "Created on"
-msgstr "创建时间"
+msgstr "创建日期"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__currency_id
 msgid "Currency"
-msgstr "币种"
+msgstr "币别"
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
+msgid "Custom"
+msgstr "自定义"
 
 #. module: digest
 #: model:ir.model.fields.selection,name:digest.selection__digest_digest__periodicity__daily
@@ -126,16 +156,19 @@ msgstr "每天"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "Deactivate for everyone"
-msgstr "全员禁用"
+msgid "Deactivate"
+msgstr "取消激活"
 
 #. module: digest
 #: model:ir.model.fields.selection,name:digest.selection__digest_digest__state__deactivated
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_search
 msgid "Deactivated"
 msgstr "禁用"
 
 #. module: digest
 #: model:ir.model,name:digest.model_digest_digest
+#: model:ir.model.fields,field_description:digest.field_digest_test__digest_id
 msgid "Digest"
 msgstr "摘要"
 
@@ -148,17 +181,10 @@ msgstr "摘要邮件"
 #. module: digest
 #: model:ir.actions.act_window,name:digest.digest_digest_action
 #: model:ir.actions.server,name:digest.ir_cron_digest_scheduler_action_ir_actions_server
-#: model:ir.cron,cron_name:digest.ir_cron_digest_scheduler_action
-#: model:ir.cron,name:digest.ir_cron_digest_scheduler_action
 #: model:ir.model.fields,field_description:digest.field_res_config_settings__digest_emails
 #: model:ir.ui.menu,name:digest.digest_menu
 msgid "Digest Emails"
 msgstr "摘要邮件"
-
-#. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "Digest Name"
-msgstr "摘要名称"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.portal_digest_unsubscribed
@@ -166,17 +192,61 @@ msgid "Digest Subscriptions"
 msgstr "摘要订阅"
 
 #. module: digest
-#: model:ir.actions.act_window,name:digest.digest_tip_action
 #: model:ir.model,name:digest.model_digest_tip
+msgid "Digest Tip"
+msgstr "摘要提示"
+
+#. module: digest
+#: model:ir.actions.act_window,name:digest.digest_tip_action
 #: model:ir.ui.menu,name:digest.digest_tip_menu
 msgid "Digest Tips"
 msgstr "摘要提示"
 
 #. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
+msgid "Digest Title"
+msgstr "摘要标题"
+
+#. module: digest
+#. odoo-python
+#: code:addons/digest/models/digest.py:0
+msgid "Digest sent!"
+msgstr "摘要已发送！"
+
+#. module: digest
+#: model:ir.model.fields,field_description:digest.field_res_users__digest_ids
+msgid "Digests"
+msgstr "摘要"
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_test_view_form
+msgid "Discard"
+msgstr "丢弃"
+
+#. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__display_name
+#: model:ir.model.fields,field_description:digest.field_digest_test__display_name
 #: model:ir.model.fields,field_description:digest.field_digest_tip__display_name
+#: model:ir.model.fields,field_description:digest.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:digest.field_res_users__display_name
 msgid "Display Name"
 msgstr "显示名称"
+
+#. module: digest
+#. odoo-python
+#: code:addons/digest/models/digest.py:0
+msgid "Do not have access, skip this data for user's digest email"
+msgstr "没有访问权限，跳过该用户的摘要邮件数据"
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
+msgid "Email Address"
+msgstr "Email地址"
+
+#. module: digest
+#: model_terms:digest.tip,tip_description:digest.digest_tip_digest_5
+msgid "Feeling eye strain? Give your eyes a break by switching to Dark Mode."
+msgstr "感觉眼睛疲劳？切换到深色模式，让您的眼睛休息一下。"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
@@ -184,36 +254,26 @@ msgid "General"
 msgstr "通用"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_search
-msgid "Group by"
-msgstr "分组"
-
-#. module: digest
 #: model_terms:digest.tip,tip_description:digest.digest_tip_digest_1
 msgid ""
-"Have a question about a document? Click on the responsible user's picture to"
-" start a conversation. If his avatar has a green dot, he is online."
-msgstr "对这个文档有疑问？点击负责人的图片来开启一个会话。如果他的形象是绿色的，表示他上线。"
-
-#. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "How to customize your digest?"
-msgstr "如何自定义摘要?"
+"Have a question about a document? Click on the responsible user's picture to "
+"start a conversation. If his avatar has a green dot, he is online."
+msgstr ""
+"对这个文档有疑问？点击负责人的图片来开启一个会话。如果他的形象是绿色的，表示"
+"他上线。"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__id
+#: model:ir.model.fields,field_description:digest.field_digest_test__id
 #: model:ir.model.fields,field_description:digest.field_digest_tip__id
+#: model:ir.model.fields,field_description:digest.field_res_config_settings__id
+#: model:ir.model.fields,field_description:digest.field_res_users__id
 msgid "ID"
 msgstr "ID"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "In order to build your customized digest, follow these steps:"
-msgstr "为了构建定制的摘要，请遵循以下步骤："
-
-#. module: digest
+#. odoo-python
 #: code:addons/digest/controllers/portal.py:0
-#, python-format
 msgid "Invalid periodicity set on digest"
 msgstr "设置在挖掘上的无效周期"
 
@@ -239,6 +299,11 @@ msgid "KPI Digest Tips"
 msgstr "关键业绩指标（KPI） 挖掘提示"
 
 #. module: digest
+#: model:ir.module.module,shortdesc:base.module_digest
+msgid "KPI Digests"
+msgstr "KPI 摘要"
+
+#. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
 msgid "KPIs"
 msgstr "关键业绩指标（KPIs）"
@@ -254,45 +319,41 @@ msgid "Kpi Res Users Connected Value"
 msgstr "关键业绩指标（Kpi） Res 用户连接值"
 
 #. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "Last 24 hours"
 msgstr "最近24小时"
 
 #. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "Last 30 Days"
 msgstr "最近30天"
 
 #. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "Last 7 Days"
 msgstr "最近7天"
 
 #. module: digest
-#: model:ir.model.fields,field_description:digest.field_digest_digest____last_update
-#: model:ir.model.fields,field_description:digest.field_digest_tip____last_update
-msgid "Last Modified on"
-msgstr "最后修改时间"
-
-#. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__write_uid
+#: model:ir.model.fields,field_description:digest.field_digest_test__write_uid
 #: model:ir.model.fields,field_description:digest.field_digest_tip__write_uid
 msgid "Last Updated by"
 msgstr "最后更新人"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__write_date
+#: model:ir.model.fields,field_description:digest.field_digest_test__write_date
 #: model:ir.model.fields,field_description:digest.field_digest_tip__write_date
 msgid "Last Updated on"
-msgstr "最后更新时间"
+msgstr "上次更新日期"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__kpi_mail_message_total
-msgid "Messages"
-msgstr "消息"
+msgid "Messages Sent"
+msgstr "已发送的消息"
 
 #. module: digest
 #: model:ir.model.fields.selection,name:digest.selection__digest_digest__periodicity__monthly
@@ -308,14 +369,13 @@ msgstr "名称"
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.res_config_settings_view_form
 msgid ""
-"New users are automatically added as recipient of the following digest "
-"email."
+"New users are automatically added as recipient of the following digest email."
 msgstr "新用户将自动添加为以下摘要邮件的收件人。"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__next_run_date
-msgid "Next Send Date"
-msgstr "下一发送日期"
+msgid "Next Mailing Date"
+msgstr "下一次发送日期"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_section_mobile
@@ -334,10 +394,10 @@ msgid "Powered by"
 msgstr "技术提供"
 
 #. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
-msgid "Prefer a broader overview ?"
-msgstr "提供一个全面概览？"
+msgid "Prefer a broader overview?"
+msgstr "想要更广泛的概览？"
 
 #. module: digest
 #: model_terms:digest.tip,tip_description:digest.digest_tip_digest_0
@@ -349,10 +409,11 @@ msgstr "按下ALT键可以高亮显示屏幕上每个按钮的快捷键。"
 #. module: digest
 #: model:ir.model.fields.selection,name:digest.selection__digest_digest__periodicity__quarterly
 msgid "Quarterly"
-msgstr "季度"
+msgstr "每季度"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__user_ids
+#: model:ir.model.fields,field_description:digest.field_digest_test__user_ids
 #: model:ir.model.fields,field_description:digest.field_digest_tip__user_ids
 #: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
 msgid "Recipients"
@@ -364,14 +425,29 @@ msgid "Run your business from anywhere with <b>Odoo Mobile</b>."
 msgstr "使用<b>Odoo移动端</b>可以在任何位置开始您的工作。"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "Select your KPIs in the KPI's tab."
-msgstr "在 关键业绩指标（KPI） 的选项卡中选择您的 关键业绩指标（KPI）。"
+#: model:ir.model,name:digest.model_digest_test
+msgid "Sample Digest Wizard"
+msgstr "示例摘要向导"
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_test_view_form
+msgid "Select Recipients..."
+msgstr "选择收件人..."
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_test_view_form
+msgid "Send Digest"
+msgstr "发送摘要"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
 msgid "Send Now"
 msgstr "立即发送"
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_test_view_form
+msgid "Send a Sample Digest"
+msgstr "发送示例摘要"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.digest_mail_main
@@ -381,12 +457,7 @@ msgstr "发送者"
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_tip__sequence
 msgid "Sequence"
-msgstr "序号"
-
-#. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.res_config_settings_view_form
-msgid "Statistics"
-msgstr "统计"
+msgstr "序列"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_digest__state
@@ -394,15 +465,26 @@ msgid "Status"
 msgstr "状态"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "Subscribe"
-msgstr "订阅"
-
-#. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "Switch to weekly Digests"
 msgstr "切换到每周挖掘"
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.res_config_settings_view_form
+msgid "Template"
+msgstr "模板"
+
+#. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
+msgid "Test"
+msgstr "测试"
+
+#. module: digest
+#. odoo-python
+#: code:addons/digest/models/digest.py:0
+msgid "Test Digest"
+msgstr "测试摘要"
 
 #. module: digest
 #: model:ir.model.fields,field_description:digest.field_digest_tip__tip_description
@@ -422,12 +504,24 @@ msgstr "提示：点击形象来和一个用户聊天"
 #. module: digest
 #: model_terms:digest.tip,tip_description:digest.digest_tip_digest_3
 msgid "Tip: How to ping users in internal notes?"
-msgstr "提示: 在内部备注中如何呼叫用户？"
+msgstr "提示: 在内部说明中如何呼叫用户？"
+
+#. module: digest
+#: model:digest.tip,name:digest.digest_tip_digest_5
+#: model_terms:digest.tip,tip_description:digest.digest_tip_digest_5
+msgid "Tip: Join the Dark Side"
+msgstr "提示：加入黑暗面"
 
 #. module: digest
 #: model_terms:digest.tip,tip_description:digest.digest_tip_digest_4
 msgid "Tip: Knowledge is power"
 msgstr "提示：知识就是力量"
+
+#. module: digest
+#: model:digest.tip,name:digest.digest_tip_digest_6
+#: model_terms:digest.tip,tip_description:digest.digest_tip_digest_6
+msgid "Tip: Personalize your Home Menu"
+msgstr "提示：个性化设定主菜单"
 
 #. module: digest
 #: model_terms:digest.tip,tip_description:digest.digest_tip_digest_0
@@ -447,7 +541,7 @@ msgstr "提示：点击形象来和一个用户聊天"
 #. module: digest
 #: model:digest.tip,name:digest.digest_tip_digest_3
 msgid "Tip: How to ping users in internal notes?"
-msgstr "提示: 在内部备注中如何呼叫用户？"
+msgstr "提示: 在内部说明中如何呼叫用户？"
 
 #. module: digest
 #: model:digest.tip,name:digest.digest_tip_digest_4
@@ -460,16 +554,16 @@ msgid "Tip: Speed up your workflow with shortcuts"
 msgstr "提示：使用快捷键来加快您的工作流"
 
 #. module: digest
-#: model_terms:digest.tip,tip_description:digest.digest_tip_digest_3
-msgid ""
-"Type \"@\" to notify someone in a message, or \"#\" to link to a channel. "
-"Try to notify @OdooBot to test the feature."
-msgstr "键入 \"@\" 来在一个消息中引起某人的注意，或通过 \"#\"来链接到一个频道。尝试用 @OdooBot 来测试这个特性。"
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_tree
+msgid "Title"
+msgstr "标题"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "Unsubscribe me"
-msgstr "退订"
+#: model_terms:digest.tip,tip_description:digest.digest_tip_digest_3
+msgid ""
+"Type \"@\" to notify someone in a message. Try to notify @OdooBot to test "
+"the feature."
+msgstr "在消息中键入 “@” 可提醒某人。试着提醒 @OdooBot 来测试该功能。"
 
 #. module: digest
 #: model:ir.model.fields,help:digest.field_digest_tip__sequence
@@ -478,7 +572,7 @@ msgstr "用于显示订单邮件中的摘要提示"
 
 #. module: digest
 #: model:ir.model,name:digest.model_res_users
-msgid "Users"
+msgid "User"
 msgstr "用户"
 
 #. module: digest
@@ -487,18 +581,25 @@ msgid "Users having already received this tip"
 msgstr "已经收到此提示的用户"
 
 #. module: digest
+#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
+msgid "Want to add your own KPIs?<br/>"
+msgstr "想添加您自己的KPIs吗？<br/>"
+
+#. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "Want to customize this email?"
 msgstr "要定制这个邮件？"
 
 #. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid ""
 "We have noticed you did not connect these last few days. We have "
 "automatically switched your preference to %(new_perioridicy_str)s Digests."
-msgstr "我们注意到您最近几天没有连接。 我们已自动将您的偏好切换到%(new_perioridicy_str)s 摘要。"
+msgstr ""
+"我们注意到您最近几天没有连接。 我们已自动将您的偏好切换到%"
+"(new_perioridicy_str)s 摘要。"
 
 #. module: digest
 #: model:ir.model.fields.selection,name:digest.selection__digest_digest__periodicity__weekly
@@ -511,26 +612,25 @@ msgid ""
 "When editing a number, you can use formulae by typing the `=` character. "
 "This is useful when computing a margin or a discount on a quotation, sale "
 "order or invoice."
-msgstr "在编辑数字的时候，您可以通过键入‘=’来使用公式。这个使用询价、销售订单和结算单折扣的时候非常有用。"
+msgstr ""
+"在编辑数字的时候，您可以通过键入‘=’来使用公式。这个使用询价、销售订单和结算单"
+"折扣的时候非常有用。"
 
 #. module: digest
 #: model_terms:digest.tip,tip_description:digest.digest_tip_digest_4
 msgid ""
-"When following documents, use the pencil icon to fine-tune the information you want to receive.\n"
-"Follow a project / sales team to keep track of this project's tasks / this team's opportunities."
+"When following documents, use the pencil icon to fine-tune the information "
+"you want to receive.\n"
+"Follow a project / sales team to keep track of this project's tasks / this "
+"team's opportunities."
 msgstr ""
 "关注文档后，使用铅笔图标来激活您要接收的信息。\n"
 "关注一个项目或销售团队来跟踪这个项目的任务或这个团队的商机。"
 
 #. module: digest
 #: model_terms:ir.ui.view,arch_db:digest.portal_digest_unsubscribed
-msgid "You have been successfully unsubscribed from"
-msgstr "您已成功退订"
-
-#. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid "You may want to add new computed fields with Odoo Studio:"
-msgstr "您可能希望在Odoo Studio中添加新的计算字段："
+msgid "You have been successfully unsubscribed from:<br/>"
+msgstr "您已成功退订<br/>"
 
 #. module: digest
 #: model:digest.digest,name:digest.digest_digest_default
@@ -543,52 +643,26 @@ msgid "e.g. Your Weekly Digest"
 msgstr "例如：您的每周摘要"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid ""
-"first create a boolean field called\n"
-"                                                <code>kpi_myfield</code>\n"
-"                                                and display it in the KPI's tab;"
-msgstr ""
-"首先创建一个布尔型字段叫：\n"
-"<code> 1kpi_myfield1</code>\n"
-"并在KPI标签页中显示;"
-
-#. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "monthly"
 msgstr "每月"
 
 #. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "quarterly"
 msgstr "季度"
 
 #. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
-msgid ""
-"then create a computed field called\n"
-"                                                <code>kpi_myfield_value</code>\n"
-"                                                that will compute your customized KPI."
-msgstr ""
-"再创建一个计算型字段叫：\n"
-"<code>1kpi_myfield_value1</code>\n"
-"来计算您的自定义KPI。"
-
-#. module: digest
+#. odoo-python
 #: code:addons/digest/models/digest.py:0
-#, python-format
 msgid "weekly"
 msgstr "周"
 
-#. module: digest
-#: model_terms:ir.ui.view,arch_db:digest.digest_digest_view_form
 msgid ""
-"you must create 2 fields on the\n"
-"                                                <code>digest</code>\n"
-"                                                object:"
+"Type \"@\" to notify someone in a message, or \"#\" to link to a channel. "
+"Try to notify @OdooBot to test the feature."
 msgstr ""
-"必须在2个字段上创建\n"
-"                                                <code>摘要</code>\n"
-"                                                项目:"
+"键入 \"@\" 来在一个消息中引起某人的注意，或通过 \"#\"来链接到一个频道。尝试"
+"用 @OdooBot 来测试这个特性。"

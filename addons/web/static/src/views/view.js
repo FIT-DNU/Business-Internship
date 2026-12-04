@@ -1,61 +1,163 @@
-/** @odoo-module **/
-
-import { evaluateExpr } from "@web/core/py_js/py";
+import { render, useSubEnv } from "@web/owl2/utils";
+import { useDebugCategory } from "@web/core/debug/debug_context";
+import { evaluateBooleanExpr } from "@web/core/py_js/py";
 import { registry } from "@web/core/registry";
 import { KeepLast } from "@web/core/utils/concurrency";
 import { useService } from "@web/core/utils/hooks";
-import { deepCopy } from "@web/core/utils/objects";
-import { WithSearch } from "@web/search/with_search/with_search";
-import { useActionLinks } from "@web/views/helpers/view_hook";
-import { extractLayoutComponents } from "@web/views/layout";
+import { deepCopy, pick } from "@web/core/utils/objects";
+import { nbsp } from "@web/core/utils/strings";
+import { parseXML } from "@web/core/utils/xml";
+import { extractLayoutComponents } from "@web/search/layout";
+import { WithSearch, withSearchProps } from "@web/search/with_search/with_search";
+import { useActionLinks } from "@web/views/view_hook";
+import { computeViewClassName } from "./utils";
+import { loadBundle } from "@web/core/assets";
+import { cookie } from "@web/core/browser/cookie";
+import {
+    Component,
+    markRaw,
+    onWillUpdateProps,
+    onWillStart,
+    proxy,
+    useProps,
+    toRaw,
+    t,
+    applyDefaults,
+} from "@odoo/owl";
+import { session } from "@web/session";
+
+/**
+ * @typedef Config
+ * @property {number | false} actionId
+ * @property {string | false} actionType
+ * @property {() => []} breadcrumbs
+ * @property {() => string} getDisplayName
+ * @property {(string) => any} setDisplayName
+ * @property {() => Record<string, any>} getPagerProps
+ * @property {Record<string, any>[]} viewSwitcherEntry
+ * @property {typeof Component} Banner
+ *
+ * @typedef {import("@web/core/context").Context} Context
+ * @typedef {import("@web/env").OdooEnv} OdooEnv
+ * @typedef {import("@web/search/utils/order_by").OrderTerm} OrderTerm
+ *
+ * @typedef ViewProps
+ * @property {string} resModel
+ * @property {ViewType} type
+ *
+ * @property {string} [arch] if given, fields must be given too /\ no post processing is done (evaluation of "groups" attribute,...)
+ * @property {Record<string, any>} [fields] if given, arch must be given too
+ * @property {number|false} [viewId]
+ * @property {Record<string, any>} [actionMenus]
+ * @property {boolean} [loadActionMenus=false]
+ *
+ * @property {string} [searchViewArch] if given, searchViewFields must be given too
+ * @property {Record<string, any>} [searchViewFields] if given, searchViewArch must be given too
+ * @property {number|false} [searchViewId]
+ * @property {Record<string, any>[]} [irFilters]
+ * @property {boolean} [loadIrFilters=false]
+ *
+ * @property {Record<string, any>} [comparison]
+ * @property {Context} [context={}]
+ * @property {DomainRepr} [domain]
+ * @property {string[]} [groupBy]
+ * @property {OrderTerm[]} [orderBy]
+ *
+ * @property {boolean} [useSampleModel]
+ * @property {string} [noContentHelp]
+ *
+ * @property {Record<string, any>} [display={}] to rework
+ *
+ * --- Manipulated by withSearch ---
+ * @property {boolean} [activateFavorite]
+ * @property {Record<string, any>[]} [dynamicFilters]
+ * @property {boolean} [hideCustomGroupBy]
+ * @property {string[]} [searchMenuTypes]
+ * @property {Record<string, any>} [globalState]
+ *
+ * @typedef {"activity"
+ *  | "calendar"
+ *  | "cohort"
+ *  | "form"
+ *  | "gantt"
+ *  | "graph"
+ *  | "grid"
+ *  | "hierarchy"
+ *  | "kanban"
+ *  | "list"
+ *  | "map"
+ *  | "pivot"
+ *  | "search"
+ * } ViewType
+ */
 
 const viewRegistry = registry.category("views");
 
-const { Component, hooks } = owl;
-const { useSubEnv } = hooks;
+viewRegistry.addValidation(
+    t.object({
+        type: t.customValidator(t.string(), (v) => v in session.view_info),
+        Controller: t.component(),
+    })
+);
 
-/** @typedef {Object} ViewProps
- *  @property {string} resModel
- *  @property {string} type
- *
- *  @property {string} [arch] if given, fields must be given too /\ no post processing is done (evaluation of "groups" attribute,...)
- *  @property {Object} [fields] if given, arch must be given too
- *  @property {number|false} [viewId]
- *  @property {Object} [actionMenus]
- *  @property {boolean} [loadActionMenus=false]
- *
- *  @property {string} [searchViewArch] if given, searchViewFields must be given too
- *  @property {Object} [searchViewFields] if given, searchViewArch must be given too
- *  @property {number|false} [searchViewId]
- *  @property {Object[]} [irFilters]
- *  @property {boolean} [loadIrFilters=false]
- *
- *  @property {Object} [comparison]
- *  @property {Object} [context={}]
- *  @property {DomainRepr} [domain]
- *  @property {string[]} [groupBy]
- *  @property {string[]} [orderBy]
- *
- *  @property {boolean} [useSampleModel]
- *  @property {string} [noContentHelp]
- *
- *  @property {Object} [display={}] to rework
- *
- *  manipulated by withSearch
- *
- *  @property {boolean} [activateFavorite]
- *  @property {Object[]} [dynamicFilters]
- *  @property {string[]} [searchMenuTypes]
- *  @property {Object} [globalState]
+/**
+ * Returns the default config to use if no config, or an incomplete config has
+ * been provided in the env, which can happen with standalone views.
+ * @returns {Config}
  */
+export function getDefaultConfig() {
+    let displayName;
+    const config = {
+        actionId: false,
+        actionType: false,
+        cache: true,
+        actionXmlId: false,
+        embeddedActions: [],
+        currentEmbeddedActionId: false,
+        parentActionId: false,
+        breadcrumbs: proxy([
+            {
+                get name() {
+                    return displayName;
+                },
+            },
+        ]),
+        disableSearchBarAutofocus: false,
+        getDisplayName: () => displayName,
+        historyBack: () => {},
+        pagerProps: {},
+        setDisplayName: (newDisplayName) => {
+            displayName = newDisplayName;
+            // This is a hack to force the reactivity when a new displayName is set
+            config.breadcrumbs.push(undefined);
+            config.breadcrumbs.pop();
+        },
+        viewSwitcherEntries: [],
+        views: [],
+    };
+    return config;
+}
+
+export class ViewNotFoundError extends Error {}
+
+const CALLBACK_RECORDER_NAMES = [
+    "__beforeLeave__",
+    "__getGlobalState__",
+    "__getLocalState__",
+    "__getContext__",
+    "__getOrderBy__",
+];
 
 const STANDARD_PROPS = [
     "resModel",
     "type",
+    "jsClass",
 
     "arch",
     "fields",
+    "relatedModels",
     "viewId",
+    "views",
     "actionMenus",
     "loadActionMenus",
 
@@ -65,7 +167,6 @@ const STANDARD_PROPS = [
     "irFilters",
     "loadIrFilters",
 
-    "comparison",
     "context",
     "domain",
     "groupBy",
@@ -73,21 +174,48 @@ const STANDARD_PROPS = [
 
     "useSampleModel",
     "noContentHelp",
+    "className",
 
     "display",
     "globalState",
 
     "activateFavorite",
+    "dynamicFilters",
+    "hideCustomGroupBy",
+    "searchMenuTypes",
+
+    ...CALLBACK_RECORDER_NAMES,
 
     // LEGACY: remove this later (clean when mappings old state <-> new state are established)
     "searchPanel",
     "searchModel",
 ];
 
-export class View extends Component {
-    setup() {
-        const { arch, fields, resModel, searchViewArch, searchViewFields, type } = this.props;
+const ACTIONS = ["create", "delete", "edit", "group_create", "group_delete", "group_edit"];
 
+/** @extends {Component<ViewProps, import("@web/env").OdooEnv>} */
+export const viewProps = {
+    display: t.any().optional({}),
+    context: t.any().optional({}),
+    loadActionMenus: t.any().optional(false),
+    loadIrFilters: t.any().optional(false),
+    className: t.any().optional(""),
+};
+const viewPropsType = t.object(viewProps);
+
+export class View extends Component {
+    static _download = async function () {};
+    static template = "web.View";
+    static components = { WithSearch };
+    static searchMenuTypes = ["filter", "groupBy", "favorite"];
+    static canOrderByCount = false;
+    // View accepts any prop (owl3 validation is loose); only the keys with
+    // defaults are declared here.
+    props = useProps();
+
+    setup() {
+        this.props = this.applyViewDefaults(this.props);
+        const { arch, fields, resModel, searchViewArch, searchViewFields, type } = this.props;
         if (!resModel) {
             throw Error(`View props should have a "resModel" key`);
         }
@@ -106,20 +234,44 @@ export class View extends Component {
 
         useSubEnv({
             keepLast: new KeepLast(),
-            config: { ...(this.env.config || {}) },
+            config: {
+                ...getDefaultConfig(),
+                ...this.env.config,
+            },
+            ...Object.fromEntries(
+                CALLBACK_RECORDER_NAMES.map((name) => [name, this.props[name] || null])
+            ),
         });
-        useActionLinks({ resModel });
+
+        this.handleActionLinks = useActionLinks(resModel, () => render(this));
+
+        onWillStart(() => this.loadView(this.props));
+        onWillUpdateProps((nextProps) => this.onWillUpdateProps(nextProps));
+
+        useDebugCategory("view", { component: this });
     }
 
-    async willStart() {
-        // determine view type
-        let ViewClass = viewRegistry.get(this.props.type);
-        const type = ViewClass.type;
+    /**
+     * @param {ViewProps} props
+     */
+    applyViewDefaults(props) {
+        return applyDefaults(props, viewPropsType);
+    }
+
+    /**
+     * @param {ViewProps} props
+     */
+    async loadView(props) {
+        const type = props.type;
+
+        if (!session.view_info[type]) {
+            throw new Error(`Invalid view type: ${type}`);
+        }
 
         // determine views for which descriptions should be obtained
-        let { viewId, searchViewId } = this.props;
+        let { viewId, searchViewId } = props;
 
-        const views = deepCopy(this.env.config.views || []);
+        const views = deepCopy(props.views || this.env.config.views);
         const view = views.find((v) => v[1] === type) || [];
         if (view.length) {
             view[0] = viewId !== undefined ? viewId : view[0];
@@ -139,11 +291,19 @@ export class View extends Component {
         // searchViewId will remains undefined if loadSearchView=false
 
         // prepare view description
-        const { context, resModel, loadActionMenus, loadIrFilters } = this.props;
-        let { arch, fields, searchViewArch, searchViewFields, irFilters, actionMenus } = this.props;
+        const { context, resModel, loadActionMenus, loadIrFilters } = props;
+        let {
+            arch,
+            fields,
+            relatedModels,
+            searchViewArch,
+            searchViewFields,
+            irFilters,
+            actionMenus,
+        } = props;
 
-        let loadView = !arch || (!actionMenus && loadActionMenus);
-        let loadSearchView =
+        const loadView = !arch || (!actionMenus && loadActionMenus);
+        const loadSearchView =
             (searchViewId !== undefined && !searchViewArch) || (!irFilters && loadIrFilters);
 
         let viewDescription = { viewId, resModel, type };
@@ -151,96 +311,141 @@ export class View extends Component {
         if (loadView || loadSearchView) {
             // view description (or search view description if required) is incomplete
             // a loadViews is done to complete the missing information
-            const viewDescriptions = await this.viewService.loadViews(
-                { context, resModel, views },
-                { actionId: this.env.config.actionId, loadActionMenus, loadIrFilters }
-            );
-            // Note: if this.props.views is different from views, the cached descriptions
+            const options = {
+                actionId: this.env.config.actionId,
+                loadActionMenus,
+                loadIrFilters,
+            };
+            if (this.env.config.currentEmbeddedActionId) {
+                options.embeddedActionId = this.env.config.currentEmbeddedActionId;
+                options.embeddedParentResId = context.active_id;
+            }
+            const result = await this.viewService.loadViews({ context, resModel, views }, options);
+            // Note: if props.views is different from views, the cached descriptions
             // will certainly not be reused! (but for the standard flow this will work as
             // before)
-            viewDescription = viewDescriptions[type];
-            view[0] = viewDescription.viewId;
-            searchViewDescription = viewDescriptions.search;
+            viewDescription = result.views[type];
+            searchViewDescription = result.views.search;
             if (loadSearchView) {
-                searchViewId = searchViewId || searchViewDescription.viewId;
+                searchViewId = searchViewId || searchViewDescription.id;
                 if (!searchViewArch) {
                     searchViewArch = searchViewDescription.arch;
-                    searchViewFields = searchViewDescription.fields;
+                    searchViewFields = result.fields;
                 }
                 if (!irFilters) {
                     irFilters = searchViewDescription.irFilters;
                 }
             }
             this.env.config.views = views;
+            fields = fields || markRaw(result.fields);
+            relatedModels = relatedModels || markRaw(result.relatedModels);
         }
 
         if (!arch) {
             arch = viewDescription.arch;
-            fields = viewDescription.fields;
         }
         if (!actionMenus) {
             actionMenus = viewDescription.actionMenus;
         }
 
-        const parser = new DOMParser();
-        const xml = parser.parseFromString(arch, "text/xml");
-        const rootNode = xml.documentElement;
-
-        const subType = rootNode.getAttribute("js_class");
-        const bannerRoute = rootNode.getAttribute("banner_route");
-        const sample = rootNode.getAttribute("sample");
-
-        // determine ViewClass to instantiate (if not already done)
-        if (subType) {
-            ViewClass = viewRegistry.get(subType);
+        const archXmlDoc = parseXML(arch.replace(/&amp;nbsp;/g, nbsp));
+        for (const action of ACTIONS) {
+            if (action in context && !context[action]) {
+                archXmlDoc.setAttribute(action, "0");
+            }
         }
 
+        const jsClass = archXmlDoc.hasAttribute("js_class")
+            ? archXmlDoc.getAttribute("js_class")
+            : props.jsClass || type;
+        if (!viewRegistry.contains(jsClass)) {
+            await loadBundle(
+                cookie.get("color_scheme") === "dark"
+                    ? "web.assets_backend_lazy_dark"
+                    : "web.assets_backend_lazy"
+            );
+        }
+        const descr = viewRegistry.get(jsClass);
+
+        const sample = archXmlDoc.getAttribute("sample");
+        const className = computeViewClassName(type, archXmlDoc, [
+            "o_view_controller",
+            ...(props.className || "").split(" "),
+        ]);
+
+        this.env.setDialogSize?.(archXmlDoc.getAttribute("dialog_size"));
+
         Object.assign(this.env.config, {
-            viewId: viewDescription.viewId,
+            rawArch: arch,
+            viewArch: archXmlDoc,
+            viewId: viewDescription.id,
             viewType: type,
-            viewSubType: subType,
-            bannerRoute,
-            ...extractLayoutComponents(ViewClass),
+            viewSubType: jsClass,
+            noBreadcrumbs: props.noBreadcrumbs,
+            ...extractLayoutComponents(descr),
         });
+        const info = {
+            actionMenus,
+            mode: props.display.mode,
+            irFilters,
+            searchViewArch,
+            searchViewFields,
+            searchViewId,
+        };
 
         // prepare the view props
         const viewProps = {
-            info: { actionMenus, mode: this.props.display.mode },
-            arch,
+            info,
+            arch: archXmlDoc,
             fields,
+            relatedModels,
             resModel,
             useSampleModel: false,
+            className,
         };
-        if (this.props.globalState) {
-            viewProps.globalState = this.props.globalState;
+        if (viewDescription.custom_view_id) {
+            // for dashboard
+            viewProps.info.customViewId = viewDescription.custom_view_id;
+        }
+        if (props.globalState) {
+            viewProps.globalState = props.globalState;
         }
 
-        if ("useSampleModel" in this.props) {
-            viewProps.useSampleModel = this.props.useSampleModel;
+        if ("useSampleModel" in props) {
+            viewProps.useSampleModel = props.useSampleModel;
         } else if (sample) {
-            viewProps.useSampleModel = Boolean(evaluateExpr(sample));
+            viewProps.useSampleModel = evaluateBooleanExpr(sample);
         }
 
-        for (const key in this.props) {
+        for (const key in props) {
             if (!STANDARD_PROPS.includes(key)) {
-                viewProps[key] = this.props[key];
+                viewProps[key] = props[key];
             }
         }
 
-        let { noContentHelp } = this.props;
-        if (noContentHelp !== undefined) {
-            const htmlHelp = document.createElement("div");
-            htmlHelp.innerHTML = noContentHelp;
-            if (htmlHelp.innerText.trim()) {
-                viewProps.info.noContentHelp = noContentHelp;
-            }
+        const { noContentHelp } = props;
+        if (noContentHelp) {
+            viewProps.info.noContentHelp = noContentHelp;
         }
 
+        const searchMenuTypes =
+            props.searchMenuTypes || descr.searchMenuTypes || this.constructor.searchMenuTypes;
+        const defaultGroupBy = archXmlDoc.hasAttribute("default_group_by")
+            ? archXmlDoc.getAttribute("default_group_by").split(",")
+            : null;
+        viewProps.searchMenuTypes = searchMenuTypes;
+        const canOrderByCount = descr.canOrderByCount || this.constructor.canOrderByCount;
+
+        const finalProps = descr.props ? descr.props(viewProps, descr, this.env.config) : viewProps;
         // prepare the WithSearch component props
+        this.Controller = descr.Controller;
+        this.componentProps = finalProps;
         this.withSearchProps = {
-            ...this.props,
-            Component: ViewClass,
-            componentProps: viewProps,
+            ...toRaw(props),
+            hideCustomGroupBy: props.hideCustomGroupBy || descr.hideCustomGroupBy,
+            searchMenuTypes,
+            canOrderByCount,
+            SearchModel: descr.SearchModel,
         };
 
         if (searchViewId !== undefined) {
@@ -254,65 +459,46 @@ export class View extends Component {
             this.withSearchProps.irFilters = irFilters;
         }
 
-        if (!this.withSearchProps.searchMenuTypes) {
-            this.withSearchProps.searchMenuTypes =
-                this.props.searchMenuTypes ||
-                ViewClass.searchMenuTypes ||
-                this.constructor.searchMenuTypes;
+        if (descr.display) {
+            // FIXME: there's something inelegant here: display might come from
+            // the View's default props (shared object), in which case, modifying
+            // it in place would have unwanted effects.
+            const viewDisplay = deepCopy(descr.display);
+            const display = { ...this.withSearchProps.display };
+            for (const key in viewDisplay) {
+                if (typeof display[key] === "object") {
+                    Object.assign(display[key], viewDisplay[key]);
+                } else if (!(key in display) || display[key]) {
+                    display[key] = viewDisplay[key];
+                }
+            }
+            this.withSearchProps.display = display;
+        }
+
+        if (defaultGroupBy && defaultGroupBy.length) {
+            this.withSearchProps.defaultGroupBy = defaultGroupBy;
         }
 
         for (const key in this.withSearchProps) {
-            if (!(key in WithSearch.props)) {
+            if (!(key in withSearchProps)) {
                 delete this.withSearchProps[key];
             }
         }
     }
 
-    async willUpdateProps(nextProps) {
+    /**
+     * @param {ViewProps} nextProps
+     */
+    onWillUpdateProps(nextProps) {
+        nextProps = this.applyViewDefaults(nextProps);
+        const oldProps = pick(this.props, "arch", "type", "resModel");
+        const newProps = pick(nextProps, "arch", "type", "resModel");
+        if (JSON.stringify(oldProps) !== JSON.stringify(newProps)) {
+            return this.loadView(nextProps);
+        }
         // we assume that nextProps can only vary in the search keys:
-        // comparison, context, domain, groupBy, orderBy
-        const { comparison, context, domain, groupBy, orderBy } = nextProps;
-        Object.assign(this.withSearchProps, { comparison, context, domain, groupBy, orderBy });
+        // context, domain, groupBy, orderBy
+        const { context, domain, groupBy, orderBy } = nextProps;
+        Object.assign(this.withSearchProps, { context, domain, groupBy, orderBy });
     }
 }
-
-View.template = "web.View";
-View.components = { WithSearch };
-View.defaultProps = {
-    display: {},
-    context: {},
-    loadActionMenus: false,
-    loadIrFilters: false,
-};
-
-View.searchMenuTypes = ["filter", "groupBy", "favorite"];
-
-/** @todo rework doc */
-
-// - create a fakeORM service? --> use sampleServer and mockServer parts?
-
-// - action service uses View comp --> see if things cannot be simplified (we will use also maybe a ClientAction comp similar to view)
-
-// - see if we want to simplify things related to callback recorders --> the class should be put elsewhere too (maybe in core along registry?)
-
-/**
- * To manage (how?):
- *
-  Relate to search
-      searchModel // search model state (searchItems, query)
-      searchPanel // search panel component state (expanded (hierarchy), scrollbar)
-
-  Related to config/display/layout
-      breadcrumbs
-      withBreadcrumbs // 'no_breadcrumbs' in context ? !context.no_breadcrumbs : true,
-      withControlPanel // this.withControlPanel from constructor
-      withSearchBar // 'no_breadcrumbs' in context ? !context.no_breadcrumbs : true,
-      withSearchPanel // this.withSearchPanel from constructor
-      search_panel // = params.search_panel or context.search_panel
-
-  Prepare for concrete view ???
-      activeActions
-
-  Do stuff in View comp ???
-      banner // from arch = this.arch.attrs.banner_route
-*/

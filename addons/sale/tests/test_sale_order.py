@@ -1,694 +1,243 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
+
 from datetime import timedelta
+from unittest.mock import patch
+
 from freezegun import freeze_time
 
 from odoo import fields
-from odoo.exceptions import UserError, AccessError
-from odoo.tests import tagged, Form
-from odoo.tools import float_compare
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.fields import Command
+from odoo.tests import Form, HttpCase, tagged
 
-from .common import TestSaleCommon
+from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.mail.tests.common import MailCommon
+from odoo.addons.sale.tests.common import SaleCommon
 
 
-@tagged('post_install', '-at_install')
-class TestSaleOrder(TestSaleCommon):
+@tagged("post_install", "-at_install")
+class TestSaleOrder(SaleCommon):
+    # Those tests do not rely on accounting common on purpose
+    #   If you need the accounting setup, use other classes (TestSaleToInvoice probably)
+
+    _test_user_groups = (
+        'product.group_product_manager',
+        'sales_team.group_sale_manager',  # FIXME: use sales_team.group_sale_salesman
+        # FIXME: grants write on res.company, needed by sale.order.discount._get_discount_product
+        # which lazily auto-creates the company's discount product on first use (business logic,
+        # not test setup). Prefer the user-level group 'base.group_user' once that flow no longer
+        # requires res.company write access.
+        'base.group_erp_manager',
+    )
+
+    _test_user_name = 'Test Sales & Product Manager'
 
     @classmethod
-    def setUpClass(cls, chart_template_ref=None):
-        super().setUpClass(chart_template_ref=chart_template_ref)
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.partner1, cls.partner2 = cls.env["res.partner"].create([
+            {"name": "Partner 1"},
+            {"name": "Partner 2"},
+        ])
+        cls.confirmation_email_template = cls.sale_order._get_confirmation_template()
+        cls.async_emails_cron = cls.env.ref("sale.send_pending_emails_cron")
 
-        SaleOrder = cls.env['sale.order'].with_context(tracking_disable=True)
+    def test_is_unfulfilled_excludes_service_products(self):
+        """Check that orders containing only service products or fully delivered physical products
+        are not considered unfulfilled."""
+        self.sale_order.action_confirm()
+        self.assertIn(
+            self.sale_order, self.env["sale.order"].search([("is_unfulfilled", "=", True)])
+        )
+        # deliver all storable products
+        self.sale_order.order_line.filtered(
+            lambda line: line.product_id.type != "service"
+        ).qty_delivered = 5.0
+        self.assertNotIn(
+            self.sale_order, self.env["sale.order"].search([("is_unfulfilled", "=", True)])
+        )
 
-        # set up users
-        cls.crm_team0 = cls.env['crm.team'].create({
-            'name': 'crm team 0',
-            'company_id': cls.company_data['company'].id
-        })
-        cls.crm_team1 = cls.env['crm.team'].create({
-            'name': 'crm team 1',
-            'company_id': cls.company_data['company'].id
-        })
-        cls.user_in_team = cls.env['res.users'].sudo().create({
-            'email': 'team0user@example.com',
-            'login': 'team0user',
-            'name': 'User in Team 0',
-        })
-        cls.crm_team0.sudo().write({'member_ids': [4, cls.user_in_team.id]})
-        cls.user_not_in_team = cls.env['res.users'].sudo().create({
-            'email': 'noteamuser@example.com',
-            'login': 'noteamuser',
-            'name': 'User Not In Team',
-        })
-
-        # create a generic Sale Order with all classical products and empty pricelist
-        cls.sale_order = SaleOrder.create({
-            'partner_id': cls.partner_a.id,
-            'partner_invoice_id': cls.partner_a.id,
-            'partner_shipping_id': cls.partner_a.id,
-            'pricelist_id': cls.company_data['default_pricelist'].id,
-        })
-        cls.sol_product_order = cls.env['sale.order.line'].create({
-            'name': cls.company_data['product_order_no'].name,
-            'product_id': cls.company_data['product_order_no'].id,
-            'product_uom_qty': 2,
-            'product_uom': cls.company_data['product_order_no'].uom_id.id,
-            'price_unit': cls.company_data['product_order_no'].list_price,
-            'order_id': cls.sale_order.id,
-            'tax_id': False,
-        })
-        cls.sol_serv_deliver = cls.env['sale.order.line'].create({
-            'name': cls.company_data['product_service_delivery'].name,
-            'product_id': cls.company_data['product_service_delivery'].id,
-            'product_uom_qty': 2,
-            'product_uom': cls.company_data['product_service_delivery'].uom_id.id,
-            'price_unit': cls.company_data['product_service_delivery'].list_price,
-            'order_id': cls.sale_order.id,
-            'tax_id': False,
-        })
-        cls.sol_serv_order = cls.env['sale.order.line'].create({
-            'name': cls.company_data['product_service_order'].name,
-            'product_id': cls.company_data['product_service_order'].id,
-            'product_uom_qty': 2,
-            'product_uom': cls.company_data['product_service_order'].uom_id.id,
-            'price_unit': cls.company_data['product_service_order'].list_price,
-            'order_id': cls.sale_order.id,
-            'tax_id': False,
-        })
-        cls.sol_product_deliver = cls.env['sale.order.line'].create({
-            'name': cls.company_data['product_delivery_no'].name,
-            'product_id': cls.company_data['product_delivery_no'].id,
-            'product_uom_qty': 2,
-            'product_uom': cls.company_data['product_delivery_no'].uom_id.id,
-            'price_unit': cls.company_data['product_delivery_no'].list_price,
-            'order_id': cls.sale_order.id,
-            'tax_id': False,
+    def test_computes_auto_fill(self):
+        free_product, dummy_product = self.env["product.product"].create([
+            {"name": "Free product", "list_price": 0.0},
+            {"name": "Dummy product", "list_price": 0.0},
+        ])
+        # Test pre-computes of lines with order
+        order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                Command.create({"display_type": "line_section", "name": "Dummy section"}),
+                Command.create({"display_type": "line_section", "name": "Dummy section"}),
+                Command.create({"product_id": free_product.id}),
+                Command.create({"product_id": dummy_product.id}),
+            ],
         })
 
-    def test_sale_order(self):
-        """ Test the sales order flow (invoicing and quantity updates)
-            - Invoice repeatedly while varrying delivered quantities and check that invoice are always what we expect
-        """
-        # TODO?: validate invoice and register payments
-        self.sale_order.order_line.read(['name', 'price_unit', 'product_uom_qty', 'price_total'])
+        # Test pre-computes of lines creation alone
+        # Ensures the creation works fine even if the computes
+        # are triggered after the defaults
+        order = self.env["sale.order"].create({"partner_id": self.partner.id})
+        self.env["sale.order.line"].create([
+            {"display_type": "line_section", "name": "Dummy section", "order_id": order.id},
+            {"display_type": "line_section", "name": "Dummy section", "order_id": order.id},
+            {"product_id": free_product.id, "order_id": order.id},
+            {"product_id": dummy_product.id, "order_id": order.id},
+        ])
 
-        self.assertEqual(self.sale_order.amount_total, 1240.0, 'Sale: total amount is wrong')
+    def test_sale_order_standard_flow(self):
+        self.assertEqual(self.sale_order.amount_total, 725.0, "Sale: total amount is wrong")
         self.sale_order.order_line._compute_product_updatable()
         self.assertTrue(self.sale_order.order_line[0].product_updatable)
+
         # send quotation
         email_act = self.sale_order.action_quotation_send()
-        email_ctx = email_act.get('context', {})
-        self.sale_order.with_context(**email_ctx).message_post_with_template(email_ctx.get('default_template_id'))
-        self.assertTrue(self.sale_order.state == 'sent', 'Sale: state after sending is wrong')
+        email_ctx = email_act.get("context", {})
+        self.sale_order.with_context(**email_ctx).message_post_with_source(
+            self.env["mail.template"].browse(email_ctx.get("default_template_id")),
+            subtype_xmlid="mail.mt_comment",
+        )
+        self.assertTrue(self.sale_order.state == "sent", "Sale: state after sending is wrong")
         self.sale_order.order_line._compute_product_updatable()
         self.assertTrue(self.sale_order.order_line[0].product_updatable)
 
         # confirm quotation
         self.sale_order.action_confirm()
-        self.assertTrue(self.sale_order.state == 'sale')
-        self.assertTrue(self.sale_order.invoice_status == 'to invoice')
-
-        # create invoice: only 'invoice on order' products are invoiced
-        invoice = self.sale_order._create_invoices()
-        self.assertEqual(len(invoice.invoice_line_ids), 2, 'Sale: invoice is missing lines')
-        self.assertEqual(invoice.amount_total, 740.0, 'Sale: invoice total amount is wrong')
-        self.assertTrue(self.sale_order.invoice_status == 'no', 'Sale: SO status after invoicing should be "nothing to invoice"')
-        self.assertTrue(len(self.sale_order.invoice_ids) == 1, 'Sale: invoice is missing')
-        self.sale_order.order_line._compute_product_updatable()
-        self.assertFalse(self.sale_order.order_line[0].product_updatable)
-
-        # deliver lines except 'time and material' then invoice again
-        for line in self.sale_order.order_line:
-            line.qty_delivered = 2 if line.product_id.expense_policy == 'no' else 0
-        self.assertTrue(self.sale_order.invoice_status == 'to invoice', 'Sale: SO status after delivery should be "to invoice"')
-        invoice2 = self.sale_order._create_invoices()
-        self.assertEqual(len(invoice2.invoice_line_ids), 2, 'Sale: second invoice is missing lines')
-        self.assertEqual(invoice2.amount_total, 500.0, 'Sale: second invoice total amount is wrong')
-        self.assertTrue(self.sale_order.invoice_status == 'invoiced', 'Sale: SO status after invoicing everything should be "invoiced"')
-        self.assertTrue(len(self.sale_order.invoice_ids) == 2, 'Sale: invoice is missing')
-
-        # go over the sold quantity
-        self.sol_serv_order.write({'qty_delivered': 10})
-        self.assertTrue(self.sale_order.invoice_status == 'upselling', 'Sale: SO status after increasing delivered qty higher than ordered qty should be "upselling"')
-
-        # upsell and invoice
-        self.sol_serv_order.write({'product_uom_qty': 10})
-        # There is a bug with `new` and `_origin`
-        # If you create a first new from a record, then change a value on the origin record, than create another new,
-        # this other new wont have the updated value of the origin record, but the one from the previous new
-        # Here the problem lies in the use of `new` in `move = self_ctx.new(new_vals)`,
-        # and the fact this method is called multiple times in the same transaction test case.
-        # Here, we update `qty_delivered` on the origin record, but the `new` records which are in cache with this order line
-        # as origin are not updated, nor the fields that depends on it.
-        self.sol_serv_order.flush()
-        for field in self.env['sale.order.line']._fields.values():
-            for res_id in list(self.env.cache._data[field]):
-                if not res_id:
-                    self.env.cache._data[field].pop(res_id)
-
-        invoice3 = self.sale_order._create_invoices()
-        self.assertEqual(len(invoice3.invoice_line_ids), 1, 'Sale: third invoice is missing lines')
-        self.assertEqual(invoice3.amount_total, 720.0, 'Sale: second invoice total amount is wrong')
-        self.assertTrue(self.sale_order.invoice_status == 'invoiced', 'Sale: SO status after invoicing everything (including the upsel) should be "invoiced"')
+        self.assertTrue(self.sale_order.state == "sale")
+        self.assertTrue(self.sale_order.invoice_status == "to invoice")
 
     def test_sale_order_send_to_self(self):
         # when sender(logged in user) is also present in recipients of the mail composer,
         # user should receive mail.
-        sale_order = self.env['sale.order'].with_user(self.company_data['default_user_salesman']).create({
-            'partner_id': self.company_data['default_user_salesman'].partner_id.id,
-            'order_line': [[0, 0, {
-                'name':  self.company_data['product_order_no'].name,
-                'product_id': self.company_data['product_order_no'].id,
-                'product_uom_qty': 1,
-                'price_unit': self.company_data['product_order_no'].list_price,
-            }]]
-        })
-        email_ctx = sale_order.action_quotation_send().get('context', {})
+        sale_order = (
+            self
+            .env["sale.order"]
+            .with_user(self.sale_user)
+            .create({"partner_id": self.sale_user.partner_id.id})
+        )
+        email_ctx = sale_order.action_quotation_send().get("context", {})
         # We need to prevent auto mail deletion, and so we copy the template and send the mail with
         # added configuration in copied template. It will allow us to check whether mail is being
         # sent to to author or not (in case author is present in 'Recipients' of composer).
-        mail_template = self.env['mail.template'].browse(email_ctx.get('default_template_id')).copy({'auto_delete': False})
+        mail_template = (
+            self
+            .env["mail.template"]
+            .browse(email_ctx.get("default_template_id"))
+            .sudo()
+            .copy({"auto_delete": False})
+        )
         # send the mail with same user as customer
-        sale_order.with_context(**email_ctx).with_user(self.company_data['default_user_salesman']).message_post_with_template(mail_template.id)
-        self.assertTrue(sale_order.state == 'sent', 'Sale : state should be changed to sent')
+        sale_order.with_context(**email_ctx).with_user(self.sale_user).message_post_with_source(
+            mail_template, subtype_xmlid="mail.mt_comment"
+        )
+        self.assertTrue(sale_order.state == "sent", "Sale : state should be changed to sent")
         mail_message = sale_order.message_ids[0]
-        self.assertEqual(mail_message.author_id, sale_order.partner_id, 'Sale: author should be same as customer')
-        self.assertEqual(mail_message.author_id, mail_message.partner_ids, 'Sale: author should be in composer recipients thanks to "partner_to" field set on template')
-        self.assertEqual(mail_message.partner_ids, mail_message.sudo().mail_ids.recipient_ids, 'Sale: author should receive mail due to presence in composer recipients')
-
-    def test_invoice_state_when_ordered_quantity_is_negative(self):
-        """When you invoice a SO line with a product that is invoiced on ordered quantities and has negative ordered quantity,
-        this test ensures that the  invoicing status of the SO line is 'invoiced' (and not 'upselling')."""
-        sale_order = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'order_line': [(0, 0, {
-                'product_id': self.company_data['product_order_no'].id,
-                'product_uom_qty': -1,
-            })]
-        })
-        sale_order.action_confirm()
-        sale_order._create_invoices(final=True)
-        self.assertTrue(sale_order.invoice_status == 'invoiced', 'Sale: The invoicing status of the SO should be "invoiced"')
+        self.assertEqual(
+            mail_message.author_id, sale_order.partner_id, "Sale: author should be same as customer"
+        )
+        self.assertEqual(
+            mail_message.author_id,
+            mail_message.partner_ids,
+            'Sale: author should be in composer recipients thanks to "partner_to" field set on'
+            " template",
+        )
+        self.assertEqual(
+            mail_message.partner_ids,
+            mail_message.sudo().mail_ids.recipient_ids,
+            "Sale: author should receive mail due to presence in composer recipients",
+        )
 
     def test_sale_sequence(self):
-        self.env['ir.sequence'].search([
-            ('code', '=', 'sale.order'),
-        ]).write({
-            'use_date_range': True, 'prefix': 'SO/%(range_year)s/',
+        self.env["ir.sequence"].search([("code", "=", "sale.order")]).sudo().write({
+            "use_date_range": True,
+            "prefix": "SO/%(range_year)s/",
         })
-        sale_order = self.sale_order.copy({'date_order': '2019-01-01'})
-        self.assertTrue(sale_order.name.startswith('SO/2019/'))
-        sale_order = self.sale_order.copy({'date_order': '2020-01-01'})
-        self.assertTrue(sale_order.name.startswith('SO/2020/'))
+        sale_order = self.sale_order.copy({"date_order": "2019-01-01"})
+        self.assertTrue(sale_order.name.startswith("SO/2019/"))
+        sale_order = self.sale_order.copy({"date_order": "2020-01-01"})
+        self.assertTrue(sale_order.name.startswith("SO/2020/"))
         # In EU/BXL tz, this is actually already 01/01/2020
-        sale_order = self.sale_order.with_context(tz='Europe/Brussels').copy({'date_order': '2019-12-31 23:30:00'})
-        self.assertTrue(sale_order.name.startswith('SO/2020/'))
+        sale_order = self.sale_order.with_context(tz="Europe/Brussels").copy({
+            "date_order": "2019-12-31 23:30:00"
+        })
+        self.assertTrue(sale_order.name.startswith("SO/2020/"))
 
     def test_unlink_cancel(self):
-        """ Test deleting and cancelling sales orders depending on their state and on the user's rights """
+        """Test deleting and cancelling sales orders depending on their state and on the user's
+        rights."""
         # SO in state 'draft' can be deleted
         so_copy = self.sale_order.copy()
         with self.assertRaises(AccessError):
-            so_copy.with_user(self.company_data['default_user_employee']).unlink()
-        self.assertTrue(so_copy.unlink(), 'Sale: deleting a quotation should be possible')
+            so_copy.with_user(self.sale_user).unlink()
+        self.assertTrue(so_copy.unlink(), "Sale: deleting a quotation should be possible")
 
         # SO in state 'cancel' can be deleted
         so_copy = self.sale_order.copy()
         so_copy.action_confirm()
-        self.assertTrue(so_copy.state == 'sale', 'Sale: SO should be in state "sale"')
-        so_copy.action_cancel()
-        self.assertTrue(so_copy.state == 'cancel', 'Sale: SO should be in state "cancel"')
+        self.assertTrue(so_copy.state == "sale", 'Sale: SO should be in state "sale"')
+        so_copy._action_cancel()
+        self.assertTrue(so_copy.state == "cancel", 'Sale: SO should be in state "cancel"')
         with self.assertRaises(AccessError):
-            so_copy.with_user(self.company_data['default_user_employee']).unlink()
-        self.assertTrue(so_copy.unlink(), 'Sale: deleting a cancelled SO should be possible')
+            so_copy.with_user(self.sale_user).unlink()
+        self.assertTrue(so_copy.unlink(), "Sale: deleting a cancelled SO should be possible")
 
-        # SO in state 'sale' or 'done' cannot be deleted
+        # SO in state 'sale' cannot be deleted
         self.sale_order.action_confirm()
-        self.assertTrue(self.sale_order.state == 'sale', 'Sale: SO should be in state "sale"')
+        self.assertTrue(self.sale_order.state == "sale", 'Sale: SO should be in state "sale"')
         with self.assertRaises(UserError):
             self.sale_order.unlink()
 
-        self.sale_order.action_done()
-        self.assertTrue(self.sale_order.state == 'done', 'Sale: SO should be in state "done"')
+        self.sale_order.action_lock()
+        self.assertTrue(self.sale_order.state == "sale")
+        self.assertTrue(self.sale_order.locked)
         with self.assertRaises(UserError):
             self.sale_order.unlink()
-
-    def test_cost_invoicing(self):
-        """ Test confirming a vendor invoice to reinvoice cost on the so """
-        serv_cost = self.env['product.product'].create({
-            'name': "Ordered at cost",
-            'standard_price': 160,
-            'list_price': 180,
-            'type': 'consu',
-            'invoice_policy': 'order',
-            'expense_policy': 'cost',
-            'default_code': 'PROD_COST',
-            'service_type': 'manual',
-        })
-        prod_gap = self.company_data['product_service_order']
-        so = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'partner_invoice_id': self.partner_a.id,
-            'partner_shipping_id': self.partner_a.id,
-            'order_line': [(0, 0, {'name': prod_gap.name, 'product_id': prod_gap.id, 'product_uom_qty': 2, 'product_uom': prod_gap.uom_id.id, 'price_unit': prod_gap.list_price})],
-            'pricelist_id': self.company_data['default_pricelist'].id,
-        })
-        so.action_confirm()
-        so._create_analytic_account()
-
-        inv = self.env['account.move'].with_context(default_move_type='in_invoice').create({
-            'partner_id': self.partner_a.id,
-            'invoice_date': so.date_order,
-            'invoice_line_ids': [
-                (0, 0, {
-                    'name': serv_cost.name,
-                    'product_id': serv_cost.id,
-                    'product_uom_id': serv_cost.uom_id.id,
-                    'quantity': 2,
-                    'price_unit': serv_cost.standard_price,
-                    'analytic_account_id': so.analytic_account_id.id,
-                }),
-            ],
-        })
-        inv.action_post()
-        sol = so.order_line.filtered(lambda l: l.product_id == serv_cost)
-        self.assertTrue(sol, 'Sale: cost invoicing does not add lines when confirming vendor invoice')
-        self.assertEqual((sol.price_unit, sol.qty_delivered, sol.product_uom_qty, sol.qty_invoiced), (160, 2, 0, 0), 'Sale: line is wrong after confirming vendor invoice')
-
-    def test_sale_with_taxes(self):
-        """ Test SO with taxes applied on its lines and check subtotal applied on its lines and total applied on the SO """
-        # Create a tax with price included
-        tax_include = self.env['account.tax'].create({
-            'name': 'Tax with price include',
-            'amount': 10,
-            'price_include': True
-        })
-        # Create a tax with price not included
-        tax_exclude = self.env['account.tax'].create({
-            'name': 'Tax with no price include',
-            'amount': 10,
-        })
-
-        # Apply taxes on the sale order lines
-        self.sol_product_order.write({'tax_id': [(4, tax_include.id)]})
-        self.sol_serv_deliver.write({'tax_id': [(4, tax_include.id)]})
-        self.sol_serv_order.write({'tax_id': [(4, tax_exclude.id)]})
-        self.sol_product_deliver.write({'tax_id': [(4, tax_exclude.id)]})
-
-        # Trigger onchange to reset discount, unit price, subtotal, ...
-        for line in self.sale_order.order_line:
-            line.product_id_change()
-            line._onchange_discount()
-
-        for line in self.sale_order.order_line:
-            if line.tax_id.price_include:
-                price = line.price_unit * line.product_uom_qty - line.price_tax
-            else:
-                price = line.price_unit * line.product_uom_qty
-
-            self.assertEqual(float_compare(line.price_subtotal, price, precision_digits=2), 0)
-
-        self.assertEqual(self.sale_order.amount_total,
-                          self.sale_order.amount_untaxed + self.sale_order.amount_tax,
-                          'Taxes should be applied')
-
-    def test_so_create_multicompany(self):
-        """Check that only taxes of the right company are applied on the lines."""
-
-        # Preparing test Data
-        product_shared = self.env['product.template'].create({
-            'name': 'shared product',
-            'invoice_policy': 'order',
-            'taxes_id': [(6, False, (self.company_data['default_tax_sale'] + self.company_data_2['default_tax_sale']).ids)],
-            'property_account_income_id': self.company_data['default_account_revenue'].id,
-        })
-
-        so_1 = self.env['sale.order'].with_user(self.company_data['default_user_salesman']).create({
-            'partner_id': self.env['res.partner'].create({'name': 'A partner'}).id,
-            'company_id': self.company_data['company'].id,
-        })
-        so_1.write({
-            'order_line': [(0, False, {'product_id': product_shared.product_variant_id.id, 'order_id': so_1.id})],
-        })
-
-        self.assertEqual(so_1.order_line.tax_id, self.company_data['default_tax_sale'],
-            'Only taxes from the right company are put by default')
-        so_1.action_confirm()
-        # i'm not interested in groups/acls, but in the multi-company flow only
-        # the sudo is there for that and does not impact the invoice that gets created
-        # the goal here is to invoice in company 1 (because the order is in company 1) while being
-        # 'mainly' in company 2 (through the context), the invoice should be in company 1
-        inv=so_1.sudo()\
-            .with_context(allowed_company_ids=(self.company_data['company'] + self.company_data_2['company']).ids)\
-            ._create_invoices()
-        self.assertEqual(inv.company_id, self.company_data['company'], 'invoices should be created in the company of the SO, not the main company of the context')
-
-    def test_group_invoice(self):
-        """ Test that invoicing multiple sales order for the same customer works. """
-        # Create 3 SOs for the same partner, one of which that uses another currency
-        eur_pricelist = self.env['product.pricelist'].create({'name': 'EUR', 'currency_id': self.env.ref('base.EUR').id})
-        so1 = self.sale_order.with_context(mail_notrack=True).copy()
-        so1.pricelist_id = eur_pricelist
-        so2 = so1.copy()
-        usd_pricelist = self.env['product.pricelist'].create({'name': 'USD', 'currency_id': self.env.ref('base.USD').id})
-        so3 = so1.copy()
-        so1.pricelist_id = usd_pricelist
-        orders = so1 | so2 | so3
-        orders.action_confirm()
-        # Create the invoicing wizard and invoice all of them at once
-        wiz = self.env['sale.advance.payment.inv'].with_context(active_ids=orders.ids, open_invoices=True).create({})
-        res = wiz.create_invoices()
-        # Check that exactly 2 invoices are generated
-        self.assertEqual(len(res['domain'][0][2]),2, "Grouping invoicing 3 orders for the same partner with 2 currencies should create exactly 2 invoices")
-
-    def test_so_note_to_invoice(self):
-        """Test that notes from SO are pushed into invoices"""
-
-        sol_note = self.env['sale.order.line'].create({
-            'name': 'This is a note',
-            'display_type': 'line_note',
-            'product_id': False,
-            'product_uom_qty': 0,
-            'product_uom': False,
-            'price_unit': 0,
-            'order_id': self.sale_order.id,
-            'tax_id': False,
-        })
-
-        # confirm quotation
-        self.sale_order.action_confirm()
-
-        # create invoice
-        invoice = self.sale_order._create_invoices()
-
-        # check note from SO has been pushed in invoice
-        self.assertEqual(len(invoice.invoice_line_ids.filtered(lambda line: line.display_type == 'line_note')), 1, 'Note SO line should have been pushed to the invoice')
-
-    def test_multi_currency_discount(self):
-        """Verify the currency used for pricelist price & discount computation."""
-        products = self.env["product.product"].search([], limit=2)
-        product_1 = products[0]
-        product_2 = products[1]
-
-        # Make sure the company is in USD
-        main_company = self.env.ref('base.main_company')
-        main_curr = main_company.currency_id
-        current_curr = self.env.company.currency_id
-        other_curr = self.currency_data['currency']
-        # main_company.currency_id = other_curr # product.currency_id when no company_id set
-        other_company = self.env["res.company"].create({
-            "name": "Test",
-            "currency_id": other_curr.id
-        })
-        user_in_other_company = self.env["res.users"].create({
-            "company_id": other_company.id,
-            "company_ids": [(6, 0, [other_company.id])],
-            "name": "E.T",
-            "login": "hohoho",
-        })
-        user_in_other_company.groups_id |= self.env.ref('product.group_discount_per_so_line')
-        self.env['res.currency.rate'].search([]).unlink()
-        self.env['res.currency.rate'].create({
-            'name': '2010-01-01',
-            'rate': 2.0,
-            'currency_id': main_curr.id,
-            "company_id": False,
-        })
-
-        product_1.company_id = False
-        product_2.company_id = False
-
-        self.assertEqual(product_1.currency_id, main_curr)
-        self.assertEqual(product_2.currency_id, main_curr)
-        self.assertEqual(product_1.cost_currency_id, current_curr)
-        self.assertEqual(product_2.cost_currency_id, current_curr)
-
-        product_1_ctxt = product_1.with_user(user_in_other_company)
-        product_2_ctxt = product_2.with_user(user_in_other_company)
-        self.assertEqual(product_1_ctxt.currency_id, main_curr)
-        self.assertEqual(product_2_ctxt.currency_id, main_curr)
-        self.assertEqual(product_1_ctxt.cost_currency_id, other_curr)
-        self.assertEqual(product_2_ctxt.cost_currency_id, other_curr)
-
-        product_1.lst_price = 100.0
-        product_2_ctxt.standard_price = 10.0 # cost is company_dependent
-
-        pricelist = self.env["product.pricelist"].create({
-            "name": "Test multi-currency",
-            "discount_policy": "without_discount",
-            "currency_id": other_curr.id,
-            "item_ids": [
-                (0, 0, {
-                    "base": "list_price",
-                    "product_id": product_1.id,
-                    "compute_price": "percentage",
-                    "percent_price": 20,
-                }),
-                (0, 0, {
-                    "base": "standard_price",
-                    "product_id": product_2.id,
-                    "compute_price": "percentage",
-                    "percent_price": 10,
-                })
-            ]
-        })
-
-        # Create a SO in the other company
-        ##################################
-        # product_currency = main_company.currency_id when no company_id on the product
-
-        # CASE 1:
-        # company currency = so currency
-        # product_1.currency != so currency
-        # product_2.cost_currency_id = so currency
-        sales_order = product_1_ctxt.with_context(mail_notrack=True, mail_create_nolog=True).env["sale.order"].create({
-            "partner_id": self.env.user.partner_id.id,
-            "pricelist_id": pricelist.id,
-            "order_line": [
-                (0, 0, {
-                    "product_id": product_1.id,
-                    "product_uom_qty": 1.0
-                }),
-                (0, 0, {
-                    "product_id": product_2.id,
-                    "product_uom_qty": 1.0
-                })
-            ]
-        })
-        for line in sales_order.order_line:
-            # Create values autofill does not compute discount.
-            line._onchange_discount()
-
-        so_line_1 = sales_order.order_line[0]
-        so_line_2 = sales_order.order_line[1]
-        self.assertEqual(so_line_1.discount, 20)
-        self.assertEqual(so_line_1.price_unit, 50.0)
-        self.assertEqual(so_line_2.discount, 10)
-        self.assertEqual(so_line_2.price_unit, 10)
-
-        # CASE 2
-        # company currency != so currency
-        # product_1.currency == so currency
-        # product_2.cost_currency_id != so currency
-        pricelist.currency_id = main_curr
-        sales_order = product_1_ctxt.with_context(mail_notrack=True, mail_create_nolog=True).env["sale.order"].create({
-            "partner_id": self.env.user.partner_id.id,
-            "pricelist_id": pricelist.id,
-            "order_line": [
-                # Verify discount is considered in create hack
-                (0, 0, {
-                    "product_id": product_1.id,
-                    "product_uom_qty": 1.0
-                }),
-                (0, 0, {
-                    "product_id": product_2.id,
-                    "product_uom_qty": 1.0
-                })
-            ]
-        })
-        for line in sales_order.order_line:
-            line._onchange_discount()
-
-        so_line_1 = sales_order.order_line[0]
-        so_line_2 = sales_order.order_line[1]
-        self.assertEqual(so_line_1.discount, 20)
-        self.assertEqual(so_line_1.price_unit, 100.0)
-        self.assertEqual(so_line_2.discount, 10)
-        self.assertEqual(so_line_2.price_unit, 20)
-
-    def test_assign_sales_team_from_partner_user(self):
-        """Use the team from the customer's sales person, if it is set"""
-        partner = self.env['res.partner'].create({
-            'name': 'Customer of User In Team',
-            'user_id': self.user_in_team.id,
-            'team_id': self.crm_team1.id,
-        })
-        sale_order = self.env['sale.order'].create({
-            'partner_id': partner.id,
-        })
-        sale_order.onchange_partner_id()
-        self.assertEqual(sale_order.team_id.id, self.crm_team0.id, 'Should assign to team of sales person')
-
-    def test_assign_sales_team_from_partner_team(self):
-        """If no team set on the customer's sales person, fall back to the customer's team"""
-        partner = self.env['res.partner'].create({
-            'name': 'Customer of User Not In Team',
-            'user_id': self.user_not_in_team.id,
-            'team_id': self.crm_team1.id,
-        })
-        sale_order = self.env['sale.order'].create({
-            'partner_id': partner.id,
-        })
-        sale_order.onchange_partner_id()
-        self.assertEqual(sale_order.team_id.id, self.crm_team1.id, 'Should assign to team of partner')
-
-    def test_assign_sales_team_when_changing_user(self):
-        """When we assign a sales person, change the team on the sales order to their team"""
-        sale_order = self.env['sale.order'].create({
-            'user_id': self.user_not_in_team.id,
-            'partner_id': self.partner_a.id,
-            'team_id': self.crm_team1.id
-        })
-        sale_order.user_id = self.user_in_team
-        sale_order.onchange_user_id()
-        self.assertEqual(sale_order.team_id.id, self.crm_team0.id, 'Should assign to team of sales person')
-
-    def test_keep_sales_team_when_changing_user_with_no_team(self):
-        """When we assign a sales person that has no team, do not reset the team to default"""
-        sale_order = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'team_id': self.crm_team1.id
-        })
-        sale_order.user_id = self.user_not_in_team
-        sale_order.onchange_user_id()
-        self.assertEqual(sale_order.team_id.id, self.crm_team1.id, 'Should not reset the team to default')
-
-    def test_onchange_packaging_00(self):
-        """Create a SO and use packaging. Check we suggested suitable packaging
-        according to the product_qty. Also check product_qty or product_packaging
-        are correctly calculated when one of them changed.
-        """
-        partner = self.env['res.partner'].create({'name': "I'm a partner"})
-        product_tmpl = self.env['product.template'].create({'name': "I'm a product"})
-        product = product_tmpl.product_variant_id
-        packaging_single = self.env['product.packaging'].create({
-            'name': "I'm a packaging",
-            'product_id': product.id,
-            'qty': 1.0,
-        })
-        packaging_dozen = self.env['product.packaging'].create({
-            'name': "I'm also a packaging",
-            'product_id': product.id,
-            'qty': 12.0,
-        })
-
-        so = self.env['sale.order'].create({
-            'partner_id': partner.id,
-        })
-        so_form = Form(so)
-        with so_form.order_line.new() as line:
-            line.product_id = product
-            line.product_uom_qty = 1.0
-        so_form.save()
-        self.assertEqual(so.order_line.product_packaging_id, packaging_single)
-        self.assertEqual(so.order_line.product_packaging_qty, 1.0)
-        with so_form.order_line.edit(0) as line:
-            line.product_packaging_qty = 2.0
-        so_form.save()
-        self.assertEqual(so.order_line.product_uom_qty, 2.0)
-
-
-        with so_form.order_line.edit(0) as line:
-            line.product_uom_qty = 24.0
-        so_form.save()
-        self.assertEqual(so.order_line.product_packaging_id, packaging_dozen)
-        self.assertEqual(so.order_line.product_packaging_qty, 2.0)
-        with so_form.order_line.edit(0) as line:
-            line.product_packaging_qty = 1.0
-        so_form.save()
-        self.assertEqual(so.order_line.product_uom_qty, 12)
 
     def _create_sale_order(self):
-        """Create dummy sale order (without lines)"""
-        return self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'partner_invoice_id': self.partner_a.id,
-            'partner_shipping_id': self.partner_a.id,
-            'pricelist_id': self.company_data['default_pricelist'].id,
-        })
+        """Create dummy sale order (without lines)."""
+        return (
+            self
+            .env["sale.order"]
+            .with_context(
+                default_sale_order_template_id=False
+                # Do not modify test behavior even if sale_management is installed
+            )
+            .create({"partner_id": self.partner.id})
+        )
 
     def test_invoicing_terms(self):
         # Enable invoicing terms
-        self.env['ir.config_parameter'].sudo().set_param('account.use_invoice_terms', True)
+        self.env["ir.config_parameter"].sudo().set_bool("account.use_invoice_terms", True)
 
         # Plain invoice terms
-        self.env.company.terms_type = 'plain'
-        self.env.company.invoice_terms = "Coin coin"
+        self.env.company.sudo().terms_type = "plain"
+        self.env.company.sudo().invoice_terms = "Coin coin"
         sale_order = self._create_sale_order()
         self.assertEqual(sale_order.note, "<p>Coin coin</p>")
 
         # Html invoice terms (/terms page)
-        self.env.company.terms_type = 'html'
+        self.env.company.sudo().terms_type = "html"
         sale_order = self._create_sale_order()
         self.assertTrue(sale_order.note.startswith("<p>Terms &amp; Conditions: "))
 
     def test_validity_days(self):
-        self.env['ir.config_parameter'].sudo().set_param('sale.use_quotation_validity_days', True)
-        self.env.company.quotation_validity_days = 5
+        self.env.company.sudo().quotation_validity_days = 5
         with freeze_time("2020-05-02"):
             sale_order = self._create_sale_order()
 
             self.assertEqual(sale_order.validity_date, fields.Date.today() + timedelta(days=5))
-        self.env.company.quotation_validity_days = 0
+        self.env.company.sudo().quotation_validity_days = 0
         sale_order = self._create_sale_order()
         self.assertFalse(
             sale_order.validity_date,
-            "No validity date must be specified if the company validity duration is 0")
-
-    def test_update_prices(self):
-        """Test prices recomputation on SO's.
-
-        `update_prices` is shown as a button to update
-        prices when the pricelist was changed.
-        """
-        self.env.user.write({'groups_id': [(4, self.env.ref('product.group_discount_per_so_line').id)]})
-
-        sale_order = self.sale_order
-        so_amount = sale_order.amount_total
-        sale_order.update_prices()
-        self.assertEqual(
-            sale_order.amount_total, so_amount,
-            "Updating the prices of an unmodified SO shouldn't modify the amounts")
-
-        pricelist = sale_order.pricelist_id
-        pricelist.item_ids = [
-            fields.Command.create({
-                'percent_price': 5.0,
-                'compute_price': 'percentage'
-            })
-        ]
-        pricelist.discount_policy = "without_discount"
-        self.env['product.product'].invalidate_cache(['price'])
-        sale_order.update_prices()
-
-        self.assertTrue(all(line.discount == 5 for line in sale_order.order_line))
-        self.assertEqual(sale_order.amount_undiscounted, so_amount)
-        self.assertEqual(sale_order.amount_total, 0.95*so_amount)
-
-        pricelist.discount_policy = "with_discount"
-        self.env['product.product'].invalidate_cache(['price'])
-        sale_order.update_prices()
-
-        self.assertTrue(all(line.discount == 0 for line in sale_order.order_line))
-        self.assertEqual(sale_order.amount_undiscounted, so_amount)
-        self.assertEqual(sale_order.amount_total, 0.95*so_amount)
+            "No validity date must be specified if the company validity duration is 0",
+        )
 
     def test_so_names(self):
-        """Test custom context key for name_get & name_search.
+        """Test custom context key for display_name & name_search.
 
         Note: this key is used in sale_expense & sale_timesheet modules.
         """
-        SaleOrder = self.env['sale.order'].with_context(sale_show_partner_name=True)
+        SaleOrder = self.env["sale.order"].with_context(sale_show_partner_name=True)
 
         res = SaleOrder.name_search(name=self.sale_order.partner_id.name)
         self.assertEqual(res[0][0], self.sale_order.id)
@@ -696,243 +245,1297 @@ class TestSaleOrder(TestSaleCommon):
         self.assertNotIn(self.sale_order.partner_id.name, self.sale_order.display_name)
         self.assertIn(
             self.sale_order.partner_id.name,
-            self.sale_order.with_context(sale_show_partner_name=True).name_get()[0][1])
+            self.sale_order.with_context(sale_show_partner_name=True).display_name,
+        )
+
+    def test_sol_names(self):
+        """Check that the SOL description gets used for the display name."""
+        no_variant_attr = self.env["product.attribute"].create({
+            "name": "Attribute",
+            "create_variant": "no_variant",
+            "value_ids": [
+                Command.create({"name": "Value 1", "sequence": 1}),
+                Command.create({"name": "Value 2", "sequence": 2}),
+            ],
+        })
+        no_variant_product_tmpl = self.env["product.template"].create({
+            "name": "No Variant",
+            "attribute_line_ids": [
+                Command.create({
+                    "attribute_id": no_variant_attr.id,
+                    "value_ids": no_variant_attr.value_ids.ids,
+                })
+            ],
+        })
+        no_variant_product = no_variant_product_tmpl.product_variant_id
+        ptals = no_variant_product_tmpl.valid_product_template_attribute_line_ids
+        ptav1 = ptals.product_template_value_ids[0]
+        product_with_desc = self.env["product.product"].create({
+            "name": "Product with description",
+            "description_sale": "Additional\ninfo.",
+        })
+
+        self.sale_order.order_line = [
+            Command.create({"is_downpayment": True}),
+            Command.create({"display_type": "line_note", "name": "Foo\nBar\nBaz"}),
+            Command.create({
+                "product_id": no_variant_product.id,
+                "product_no_variant_attribute_value_ids": ptav1.ids,
+            }),
+            Command.create({"product_id": product_with_desc.id}),
+            Command.create({"name": "Productless SOL\nsub description", "price_unit": 12.0}),
+            Command.create({
+                "product_id": product_with_desc.id,
+                "name": f"{product_with_desc.display_name}\nAdditional\ninfo.",
+                "price_unit": 12.0,
+            }),
+        ]
+        sol1, sol2, sol3, sol4, sol5, sol6, sol7, sol8 = self.sale_order.order_line
+        sol1.name += "OK THANK YOU\nGOOD BYE"
+
+        self.assertEqual(
+            sol1.display_name,
+            f"{self.sale_order.name} - OK THANK YOU ({self.partner.name})",
+            "Product line with a custom description should display the first line of description",
+        )
+        self.assertEqual(
+            sol2.display_name,
+            f"{self.sale_order.name} - {sol2.product_id.display_name} ({self.partner.name})",
+            "Product line without description should display the product name",
+        )
+        self.assertEqual(
+            sol3.display_name,
+            f"{self.sale_order.name} - {sol3.name} ({self.partner.name})",
+            "Down payment line should display the down payment name",
+        )
+        self.assertEqual(
+            sol4.display_name,
+            f"{self.sale_order.name} - Foo ({self.partner.name})",
+            "Multi-line note should display the first line only",
+        )
+        self.assertIn(f"{no_variant_attr.name}: {ptav1.name}", sol5.name.split("\n"))
+        self.assertEqual(
+            sol5.display_name,
+            f"{self.sale_order.name} - {no_variant_product.name} ({self.partner.name})",
+            "Lines with attribute-based descriptions should display the product name",
+        )
+        self.assertEqual(
+            sol6.display_name,
+            f"{self.sale_order.name} - {product_with_desc.display_name} ({self.partner.name})",
+            "Product lines with standard sales description should display the product name",
+        )
+        self.assertEqual(
+            sol7.display_name,
+            f"{self.sale_order.name} - Productless SOL ({self.partner.name})",
+            "Product lines without product should display the SOL name",
+        )
+        # This can happen with SOs created before v20. Keep this behavior to avoid breaking data
+        # after migration.
+        self.assertEqual(
+            sol8.display_name,
+            f"{self.sale_order.name} - {product_with_desc.display_name} ({self.partner.name})",
+            "Product lines with the product's display_name on the first line and a default "
+            "description on the second line should display the product name",
+        )
 
     def test_state_changes(self):
         """Test some untested state changes methods & logic."""
         self.sale_order.action_quotation_sent()
 
-        self.assertEqual(self.sale_order.state, 'sent')
-        self.assertIn(self.sale_order.partner_id, self.sale_order.message_follower_ids.partner_id)
+        self.assertEqual(self.sale_order.state, "sent")
+        self.assertNotIn(
+            self.sale_order.partner_id,
+            self.sale_order.message_partner_ids,
+            "Customer should not be added automatically in followers",
+        )
 
-        self.env.user.groups_id += self.env.ref('sale.group_auto_done_setting')
+        self.env.ref("base.group_user").sudo()._apply_group(self.env.ref("sale.group_auto_done_setting"))
         self.sale_order.action_confirm()
-        self.assertEqual(self.sale_order.state, 'done', "The order wasn't automatically locked at confirmation.")
+        self.assertEqual(self.sale_order.state, "sale")
+        self.assertTrue(self.sale_order.locked)
         with self.assertRaises(UserError):
             self.sale_order.action_confirm()
 
+        order_line = self.sale_order.order_line[0]
+        with self.assertRaises(UserError):
+            order_line.order_id = self._create_sale_order()
+
         self.sale_order.action_unlock()
-        self.assertEqual(self.sale_order.state, 'sale')
-
-    def test_discount_and_untaxed_subtotal(self):
-        """When adding a discount on a SO line, this test ensures that the untaxed amount to invoice is
-        equal to the untaxed subtotal"""
-        self.product_a.invoice_policy = 'delivery'
-        sale_order = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'order_line': [(0, 0, {
-                'product_id': self.product_a.id,
-                'product_uom_qty': 38,
-                'price_unit': 541.26,
-                'discount': 2.00,
-            })]
-        })
-        sale_order.action_confirm()
-        line = sale_order.order_line
-        self.assertEqual(line.untaxed_amount_to_invoice, 0)
-
-        line.qty_delivered = 38
-        # (541.26 - 0.02 * 541.26) * 38 = 20156.5224 ~= 20156.52
-        self.assertEqual(line.price_subtotal, 20156.52)
-        self.assertEqual(line.untaxed_amount_to_invoice, line.price_subtotal)
-
-        # Same with an included-in-price tax
-        sale_order = sale_order.copy()
-        line = sale_order.order_line
-        line.tax_id = [(0, 0, {
-            'name': 'Super Tax',
-            'amount_type': 'percent',
-            'amount': 15.0,
-            'price_include': True,
-        })]
-        sale_order.action_confirm()
-        self.assertEqual(line.untaxed_amount_to_invoice, 0)
-
-        line.qty_delivered = 38
-        # (541,26 / 1,15) * ,98 * 38 = 17527,410782609 ~= 17527.41
-        self.assertEqual(line.price_subtotal, 17527.41)
-        self.assertEqual(line.untaxed_amount_to_invoice, line.price_subtotal)
-
-    def test_discount_and_amount_undiscounted(self):
-        """When adding a discount on a SO line, this test ensures that amount undiscounted is
-        consistent with the used tax"""
-        sale_order = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'order_line': [(0, 0, {
-                'product_id': self.product_a.id,
-                'product_uom_qty': 1,
-                'price_unit': 100.0,
-                'discount': 1.00,
-            })]
-        })
-        sale_order.action_confirm()
-        line = sale_order.order_line
-
-        # test discount and qty 1
-        self.assertEqual(sale_order.amount_undiscounted, 100.0)
-        self.assertEqual(line.price_subtotal, 99.0)
-
-        # more quantity 1 -> 3
-        sale_form = Form(sale_order)
-        with sale_form.order_line.edit(0) as line_form:
-            line_form.product_uom_qty = 3.0
-            line_form.price_unit = 100.0
-        sale_order = sale_form.save()
-
-        self.assertEqual(sale_order.amount_undiscounted, 300.0)
-        self.assertEqual(line.price_subtotal, 297.0)
-
-        # undiscounted
-        with sale_form.order_line.edit(0) as line_form:
-            line_form.discount = 0.0
-        sale_order = sale_form.save()
-        self.assertEqual(line.price_subtotal, 300.0)
-        self.assertEqual(sale_order.amount_undiscounted, 300.0)
-
-        # Same with an included-in-price tax
-        sale_order = sale_order.copy()
-        line = sale_order.order_line
-        line.tax_id = [(0, 0, {
-            'name': 'Super Tax',
-            'amount_type': 'percent',
-            'amount': 10.0,
-            'price_include': True,
-        })]
-        line.discount = 50.0
-        sale_order.action_confirm()
-
-        # 300 with 10% incl tax -> 272.72 total tax excluded without discount
-        # 136.36 price tax excluded with discount applied
-        self.assertEqual(sale_order.amount_undiscounted, 272.72)
-        self.assertEqual(line.price_subtotal, 136.36)
-
-    def test_free_product_and_price_include_fixed_tax(self):
-        """ Check that fixed tax include are correctly computed while the price_unit is 0
-        """
-        # please ensure this test remains consistent with
-        # test_out_invoice_line_onchange_2_taxes_fixed_price_include_free_product in account module
-        sale_order = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'order_line': [(0, 0, {
-                'product_id': self.company_data['product_order_no'].id,
-                'product_uom_qty': 1,
-                'price_unit': 0.0,
-            })]
-        })
-        sale_order.action_confirm()
-        line = sale_order.order_line
-        line.tax_id = [
-            (0, 0, {
-                'name': 'BEBAT 0.05',
-                'type_tax_use': 'sale',
-                'amount_type': 'fixed',
-                'amount': 0.05,
-                'price_include': True,
-                'include_base_amount': True,
-            }),
-            (0, 0, {
-                'name': 'Recupel 0.25',
-                'type_tax_use': 'sale',
-                'amount_type': 'fixed',
-                'amount': 0.25,
-                'price_include': True,
-                'include_base_amount': True,
-            }),
-        ]
-        sale_order.action_confirm()
-        self.assertRecordValues(sale_order, [{
-            'amount_untaxed': -0.30,
-            'amount_tax': 0.30,
-            'amount_total': 0.0,
-        }])
+        self.assertEqual(self.sale_order.state, "sale")
 
     def test_sol_name_search(self):
         # Shouldn't raise
-        self.env['sale.order']._search([('order_line', 'ilike', 'acoustic')])
+        self.env["sale.order"]._search([("order_line", "ilike", "product")])
 
-        name_search_data = self.env['sale.order.line'].name_search(name=self.sale_order.name)
+        name_search_data = self.env["sale.order.line"].name_search(name=self.sale_order.name)
         sol_ids_found = dict(name_search_data).keys()
         self.assertEqual(list(sol_ids_found), self.sale_order.order_line.ids)
 
-    def test_sale_order_analytic_tag_change(self):
-        self.env.user.groups_id += self.env.ref('analytic.group_analytic_accounting')
-        self.env.user.groups_id += self.env.ref('analytic.group_analytic_tags')
+    def test_zero_quantity(self):
+        """Test that changing the uom do not change the quantity, even if 0."""
+        order_line = self.sale_order.order_line[0]
+        order_line.product_uom_qty = 0.0
+        order_line.product_uom_id = self.uom_dozen
+        self.assertEqual(order_line.product_uom_qty, 0.0)
 
-        analytic_account_super = self.env['account.analytic.account'].create({'name': 'Super Account'})
-        analytic_account_great = self.env['account.analytic.account'].create({'name': 'Great Account'})
-        analytic_tag_super = self.env['account.analytic.tag'].create({'name': 'Super Tag'})
-        analytic_tag_great = self.env['account.analytic.tag'].create({'name': 'Great Tag'})
-        super_product = self.env['product.product'].create({'name': 'Super Product'})
-        great_product = self.env['product.product'].create({'name': 'Great Product'})
-        product_no_account = self.env['product.product'].create({'name': 'Product No Account'})
-        self.env['account.analytic.default'].create([
+    def test_discount_rounding(self):
+        """Check the discount is not rounded and the price subtotal is computed with the discount
+        as provided."""
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                (
+                    0,
+                    0,
+                    {
+                        "product_id": self.product.id,
+                        "product_uom_qty": 1,
+                        "price_unit": 192,
+                        "discount": 74.246,
+                    },
+                )
+            ],
+        })
+        self.assertEqual(
+            sale_order.order_line.price_subtotal,
+            49.45,
+            "Subtotal should be equal to 192 * (1 - 0.74246)",
+        )
+        self.assertEqual(sale_order.order_line.discount, 74.246)
+
+    def test_tax_amount_rounding(self):
+        """Check order amounts are rounded according to settings."""
+        tax_a = self.env["account.tax"].sudo().create({
+            "name": "Test tax",
+            "type_tax_use": "sale",
+            "price_include_override": "tax_excluded",
+            "amount_type": "percent",
+            "amount": 15.0,
+        })
+
+        # Test Round per Line (default)
+        self.env.company.sudo().tax_calculation_rounding_method = "round_per_line"
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                Command.create({
+                    "product_id": self.product.id,
+                    "product_uom_qty": 1,
+                    "price_unit": 6.7,
+                    "discount": 0,
+                    "tax_ids": tax_a.ids,
+                }),
+                Command.create({
+                    "product_id": self.product.id,
+                    "product_uom_qty": 1,
+                    "price_unit": 6.7,
+                    "discount": 0,
+                    "tax_ids": tax_a.ids,
+                }),
+            ],
+        })
+        self.assertEqual(sale_order.amount_total, 15.42, "")
+
+        # Test Round Globally
+        self.env.company.sudo().tax_calculation_rounding_method = "round_globally"
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                Command.create({
+                    "product_id": self.product.id,
+                    "product_uom_qty": 1,
+                    "price_unit": 6.7,
+                    "discount": 0,
+                    "tax_ids": tax_a.ids,
+                }),
+                Command.create({
+                    "product_id": self.product.id,
+                    "product_uom_qty": 1,
+                    "price_unit": 6.7,
+                    "discount": 0,
+                    "tax_ids": tax_a.ids,
+                }),
+            ],
+        })
+        self.assertEqual(sale_order.amount_total, 15.41, "")
+
+    def test_order_auto_lock_with_public_user(self):
+        public_user = self.env.ref("base.public_user")
+        self.env.ref("base.group_user").sudo()._apply_group(self.env.ref("sale.group_auto_done_setting"))
+        self.sale_order.with_user(public_user.id).sudo().action_confirm()
+
+        self.assertFalse(public_user.has_group("sale.group_auto_done_setting"))
+        self.assertTrue(self.sale_order.locked)
+
+    def test_order_status_email_is_sent_synchronously_if_not_configured(self):
+        """Test that the order status email is sent synchronously when nothing is configured."""
+        self.env["ir.config_parameter"].sudo().set_bool("sale.async_emails", False)
+
+        self.sale_order._send_order_notification_mail(self.confirmation_email_template)
+        self.assertFalse(
+            self.env["ir.cron.trigger"].sudo().search_count([("cron_id", "=", self.async_emails_cron.id)]),
+            msg="The email should be sent synchronously when the system parameter is not set.",
+        )
+
+    def test_order_status_email_is_sent_asynchronously_if_configured(self):
+        """Test that the order status email is sent asynchronously when configured."""
+        self.env["ir.config_parameter"].sudo().set_bool("sale.async_emails", True)
+
+        self.sale_order._send_order_notification_mail(self.confirmation_email_template)
+        self.assertTrue(
+            self.sale_order.pending_email_template_id,
+            msg="The email template should be saved on the sales order.",
+        )
+        self.assertTrue(
+            self.env["ir.cron.trigger"].sudo().search_count([("cron_id", "=", self.async_emails_cron.id)]),
+            msg="The asynchronous email sending cron should be triggered.",
+        )
+
+    def test_async_emails_cron_does_not_trigger_itself(self):
+        """Test that the asynchronous email sending cron does not loop indefinitely."""
+        self.env["ir.config_parameter"].sudo().set_bool("sale.async_emails", True)
+        self.sale_order.pending_email_template_id = self.confirmation_email_template
+
+        with self.enter_registry_test_mode():
+            self.env.ref("sale.send_pending_emails_cron").sudo().method_direct_trigger()
+        self.assertFalse(
+            self.sale_order.pending_email_template_id,
+            msg="The email template should be removed from the sales order.",
+        )
+        self.assertFalse(
+            self.env["ir.cron.trigger"].sudo().search_count([("cron_id", "=", self.async_emails_cron.id)]),
+            msg="The email should be sent synchronously when requested by the cron.",
+        )
+
+    def test_async_emails_payment_email_keeps_the_pending_email(self):
+        """ Test that a payment email does not replace the email that still waits. """
+        self.env['ir.config_parameter'].sudo().set_bool('sale.async_emails', True)
+        payment_email_template = self.env.ref('sale.mail_template_sale_payment_executed')
+        self.sale_order._send_order_notification_mail(self.confirmation_email_template)
+
+        with patch.object(
+            self.registry['sale.order'], 'message_post_with_source', autospec=True,
+        ) as message_post_mock:
+            self.sale_order._send_order_notification_mail(payment_email_template)
+        message_post_mock.assert_not_called()
+        self.assertEqual(
+            self.sale_order.pending_email_template_id, self.confirmation_email_template,
+            msg="The confirmation email should keep waiting for the cron.",
+        )
+
+    def test_scheduled_mark_so_as_sent(self):
+        """Check that a order gets marked as sent after a scheduled message was sent."""
+        order = self.sale_order
+        composer = (
+            self
+            .env["mail.compose.message"]
+            .with_context(
+                active_id=order.id,
+                active_ids=order.ids,
+                active_model=order._name,
+                mark_so_as_sent=True,
+            )
+            .new({
+                "body": "<h1>Your Sales Order</h1>",
+                "scheduled_date": fields.Datetime.now() + timedelta(days=1),
+            })
+        )
+        composer.action_schedule_message()
+
+        scheduled_message = self.env["mail.scheduled.message"].search(
+            [("model", "=", order._name), ("res_id", "=", order.id)], limit=1
+        )
+        self.assertEqual(order.state, "draft")
+        scheduled_message.post_message()
+        self.assertEqual(order.state, "sent")
+
+    def test_so_discount_is_not_reset(self):
+        """Check that discounts are not be recomputed on order confirmation."""
+        with patch(
+            "odoo.addons.sale.models.sale_order_line.SaleOrderLine._compute_discount"
+        ) as patched:
+            self.sale_order.action_confirm()
+            self.sale_order.order_line.flush_recordset(["discount"])
+            patched.assert_not_called()
+
+    def test_so_company_empty(self):
+        """Check emptying company on SO form."""
+        self.env["res.company"].sudo().create({  # activate multi company for the form view
+            "name": "Company 2"
+        })
+        so_form = Form(self.env["sale.order"])
+        with self.assertRaises(ValidationError):
+            so_form.company_id = self.env["res.company"]
+
+    def test_so_is_not_invoiceable_if_only_discount_line_is_to_invoice(self):
+        self.sale_order.order_line.product_id.invoice_policy = "delivery"
+        self.sale_order.action_confirm()
+
+        self.assertEqual(self.sale_order.invoice_status, "no")
+        standard_lines = self.sale_order.order_line
+
+        self.env["sale.order.discount"].create({
+            "sale_order_id": self.sale_order.id,
+            "discount_amount": 33,
+            "discount_type": "amount",
+        }).action_apply_discount()
+
+        # Only the discount line is invoiceable (there are lines not invoiced and not invoiceable)
+        discount_line = self.sale_order.order_line - standard_lines
+        self.assertEqual(discount_line.invoice_status, "to invoice")
+        self.assertEqual(self.sale_order.invoice_status, "no")
+
+    def test_so_is_invoiceable_if_only_discount_line_remains_to_invoice(self):
+        self.sale_order.order_line.product_id.invoice_policy = "delivery"
+        self.sale_order.action_confirm()
+
+        self.assertEqual(self.sale_order.invoice_status, "no")
+        standard_lines = self.sale_order.order_line
+
+        for sol in standard_lines:
+            sol.qty_delivered = sol.product_uom_qty
+        self.sale_order._create_invoices()
+
+        self.assertEqual(self.sale_order.invoice_status, "invoiced")
+
+        self.env["sale.order.discount"].create({
+            "sale_order_id": self.sale_order.id,
+            "discount_amount": 33,
+            "discount_type": "amount",
+        }).action_apply_discount()
+
+        # Only the discount line is invoiceable (there are no other lines remaining to invoice)
+        discount_line = self.sale_order.order_line - standard_lines
+        self.assertEqual(discount_line.invoice_status, "to invoice")
+        self.assertEqual(self.sale_order.invoice_status, "to invoice")
+
+    def test_so_with_fixed_discount_zero_amount(self):
+        """Applying a fixed discount of 0.0 should have no effect on the order total."""
+        initial_total = self.sale_order.amount_total
+        self.env["sale.order.discount"].create({
+            "sale_order_id": self.sale_order.id,
+            "discount_amount": 0.0,
+            "discount_type": "amount",
+        }).action_apply_discount()
+        self.assertEqual(self.sale_order.amount_total, initial_total)
+
+    def test_sale_order_line_product_taxes_on_branch(self):
+        """Check taxes populated on SO lines from product on branch company.
+        Taxes from the branch company should be taken with a fallback on parent company.
+        """
+        # create the following branch hierarchy:
+        #     Parent company
+        #         |----> Branch X
+        #                   |----> Branch XX
+        company = self.env.company
+        branch_x = self.env["res.company"].sudo().create({
+            "name": "Branch X",
+            "country_id": company.country_id.id,
+            "parent_id": company.id,
+        })
+        branch_xx = self.env["res.company"].sudo().create({
+            "name": "Branch XX",
+            "country_id": company.country_id.id,
+            "parent_id": branch_x.id,
+        })
+        self.env.user.company_ids += branch_x + branch_xx
+        # create taxes for the parent company and its branches
+        tax_groups = self.env["account.tax.group"].sudo().create([
+            {"name": "Tax Group", "company_id": company.id},
+            {"name": "Tax Group X", "company_id": branch_x.id},
+            {"name": "Tax Group XX", "company_id": branch_xx.id},
+        ])
+        tax_a = self.env["account.tax"].sudo().create({
+            "name": "Tax A",
+            "type_tax_use": "sale",
+            "amount_type": "percent",
+            "amount": 10,
+            "tax_group_id": tax_groups[0].id,
+            "company_id": company.id,
+        })
+        tax_b = self.env["account.tax"].sudo().create({
+            "name": "Tax B",
+            "type_tax_use": "sale",
+            "amount_type": "percent",
+            "amount": 15,
+            "tax_group_id": tax_groups[0].id,
+            "company_id": company.id,
+        })
+        tax_x = self.env["account.tax"].sudo().create({
+            "name": "Tax X",
+            "type_tax_use": "sale",
+            "amount_type": "percent",
+            "amount": 20,
+            "tax_group_id": tax_groups[1].id,
+            "company_id": branch_x.id,
+        })
+        tax_xx = self.env["account.tax"].sudo().create({
+            "name": "Tax XX",
+            "type_tax_use": "sale",
+            "amount_type": "percent",
+            "amount": 25,
+            "tax_group_id": tax_groups[2].id,
+            "company_id": branch_xx.id,
+        })
+        # create several products with different taxes combination
+        product_all_taxes = self.env["product.product"].create({
+            "name": "Product all taxes",
+            "taxes_id": [Command.set((tax_a + tax_b + tax_x + tax_xx).ids)],
+        })
+        product_no_xx_tax = self.env["product.product"].create({
+            "name": "Product no tax from XX",
+            "taxes_id": [Command.set((tax_a + tax_b + tax_x).ids)],
+        })
+        product_no_branch_tax = self.env["product.product"].create({
+            "name": "Product no tax from branch",
+            "taxes_id": [Command.set((tax_a + tax_b).ids)],
+        })
+        product_no_tax = self.env["product.product"].create({
+            "name": "Product no tax",
+            "taxes_id": [],
+        })
+        # create a SO from Branch XX
+        so_form = Form(self.env["sale.order"].with_company(branch_xx))
+        so_form.partner_id = self.partner
+        # add 4 SO lines with the different products:
+        # - Product all taxes           => tax from Branch XX should be set
+        # - Product no tax from XX      => tax from Branch X should be set
+        # - Product no tax from branch  => 2 taxes from parent company should be set
+        # - Product no tax              => no tax should be set
+        with so_form.order_line.new() as line:
+            line.product_id = product_all_taxes
+        with so_form.order_line.new() as line:
+            line.product_id = product_no_xx_tax
+        with so_form.order_line.new() as line:
+            line.product_id = product_no_branch_tax
+        with so_form.order_line.new() as line:
+            line.product_id = product_no_tax
+        so = so_form.save()
+        self.assertRecordValues(
+            so.order_line,
+            [
+                {"product_id": product_all_taxes.id, "tax_ids": tax_xx.ids},
+                {"product_id": product_no_xx_tax.id, "tax_ids": tax_x.ids},
+                {"product_id": product_no_branch_tax.id, "tax_ids": (tax_a + tax_b).ids},
+                {"product_id": product_no_tax.id, "tax_ids": []},
+            ],
+        )
+
+    def test_price_recomputation_on_readonly_unit_price(self):
+        """Make sure that price computation works fine when unit price is readonly.
+
+        Since the client doesn't send readonly fields, flagging the field as readonly
+        will result in the `price_unit` being absent from the values, but not the
+        `technical_price_unit` field, which would disable the price computation.
+
+        This test makes sure that the `technical_price_unit` is correctly discarded
+        if not provided in the same request as the `price_unit`
+        """
+        self.pricelist = self._enable_pricelists()
+        self.sale_order.pricelist_id = self.pricelist
+        self.pricelist.item_ids = [
+            Command.create({
+                "product_id": self.product.id,
+                "fixed_price": 22.0,
+                "min_quantity": 3.0,
+            })
+        ]
+
+        # Order update
+        product_sol = self.sale_order.order_line[0]
+        self.assertNotEqual(product_sol.price_unit, 22)
+        self.sale_order.write({
+            "order_line": [
+                Command.update(
+                    product_sol.id, {"product_uom_qty": 4.0, "technical_price_unit": 22.0}
+                )
+            ]
+        })
+        self.assertEqual(product_sol.price_unit, 22.0)
+
+        # Order creation
+        new_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                Command.create({
+                    "product_id": self.product.id,
+                    "product_uom_qty": 5.0,
+                    "technical_price_unit": 22.0,
+                })
+            ],
+        })
+        self.assertEqual(new_order.order_line.price_unit, 22.0)
+
+    def test_technical_price_unit_if_precomputed_unit_price(self):
+        # Pre-computed price (not in the create values) shouldn't be protected
+        self.pricelist = self._enable_pricelists()
+        self.pricelist.item_ids = [
+            Command.create({
+                "product_id": self.product.id,
+                "fixed_price": 18.0,
+                "min_quantity": 3.0,
+            })
+        ]
+        order = self._create_so()
+        sol = order.order_line
+
+        self.assertRecordValues(sol, [{"price_unit": 20.0, "technical_price_unit": 20.0}])
+        sol.product_uom_qty = 7
+        self.assertRecordValues(sol, [{"price_unit": 18.0, "technical_price_unit": 18.0}])
+
+    def test_sale_warnings(self):
+        """Test warnings when partner/products with sale warnings are used."""
+        partner_with_warning = self.env["res.partner"].create({
+            "name": "Test Partner",
+            "sale_warn_msg": "Highly infectious disease",
+        })
+        child_partner = self.env["res.partner"].create({
+            "type": "invoice",
+            "parent_id": partner_with_warning.id,
+            "sale_warn_msg": "Slightly infectious disease",
+        })
+        sale_order = self.env["sale.order"].create({"partner_id": partner_with_warning.id})
+        sale_order2 = self.env["sale.order"].create({"partner_id": child_partner.id})
+
+        product_with_warning1 = self.env["product.product"].create({
+            "name": "Test Product 1",
+            "sale_line_warn_msg": "Highly corrosive",
+        })
+        product_with_warning2 = self.env["product.product"].create({
+            "name": "Test Product 2",
+            "sale_line_warn_msg": "Toxic pollutant",
+        })
+        self.env["sale.order.line"].create([
+            {"order_id": sale_order.id, "product_id": product_with_warning1.id},
+            {"order_id": sale_order.id, "product_id": product_with_warning2.id},
+            # Warnings for duplicate products should not appear.
+            {"order_id": sale_order.id, "product_id": product_with_warning1.id},
+            {"order_id": sale_order2.id, "product_id": product_with_warning1.id},
+            {"order_id": sale_order2.id, "product_id": product_with_warning2.id},
+            # Warnings for duplicate products should not appear.
+            {"order_id": sale_order2.id, "product_id": product_with_warning1.id},
+        ])
+
+        group_warning_sale = self.env.ref("sale.group_warning_sale")
+        self.group_user.sudo().implied_ids = [Command.link(group_warning_sale.id)]
+        sale_order2.action_confirm()
+        sale_order2._create_invoices()
+        invoice = Form(sale_order2.invoice_ids[0])
+
+        expected_warnings = (
+            "Test Partner - Highly infectious disease",
+            "Test Product 1 - Highly corrosive",
+            "Test Product 2 - Toxic pollutant",
+        )
+        expected_warnings_for_sale_order2 = (
+            "Test Partner, Invoice - Slightly infectious disease",
+            "Test Partner - Highly infectious disease",
+            "Test Product 1 - Highly corrosive",
+            "Test Product 2 - Toxic pollutant",
+        )
+        self.assertEqual(sale_order.sale_warning_text, "\n".join(expected_warnings))
+        self.assertEqual(
+            sale_order2.sale_warning_text, "\n".join(expected_warnings_for_sale_order2)
+        )
+        self.assertEqual(invoice.sale_warning_text, "\n".join(expected_warnings_for_sale_order2))
+
+        # without warning group, there should be no warning
+        self.group_user.sudo().implied_ids = [Command.unlink(group_warning_sale.id)]
+        self.assertEqual(sale_order.sale_warning_text, "")
+        self.assertEqual(sale_order2.sale_warning_text, "")
+        invoice = Form(sale_order2.invoice_ids[0])
+        self.assertEqual(invoice.sale_warning_text, "")
+
+    def test_sale_order_email_subtitle(self):
+        """Test email notification subtitle for Sale Order with and without partner name."""
+        partner = self.env["res.partner"].create({"type": "invoice", "parent_id": self.partner.id})
+        self.sale_order.partner_id = partner
+        context = self.sale_order._notify_by_email_prepare_rendering_context(
+            message=self.env["mail.message"]
+        )
+        self.assertEqual(context["subtitles"][0], self.sale_order.name)
+
+        self.sale_order.partner_id.name = "Test Partner"
+        context = self.sale_order._notify_by_email_prepare_rendering_context(
+            message=self.env["mail.message"]
+        )
+        self.assertEqual(context["subtitles"][0], f"{self.sale_order.name} - Test Partner")
+
+    def test_sale_order_unit_price_recompute_on_product_change(self):
+        """Ensure price_unit is correctly recomputed when the product is
+        changed after manually changing the price.
+        """
+        product2 = self.env["product.product"].create({"name": "Test Product2", "list_price": 0.0})
+        sol = self.sale_order.order_line[0]
+        # Manually change the product & price on the SO line
+        with Form(sol) as sol_form:
+            sol_form.product_id = product2
+            sol_form.price_unit = 100
+        # Expected price_subtotal = custom unit price * quantity
+        self.assertAlmostEqual(
+            sol.price_subtotal,
+            100 * sol.product_uom_qty,
+            msg="price_total should be equal to expected_total",
+        )
+        # Unit price should reset after changing the product
+        with Form(sol) as sol_form:
+            sol_form.product_id = self.product
+        # Expected price_subtotal = list price * quantity
+        self.assertAlmostEqual(
+            sol.price_subtotal,
+            self.product.list_price * sol.product_uom_qty,
+            msg="price_total should be equal to expected_total",
+        )
+
+    def test_amount_to_invoice_at_date_with_uom(self):
+        self.env.user.group_ids += self.env.ref('uom.group_uom')
+        uom_dozens = self.env.ref('uom.product_uom_dozen')
+
+        product_data = {
+            'name': 'SuperProduct',
+            'type': 'consu',
+            'list_price': 100,
+        }
+        product = self.env['product.product'].create(product_data)
+
+        so_form = Form(self.env['sale.order'])
+        so_form.partner_id = self.partner
+        with so_form.order_line.new() as so_line:
+            so_line.product_id = product
+            so_line.product_uom_id = uom_dozens
+            so_line.product_uom_qty = 2
+        so = so_form.save()
+
+        so.order_line[0].qty_delivered = 2
+
+        self.assertEqual(so.order_line[0].price_unit, 1200)
+        self.assertEqual(so.order_line[0].amount_to_invoice_at_date, 2400)
+
+
+@tagged("post_install", "-at_install")
+class TestSaleOrderInvoicing(AccountTestInvoicingCommon, SaleCommon):
+    _test_user_groups = None  # FIXME list needed groups
+
+    def test_invoice_state_when_ordered_quantity_is_negative(self):
+        """When you invoice a SO line with a product that is invoiced on ordered quantities and has
+        a negative ordered quantity, this test ensures that the invoicing status of the SO line is
+        'invoiced' (and not 'upselling')."""
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                Command.create({"product_id": self.product.id, "product_uom_qty": -1}),
+                Command.create({"name": "Productless SOL", "product_uom_qty": -1}),
+            ],
+        })
+        sale_order.action_confirm()
+        sale_order._create_invoices(final=True)
+        self.assertTrue(
+            sale_order.invoice_status == "invoiced",
+            'Sale: The invoicing status of the SO should be "invoiced"',
+        )
+
+    def test_action_close_invoicing(self):
+        """Test manually closing invoicing for sales orders."""
+        # Test with 0 records
+        self.env["sale.order"].action_close_invoicing()
+
+        sale_order_1 = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [Command.create({"product_id": self.product.id, "product_uom_qty": 5})],
+        })
+        sale_order_2 = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [Command.create({"product_id": self.product.id, "product_uom_qty": 3})],
+        })
+
+        # Draft orders cannot be closed
+        with self.assertRaises(UserError, msg="Draft orders cannot be closed"):
+            sale_order_1.action_close_invoicing()
+
+        (sale_order_1 | sale_order_2).action_confirm()
+
+        # Test closing 1 record
+        sale_order_1.action_close_invoicing()
+        self.assertTrue(sale_order_1.invoicing_closed)
+        self.assertEqual(sale_order_1.invoice_status, "invoiced")
+        self.assertTrue(sale_order_1.message_ids.filtered(lambda m: "Invoicing closed" in m.body))
+
+        # Test closing 2+ records
+        (sale_order_1 | sale_order_2).action_close_invoicing()
+        self.assertTrue(sale_order_2.invoicing_closed)
+
+        # Already closed orders don't duplicate messages
+        message_count = len(sale_order_1.message_ids)
+        sale_order_1.action_close_invoicing()
+        self.assertEqual(len(sale_order_1.message_ids), message_count)
+
+    def test_action_reopen_order(self):
+        """Test reopening invoicing for manually closed sales orders."""
+        # Test with 0 records
+        self.env["sale.order"].action_reopen_order()
+
+        sale_order_1 = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [Command.create({"product_id": self.product.id, "product_uom_qty": 5})],
+        })
+        sale_order_2 = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [Command.create({"product_id": self.product.id, "product_uom_qty": 3})],
+        })
+
+        (sale_order_1 | sale_order_2).action_confirm()
+
+        # Reopening non-closed orders does nothing
+        message_count = len(sale_order_1.message_ids)
+        sale_order_1.action_reopen_order()
+        self.assertEqual(len(sale_order_1.message_ids), message_count)
+
+        # Close and reopen 1 record
+        (sale_order_1 | sale_order_2).action_close_invoicing()
+        sale_order_1.action_reopen_order()
+        self.assertFalse(sale_order_1.invoicing_closed)
+        self.assertTrue(sale_order_2.invoicing_closed)
+        self.assertTrue(sale_order_1.message_ids.filtered(lambda m: "Invoicing reopened" in m.body))
+
+        # Reopen 2+ records
+        (sale_order_1 | sale_order_2).action_close_invoicing()
+        (sale_order_1 | sale_order_2).action_reopen_order()
+        self.assertFalse(sale_order_1.invoicing_closed)
+        self.assertFalse(sale_order_2.invoicing_closed)
+
+    def test_sol_invoice_policy(self):
+        """SOL invoice policy should come from the product when available,
+        otherwise fallback on the company policy.
+        """
+        self.env.company.sale_invoice_policy = "delivery"
+        self.product.invoice_policy = "order"
+
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                Command.create({"product_id": self.product.id, "product_uom_qty": 4}),
+                Command.create({"name": "Productless SOL", "product_uom_qty": 5, "price_unit": 42}),
+            ],
+        })
+
+        product_line, productless_line = sale_order.order_line
+        sale_order.action_confirm()
+
+        self.assertEqual(product_line.invoice_policy, "order")
+        self.assertEqual(product_line.qty_to_invoice, 4)
+
+        self.assertEqual(productless_line.invoice_policy, "delivery")
+        self.assertEqual(productless_line.qty_to_invoice, 0)
+
+        productless_line.qty_delivered = 3
+        self.assertEqual(productless_line.qty_to_invoice, 3)
+
+
+@tagged("post_install", "-at_install")
+class TestSalesTeam(SaleCommon):
+    _test_user_groups = (
+        'product.group_product_manager',
+        'sales_team.group_sale_manager',  # FIXME: use sales_team.group_sale_salesman
+    )
+
+    _test_user_name = 'Test Sales & Product Manager'
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+
+        # set up users
+        cls.sale_team_2 = cls.env["crm.team"].create({"name": "Test Sales Team (2)"})
+        cls.user_in_team = cls.env["res.users"].create({
+            "email": "team0user@example.com",
+            "login": "team0user",
+            "name": "User in Team 0",
+        })
+        cls.sale_team.write({"member_ids": [(4, cls.user_in_team.id)]})
+        cls.user_not_in_team = cls.env["res.users"].create({
+            "email": "noteamuser@example.com",
+            "login": "noteamuser",
+            "name": "User Not In Team",
+        })
+
+    def test_assign_sales_team_from_partner_user(self):
+        """Use the team from the customer's sales person, if it is set."""
+        partner = self.env["res.partner"].create({
+            "name": "Customer of User In Team",
+            "user_id": self.user_in_team.id,
+        })
+        sale_order = self.env["sale.order"].create({"partner_id": partner.id})
+        self.assertEqual(
+            sale_order.team_id.id, self.sale_team.id, "Should assign to team of sales person"
+        )
+
+    def test_assign_sales_team_when_changing_user(self):
+        """When we assign a sales person, change the team on the sales order to their team."""
+        sale_order = self.env["sale.order"].create({
+            "user_id": self.user_not_in_team.id,
+            "partner_id": self.partner.id,
+            "team_id": self.sale_team_2.id,
+        })
+        sale_order.user_id = self.user_in_team
+        self.assertEqual(
+            sale_order.team_id.id, self.sale_team.id, "Should assign to team of sales person"
+        )
+
+    def test_keep_sales_team_when_changing_user_with_no_team(self):
+        """When we assign a sales person that has no team, do not reset the team to default."""
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "team_id": self.sale_team_2.id,
+        })
+        sale_order.user_id = self.user_not_in_team
+        self.assertEqual(
+            sale_order.team_id.id, self.sale_team_2.id, "Should not reset the team to default"
+        )
+
+    def test_sale_order_analytic_distribution_change(self):
+        self.env.user.group_ids += self.env.ref("analytic.group_analytic_accounting")
+
+        analytic_plan = self.env["account.analytic.plan"].create({"name": "Plan Test"})
+        analytic_account_super = self.env["account.analytic.account"].create({
+            "name": "Super Account",
+            "plan_id": analytic_plan.id,
+        })
+        analytic_account_great = self.env["account.analytic.account"].create({
+            "name": "Great Account",
+            "plan_id": analytic_plan.id,
+        })
+        super_product = self.env["product.product"].create({"name": "Super Product"})
+        great_product = self.env["product.product"].create({"name": "Great Product"})
+        self.env["account.analytic.distribution.model"].create([
             {
-                'analytic_id': analytic_account_super.id,
-                'product_id': super_product.id,
-                'analytic_tag_ids': [analytic_tag_super.id],
+                "analytic_distribution": {analytic_account_super.id: 100},
+                "product_id": super_product.id,
             },
             {
-                'analytic_id': analytic_account_great.id,
-                'product_id': great_product.id,
-                'analytic_tag_ids': [analytic_tag_great.id],
+                "analytic_distribution": {analytic_account_great.id: 100},
+                "product_id": great_product.id,
             },
         ])
-        sale_order = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-        })
-        sol = self.env['sale.order.line'].create({
-            'name': super_product.name,
-            'product_id': super_product.id,
-            'order_id': sale_order.id,
+        partner = self.env["res.partner"].create({"name": "Test Partner"})
+        sale_order = self.env["sale.order"].create({"partner_id": partner.id})
+        sol = self.env["sale.order.line"].create({
+            "name": super_product.name,
+            "product_id": super_product.id,
+            "order_id": sale_order.id,
         })
 
-        self.assertEqual(sol.analytic_tag_ids.id, analytic_tag_super.id, "The analytic tag should be set to 'Super Tag'")
-        sol.write({'product_id': great_product.id})
-        self.assertEqual(sol.analytic_tag_ids.id, analytic_tag_great.id, "The analytic tag should be set to 'Great Tag'")
-        sol.write({'product_id': product_no_account.id})
-        self.assertFalse(sol.analytic_tag_ids.id, "The analytic account should not be set")
+        self.assertEqual(
+            sol.analytic_distribution,
+            {str(analytic_account_super.id): 100},
+            "The analytic distribution should be set to Super Account",
+        )
+        sol.write({"product_id": great_product.id})
+        self.assertEqual(
+            sol.analytic_distribution,
+            {str(analytic_account_great.id): 100},
+            "The analytic distribution should be set to Great Account",
+        )
 
-        so_no_analytic_account = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-        })
-        sol_no_analytic_account = self.env['sale.order.line'].create({
-            'name': super_product.name,
-            'product_id': super_product.id,
-            'order_id': so_no_analytic_account.id,
-            'analytic_tag_ids': False,
+        so_no_analytic_account = self.env["sale.order"].create({"partner_id": partner.id})
+        sol_no_analytic_account = self.env["sale.order.line"].create({
+            "name": super_product.name,
+            "product_id": super_product.id,
+            "order_id": so_no_analytic_account.id,
+            "analytic_distribution": False,
         })
         so_no_analytic_account.action_confirm()
-        self.assertFalse(sol_no_analytic_account.analytic_tag_ids.id, "The compute should not overwrite what the user has set.")
+        self.assertFalse(
+            sol_no_analytic_account.analytic_distribution,
+            "The compute should not overwrite what the user has set.",
+        )
+
+        sale_order.action_confirm()
+        sol_on_confirmed_order = self.env["sale.order.line"].create({
+            "name": super_product.name,
+            "product_id": super_product.id,
+            "order_id": sale_order.id,
+        })
+
+        self.assertEqual(
+            sol_on_confirmed_order.analytic_distribution,
+            {str(analytic_account_super.id): 100},
+            "The analytic distribution should be set to Super Account, even for confirmed orders",
+        )
+
+    def test_sale_order_line_analytic_distribution_computed_once_on_create(self):
+        """The amounts of the lines are precomputed and read the analytic distribution, which should
+        be precomputed as well instead of being computed again once the lines are created."""
+        self.env.user.group_ids += self.env.ref("analytic.group_analytic_accounting")
+
+        analytic_plan = self.env["account.analytic.plan"].create({"name": "Plan Test"})
+        analytic_account = self.env["account.analytic.account"].create({
+            "name": "Super Account",
+            "plan_id": analytic_plan.id,
+        })
+        product = self.env["product.product"].create({"name": "Super Product"})
+        self.env["account.analytic.distribution.model"].create({
+            "analytic_distribution": {analytic_account.id: 100},
+            "product_id": product.id,
+        })
+
+        DistributionModel = self.registry["account.analytic.distribution.model"]
+        with patch.object(DistributionModel, "_get_distribution", autospec=True, side_effect=DistributionModel._get_distribution) as get_distribution:
+            sale_order = self.env["sale.order"].create({
+                "partner_id": self.partner.id,
+                "order_line": [Command.create({"product_id": product.id})],
+            })
+            self.env.flush_all()
+
+        self.assertEqual(get_distribution.call_count, 1, "The analytic distribution should be computed once")
+        self.assertEqual(sale_order.order_line.analytic_distribution, {str(analytic_account.id): 100})
+
+    def test_sale_order_analytic_distribution_computed_once_per_criteria(self):
+        """Lines sharing the same criteria should look up the analytic distribution models only once."""
+        self.env.user.group_ids += self.env.ref("analytic.group_analytic_accounting")
+
+        analytic_plan = self.env["account.analytic.plan"].create({"name": "Plan Test"})
+        analytic_account_super, analytic_account_great = self.env["account.analytic.account"].create([
+            {"name": "Super Account", "plan_id": analytic_plan.id},
+            {"name": "Great Account", "plan_id": analytic_plan.id},
+        ])
+        super_product, great_product = self.env["product.product"].create([
+            {"name": "Super Product"},
+            {"name": "Great Product"},
+        ])
+        self.env["account.analytic.distribution.model"].create([
+            {"analytic_distribution": {analytic_account_super.id: 100}, "product_id": super_product.id},
+            {"analytic_distribution": {analytic_account_great.id: 100}, "product_id": great_product.id},
+        ])
+
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [
+                Command.create({"product_id": super_product.id}),
+                Command.create({"product_id": super_product.id}),
+                Command.create({"product_id": super_product.id}),
+                Command.create({"product_id": great_product.id}),
+            ],
+        })
+
+        other_partner = self.env["res.partner"].create({"name": "Other Partner"})
+
+        DistributionModel = self.registry["account.analytic.distribution.model"]
+        with patch.object(DistributionModel, "_get_distribution", autospec=True, side_effect=DistributionModel._get_distribution) as get_distribution:
+            sale_order.partner_id = other_partner
+            sale_order.flush_recordset()
+
+        self.assertEqual(get_distribution.call_count, 2, "The distribution should be looked up once per distinct criteria")
+        self.assertEqual(sale_order.order_line.mapped("analytic_distribution"), [
+            {str(analytic_account_super.id): 100},
+            {str(analytic_account_super.id): 100},
+            {str(analytic_account_super.id): 100},
+            {str(analytic_account_great.id): 100},
+        ])
 
     def test_cannot_assign_tax_of_mismatch_company(self):
-        """ Test that sol cannot have assigned tax belonging to a different company from that of the sale order. """
-        company_a = self.env['res.company'].create({'name': 'A'})
-        company_b = self.env['res.company'].create({'name': 'B'})
+        """Test that sol cannot have assigned tax belonging to a different company."""
+        company_a = self.env["res.company"].sudo().create({"name": "A"})
+        company_b = self.env["res.company"].sudo().create({"name": "B"})
+        self.env.user.company_ids += company_a + company_b
+        tax_group_a = self.env["account.tax.group"].sudo().create({
+            "name": "A",
+            "company_id": company_a.id,
+        })
+        tax_group_b = self.env["account.tax.group"].sudo().create({
+            "name": "B",
+            "company_id": company_b.id,
+        })
+        country = self.env["res.country"].search([], limit=1)
 
-        tax_a = self.env['account.tax'].create({
-            'name': 'A',
-            'amount': 10,
-            'company_id': company_a.id,
+        tax_a = self.env["account.tax"].sudo().create({
+            "name": "A",
+            "amount": 10,
+            "company_id": company_a.id,
+            "tax_group_id": tax_group_a.id,
+            "country_id": country.id,
         })
-        tax_b = self.env['account.tax'].create({
-            'name': 'B',
-            'amount': 10,
-            'company_id': company_b.id,
+        tax_b = self.env["account.tax"].sudo().create({
+            "name": "B",
+            "amount": 10,
+            "company_id": company_b.id,
+            "tax_group_id": tax_group_b.id,
+            "country_id": country.id,
         })
 
-        sale_order = self.env['sale.order'].create({
-            'partner_id': self.partner_a.id,
-            'company_id': company_a.id
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "company_id": company_a.id,
         })
-        product = self.env['product.product'].create({'name': 'Product'})
+        product = self.env["product.product"].create({"name": "Product"})
 
         # In sudo to simulate an user that have access to both companies.
-        sol = self.env['sale.order.line'].sudo().create({
-            'name': product.name,
-            'product_id': product.id,
-            'order_id': sale_order.id,
-            'tax_id': tax_a,
-        })
+        sol = (
+            self
+            .env["sale.order.line"]
+            .sudo()
+            .create({
+                "name": product.name,
+                "product_id": product.id,
+                "order_id": sale_order.id,
+                "tax_ids": tax_a,
+            })
+        )
 
         with self.assertRaises(UserError):
-            sol.tax_id = tax_b
+            sol.tax_ids = tax_b
+
+    def test_assign_tax_multi_company(self):
+        root_company = self.env["res.company"].sudo().create({"name": "B0 company"})
+        root_company.write({
+            "child_ids": [
+                Command.create({"name": "B1 company"}),
+                Command.create({"name": "B2 company"}),
+            ]
+        })
+        self.env.user.company_ids += root_company + root_company.child_ids
+
+        country = self.env["res.country"].search([], limit=1)
+        basic_tax_group = self.env["account.tax.group"].sudo().create({
+            "name": "basic group",
+            "country_id": country.id,
+        })
+        tax_b0 = self.env["account.tax"].sudo().create({
+            "name": "B0 tax",
+            "company_id": root_company.id,
+            "amount": 10,
+            "tax_group_id": basic_tax_group.id,
+            "country_id": country.id,
+        })
+        tax_b1 = self.env["account.tax"].sudo().create({
+            "name": "B1 tax",
+            "company_id": root_company.child_ids[0].id,
+            "amount": 11,
+            "tax_group_id": basic_tax_group.id,
+            "country_id": country.id,
+        })
+        tax_b2 = self.env["account.tax"].sudo().create({
+            "name": "B2 tax",
+            "company_id": root_company.child_ids[1].id,
+            "amount": 20,
+            "tax_group_id": basic_tax_group.id,
+            "country_id": country.id,
+        })
+
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "company_id": root_company.child_ids[0].id,
+        })
+        product = self.env["product.product"].create({"name": "Product"})
+
+        # In sudo to simulate an user that have access to both companies.
+        sol_b1 = (
+            self
+            .env["sale.order.line"]
+            .sudo()
+            .create({
+                "name": product.name,
+                "product_id": product.id,
+                "order_id": sale_order.id,
+                "tax_ids": tax_b1,
+            })
+        )
+
+        # should not raise anything
+        sol_b1.tax_ids = tax_b0
+        sol_b1.tax_ids = tax_b1
+        # should raise (b2 is not on the same branch lineage as b1)
+        with self.assertRaises(UserError):
+            sol_b1.tax_ids = tax_b2
+
+    def test_downpayment_amount_constraints(self):
+        """Check that down payment amounts should be in the interval ]0, 1]."""
+        self.sale_order.prepayment_percent = 1.0
+        with self.assertRaises(ValidationError):
+            self.sale_order.prepayment_percent = -1
+        with self.assertRaises(ValidationError):
+            self.sale_order.prepayment_percent = 1.01
+
+    def test_qty_delivered_on_creation(self):
+        """Check that the qty delivered of sol is automatically set to 0.0 when an so is created."""
+        sale_order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [Command.create({"product_id": self.product.id})],
+        })
+        self.assertEqual(
+            self.env["sale.order.line"].search([
+                "&",
+                ("order_id", "=", sale_order.id),
+                ("qty_delivered", "=", 0.0),
+            ]),
+            sale_order.order_line,
+        )
+
+    def test_recompute_taxes(self):
+        """Test the action that can be triggered after a fiscal position change."""
+        special_tax = self.env["account.tax"].sudo().create({
+            "name": "special_tax_10",
+            "amount_type": "percent",
+            "amount": 25.0,
+            "include_base_amount": True,
+            "price_include_override": "tax_included",
+        })
+
+        mapping_a = self.env["account.fiscal.position"].sudo().create({"name": "Special Tax Reduction"})
+        mapping_b = self.env["account.fiscal.position"].sudo().create({"name": "Special Tax Reduction"})
+        self.env["account.tax"].sudo().create({
+            "name": "tax_a",
+            "amount_type": "percent",
+            "amount": 12.5,
+            "include_base_amount": True,
+            "price_include_override": "tax_included",
+            "fiscal_position_ids": mapping_a,
+            "original_tax_ids": special_tax,
+        })
+
+        self.env["account.tax"].sudo().create({
+            "name": "tax_b",
+            "amount_type": "percent",
+            "amount": 5.0,
+            "include_base_amount": True,
+            "price_include_override": "tax_included",
+            "fiscal_position_ids": mapping_b,
+            "original_tax_ids": special_tax,
+        })
+
+        sales_tax = self.env["account.tax"].sudo().create({
+            "name": "VAT 20%",
+            "amount_type": "percent",
+            "amount": 20.0,
+            "price_include_override": "tax_included",
+        })
+
+        # taxes and standard price need to be set on the product, as they will be
+        # recomputed when changing the fiscal position.
+        self.product.write({
+            "lst_price": 300,
+            "taxes_id": [Command.set((special_tax + sales_tax).ids)],
+        })
+
+        order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "order_line": [Command.create({"product_id": self.product.id, "product_uom_qty": 1.0})],
+        })
+
+        self.assertEqual(order.amount_total, 300)
+        self.assertEqual(order.amount_tax, 100)
+        order.fiscal_position_id = mapping_a
+        order._recompute_taxes()
+        self.assertEqual(order.amount_total, 270)
+        self.assertEqual(order.amount_tax, 70)
+        order.fiscal_position_id = mapping_b
+        order._recompute_taxes()
+        self.assertEqual(order.amount_total, 252)
+        self.assertEqual(order.amount_tax, 52)
+
+        # Test `_onchange_fpos_id_recompute_taxes`
+
+        (partner_no_fpos, partner_fpos_a_1, partner_fpos_a_2) = self.env["res.partner"].create([
+            {"name": "Partner No FPOS"},
+            {"name": "Partner 1 FPOS A", "property_account_position_id": mapping_a.id},
+            {"name": "Partner 2 FPOS A", "property_account_position_id": mapping_a.id},
+        ])
+
+        with Form(self.env["sale.order"]) as order_form:
+            order_form.partner_id = partner_no_fpos
+            with order_form.order_line.new() as line_form:
+                line_form.product_id = self.product
+                line_form.product_uom_qty = 1.0
+        form_order = order_form.save()
+        self.assertEqual(form_order.amount_total, 300)
+        self.assertEqual(form_order.amount_tax, 100)
+
+        # Setting a partner with a different fpos should recompute taxes.
+        order_form.partner_id = partner_fpos_a_1
+        form_order = order_form.save()
+        self.assertEqual(form_order.amount_total, 270)
+        self.assertEqual(form_order.amount_tax, 70)
+        self.assertEqual(form_order.fiscal_position_id, mapping_a)
+
+        # Setting a partner with the same fpos shouldn't recompute taxes.
+        with patch(
+            "odoo.addons.sale.models.sale_order_line.SaleOrderLine._compute_tax_ids"
+        ) as patched:
+            order_form.partner_id = partner_fpos_a_2
+            form_order = order_form.save()
+            patched.assert_not_called()
+
+
+@tagged("post_install", "-at_install")
+class TestSaleMailComposerUI(MailCommon, HttpCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env["mail.alias.domain"].create({"name": "example.com"})
+        cls.partner = cls.env["res.partner"].create({
+            "name": "test customer",
+            "lang": "en_US",
+            "email": "en@example.com",
+        })
+        cls.quotation = cls.env["sale.order"].create({"partner_id": cls.partner.id})
+
+    def test_mail_attachment_removal_tour(self):
+        url = f"/odoo/sales/{self.quotation.id}"
+        with self.mock_mail_app():
+            self.start_tour(url, "mail_attachment_removal_tour", login="admin")
+
+    def test_mail_button_translation(self):
+        """Test the final rendering context to ensure the button is properly translated
+        for each recipient's language, checking both the 'View' and the type_name."""
+        self.env["res.lang"]._activate_lang("fr_FR")
+        self.partner_fr = self.env["res.partner"].create({
+            "name": "French Customer",
+            "lang": "fr_FR",
+            "email": "fr@example.com",
+        })
+        # Quotation -> SO
+        self.quotation.action_confirm()
+        self.message = self.env["mail.message"].create({
+            "model": "sale.order",
+            "res_id": self.quotation.id,
+            "body": "Testing button translation",
+            "message_type": "comment",
+        })
+        recipients_data = [
+            {
+                "id": self.partner.id,
+                "lang": "en_US",
+                "type": "customer",
+                "notif": "email",
+                "groups": [],
+                "uid": self.partner.user_ids[0].id if self.partner.user_ids else False,
+            },
+            {
+                "id": self.partner_fr.id,
+                "lang": "fr_FR",
+                "type": "follower",
+                "notif": "email",
+                "groups": [],
+                "uid": self.partner_fr.user_ids[0].id if self.partner_fr.user_ids else False,
+            },
+        ]
+
+        iterator = self.quotation._notify_get_classified_recipients_iterator(
+            message=self.message, recipients_data=recipients_data
+        )
+        results = {lang: group for lang, render_values, group in iterator}
+
+        button_en = results["en_US"].get("button_access", {}).get("title", "")
+        button_fr = results["fr_FR"].get("button_access", {}).get("title", "")
+
+        self.assertNotEqual(
+            button_en,
+            button_fr,
+            "The button text is identical, the context language was not fetched correctly.",
+        )
+
+        self.assertEqual(
+            button_en, "View Sales Order", f"Expected 'View Sales Order', got '{button_en}'"
+        )
+        self.assertEqual(
+            button_fr, "Voir Commande client", f"Expected 'Voir Commande client', got '{button_fr}'"
+        )

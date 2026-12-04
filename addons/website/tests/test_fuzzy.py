@@ -1,15 +1,19 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import logging
-from lxml import etree
 import re
+from unittest.mock import patch
+
+from lxml import etree
 from markupsafe import Markup
 
-from odoo.addons.website.controllers.main import Website
-from odoo.addons.website.tools import distance, MockRequest
 import odoo.tests
 from odoo.tests.common import TransactionCase
+
+from odoo.addons.website.controllers.main import Website
+from odoo.addons.website.models.website import Website as WebsiteModel
+from odoo.addons.http_routing.tests.common import MockRequest
+from odoo.addons.website.tools import distance
 
 _logger = logging.getLogger(__name__)
 
@@ -51,7 +55,7 @@ class TestFuzzy(TransactionCase):
                             words.add(word.lower())
         _logger.info("%s words in target dictionary", len(words))
 
-        website = self.env.ref('website.default_website')
+        website = self.env.ref('base.default_website')
 
         typos = {}
 
@@ -108,11 +112,9 @@ class TestAutoComplete(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.website = cls.env['website'].browse(1)
+        cls.website = cls.env.ref('base.default_website')
         cls.WebsiteController = Website()
-        cls.options = {
-            'displayDescription': True,
-        }
+        cls.options = {}
         cls.expectedParts = {
             'name': True,
             'description': True,
@@ -150,10 +152,10 @@ class TestAutoComplete(TransactionCase):
             if suggestions['results_count']:
                 self.assertDictEqual(self.expectedParts, suggestions['parts'],
                                      f"Parts should contain {self.expectedParts.keys()}")
-            for result in suggestions['results']:
-                self.assertEqual("fa-file-o", result['_fa'], "Expect an fa icon")
+            for result in suggestions['results'].get("website_page", {}).get('data', []):
+                self.assertEqual("description", result['_icon'], "Expect an fa icon")
                 for field in suggestions['parts'].keys():
-                    value = result[field]
+                    value = result.get(field)
                     if value:
                         self.assertTrue(
                             isinstance(value, Markup),
@@ -163,69 +165,120 @@ class TestAutoComplete(TransactionCase):
 
     def _check_highlight(self, term, value):
         """ Verifies if a term is highlighted in a value """
-        self.assertTrue(f'<span class="text-primary">{term}</span>' in value.lower(),
+        self.assertTrue(f'<span class="o_search_matching_text text-body position-relative">{term}</span>' in value.lower(),
                         "Term must be highlighted")
+
+    def test_shorten_around_match(self):
+        shorten_around_match = self.WebsiteController._shorten_around_match
+
+        self.assertEqual(
+            shorten_around_match("hello world", "world", 100),
+            "hello world",
+            "Should return original text when it fits within max width"
+        )
+        self.assertEqual(
+            shorten_around_match("aaa bbb ccc", "zzz", 12),
+            "aaa bbb ccc",
+            "Should return original text when keyword not found and no shortening needed"
+        )
+        self.assertEqual(
+            shorten_around_match("AAA bbb CCC ddd", "ccc", 12),
+            "...bb CCC...",
+            "Should match keyword ignoring case and center around it"
+        )
+        self.assertEqual(
+            shorten_around_match("aaa bbb ccc ddd", "b c", 12, ",,,"),
+            ",,, bbb c,,,",
+            "Should use custom placeholder in returned shortened text"
+        )
+        self.assertEqual(
+            shorten_around_match("aaa bbb ccc ddd", "ddd", 12),
+            "...b ccc ddd",
+            "Should center around match near end while respecting max width"
+        )
+        self.assertEqual(
+            shorten_around_match("hello world", "hello", 8),
+            "hello...",
+            "Should shorten from end when match is at beginning and text is too long"
+        )
+        self.assertEqual(
+            shorten_around_match("aaa bbb ccc bbb ddd", "bbb", 14),
+            "aaa bbb ccc..."
+        )
+        self.assertEqual(
+            shorten_around_match(
+                "The quick brown fox jumps over the lazy dog and runs away",
+                "fox runs",
+                20
+            ),
+            "... brown fox jum...",
+            "Should center around first token 'fox' when exact phrase 'fox runs' not found"
+        )
 
     def test_01_few_results(self):
         """ Tests an autocomplete with exact match and less than the maximum number of results """
-        suggestions = self._autocomplete("few")
+        with patch.object(WebsiteModel, '_search_find_fuzzy_term') as find_fuzzy:
+            suggestions = self._autocomplete("few")
+        find_fuzzy.assert_not_called()
+        results = suggestions['results'].get("website_page", {}).get('data', [])
         self.assertEqual(2, suggestions['results_count'], "Text data contains two pages with 'few'")
-        self.assertEqual(2, len(suggestions['results']), "All results must be present")
+        self.assertEqual(2, len(results), "All results must be present")
         self.assertFalse(suggestions['fuzzy_search'], "Expects an exact match")
-        for result in suggestions['results']:
+        for result in results:
             self._check_highlight("few", result['name'])
-            self._check_highlight("few", result['description'])
 
     def test_02_many_results(self):
         """ Tests an autocomplete with exact match and more than the maximum number of results """
         suggestions = self._autocomplete("many")
+        results = suggestions['results'].get("website_page", {}).get('data', [])
         self.assertEqual(6, suggestions['results_count'], "Test data contains six pages with 'many'")
-        self.assertEqual(5, len(suggestions['results']), "Results must be limited to 5")
+        self.assertEqual(6, len(results), "Results must be limited to 6")
         self.assertFalse(suggestions['fuzzy_search'], "Expects an exact match")
-        for result in suggestions['results']:
+        for result in results:
             self._check_highlight("many", result['name'])
-            self._check_highlight("many", result['description'])
 
     def test_03_no_result(self):
         """ Tests an autocomplete without matching results """
         suggestions = self._autocomplete("nothing")
+        results = suggestions['results'].get("website_page", {}).get('data', [])
         self.assertEqual(0, suggestions['results_count'], "Text data contains no page with 'nothing'")
-        self.assertEqual(0, len(suggestions['results']), "No result must be present")
+        self.assertEqual(0, len(results), "No result must be present")
 
     def test_04_fuzzy_results(self):
         """ Tests an autocomplete with fuzzy matching results """
         suggestions = self._autocomplete("appoximtly")
+        results = suggestions['results'].get("website_page", {}).get('data', [])
         self.assertEqual("approximately", suggestions['fuzzy_search'], "")
         self.assertEqual(1, suggestions['results_count'], "Text data contains one page with 'approximately'")
-        self.assertEqual(1, len(suggestions['results']), "Single result must be present")
-        for result in suggestions['results']:
+        self.assertEqual(1, len(results), "Single result must be present")
+        for result in results:
             self._check_highlight("approximately", result['name'])
-            self._check_highlight("approximately", result['description'])
 
     def test_05_long_url(self):
         """ Ensures that long URL do not get truncated """
         url = "/this-url-is-so-long-it-would-be-truncated-without-the-fix"
         self._create_page("Too long", "Way too long URL", url)
         suggestions = self._autocomplete("long url")
+        results = suggestions['results'].get("website_page", {}).get('data', [])
         self.assertEqual(1, suggestions['results_count'], "Text data contains one page with 'long url'")
-        self.assertEqual(1, len(suggestions['results']), "Single result must be present")
-        self.assertEqual(url, suggestions['results'][0]['website_url'], 'URL must not be truncated')
+        self.assertEqual(1, len(results), "Single result must be present")
+        self.assertEqual(url, results[0]['website_url'], 'URL must not be truncated')
 
     def test_06_case_insensitive_results(self):
         """ Tests an autocomplete with exact match and more than the maximum
         number of results.
         """
         suggestions = self._autocomplete("Many")
+        results = suggestions['results'].get("website_page", {}).get('data', [])
         self.assertEqual(6, suggestions['results_count'], "Test data contains six pages with 'Many'")
-        self.assertEqual(5, len(suggestions['results']), "Results must be limited to 5")
+        self.assertEqual(6, len(results), "Results must be limited to 6")
         self.assertFalse(suggestions['fuzzy_search'], "Expects an exact match")
-        for result in suggestions['results']:
+        for result in results:
             self._check_highlight("many", result['name'])
-            self._check_highlight("many", result['description'])
 
     def test_07_no_fuzzy_for_mostly_number(self):
         """ Ensures exact match is used when search contains mostly numbers. """
-        self._create_page('Product P7935432254U7 page', 'Product P7935432254U7', '/numberpage')
+        self._create_page('Product P7935432254U7 page', 'Product P7935432254U7 kangaroo shoes', '/numberpage')
         suggestions = self._autocomplete("54321")
         self.assertEqual(0, suggestions['results_count'], "Test data contains no exact match")
         suggestions = self._autocomplete("54322")
@@ -235,7 +288,7 @@ class TestAutoComplete(TransactionCase):
         suggestions = self._autocomplete("P79354")
         self.assertEqual(1, suggestions['results_count'], "Test data contains one exact match")
         self.assertFalse(suggestions['fuzzy_search'], "Expects an exact match")
-        suggestions = self._autocomplete("produkt")
+        suggestions = self._autocomplete("kangroo") # must contain a typo
         self.assertEqual(1, suggestions['results_count'], "Test data contains one fuzzy match")
         self.assertTrue(suggestions['fuzzy_search'], "Expects a fuzzy match")
 
@@ -252,5 +305,17 @@ class TestAutoComplete(TransactionCase):
         self.assertEqual(1, suggestions['results_count'], "Text data contains one page with 'weekend'")
         self.assertEqual('week-end', suggestions['fuzzy_search'], "Expects a fuzzy match")
         suggestions = self._autocomplete("week-end")
-        self.assertEqual(1, len(suggestions['results']), "All results must be present")
+        results = suggestions['results'].get("website_page", {}).get('data', [])
+        self.assertEqual(1, len(results), "All results must be present")
         self.assertFalse(suggestions['fuzzy_search'], "Expects an exact match")
+
+    def test_10_multiple_word_search(self):
+        """ Ensures partial word match is used when search contains multiple words """
+        suggestions = self._autocomplete("results page")
+        self.assertEqual(1, suggestions['results_count'], "Test data contains one exact match")
+        suggestions = self._autocomplete("results no_match_1")
+        self.assertEqual(0, suggestions['results_count'], "Test data contains no exact match")
+        suggestions = self._autocomplete("results page no_match")
+        self.assertEqual(1, suggestions['results_count'], "Test data contains one exact match")
+        suggestions = self._autocomplete("results no_match_1 no_match_2")
+        self.assertEqual(0, suggestions['results_count'], "Test data contains no exact match")

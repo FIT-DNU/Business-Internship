@@ -6,47 +6,84 @@
         <field name="model">hr.leave.allocation</field>
         <field name="arch" type="xml">
             <search string="Search allocations">
-                <field name="employee_id"/>
-                <field name="name"/>
-                <field name="allocation_type"/>
-                <filter domain="[('state', '=', 'confirm')]" string="To Approve" name="second_approval"/>
-                <filter string="Approved Allocations" domain="[('state', '=', 'validate')]" name="validated"/>
-                <filter string="Accrual Allocations" domain="[('allocation_type', '=', 'accrual')]" name="accrual_allocation"/>
+                <field name="employee_id" string='Employee'/>
+                <field name="name" string="Title"/>
+                <field name="department_id"/>
+                <field name="work_entry_type_id"/>
+                <field name="accrual_plan_id"/>
+                <field name="activity_user_id" string="Activities of"/>
+                <field name="activity_type_id" string="Activity type"/>
+                <filter domain="[
+                        ('state','in',['confirm']),
+                        '|',
+                        ('employee_id.user_id', '!=', uid),
+                        '&amp;',
+                        ('employee_id.user_id', '=', uid),
+                        ('employee_id.leave_manager_id', '=', uid)]"
+                    string="Waiting For Me"
+                    name="waiting_for_me"
+                    groups="hr_holidays.group_hr_holidays_responsible,!hr_holidays.group_hr_holidays_user"/>
+                <filter domain="[
+                        ('state','in',['confirm','validate1']),
+                        '|',
+                            ('employee_id.user_id', '!=', uid),
+                            '|',
+                                '&amp;',
+                                    ('state','=','confirm'),
+                                    ('work_entry_type_id.leave_validation_type','=','hr'),
+                                ('state','=','validate1')]"
+                    string="Waiting For Me"
+                    name="waiting_for_me_manager"
+                    groups="hr_holidays.group_hr_holidays_user"/>
                 <separator/>
-                <filter name="active_types" string="Active Types" domain="[('holiday_status_id.active', '=', True)]" help="Filters only on allocations that belong to an time off type that is 'active' (active field is True)"/>
+                <filter domain="[('state','in',('confirm','validate1'))]" string="First Approval" name="approve"/>
+                <filter domain="[('state', '=', 'validate1')]" string="Second Approval" name="second_approval"/>
+                <filter string="Approved" domain="[('state', '=', 'validate')]" name="validated"/>
+                <filter string="Refused" domain="[('state', '=', 'refuse')]" name="refused_allocations"/>
                 <separator/>
-                <filter string="Unread Messages" name="message_needaction" domain="[('message_needaction','=',True)]"/>
+                <filter name="year" string="Currently Valid"
+                    domain="[
+                        ('date_from', '&lt;=', 'today'),
+                        '|',
+                        ('date_to', '=', False),
+                        ('date_to', '&gt;=', 'today'),
+                    ]"
+                    help="Active Allocations"/>
+                <separator/>
+                <filter string="Unread Messages" name="message_needaction" domain="[('message_needaction','=',True)]" groups="mail.group_mail_notification_type_inbox"/>
                 <separator/>
                 <filter string="My Team" name="my_team" domain="['|', ('employee_id.leave_manager_id', '=', uid), ('employee_id.user_id', '=', uid)]" help="Time off of people you are manager of"/>
                 <filter string="My Department" name="my_team_leaves" domain="[('employee_id.parent_id.user_id', '=', uid)]" groups="hr_holidays.group_hr_holidays_manager" help="Time Off of Your Team Member"/>
                 <separator/>
-                <filter string="Active Employee" name="active_employee" domain="[('active_employee','=',True)]"/>
-                <filter string="Archived" name="inactive" domain="[('active','=',False)]"/>
-                <separator/>
-                <filter name="year" string="Current Year"
-                    domain="[('holiday_status_id.active', '=', True)]" help="Active Allocations"/>
-                <separator/>
                 <filter string="My Allocations" name="my_leaves" domain="[('employee_id.user_id', '=', uid)]"/>
+                <filter string="Validity Start" name="validity_start" date="date_from"/>
                 <separator/>
-                <field name="department_id" operator="child_of"/>
-                <field name="holiday_status_id"/>
+                <filter invisible="1" string="My Activities" name="filter_activities_my"
+                    domain="[('activity_user_id', '=', uid)]"/>
+                <separator invisible="1"/>
                 <filter invisible="1" string="Late Activities" name="activities_overdue"
-                    domain="[('my_activity_date_deadline', '&lt;', context_today().strftime('%Y-%m-%d'))]"
-                    help="Show all records which has next action date is before today"/>
+                    domain="[('my_activity_date_deadline', '&lt;', 'today')]"
+                    help="Show all records whose next activity date is past"/>
                 <filter invisible="1" string="Today Activities" name="activities_today"
-                    domain="[('my_activity_date_deadline', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                    domain="[('my_activity_date_deadline', '=', 'today')]"/>
                 <filter invisible="1" string="Future Activities" name="activities_upcoming_all"
-                        domain="[('my_activity_date_deadline', '&gt;', context_today().strftime('%Y-%m-%d'))
+                        domain="[('my_activity_date_deadline', '&gt;', 'today')
                         ]"/>
-                <group expand="0" string="Group By">
+                <separator/>
+                <filter name="approved_state" string="To Approve or Approved Allocations" invisible="1"
+                    domain="[('state', 'in', ('confirm', 'validate'))]"/>
+                <separator/>
+                <filter string="Active Employees" name="active_employee" domain="[('active_employee', '=', True)]"/>
+                <filter string="Archived Employees" name="archived_employee" domain="[('active_employee', '=', False)]"/>
+                <separator/>
+                <group>
                     <filter name="group_employee" string="Employee" context="{'group_by':'employee_id'}"/>
-                    <filter name="group_type" string="Time Off Type" context="{'group_by':'holiday_status_id'}"/>
-                    <filter name="group_allocation_type" string="Allocation Type" context="{'group_by':'allocation_type'}"/>
+                    <filter name="group_type" string="Type" context="{'group_by':'work_entry_type_id'}"/>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                 </group>
                 <searchpanel>
                     <field name="state" string="Status"/>
-                    <field name="department_id" string="Department" icon="fa-users"/>
+                    <field name="department_id" string="Department" icon="group" icon_class="oi-filled"/>
                 </searchpanel>
             </search>
         </field>
@@ -57,84 +94,96 @@
         <field name="model">hr.leave.allocation</field>
         <field name="priority">32</field>
         <field name="arch" type="xml">
-            <form string="Allocation Request">
-                <field name="can_reset" invisible="1"/>
+            <form string="Allocation Request" duplicate="false">
                 <field name="can_approve" invisible="1"/>
-                <field name="holiday_type" invisible="1"/>
+                <field name="validation_type" invisible="1"/>
+                <field name="lastcall" invisible="1"/>
+                <field name="last_accrual" invisible="1"/>
+                <field name="nextcall" invisible="1"/>
+                <field name="yearly_accrued_days" invisible="1"/>
+                <field name="previous_carryover_number_of_days" invisible="1"/>
+                <field name="carried_over_days_expiration_date" invisible="1"/>
                 <header>
-                    <button string="Confirm" name="action_confirm" states="draft" type="object" class="oe_highlight"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,confirm,validate"/>
+                    <button string="Approve" name="action_approve" type="object" class="oe_highlight" invisible="not can_approve or not id" data-hotkey="v"/>
+                    <button string="Validate" name="action_approve" invisible="not can_validate or can_approve or not id" type="object" class="oe_highlight" data-hotkey="v"/>
+                    <button string="Refuse" name="action_refuse" type="object" invisible="not can_refuse or not id" data-hotkey="x"/>
+                    <field name="state" widget="statusbar" statusbar_visible="confirm,validate,validate1" invisible="validation_type != 'both'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="confirm,validate" invisible="validation_type == 'both'"/>
                 </header>
+                <div class="alert alert-warning" role="alert" invisible="employee_id" name="warning_wrong_company">
+                    You are not assigned to any employee in the current company. Therefore, you can't request time off allocations for yourself.
+                </div>
                 <sheet>
-                    <div class="oe_button_box" name="button_box">
-                        <button
-                            class="oe_stat_button"
-                            icon="fa-calendar"
-                            type="action"
-                            invisible="1"
-                            name="%(hr_leave_action_holiday_allocation_id)d"
-                            help="Time off Taken/Total Allocated">
-                            <div class="o_stat_info">
-                                <span class="o_stat_value">
-                                    <field name="leaves_taken" digits="[42,1]"/>/<field name="max_leaves" digits="[42,1]"/>
-                                </span>
-                                <span class="o_stat_text">
-                                    Time Off
-                                </span>
-                            </div>
-                        </button>
-                    </div>
+                    <div class="oe_button_box" name="button_box"/>
                     <div id="title" class="oe_title">
-                        <h2><field name="name" placeholder="e.g. Time Off type (From validity start to validity end / no limit)" attrs="{'invisible': [('state', 'not in', ('draft', 'confirm'))]}" required="1"/>
-                        <field name="name_validity" attrs="{'invisible': [('state', 'in', ('draft', 'confirm'))]}"/></h2>
+                        <h2><field name="name" class="w-100"
+                            placeholder="e.g. Time type (From validity start to validity end / no limit)"
+                            invisible="state != 'confirm'" readonly="True" force_save="True"/>
+                        <field name="name_validity" invisible="state == 'confirm'"/></h2>
                     </div>
-                    <group>
-                        <group>
+                    <group id="full_group">
+                        <group id="alloc_left_col">
+                            <field name="is_name_custom" invisible="1"/> <!-- needed for triggering reasons -->
                             <field name="type_request_unit" invisible="1"/>
-                            <field name="holiday_status_id" context="{'employee_id':employee_id, 'default_date_from':current_date}"/>
-
-                            <field name="allocation_type" invisible="1" widget="radio"
-                                attrs="{'readonly': ['|', ('is_officer', '=', False), ('state', 'not in', ('draft', 'confirm'))]}"/>
-                            <field name="is_officer" invisible="1"/>
-                            <field name="accrual_plan_id" attrs="{'invisible': [('allocation_type', '=', 'regular')], 'readonly': ['|', ('is_officer', '=', False), ('state', 'not in', ('draft', 'confirm'))]}"/>
-                            <div class="o_td_label">
-                                <label for="date_from" string="Validity Period" attrs="{'invisible': ['|', ('allocation_type', '=', 'accrual'), ('state', 'not in', ('draft', 'confirm'))]}"/>
-                                <label for="date_from" string="Start Date" attrs="{'invisible': [('allocation_type', '=', 'regular')]}"/>
+                            <div class="o_td_label" name="validity_label" invisible="not is_officer or (not accrual_plan_id and state != 'confirm')">
+                                <label for="date_from" string="Validity Period"
+                                    invisible="accrual_plan_id or state != 'confirm'"/>
+                                <label for="date_from" string="Start Date" invisible="not accrual_plan_id"/>
                             </div>
-                            <div class="o_row" name="validity">
-                                <field name="date_from" widget="date" nolabel="1" readonly="1" attrs="{'invisible': ['&amp;', ('allocation_type', '=', 'regular'), ('state', 'not in', ('draft', 'confirm'))]}"/>
-                                <i class="fa fa-long-arrow-right mx-2" aria-label="Arrow icon" title="Arrow" attrs="{'invisible': ['|', ('allocation_type', '=', 'accrual'), ('state', 'not in', ('draft', 'confirm'))]}"/>
-                                <label class="mx-2" for="date_to" string="Run until" attrs="{'invisible': [('allocation_type', '=', 'regular')]}"/>
-                                <field name="date_to" widget="date" nolabel="1" readonly="1" placeholder="No Limit"  attrs="{'invisible': ['&amp;', ('allocation_type', '=', 'regular'), ('state', 'not in', ('draft', 'confirm'))]}"/>
-                                <div id="no_limit_label" class="oe_read_only" attrs="{'invisible': ['|', '|', ('id', '=', False), ('date_to', '!=', False), ('state', 'not in', ('draft', 'confirm'))]}">No limit</div>
+                            <div class="o_row" name="validity" invisible="not is_officer or (not accrual_plan_id and state != 'confirm')">
+                                <field name="date_from" nolabel="1"
+                                    readonly="state == 'refuse' or (accrual_plan_id and state != 'confirm')"
+                                    invisible="not accrual_plan_id and state != 'confirm'"/>
+                                <i class="oi mx-2" data-icon="east" aria-label="to" title="To"
+                                    invisible="accrual_plan_id or state != 'confirm'"/>
+                                <label class="mx-2" for="date_to" string="Run until"
+                                    invisible="not accrual_plan_id"/>
+                                <field name="date_to" nolabel="1"
+                                    placeholder="No Limit"
+                                    invisible="not accrual_plan_id and state != 'confirm'"/>
+                                <div id="no_limit_label" class="oe_read_only"
+                                    invisible="not id or date_to or state != 'confirm'">No limit</div>
                             </div>
-
+                            <div colspan="2" class="oe_row alert alert-warning my-2" role="alert"
+                                 invisible="id or not date_to or date_to &gt;= context_today().strftime('%Y-%m-%d')">
+                                <span>The allocated days cannot be used, because the allocation is set to finish in the past.</span>
+                            </div>
+                            <field name="work_entry_type_id"
+                                context="{'employee_id':employee_id, 'default_date_from':current_date, 'request_type':'allocation'}"
+                                domain="[
+                                    ('id','in', allowed_work_entry_type_ids),
+                                ]"
+                                readonly="state in ['refuse', 'validate']"/>
+                            <field name="accrual_plan_id"
+                                placeholder="Regular allocation"
+                                readonly="not is_officer or state in ['refuse', 'validate']"
+                                domain="[('work_entry_type_id', '=', work_entry_type_id)] if work_entry_type_id else []"
+                                invisible="hide_accrual_plan_id"/>
                             <field name="number_of_days" invisible="1"/>
                             <div class="o_td_label">
-                                <label for="number_of_days" string="Duration"
-                                    attrs="{'readonly': [('allocation_type', '=', 'accrual'), ('state', 'not in', ('draft', 'confirm'))]}"/>
+                                <label for="number_of_days_display" string="Allocation"
+                                    readonly="accrual_plan_id or state == 'validate'"/>
                             </div>
-                            <div name="duration_display">
-                                <field name="number_of_days_display" class="oe_inline" nolabel="1"
-                                    attrs="{'readonly': ['|', '|', ('type_request_unit', '=', 'hour'), ('state', 'not in', ('draft', 'confirm')), ('allocation_type', '=', 'accrual')], 'invisible': [('type_request_unit', '=', 'hour')]}"/>
-                                <field name="number_of_hours_display" class="oe_inline" nolabel="1"
-                                    attrs="{'readonly': ['|', '|', ('type_request_unit', '!=', 'hour'), ('state', 'not in', ('draft', 'confirm')), ('allocation_type', '=', 'accrual')], 'invisible': [('type_request_unit', '!=', 'hour')]}"/>
-                                <span class="ml8" attrs="{'invisible': [('type_request_unit', '=', 'hour')]}">Days</span>
-                                <span class="ml8" attrs="{'invisible': [('type_request_unit', '!=', 'hour')]}">Hours</span>
+                            <div name="duration_display" class="d-flex gap-2 flex-wrap">
+                                <!-- Add type_request_unit check for the readonly condition of the 2 below fields otherwise we can get inconsistent value when
+                                    saving the form (we only want to save the value of the visible field) -->
+                                <field name="number_of_days_display" nolabel="1" style="width: 6ch;"
+                                    invisible="type_request_unit == 'hour'"
+                                    readonly="type_request_unit == 'hour' or state == 'refuse' or (state != 'confirm' and not is_officer)"/>
+                                <field name="number_of_hours" nolabel="1" style="width: 6ch;"
+                                    invisible="type_request_unit != 'hour'"
+                                    readonly="type_request_unit != 'hour' or state == 'refuse' or (state != 'confirm' and not is_officer)"/>
+                                <span class="ml8" invisible="type_request_unit == 'hour'">Days</span>
+                                <span id="hour_display_field" class="ml8" invisible="type_request_unit != 'hour'">Hours</span>
                             </div>
                         </group>
                         <group name="alloc_right_col">
-                            <field name="employee_id" invisible="1" groups="hr_holidays.group_hr_holidays_user"/>
-                            <field name="department_id" invisible="1"/>
+                            <field name="employee_id" invisible="1" readonly="state in ['refuse', 'validate']"/>
                         </group>
                     </group>
-                    <field name="notes" nolabel="1" placeholder="Add a reason..."/>
+                    <field name="notes" nolabel="1" placeholder="Add a reason..." readonly="state not in ['confirm']"/>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids"/>
-                    <field name="activity_ids"/>
-                    <field name="message_ids"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -146,61 +195,42 @@
         <field name="mode">primary</field>
         <field name="priority">16</field>
         <field name="arch" type="xml">
-            <xpath expr="//button[@name='action_confirm']" position="after">
-                <button string="Validate" name="action_validate" states="confirm" type="object" class="oe_highlight"/>
-                <button string="Refuse" name="action_refuse" type="object"
-                    attrs="{'invisible': ['|', ('can_approve', '=', False), ('state', 'not in', ('confirm','validate'))]}"/>
-                <button string="Mark as Draft" name="action_draft" type="object"
-                        attrs="{'invisible': ['|', ('can_reset', '=', False), ('state', 'not in', ['confirm', 'refuse'])]}"/>
-            </xpath>
-            <xpath expr="//div[@id='title']" position="replace">
+            <div id="title" position="replace">
                 <div class="oe_title">
-                    <h2><field name="name" placeholder="e.g. Time Off type (From validity start to validity end / no limit)" required="1"/></h2>
+                    <h2>
+                        <field name="name"
+                            placeholder="e.g. Time Type (From validity start to validity end / no limit)"
+                            required="1" readonly="state == 'refuse'"/>
+                    </h2>
                 </div>
-            </xpath>
-            <xpath expr="//field[@name='employee_id']" position="before">
-                <field name="holiday_type" string="Mode" groups="hr_holidays.group_hr_holidays_user" context="{'employee_id':employee_id}" />
-            </xpath>
-            <xpath expr="//field[@name='employee_id']" position="replace">
-                <field name="multi_employee" invisible="1" force_save="1"/>
-                <!-- Employee id is only visible if the allocation is created specifically for that user in `_action_validate_create_childs` -->
-                <field name="employee_id" groups="hr_holidays.group_hr_holidays_user"
-                    attrs="{'invisible': ['|', '|', ('holiday_type', '!=', 'employee'), ('employee_id', '=', False), ('state', 'in', ('draft', 'cancel', 'confirm'))]}"/>
-                <field name="employee_ids" widget="many2many_tags"
-                    groups="hr_holidays.group_hr_holidays_user"
-                    attrs="{'required': [('holiday_type', '=', 'employee'), ('state', 'in', ('draft', 'cancel', 'confirm'))],
-                    'invisible': ['|', ('holiday_type', '!=', 'employee'), '&amp;', ('state', 'not in', ('draft', 'cancel', 'confirm')), ('employee_id', '!=', False)]}"/>
-            </xpath>
-            <xpath expr="//field[@name='employee_id']" position="after">
-                <field name="category_id"
-                    attrs="{'required': [('holiday_type', '=', 'category')], 'invisible': [('holiday_type', '!=', 'category')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='department_id']" position="replace">
-                <field name="department_id" groups="hr_holidays.group_hr_holidays_user"
-                    attrs="{'required': [('holiday_type', '=', 'department')], 'invisible': [('holiday_type', '!=', 'department')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='department_id']" position="after">
-                <field name="mode_company_id" string="Company" groups="hr_holidays.group_hr_holidays_user"
-                    attrs="{'required': [('holiday_type', '=', 'company')], 'invisible': [('holiday_type', '!=', 'company')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='allocation_type']" position="attributes">
+            </div>
+            <field name="employee_id" position="replace">
+                <field name="employee_id"
+                    readonly="state in ['refuse', 'validate']"
+                    widget="many2one_avatar_employee"/>
+            </field>
+            <div name="validity_label" position="attributes">
+                <attribute name="invisible">not is_officer</attribute>
+            </div>
+            <div name="validity" position="attributes">
+                <attribute name="invisible">not is_officer</attribute>
+            </div>
+            <label for="date_from" position="replace">
+                <label for="date_from" string="Validity Period" invisible="accrual_plan_id"/>
+            </label>
+            <field name="date_from" position="attributes">
                 <attribute name="invisible">0</attribute>
+            </field>
+            <xpath expr="//i[@data-icon='east']" position="replace">
+                <i class="oi oi-fw mx-2" data-icon="east" aria-label="to" title="To" invisible="accrual_plan_id"/>
             </xpath>
-            <xpath expr="//label[@for='date_from']" position="replace">
-                <label for="date_from" string="Validity Period" attrs="{'invisible': [('allocation_type', '=', 'accrual')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='date_from']" position="replace">
-                <field name="date_from" widget="date" nolabel="1" readonly="0" attrs="{'readonly': [('allocation_type', '=', 'accrual'), ('state', 'not in', ('draft', 'confirm'))]}"/>
-            </xpath>
-            <xpath expr="//i[hasclass('fa-long-arrow-right')]" position="replace">
-                <i class="fa fa-long-arrow-right mx-2" aria-label="Arrow icon" title="Arrow" attrs="{'invisible': [('allocation_type', '=', 'accrual')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='date_to']" position="replace">
-                <field name="date_to" widget="date" nolabel="1" readonly="0" placeholder="No Limit"  attrs="{'readonly': [('allocation_type', '=', 'accrual'), ('state', 'not in', ('draft', 'confirm'))]}"/>
-            </xpath>
-            <xpath expr="//div[@id='no_limit_label']" position="replace">
-                <div id="no_limit_label" class="oe_read_only" attrs="{'invisible': ['|', ('id', '=', False), ('date_to', '!=', False)]}">No limit</div>
-            </xpath>
+            <field name="date_to" position="attributes">
+                <attribute name="invisible">0</attribute>
+            </field>
+            <div id="no_limit_label" position="replace">
+                <div id="no_limit_label" class="oe_read_only" invisible="not id or date_to">No limit</div>
+            </div>
+            <xpath expr="//div[@name='warning_wrong_company']" position="replace"/>
         </field>
     </record>
 
@@ -214,19 +244,34 @@
             <xpath expr="//header" position="attributes">
                 <attribute name="invisible">1</attribute>
             </xpath>
+            <xpath expr="//group[@id='full_group']" position="before">
+                <xpath expr="//group[@id='alloc_left_col']" position="move"/>
+            </xpath>
+            <xpath expr="//group[@id='full_group']" position="replace"/>
             <div name="button_box" position="attributes">
                 <attribute name="invisible">1</attribute>
             </div>
+            <div name="validity_label" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </div>
+            <field name="accrual_plan_id" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </field>
+            <label for="number_of_days_display" position="attributes">
+                <attribute name="string">Ask for</attribute>
+            </label>
             <div name="validity" position="attributes">
                 <attribute name="invisible">1</attribute>
             </div>
+            <div id="title" position="replace"/>
             <label for="date_from" position="attributes">
                 <attribute name="invisible">1</attribute>
             </label>
+            <chatter position="replace"/>
         </field>
     </record>
 
-     <record id="hr_leave_allocation_view_form_manager_dashboard" model="ir.ui.view">
+    <record id="hr_leave_allocation_view_form_manager_dashboard" model="ir.ui.view">
         <field name="name">hr.leave.allocation.view.form.manager.dashboard</field>
         <field name="model">hr.leave.allocation</field>
         <field name="inherit_id" ref="hr_holidays.hr_leave_allocation_view_form_manager"/>
@@ -239,56 +284,83 @@
             <div name="button_box" position="attributes">
                 <attribute name="invisible">1</attribute>
             </div>
+            <field name="accrual_plan_id" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </field>
+            <label for="number_of_days_display" position="attributes">
+                <attribute name="string">Duration</attribute>
+            </label>
         </field>
     </record>
 
     <record id="hr_leave_allocation_view_tree" model="ir.ui.view">
-        <field name="name">hr.leave.allocation.view.tree</field>
+        <field name="name">hr.leave.allocation.view.list</field>
         <field name="model">hr.leave.allocation</field>
         <field name="priority">16</field>
         <field name="arch" type="xml">
-            <tree string="Allocation Requests" sample="1" decoration-info="state == 'draft'">
-                <field name="employee_id" decoration-muted="not active_employee"/>
-                <field name="department_id" optional="hide"/>
-                <field name="holiday_status_id" class="font-weight-bold"/>
-                <field name="name"/>
-                <field name="duration_display" string="Duration"/>
+            <list string="Allocation Requests" sample="1" class="o_hr_holidays_list" js_class="hr_holidays_payslip_list">
+                <header>
+                    <button type="action"
+                        name="%(hr_holidays.action_hr_leave_allocation_generate_multi_wizard)d"
+                        string="New Group Allocation" class="btn btn-secondary"
+                        groups="hr_holidays.group_hr_holidays_responsible" display="always"
+                        data-hotkey="v"
+                    />
+                    <button type="object"
+                        name="action_approve"
+                        string="Approve"
+                        icon="thumb_up" icon_class="oi-filled"
+                        class="btn btn-outline-success"
+                        data-hotkey="q"
+                    />
+                    <button type="object"
+                        name="action_refuse"
+                        string="Refuse"
+                        icon="close"
+                        class="btn btn-outline-danger"
+                        data-hotkey="x"
+                    />
+                </header>
+                <field name="employee_id" decoration-muted="not active_employee" widget="many2one_avatar_employee" readonly="state in ['refuse', 'validate']"/>
+                <field name="department_id" optional="hide" readonly="state not in ['confirm']"/>
+                <field name="work_entry_type_id" class="fw-bold" readonly="state in ['refuse', 'validate', 'validate1']"/>
+                <field name="name" string="Title" optional="hide"/>
+                <field name="duration_display" string="Amount"/>
                 <field name="date_from" string="Validity Start" optional="hide"/>
-                <field name="date_to" string="Validity Stop" optional="hide"/>
-                <field name="allocation_type"/>
-                <field name="message_needaction" invisible="1"/>
-                <field name="active_employee" invisible="1"/>
-                <field name="state" widget="badge" decoration-info="state == 'draft'" decoration-warning="state == 'confirm'" decoration-success="state == 'validate'"/>
-                <button string="Validate" name="action_validate" type="object"
-                    icon="fa-check"
-                    states="confirm"
-                    groups="hr_holidays.group_hr_holidays_manager"/>
-                <button string="Refuse" name="action_refuse" type="object"
-                    icon="fa-times"
-                    states="confirm"
-                    groups="hr_holidays.group_hr_holidays_manager"/>
+                <field name="date_to" string="Validity Stop" optional="hide" readonly="state in ['refuse', 'validate', 'validate1']"/>
+                <field name="accrual_plan_id"/>
+                <field name="notes" string="Reason" optional="hide"/>
+                <field name="message_needaction" column_invisible="True"/>
+                <field name="active_employee" column_invisible="True"/>
+                <field name="state" widget="badge" decoration-warning="state in ['confirm', 'validate1']" decoration-success="state == 'validate'" decoration-danger="state == 'refuse'"/>
+                <button string="Approve" name="action_approve" type="object" class="text-success"
+                    icon="thumb_up" icon_class="oi-filled"
+                    invisible="not can_approve"/>
+                <button string="Validate" name="action_approve" type="object" class="text-success"
+                    icon="check"
+                    invisible="not can_validate or can_approve"/>
+                <button string="Refuse" name="action_refuse" type="object" class="text-danger"
+                    icon="close"
+                    invisible="not can_refuse"/>
                 <field name="activity_exception_decoration" widget="activity_exception"/>
-            </tree>
+            </list>
         </field>
     </record>
 
     <record id="hr_leave_allocation_view_tree_my" model="ir.ui.view">
-        <field name="name">hr.leave.allocation.view.tree.my</field>
+        <field name="name">hr.leave.allocation.view.list.my</field>
         <field name="model">hr.leave.allocation</field>
         <field name="inherit_id" ref="hr_leave_allocation_view_tree"/>
         <field name="mode">primary</field>
         <field name="priority">32</field>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='employee_id']" position="attributes">
-                <attribute name="invisible">1</attribute>
+                <attribute name="column_invisible">1</attribute>
             </xpath>
             <xpath expr="//field[@name='department_id']" position="attributes">
-                <attribute name="invisible">1</attribute>
+                <attribute name="column_invisible">1</attribute>
             </xpath>
-            <xpath expr="//button[@name='action_validate']" position="attributes">
-                <attribute name="invisible">1</attribute>
-            </xpath>
-            <xpath expr="//button[@name='action_refuse']" position="attributes">
+            <xpath expr="//button[@name='%(hr_holidays.action_hr_leave_allocation_generate_multi_wizard)d']" position="attributes">
                 <attribute name="invisible">1</attribute>
             </xpath>
         </field>
@@ -314,6 +386,9 @@
             <xpath expr="//filter[@name='my_leaves']" position="attributes">
                 <attribute name="invisible">1</attribute>
             </xpath>
+            <xpath expr="//filter[@name='group_employee']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
         </field>
     </record>
 
@@ -337,62 +412,126 @@
         <field name="name">hr.leave.allocation.view.kanban</field>
         <field name="model">hr.leave.allocation</field>
         <field name="arch" type="xml">
-            <kanban class="o_kanban_mobile" create="0" sample="1">
-                <field name="employee_id"/>
-                <field name="date_from"/>
-                <field name="date_to"/>
-                <field name="name"/>
-                <field name="number_of_days"/>
+            <kanban class="o_holidays_view_kanban o_kanban_list" sample="1">
+                <header>
+                    <button type="action"
+                        name="%(hr_holidays.action_hr_leave_allocation_generate_multi_wizard)d"
+                        string="New Group Allocation" class="btn btn-secondary"
+                        groups="hr_holidays.group_hr_holidays_responsible" display="always"
+                        data-hotkey="v"/>
+                </header>
                 <field name="can_approve"/>
+                <field name="can_validate"/>
+                <field name="can_refuse"/>
                 <field name="state"/>
-                <field name="holiday_status_id"/>
+                <field name="employee_id"/>
+                <field name="write_date"/>
                 <templates>
-                    <t t-name="kanban-box">
-                        <div class="oe_kanban_global_click container">
-                            <div class="row no-gutters">
-                                <div class="col-3">
-                                    <img t-att-src="kanban_image('hr.employee', 'avatar_128', record.employee_id.raw_value)"
-                                        t-att-title="record.employee_id.value"
-                                        t-att-alt="record.employee_id.value"
-                                        class="o_image_64_cover float-left mr4"/>
-                                </div>
-                                <div class="col-9">
-                                    <span class="badge badge-pill float-right mt4 mr16"><t t-esc="record.number_of_days.value"/> days</span>
-                                    <strong class="o_kanban_record_title"><t t-esc="record.employee_id.value"/></strong>
-                                    <div class="text-muted o_kanban_record_subtitle">
-                                        <t t-esc="record.holiday_status_id.value"/>
-                                    </div>
-                                    <div class="o_dropdown_kanban dropdown" groups="base.group_user">
-                                        <a role="button" class="dropdown-toggle o-no-caret btn" data-toggle="dropdown" href="#" aria-label="Dropdown menu" title="Dropdown menu">
-                                            <span class="fa fa-ellipsis-v"/>
-                                        </a>
-                                        <div class="dropdown-menu" role="menu">
-                                            <a t-if="widget.editable" role="menuitem" type="edit" class="dropdown-item">Edit Allocation</a>
-                                            <a t-if="widget.deletable" role="menuitem" type="delete" class="dropdown-item">Delete</a>
+                    <t t-name="card" class="flex-row">
+                        <div class="o_hr_holidays_kanban w-100">
+                            <widget name="web_ribbon" title="To Approve" bg_color="text-bg-warning" invisible="state != 'confirm'"/>
+                            <widget name="web_ribbon" title="To Validate" bg_color="text-bg-warning" invisible="state != 'validate1'"/>
+                            <widget name="web_ribbon" title="Cancelled" bg_color="text-bg-danger" invisible="state != 'cancel'"/>
+                            <widget name="web_ribbon" title="Refused" bg_color="bg-danger" invisible="state != 'refuse'"/>
+                            <widget name="web_ribbon" title="Approved" bg_color="bg-success" invisible="state != 'validate'"/>
+                            <aside>
+                                <img t-att-src="'/web/image/hr.employee.public/' + record.employee_id.raw_value + '/avatar_128?unique=' + record.write_date.raw_value"
+                                    class="o_image_64_cover float-start rounded border" alt="Employee's image"/>
+                            </aside>
+                            <main class="h-100">
+                                <div class="o_holidays_kanban_card d-flex flex-column justify-content-center h-100 ps-2 pe-3">
+                                    <div class="d-flex flex-row">
+                                        <div class="col-12 d-flex align-items-center o_hr_holidays_value">
+                                             <div class="col-3 o_hr_holidays_card">
+                                                <field class="fw-bold fs-4 lh-sm" name="employee_id"/>
+                                            </div>
+                                            <div class="col-2 o_hr_holidays_name">
+                                                <div class="o_hr_holidays_card">
+                                                    <field name="work_entry_type_id" class="fw-bold me-1"/>
+                                                    <div class="text-muted" t-if="record.accrual_plan_id.raw_value">
+                                                        <field name="accrual_plan_id"/>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-2 o_hr_holidays_card ps-3">
+                                                <div class="fw-bold d-flex me-1">
+                                                    <field name="duration_display"/>
+                                                </div>
+                                                <span class="text-muted">Amount</span>
+                                            </div>
+                                            <div class="col-2 o_hr_holidays_card" invisible="1">
+                                                <div class="fw-bold d-flex gap-1 me-1">
+                                                    <field name="virtual_remaining_leaves" widget="float" digits="[3,2]"/>
+                                                    /
+                                                    <field name="max_leaves" widget="float" digits="[3,2]"/>
+                                                </div>
+                                                <span class="text-muted">
+                                                    Current balance
+                                                </span>
+                                            </div>
+                                            <div class="o_hr_holidays_button col-3 d-flex justify-content-start gap-2 ps-5">
+                                                <button
+                                                    name="action_approve" type="object" class="btn btn-primary"
+                                                    t-if="record.can_approve.raw_value">
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    name="action_approve" type="object" class="btn btn-primary"
+                                                    t-if="record.can_validate.raw_value and !record.can_approve.raw_value">
+                                                    Validate
+                                                </button>
+                                                <button
+                                                    name="action_refuse" type="object" class="btn btn-secondary"
+                                                    t-if="record.can_refuse.raw_value">
+                                                    Refuse
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div t-if="['validate', 'refuse'].includes(record.state.raw_value)">
-                                        <span t-if="record.state.raw_value === 'validate'" class="fa fa-check text-muted" aria-label="validated"/>
-                                        <span t-else="" class="fa fa-ban text-muted" aria-label="refused"/>
-                                        <t t-set="classname" t-value="{'validate': 'badge-success', 'refuse': 'badge-danger'}[record.state.raw_value] || 'badge-light'"/>
-                                        <span t-attf-class="badge badge-pill {{ classname }}"><t t-esc="record.state.value"/></span>
-                                    </div>
-                                    <div t-if="record.can_approve.raw_value">
-                                        <button t-if="record.state.raw_value === 'confirm'" name="action_validate" type="object" class="btn btn-link btn-sm pl-0">
-                                            <i class="fa fa-check"/> Validate
-                                        </button>
-                                        <button t-if="record.state.raw_value === 'confirm'" name="action_refuse" type="object" class="btn btn-link btn-sm pl-0">
-                                            <i class="fa fa-times"/> Refuse
-                                        </button>
-                                    </div>
                                 </div>
+                            </main>
+                        </div>
+                        <div class="o_hr_holidays_kanban_mobile d-flex gap-2 w-100">
+                            <aside>
+                                <img t-att-src="'/web/image/hr.employee.public/' + record.employee_id.raw_value + '/avatar_128?unique=' + record.write_date.raw_value"
+                                    class="o_image_40_cover float-start rounded" alt="Employee's image"/>
+                            </aside>
+                            <main class="d-flex flex-column flex-grow-1 lh-sm">
+                                <field class="fw-bold" name="employee_id"/>
+                                <div class="content d-flex flex-column">
+                                    <field name="work_entry_type_id" class="text-muted"/>
+                                    <div class="text-muted">(<field name="duration_display"/>)</div>
+                                </div>
+                            </main>
+                            <div class="o_hr_holidays_button d-grid align-self-start pt-1">
+                                <span
+                                    t-attf-class="rounded-pill badge text-bg-{{
+                                        record.state.raw_value == 'validate' ? 'success' :
+                                        ['confirm', 'validate1'].includes(record.state.raw_value) ?
+                                        'warning' : 'danger' }}"
+                                    t-out="record.state.value"/>
+                                <button
+                                    name="action_approve" type="object" class="btn btn-sm btn-primary"
+                                    t-if="record.can_approve.raw_value">
+                                    Approve
+                                </button>
+                                <button
+                                    name="action_approve" type="object" class="btn btn-sm btn-primary"
+                                    t-if="record.can_validate.raw_value and !record.can_approve.raw_value">
+                                    Validate
+                                </button>
+                                <button
+                                    name="action_refuse" type="object" class="btn btn-sm btn-secondary"
+                                    t-if="record.can_refuse.raw_value">
+                                    Refuse
+                                </button>
                             </div>
                         </div>
                     </t>
                 </templates>
             </kanban>
         </field>
-     </record>
+    </record>
 
     <record id="hr_leave_allocation_view_activity" model="ir.ui.view">
         <field name="name">hr.leave.allocation.view.activity</field>
@@ -402,13 +541,10 @@
                 <field name="employee_id"/>
                 <templates>
                     <div t-name="activity-box">
-                        <img t-att-src="activity_image('hr.employee', 'avatar_128', record.employee_id.raw_value)" t-att-title="record.employee_id.value" t-att-alt="record.employee_id.value"/>
-                        <div>
-                            <field name="employee_id"/>
-                            <span class="ml-3 text-muted">
-                                <field name="number_of_days"/> days
-                            </span>
-                            <field name="holiday_status_id" muted="1" display="full"/>
+                        <img class="rounded" t-att-src="activity_image('hr.employee', 'avatar_128', record.employee_id.raw_value)" t-att-title="record.employee_id.value" t-att-alt="record.employee_id.value"/>
+                        <div class="ms-2">
+                            <field name="employee_id" class="o_text_block o_text_bold"/> <span class="text-muted">(<field name="number_of_days"/> days)</span>
+                            <field name="work_entry_type_id" muted="1" display="full"/>
                         </div>
                     </div>
                 </templates>
@@ -419,22 +555,21 @@
     <record id="hr_leave_allocation_action_my" model="ir.actions.act_window">
         <field name="name">My Allocations</field>
         <field name="res_model">hr.leave.allocation</field>
-        <field name="view_mode">tree,kanban,form,activity</field>
+        <field name="view_mode">list,kanban,form,activity</field>
         <field name="search_view_id" ref="hr_holidays.hr_leave_allocation_view_search_my"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Create a new time off allocation request
+                Create a new allocation request
             </p><p>
-                Time Off Officers allocate time off days to employees (e.g. paid time off).<br/>
-                Employees request allocations to Time Off Officers (e.g. recuperation days).
+                You can create a new allocation or follow the approval status of the current ones.
             </p>
         </field>
-        <field name="context">{}</field>
+        <field name="context">{'search_default_year': 1 , 'is_employee_allocation': True}</field>
         <field name="domain">[('employee_id.user_id', '=', uid)]</field>
     </record>
     <record id="hr_leave_allocation_action_my_view_tree" model="ir.actions.act_window.view">
         <field name="sequence">1</field>
-        <field name="view_mode">tree</field>
+        <field name="view_mode">list</field>
         <field name="act_window_id" ref="hr_leave_allocation_action_my"/>
         <field name="view_id" ref="hr_leave_allocation_view_tree_my"/>
     </record>
@@ -448,46 +583,41 @@
     <record id="hr_leave_allocation_action_all" model="ir.actions.act_window">
         <field name="name">All Allocations</field>
         <field name="res_model">hr.leave.allocation</field>
-        <field name="view_mode">tree,kanban,form,activity</field>
+        <field name="view_mode">list,kanban,form,activity</field>
         <field name="context">{}</field>
         <field name="domain">[]</field>
         <field name="search_view_id" ref="hr_holidays.hr_leave_allocation_view_search_manager"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Create a new time off allocation request
+                Create a new allocation request
             </p><p>
-                Time Off Officers allocate time off days to employees (e.g. paid time off).<br/>
-                Employees request allocations to Time Off Officers (e.g. recuperation days).
+                You can create a new allocation or follow the approval status of the current ones.
             </p>
         </field>
+    </record>
+
+    <record id="hr_leave_allocation_action_form" model="ir.actions.act_window">
+        <field name="name">New allocation</field>
+        <field name="res_model">hr.leave.allocation</field>
+        <field name="view_mode">form</field>
+        <field name="context">{}</field>
+        <field name="domain">[]</field>
+        <field name="search_view_id" ref="hr_holidays.hr_leave_allocation_view_search_manager"/>
     </record>
 
     <record id="hr_leave_allocation_action_approve_department" model="ir.actions.act_window">
         <field name="name">Allocations</field>
         <field name="res_model">hr.leave.allocation</field>
-        <field name="view_mode">tree,form,kanban,activity</field>
+        <field name="view_mode">kanban,list,form,activity</field>
         <field name="context">{'search_default_my_team': 1,'search_default_approve': 2, 'search_default_active_employee': 3}</field>
         <field name="domain">[]</field>
         <field name="search_view_id" ref="hr_holidays.hr_leave_allocation_view_search_manager"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Create a new time off allocation
+                Create a new allocation request
             </p><p>
-                Time Off Officers allocate time off days to employees (e.g. paid time off).<br/>
-                Employees request allocations to Time Off Officers (e.g. recuperation days).
+                You can create a new allocation or follow the approval status of the current ones.
             </p>
-        </field>
-    </record>
-
-    <record id="ir_actions_server_approve_allocations" model="ir.actions.server">
-        <field name="name">Approve Allocations</field>
-        <field name="model_id" ref="hr_holidays.model_hr_leave_allocation"/>
-        <field name="binding_model_id" ref="hr_holidays.model_hr_leave_allocation"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-         <field name="code">
-            if records:
-                records.action_validate()
         </field>
     </record>
 </odoo>

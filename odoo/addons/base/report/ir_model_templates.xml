@@ -12,6 +12,8 @@
                         </td>
                         <td colspan="8">
                             <p>Type: <span t-field="o.state"/></p>
+                            <p t-if="o.abstract">Abstract: True</p>
+                            <p t-if="not o.abstract">Abstract: False</p>
                             <p t-if="o.transient">Transient: True</p>
                             <p t-if="not o.transient">Transient: False</p>
                             <p>Apps: <span t-field="o.modules"/></p>
@@ -30,10 +32,10 @@
                     </tr>
                     <tr t-foreach="o.access_ids" t-as="access">
                         <td colspan="4"><span t-field="access.group_id"/></td>
-                        <td><t t-if="access.perm_read">X</t></td>
-                        <td><t t-if="access.perm_write">X</t></td>
-                        <td><t t-if="access.perm_create">X</t></td>
-                        <td><t t-if="access.perm_unlink">X</t></td>
+                        <td><t t-if="access.for_read">X</t></td>
+                        <td><t t-if="access.for_write">X</t></td>
+                        <td><t t-if="access.for_create">X</t></td>
+                        <td><t t-if="access.for_unlink">X</t></td>
                         <td colspan="12"><span t-field="access.name"/></td>
                     </tr>
                     <tr>
@@ -67,7 +69,7 @@
                             <div t-if="field.size"><span>- size = <span t-field="field.size"/></span></div>
                             <div t-if="field.on_delete"><span>- ondelete = <span t-field="field.on_delete"/></span></div>
                             <div t-if="field.domain"><span>- domain = <span t-field="field.domain"/></span></div>
-                            <div t-if="field.groups"><span>- groups = <span t-esc="', '.join(g.name for g in field.groups)"/></span></div>
+                            <div t-if="field.groups"><span>- groups = <span t-out="', '.join(g.name for g in field.groups)"/></span></div>
                         </td>
                         <td><t t-if="field.required">X</t></td>
                         <td><t t-if="field.readonly">X</t></td>

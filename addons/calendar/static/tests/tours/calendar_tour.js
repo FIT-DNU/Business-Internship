@@ -1,36 +1,126 @@
-odoo.define('calendar.calendar_tour', function (require) {
-    "use strict";
+import { registry } from "@web/core/registry";
+import { stepUtils } from "@web_tour/tour_utils";
 
-    const tour = require('web_tour.tour');
+registry.category("web_tour.tours").add("calendar_appointments_hour_tour", {
+    steps: () => [
+        stepUtils.showAppsMenuItem(),
+        {
+            trigger: '.o_app[data-menu-xmlid="calendar.mail_menu_calendar"]',
+            content: "Open Calendar",
+            run: "click",
+        },
+        {
+            trigger: ".o-calendar-button-new",
+            content: "Create a new event",
+            run: "click",
+        },
+        {
+            trigger: "#name_0",
+            content: "Give a name to the new event",
+            run: "edit TEST EVENT",
+        },
+        {
+            trigger: "div[name='start'] button",
+            content: "Open the date picker",
+            run: "click",
+        },
+        {
+            trigger: ".o_popover .o_time_picker_input",
+            content: "Give an hour to the new event, by default, the day is today",
+            run: `edit 10:00am`,
+        },
+        {
+            trigger: ".o_popover button:contains(apply)",
+            run: "click",
+        },
+        {
+            trigger: "#duration_0",
+            content: "Give a duration to the new event",
+            run: "edit 02:00",
+        },
+        {
+            trigger: "[data-icon='cloud_upload']",
+            content: "Save the new event",
+            run: "click",
+        },
+        {
+            trigger: ".o_back_button",
+            content: "Go back to Calendar view",
+            run: "click",
+        },
+        {
+            trigger: ".scale_button_selection",
+            content: "Click to change calendar view",
+            run: "click",
+        },
+        {
+            trigger: '.dropdown-item:contains("Month")',
+            content: "Change the calendar view to Month",
+            run: "click",
+        },
+        {
+            trigger: ".fc-col-header-cell.fc-day.fc-day-mon",
+            content: "Check the day is properly displayed",
+            run: "hover",
+        },
+        {
+            trigger: '.fc-time:contains("10:00")',
+            content: "Check the time is properly displayed",
+            run: "click",
+        },
+        {
+            trigger: '.o_event_title:contains("TEST EVENT")',
+            content: "Check the event title",
+        },
+    ],
+});
 
-    tour.register('test_calendar_delete_tour', {
-        test: true,
+const clickOnTheEvent = {
+    content: "Click on the event (focus + waiting)",
+    trigger: 'a .fc-event-main:contains("Test Event")',
+    async run(actions) {
+        await actions.click();
+        await new Promise((r) => setTimeout(r, 1000));
+        const custom = document.querySelector(".o_cw_custom_highlight");
+        if (custom) {
+            custom.click();
+        }
     },
-    [
+};
+
+registry.category("web_tour.tours").add("test_calendar_delete_tour", {
+    steps: () => [
+        clickOnTheEvent,
         {
-            content: 'Select filter (everybody)',
-            trigger: 'div[data-value="all"] input',
+            trigger: ".o_cw_popover",
         },
         {
-            content: 'Click on the event (focus + waiting)',
-            trigger: 'a .fc-content:contains("Test Event")',
-            async run() {
-                $('a .fc-content:contains("Test Event")').click();
-                await new Promise((r) => setTimeout(r, 1000));
-                $('a .fc-content:contains("Test Event")').click();
-            }
+            content: "Delete the event",
+            trigger: ".o_cw_popover_delete",
+            run: "click",
         },
         {
-            content: 'Delete the event',
-            trigger: '.o_cw_popover_delete',
+            content: "Validate the deletion",
+            trigger: 'button:contains("Delete")',
+            run: "click",
+        },
+    ],
+});
+
+registry.category("web_tour.tours").add("test_calendar_decline_tour", {
+    steps: () => [
+        clickOnTheEvent,
+        {
+            trigger: ".o_cw_popover",
         },
         {
-            content: 'Validate the deletion',
-            trigger:'button:contains("Ok")',
-            async run() {
-                $('button:contains("Ok")').click();
-                await new Promise((r) => setTimeout(r, 1000));
-            }
+            content: "Delete the event",
+            trigger: ".o_cw_popover_delete",
+            run: "click",
         },
-    ]);
+        {
+            content: "Wait declined status",
+            trigger: ".o_attendee_status_declined",
+        },
+    ],
 });

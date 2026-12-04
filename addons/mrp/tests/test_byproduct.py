@@ -1,39 +1,50 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo.tests import Form
-from odoo.tests import common
+from odoo.fields import Command
+from odoo.tests import common, Form
 from odoo.exceptions import ValidationError
 
 
 class TestMrpByProduct(common.TransactionCase):
 
-    def setUp(self):
-        super(TestMrpByProduct, self).setUp()
-        self.MrpBom = self.env['mrp.bom']
-        self.warehouse = self.env.ref('stock.warehouse0')
-        route_manufacture = self.warehouse.manufacture_pull_id.route_id.id
-        route_mto = self.warehouse.mto_pull_id.route_id.id
-        self.uom_unit_id = self.ref('uom.product_uom_unit')
-        def create_product(name, route_ids=[]):
-            return self.env['product.product'].create({
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.MrpBom = cls.env['mrp.bom']
+        cls.warehouse = cls.env.ref('stock.warehouse0')
+        cls.uom_unit_id = cls.env.ref('uom.product_uom_unit').id
+
+        def create_product(name):
+            return cls.env['product.product'].create({
                 'name': name,
-                'type': 'product',
-                'route_ids': route_ids})
+                'is_storable': True})
 
         # Create product A, B, C.
         # --------------------------
-        self.product_a = create_product('Product A', route_ids=[(6, 0, [route_manufacture, route_mto])])
-        self.product_b = create_product('Product B', route_ids=[(6, 0, [route_manufacture, route_mto])])
-        self.product_c_id = create_product('Product C', route_ids=[]).id
-        self.bom_byproduct = self.MrpBom.create({
-            'product_tmpl_id': self.product_a.product_tmpl_id.id,
+        cls.product_a = create_product('Product A')
+        cls.product_b = create_product('Product B')
+        cls.product_c_id = create_product('Product C').id
+        cls.bom_byproduct = cls.MrpBom.create({
+            'product_tmpl_id': cls.product_a.product_tmpl_id.id,
             'product_qty': 1.0,
             'type': 'normal',
-            'product_uom_id': self.uom_unit_id,
-            'bom_line_ids': [(0, 0, {'product_id': self.product_c_id, 'product_uom_id': self.uom_unit_id, 'product_qty': 2})],
-            'byproduct_ids': [(0, 0, {'product_id': self.product_b.id, 'product_uom_id': self.uom_unit_id, 'product_qty': 1})]
+            'uom_id': cls.uom_unit_id,
+            'bom_line_ids': [(0, 0, {'product_id': cls.product_c_id, 'uom_id': cls.uom_unit_id, 'product_qty': 2})],
+            'byproduct_ids': [(0, 0, {'product_id': cls.product_b.id, 'uom_id': cls.uom_unit_id, 'product_qty': 1})]
             })
+        cls.produced_serial = cls.env['product.product'].create({
+            'name': 'Produced Serial',
+            'is_storable': True,
+            'tracking': 'serial',
+        })
+        cls.sn_1 = cls.env['stock.lot'].create({
+            'name': 'Serial_01',
+            'product_id': cls.produced_serial.id
+        })
+        cls.sn_2 = cls.env['stock.lot'].create({
+            'name': 'Serial_02',
+            'product_id': cls.produced_serial.id
+        })
 
     def test_00_mrp_byproduct(self):
         """ Test by product with production order."""
@@ -43,8 +54,8 @@ class TestMrpByProduct(common.TransactionCase):
             'product_tmpl_id': self.product_b.product_tmpl_id.id,
             'product_qty': 1.0,
             'type': 'normal',
-            'product_uom_id': self.uom_unit_id,
-            'bom_line_ids': [(0, 0, {'product_id': self.product_c_id, 'product_uom_id': self.uom_unit_id, 'product_qty': 2})]
+            'uom_id': self.uom_unit_id,
+            'bom_line_ids': [(0, 0, {'product_id': self.product_c_id, 'uom_id': self.uom_unit_id, 'product_qty': 2})]
             })
 
         # Create production order for product A
@@ -68,7 +79,6 @@ class TestMrpByProduct(common.TransactionCase):
         # I consume and produce the production of products.
         # I create record for selecting mode and quantity of products to produce.
         mo_form = Form(mnf_product_a)
-        mnf_product_a.move_byproduct_ids.quantity_done = 2
         mo_form.qty_producing = 2.00
         mnf_product_a = mo_form.save()
         # I finish the production order.
@@ -79,7 +89,7 @@ class TestMrpByProduct(common.TransactionCase):
         self.assertEqual(consume_move_c.product_uom_qty, 4, "Wrong consumed quantity of product c.")
         self.assertEqual(by_product_move.product_uom_qty, 2, "Wrong produced quantity of sub product.")
 
-        mnf_product_a._post_inventory()
+        mnf_product_a.button_mark_done()
 
         # I see that stock moves of External Hard Disk including Headset USB are done now.
         self.assertFalse(any(move.state != 'done' for move in moves), 'Moves are not done!')
@@ -94,8 +104,8 @@ class TestMrpByProduct(common.TransactionCase):
             'product_tmpl_id': self.product_a.product_tmpl_id.id,
             'product_qty': 1.0,
             'type': 'normal',
-            'product_uom_id': self.uom_unit_id,
-            'bom_line_ids': [(0, 0, {'product_id': self.product_c_id, 'product_uom_id': self.uom_unit_id, 'product_qty': 2})]
+            'uom_id': self.uom_unit_id,
+            'bom_line_ids': [(0, 0, {'product_id': self.product_c_id, 'uom_id': self.uom_unit_id, 'product_qty': 2})]
             })
         mnf_product_a_form = Form(self.env['mrp.production'])
         mnf_product_a_form.product_id = self.product_a
@@ -105,7 +115,7 @@ class TestMrpByProduct(common.TransactionCase):
         mnf_product_a.action_confirm()
         self.assertEqual(mnf_product_a.state, "confirmed")
         mnf_product_a.move_raw_ids._action_assign()
-        mnf_product_a.move_raw_ids.quantity_done = mnf_product_a.move_raw_ids.product_uom_qty
+        mnf_product_a.move_raw_ids.picked = True
         mnf_product_a.move_raw_ids._action_done()
         self.assertEqual(mnf_product_a.state, "progress")
         mnf_product_a.qty_producing = 2
@@ -121,16 +131,16 @@ class TestMrpByProduct(common.TransactionCase):
             'product_tmpl_id': self.product_a.product_tmpl_id.id,
             'product_qty': 1.0,
             'type': 'normal',
-            'product_uom_id': self.uom_unit_id,
-            'bom_line_ids': [(0, 0, {'product_id': self.product_b.id, 'product_uom_id': self.uom_unit_id, 'product_qty': 2})],
+            'uom_id': self.uom_unit_id,
+            'bom_line_ids': [(0, 0, {'product_id': self.product_b.id, 'uom_id': self.uom_unit_id, 'product_qty': 2})],
             })
 
         bom_product_a_2 = self.MrpBom.create({
             'product_tmpl_id': self.product_b.product_tmpl_id.id,
             'product_qty': 1.0,
             'type': 'normal',
-            'product_uom_id': self.uom_unit_id,
-            'bom_line_ids': [(0, 0, {'product_id': self.product_c_id, 'product_uom_id': self.uom_unit_id, 'product_qty': 2})],
+            'uom_id': self.uom_unit_id,
+            'bom_line_ids': [(0, 0, {'product_id': self.product_c_id, 'uom_id': self.uom_unit_id, 'product_qty': 2})],
             })
         # Create production order for product A
         # -------------------------------------
@@ -145,6 +155,145 @@ class TestMrpByProduct(common.TransactionCase):
         mnf_product_a = mnf_product_a_form.save()
         self.assertEqual(mnf_product_a.move_raw_ids.product_id.id, self.product_c_id)
         self.assertFalse(mnf_product_a.move_byproduct_ids)
+
+    def test_default_uom(self):
+        """ Tests the `uom_id` on the byproduct gets set automatically while creating a byproduct with a product,
+            without the need to call an onchange or to set the uom manually in the create.
+        """
+        # Set a specific UOM on the byproduct on purpose to make sure it's not just a default on the unit UOM
+        # that makes the test pass.
+        self.product_b.product_tmpl_id.uom_id = self.env.ref('uom.product_uom_dozen')
+        bom = self.MrpBom.create({
+            'product_tmpl_id': self.product_a.product_tmpl_id.id,
+            'product_qty': 1.0,
+            'type': 'normal',
+            'byproduct_ids': [(0, 0, {'product_id': self.product_b.id, 'product_qty': 1})]
+        })
+        self.assertEqual(bom.byproduct_ids.uom_id, self.env.ref('uom.product_uom_dozen'))
+
+    def test_finished_and_byproduct_moves(self):
+        """
+            Tests the behavior of the `create` override in the model `mrp.production`
+            regarding the values for the fields `move_finished_ids` and `move_byproduct_ids`.
+            The behavior is a bit tricky, because the moves included in `move_byproduct_ids`
+            are included in the `move_finished_ids`. `move_byproduct_ids` is a subset of `move_finished_ids`.
+
+            So, when creating a manufacturing order, whether:
+            - Only `move_finished_ids`(A + B) is passed, containing both the finished product and the by-products of the BOM,
+            - Both `move_finished_ids`(A + B) and `move_byproduct_ids`(B) are passed,
+            - Both `move_finished_ids`(A) and `move_byproduct_ids`(B) are passed,
+              holding the product finished and the byproducts respectively
+            At the end, in the created manufacturing order
+            `move_finished_ids` must contain both the finished product, and the by-products,
+            `move_byproduct_ids` must contain only the by-products.
+
+            Besides, the code shouldn't raise an error
+            because only one of the two `move_finished_ids`, `move_byproduct_ids` is provided.
+
+            In addition, the test voluntary sets a different produced quantity
+            for the finished product and the by-products moves than defined in the BOM
+            as it's the point to manually pass the `move_finished_ids` and `move_byproduct_ids`
+            when creating a manufacturing order, set different values than the defaults, in this case
+            a different produced quantity than the defaults from the BOM.
+        """
+        bom_product_a = self.MrpBom.create({
+            'product_tmpl_id': self.product_a.product_tmpl_id.id,
+            'product_qty': 1.0,
+            'type': 'normal',
+            'bom_line_ids': [(0, 0, {
+                'product_id': self.product_c_id, 'uom_id': self.uom_unit_id, 'product_qty': 2.0
+            })],
+            'byproduct_ids': [(0, 0, {
+                'product_id': self.product_b.id, 'uom_id': self.uom_unit_id, 'product_qty': 1.0
+            })]
+        })
+        for expected_finished_qty, expected_byproduct_qty, values in [
+            # Only `move_finished_ids` passed, containing both the finished product and the by-product
+            (3.0, 4.0, {
+                'move_finished_ids': [
+                    (0, 0, {
+                        'product_id': self.product_a.id,
+                        'product_uom_qty': 3.0,
+                        'location_id': self.product_a.property_stock_production,
+                        'location_dest_id': self.warehouse.lot_stock_id.id,
+                    }),
+                    (0, 0, {
+                        'product_id': self.product_b.id,
+                        'product_uom_qty': 4.0,
+                        'location_id': self.product_a.property_stock_production,
+                        'location_dest_id': self.warehouse.lot_stock_id.id,
+                    }),
+                ],
+            }),
+            # Both `move_finished_ids`(A + B) and `move_byproduct_ids`(B) passed,
+            (2.0, 4.0, {
+                'move_finished_ids': [
+                    (0, 0, {
+                        'product_id': self.product_a.id,
+                        'product_uom_qty': 2.0,
+                        'location_id': self.product_a.property_stock_production,
+                        'location_dest_id': self.warehouse.lot_stock_id.id,
+                    }),
+                    (0, 0, {
+                        'product_id': self.product_b.id,
+                        'product_uom_qty': 4.0,
+                        'location_id': self.product_a.property_stock_production,
+                        'location_dest_id': self.warehouse.lot_stock_id.id,
+                    }),
+                ],
+                'move_byproduct_ids': [
+                    (0, 0, {
+                        'product_id': self.product_b.id,
+                        'product_uom_qty': 4.0,
+                        'location_id': self.product_a.property_stock_production,
+                        'location_dest_id': self.warehouse.lot_stock_id.id,
+                    }),
+                ],
+            }),
+            # Both `move_finished_ids`(A) and `move_byproduct_ids`(B) passed,
+            # containing respectively the finished product and the by-product
+            (3.0, 4.0, {
+                'move_finished_ids': [
+                    (0, 0, {
+                        'product_id': self.product_a.id,
+                        'product_uom_qty': 3.0,
+                        'location_id': self.product_a.property_stock_production,
+                        'location_dest_id': self.warehouse.lot_stock_id.id,
+                    }),
+                ],
+                'move_byproduct_ids': [
+                    (0, 0, {
+                        'product_id': self.product_b.id,
+                        'product_uom_qty': 4.0,
+                        'location_id': self.product_a.property_stock_production,
+                        'location_dest_id': self.warehouse.lot_stock_id.id,
+                    }),
+                ],
+            }),
+        ]:
+            mo = self.env['mrp.production'].create({
+                'product_id': self.product_a.id,
+                'bom_id': bom_product_a.id,
+                'product_qty': 2.0,
+                **values,
+            })
+            self.assertEqual(mo.move_finished_ids.product_id, self.product_a + self.product_b)
+            self.assertEqual(mo.move_byproduct_ids.product_id, self.product_b)
+
+            finished_move = mo.move_finished_ids.filtered(lambda x: x.product_id == self.product_a)
+            self.assertEqual(
+                finished_move.product_uom_qty, expected_finished_qty, "Wrong produced quantity of finished product."
+            )
+
+            by_product_move = mo.move_finished_ids.filtered(lambda x: x.product_id == self.product_b)
+            self.assertEqual(
+                by_product_move.product_uom_qty, expected_byproduct_qty, "Wrong produced quantity of by-product."
+            )
+
+            # Also check the produced quantity of the by-product through `move_byproduct_ids`
+            self.assertEqual(
+                mo.move_byproduct_ids.product_uom_qty, expected_byproduct_qty, "Wrong produced quantity of by-product."
+            )
 
     def test_byproduct_putaway(self):
         """
@@ -180,6 +329,7 @@ class TestMrpByProduct(common.TransactionCase):
             'location_in_id': self.stock_location.id,
             'location_out_id': self.stock_location.id,
             'storage_category_id': stor_category.id,
+            'sublocation': 'closest_location',
         })
         self.env['stock.putaway.rule'].create({
             'product_id': self.product_a.id,
@@ -196,16 +346,28 @@ class TestMrpByProduct(common.TransactionCase):
         mo = mo_form.save()
         mo.action_confirm()
         mo_form = Form(mo)
-        with mo_form.move_byproduct_ids.edit(0) as move:
-            move.quantity_done = 2
         mo_form.qty_producing = 2.00
         mo = mo_form.save()
 
-        mo._post_inventory()
+        mo.button_mark_done()
         byproduct_move_line = mo.move_byproduct_ids.move_line_ids
         finished_move_line = mo.move_finished_ids.filtered(lambda m: m.product_id == self.product_a).move_line_ids
         self.assertEqual(byproduct_move_line.location_dest_id, shelf2_location)
         self.assertEqual(finished_move_line.location_dest_id, shelf2_location)
+
+    def test_mrp_byproduct_unreserve(self):
+        """ Verify that unreserving the components on a mo,
+        do not affect the byproducts quantity.
+        """
+        mo = self.env['mrp.production'].create({
+            'product_id': self.product_a.id,
+            'product_qty': 2,
+            'bom_id': self.bom_byproduct.id
+        })
+        mo.action_confirm()
+        mo.qty_producing = 2
+        mo.do_unreserve()
+        self.assertEqual(mo.move_byproduct_ids.quantity, 2)
 
     def test_check_byproducts_cost_share(self):
         """
@@ -221,45 +383,135 @@ class TestMrpByProduct(common.TransactionCase):
         # Create product
         self.product_d = self.env['product.product'].create({
                 'name': 'Product D',
-                'type': 'product'})
+                'is_storable': True})
         self.product_e = self.env['product.product'].create({
                 'name': 'Product E',
-                'type': 'product'})
+                'is_storable': True})
 
         # Create byproduct
         byproduct_1 = self.env['stock.move'].create({
-            'name': 'By Product 1',
             'product_id': self.product_d.id,
-            'product_uom': self.ref('uom.product_uom_unit'),
+            'uom_id': self.ref('uom.product_uom_unit'),
             'production_id': mo.id,
             'location_id': self.ref('stock.stock_location_stock'),
             'location_dest_id': self.ref('stock.stock_location_output'),
-            'product_uom_qty': 0,
-            'quantity_done': 0
             })
         byproduct_2 = self.env['stock.move'].create({
-            'name': 'By Product 2',
             'product_id': self.product_e.id,
-            'product_uom': self.ref('uom.product_uom_unit'),
+            'uom_id': self.ref('uom.product_uom_unit'),
             'production_id': mo.id,
             'location_id': self.ref('stock.stock_location_stock'),
             'location_dest_id': self.ref('stock.stock_location_output'),
-            'product_uom_qty': 0,
-            'quantity_done': 0
             })
 
         # Update byproduct has cost share > 100%
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(ValidationError):
             byproduct_1.cost_share = 120
             mo.write({'move_byproduct_ids': [(4, byproduct_1.id)]})
 
         # Update byproduct has cost share < 0%
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(ValidationError):
             byproduct_1.cost_share = -10
             mo.write({'move_byproduct_ids': [(4, byproduct_1.id)]})
 
         # Update byproducts have total cost share > 100%
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(ValidationError):
             byproduct_1.cost_share = 60
             byproduct_2.cost_share = 70
             mo.write({'move_byproduct_ids': [(6, 0, [byproduct_1.id, byproduct_2.id])]})
+
+    def test_check_byproducts_cost_share_02(self):
+        """
+        Test that byproducts with total cost_share < 100% with a cancelled moves will don't throw a ValidationError
+        """
+        self.bom_byproduct.byproduct_ids[0].cost_share = 70
+        self.bom_byproduct.byproduct_ids[0].product_qty = 2
+        mo = self.env["mrp.production"].create({
+            'product_id': self.product_a.id,
+            'product_qty': 1.0,
+            'bom_id': self.bom_byproduct.id,
+        })
+        mo.action_confirm()
+        self.assertEqual(mo.state, 'confirmed')
+        mo_form = Form(mo)
+        mo_form.qty_producing = 1
+        mo = mo_form.save()
+        self.assertEqual(mo.state, 'confirmed')
+        mo.button_mark_done()
+        self.assertEqual(mo.state, 'done')
+
+    def test_byproduct_qty_update(self):
+        """
+        Test that byproduct quantity is updated to the quantity set on the Mo when the Mo is marked as done.ee
+        """
+        self.bom_byproduct.byproduct_ids.product_qty = 0.0
+        self.warehouse.manufacture_steps = 'pbm_sam'
+        mo = self.env["mrp.production"].create({
+            'product_id': self.product_a.id,
+            'product_qty': 1.0,
+            'bom_id': self.bom_byproduct.id,
+        })
+        mo.action_confirm()
+        mo.move_byproduct_ids.quantity = 1.0
+        mo.button_mark_done()
+        self.assertEqual(mo.state, 'done')
+        picking = mo.picking_ids.filtered(lambda p: p.location_dest_id == self.warehouse.lot_stock_id)
+        self.assertEqual(picking.state, 'assigned')
+        byproduct_move = picking.move_ids.filtered(lambda m: m.product_id == self.bom_byproduct.byproduct_ids.product_id)
+        self.assertEqual(byproduct_move.product_qty, 1.0)
+
+    def test_3_steps_byproduct(self):
+        """ Test that non-bom byproducts are correctly pushed from
+        post-production to the stock location in 3-steps manufacture. """
+        self.warehouse.manufacture_steps = 'pbm_sam'
+        self.env.user.group_ids += self.env.ref('mrp.group_mrp_byproducts')
+        component, final_product, byproduct = self.env['product.product'].create([{
+            'name': name,
+            'is_storable': True,
+        } for name in ['Old Blood', 'Insight', 'Eyes on the Inside']])
+        self.env['stock.quant']._update_available_quantity(component, self.warehouse.lot_stock_id, 1)
+        mo = self.env["mrp.production"].create({
+            'product_id': final_product.id,
+            'product_qty': 1.0,
+        })
+        mo_form = Form(mo)
+        with mo_form.move_raw_ids.new() as line:
+            line.product_id = component
+            line.product_uom_qty = 1
+        with mo_form.move_byproduct_ids.new() as line:
+            line.product_id = byproduct
+            line.product_uom_qty = 1
+        mo = mo_form.save()
+        mo.action_confirm()
+        preprod_picking = mo.picking_ids.filtered(lambda p: p.state == 'assigned')
+        preprod_picking.button_validate()
+        mo.button_mark_done()
+        postprod_picking = mo.picking_ids.filtered(lambda p: p.state == 'assigned')
+
+        self.assertEqual(len(postprod_picking.move_ids), 2)
+        self.assertEqual(postprod_picking.move_ids.product_id, final_product + byproduct)
+        self.assertEqual(postprod_picking.location_dest_id, self.warehouse.lot_stock_id)
+
+    def test_over_produce_by_products_with_cost_share(self):
+        """
+        Tests that overproducing by-products with a set cost share
+        behaves as expected (as it should rely on the merge move) for
+        the extra move.
+        """
+        # Create new MO
+        self.env.user.group_ids = [Command.link(self.ref('mrp.group_mrp_byproducts'))]
+        self.bom_byproduct.byproduct_ids.cost_share = 3.3
+        mo = self.env['mrp.production'].create({
+            'product_id': self.product_a.id,
+            'product_qty': 1.0,
+        })
+        mo.action_confirm()
+
+        with Form(mo) as mo_form:
+            mo_form.qty_producing = 1.0
+            with mo_form.move_byproduct_ids.edit(0) as by_product_move:
+                by_product_move.quantity = 10.0
+        mo.button_mark_done()
+        self.assertRecordValues(mo.move_byproduct_ids, [
+            {'quantity': 10.0, 'state': 'done'},
+        ])

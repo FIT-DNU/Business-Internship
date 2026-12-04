@@ -2,6 +2,7 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models
+from odoo.tools.misc import clean_context
 
 
 class StockWarnInsufficientQty(models.AbstractModel):
@@ -12,7 +13,7 @@ class StockWarnInsufficientQty(models.AbstractModel):
     location_id = fields.Many2one('stock.location', 'Location', domain="[('usage', '=', 'internal')]", required=True)
     quant_ids = fields.Many2many('stock.quant', compute='_compute_quant_ids')
     quantity = fields.Float(string="Quantity", required=True)
-    product_uom_name = fields.Char("Unit of Measure", required=True)
+    product_uom_name = fields.Char("Unit", required=True)
 
     def _get_reference_document_company_id(self):
         raise NotImplementedError()
@@ -20,10 +21,11 @@ class StockWarnInsufficientQty(models.AbstractModel):
     @api.depends('product_id')
     def _compute_quant_ids(self):
         for quantity in self:
+            company = quantity._get_reference_document_company_id()
             quantity.quant_ids = self.env['stock.quant'].search([
+                *self.env['stock.quant']._check_company_domain(company),
                 ('product_id', '=', quantity.product_id.id),
                 ('location_id.usage', '=', 'internal'),
-                ('company_id', '=', quantity._get_reference_document_company_id().id)
             ])
 
     def action_done(self):
@@ -32,20 +34,18 @@ class StockWarnInsufficientQty(models.AbstractModel):
 
 class StockWarnInsufficientQtyScrap(models.TransientModel):
     _name = 'stock.warn.insufficient.qty.scrap'
-    _inherit = 'stock.warn.insufficient.qty'
+    _inherit = ['stock.warn.insufficient.qty']
     _description = 'Warn Insufficient Scrap Quantity'
 
-    scrap_id = fields.Many2one('stock.scrap', 'Scrap')
+    scrap_move_id = fields.Many2one('stock.move', 'Scrap')
 
     def _get_reference_document_company_id(self):
-        return self.scrap_id.company_id
+        return self.scrap_move_id.company_id
 
     def action_done(self):
-        return self.scrap_id.do_scrap()
+        return self.with_context(clean_context(self.env.context)).scrap_move_id._action_scrap()
 
     def action_cancel(self):
-        # FIXME in master: we should not have created the scrap in a first place
         if self.env.context.get('not_unlink_on_discard'):
             return True
-        else:
-            return self.scrap_id.sudo().unlink()
+        return self.scrap_move_id.sudo().unlink()

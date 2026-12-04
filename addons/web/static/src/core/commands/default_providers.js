@@ -1,20 +1,33 @@
-/** @odoo-module **/
-
 import { isMacOS } from "@web/core/browser/feature_detection";
 import { useHotkey } from "@web/core/hotkeys/hotkey_hook";
-import { _lt } from "@web/core/l10n/translation";
+import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
 import { capitalize } from "@web/core/utils/strings";
 import { getVisibleElements } from "@web/core/utils/ui";
 import { DefaultCommandItem } from "./command_palette";
 
-const { Component } = owl;
+import { Component, t, useProps, usePlugin } from "@odoo/owl";
+import { useService } from "@web/core/utils/hooks";
+import { HotkeyPlugin } from "@web/core/hotkeys/hotkey_plugin";
+
+const commandSetupRegistry = registry.category("command_setup");
+commandSetupRegistry.add("default", {
+    emptyMessage: _t("No command found"),
+    placeholder: _t("Search for a command..."),
+});
 
 export class HotkeyCommandItem extends Component {
+    static template = "web.HotkeyCommandItem";
+    props = useProps({
+        hotkey: t.any(),
+        hotkeyOptions: t.any().optional(),
+        name: t.any().optional(),
+        searchValue: t.any().optional(),
+        executeCommand: t.any(),
+        slots: t.any(),
+    });
     setup() {
-        useHotkey(this.props.hotkey, () => {
-            this.trigger("execute-command");
-        });
+        useHotkey(this.props.hotkey, this.props.executeCommand);
     }
 
     getKeysToPress(command) {
@@ -28,23 +41,28 @@ export class HotkeyCommandItem extends Component {
         return result.map((key) => key.toUpperCase());
     }
 }
-HotkeyCommandItem.template = "web.HotkeyCommandItem";
-const commandEmptyMessageRegistry = registry.category("command_empty_list");
-commandEmptyMessageRegistry.add("default", _lt("No commands found"));
 
 const commandCategoryRegistry = registry.category("command_categories");
-
 const commandProviderRegistry = registry.category("command_provider");
 commandProviderRegistry.add("command", {
-    provide: (env, options = {}) => {
-        const commands = env.services.command.getCommands(options.activeElement).map((cmd) => {
-            cmd.category = commandCategoryRegistry.contains(cmd.category)
-                ? cmd.category
-                : "default";
-            return cmd;
-        });
-
-        return commands.map((command) => ({
+    provide(options) {
+        const commandService = useService("command");
+        const commands = commandService
+            .getCommands(options.activeElement)
+            .map((cmd) => {
+                cmd.category = commandCategoryRegistry.contains(cmd.category)
+                    ? cmd.category
+                    : "default";
+                return cmd;
+            })
+            .filter((command) => command.isAvailable === undefined || command.isAvailable());
+        // Filter out same category dupplicate commands
+        const uniqueCommands = commands.filter(
+            (obj, index) =>
+                index ===
+                commands.findIndex((o) => obj.name === o.name && obj.category === o.category)
+        );
+        return uniqueCommands.map((command) => ({
             Component: command.hotkey ? HotkeyCommandItem : DefaultCommandItem,
             action: command.action,
             category: command.category,
@@ -58,9 +76,9 @@ commandProviderRegistry.add("command", {
 });
 
 commandProviderRegistry.add("data-hotkeys", {
-    provide: (env, options = {}) => {
+    provide(options) {
         const commands = [];
-        const overlayModifier = registry.category("services").get("hotkey").overlayModifier;
+        const overlayModifier = usePlugin(HotkeyPlugin).overlayModifier;
         // Also retrieve all hotkeyables elements
         for (const el of getVisibleElements(
             options.activeElement,
@@ -68,15 +86,18 @@ commandProviderRegistry.add("data-hotkeys", {
         )) {
             const closest = el.closest("[data-command-category]");
             const category = closest ? closest.dataset.commandCategory : "default";
+            if (category === "disabled") {
+                continue;
+            }
 
             const description =
                 el.title ||
-                el.dataset.originalTitle || // LEGACY: bootstrap moves title to data-original-title
+                el.dataset.bsOriginalTitle || // LEGACY: bootstrap moves title to data-bs-original-title
                 el.dataset.tooltip ||
                 el.placeholder ||
                 (el.innerText &&
                     `${el.innerText.slice(0, 50)}${el.innerText.length > 50 ? "..." : ""}`) ||
-                env._t("no description provided");
+                _t("no description provided");
 
             commands.push({
                 Component: HotkeyCommandItem,

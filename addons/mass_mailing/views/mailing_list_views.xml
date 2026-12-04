@@ -9,7 +9,7 @@
                 <field name="name"/>
                 <field name="create_date"/>
                 <filter name="inactive" string="Archived" domain="[('active','=',False)]"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter string="Creation Period" name="group_create_date"
                         context="{'group_by': 'create_date'}"/>
                 </group>
@@ -18,19 +18,22 @@
     </record>
 
     <record model="ir.ui.view" id="mailing_list_view_tree">
-        <field name="name">mailing.list.view.tree</field>
+        <field name="name">mailing.list.view.list</field>
         <field name="model">mailing.list</field>
         <field name="priority">10</field>
         <field name="arch" type="xml">
-            <tree string="Mailing Lists" sample="1">
-                <field name="name"/>
-                <field name="is_public"/>
-                <field name="mailing_count" string="Mailings"/>
-                <field name="contact_pct_bounce" string="Bounce (%)"/>
-                <field name="contact_pct_opt_out" string="Opt-out (%)"/>
-                <field name="contact_pct_blacklisted" string="Blacklist (%s)"/>
-                <field name="contact_count" string="Recipients"/>
-            </tree>
+            <list string="Mailing Lists" sample="1">
+                <header>
+                    <button name="mass_mailing.mailing_list_merge_action" type="action" string="Merge"/>
+                </header>
+                <field name="name" string="Name"/>
+                <field name="is_public" width="150"/>
+                <field name="contact_count" string="Recipients" sum="Total"/>
+                <field name="mailing_count" string="Mailings" sum="Total"/>
+                <field name="contact_pct_bounce" string="Bounce (%)" avg="Average"/>
+                <field name="contact_pct_opt_out" string="Opt-out (%)" avg="Average"/>
+                <field name="contact_pct_blacklisted" string="Blacklist (%s)" avg="Average"/>
+            </list>
         </field>
     </record>
 
@@ -39,54 +42,34 @@
         <field name="model">mailing.list</field>
         <field name="arch" type="xml">
             <form string="Contact List">
+                <header>
+                    <button name="action_open_import" string="Import Contacts"
+                        type="object" class="btn btn-primary"/>
+                </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_contacts"
-                                type="object" icon="fa-user" class="oe_stat_button">
+                                type="object" icon="person" icon_class="oi-filled" class="oe_stat_button">
                             <field name="contact_count" string="Recipients" widget="statinfo"/>
                         </button>
                         <button name="action_view_mailings"
-                                type="object" icon="fa-envelope-o" class="oe_stat_button">
+                                type="object" icon="mail" class="oe_stat_button">
                             <field name="mailing_count" string="Mailings" widget="statinfo"/>
                         </button>
                         <button name="action_view_contacts_bouncing"
-                                type="object" icon="fa-exchange" class="oe_stat_button">
-                            <div class="o_field_widget o_stat_info">
-                                <div class="oe_inline">
-                                    <span class="o_stat_value">
-                                        <field name="contact_pct_bounce" widget="statinfo" nolabel="1"/>
-                                    </span>
-                                    <span class="o_stat_value">%</span>
-                                </div>
-                                <span class="o_stat_text">Bounce</span>
-                            </div>
+                                type="object" icon="swap_horiz" class="oe_stat_button">
+                                <field name="contact_pct_bounce" widget="statinfo" string="% Bounce"/>
                         </button>
                         <button name="action_view_contacts_opt_out"
-                                type="object" icon="fa-bell-slash-o" class="oe_stat_button">
-                            <div class="o_field_widget o_stat_info">
-                                <div class="oe_inline">
-                                    <span class="o_stat_value">
-                                        <field name="contact_pct_opt_out" widget="statinfo" nolabel="1"/>
-                                    </span>
-                                    <span class="o_stat_value">%</span>
-                                </div>
-                                <span class="o_stat_text">Opt-out</span>
-                            </div>
+                                type="object" icon="notifications_off" class="oe_stat_button">
+                                <field name="contact_pct_opt_out" widget="statinfo" string="% Opt-out"/>
                         </button>
                         <button name="action_view_contacts_blacklisted"
-                                type="object" icon="fa-ban" class="oe_stat_button">
-                            <div class="o_field_widget o_stat_info">
-                                <div class="oe_inline">
-                                    <span class="o_stat_value">
-                                        <field name="contact_pct_blacklisted" widget="statinfo" nolabel="1"/>
-                                    </span>
-                                    <span class="o_stat_value">%</span>
-                                </div>
-                                <span class="o_stat_text">Blacklist</span>
-                            </div>
+                                type="object" icon="block" class="oe_stat_button">
+                                <field name="contact_pct_blacklisted" widget="statinfo" string="% Blacklist"/>
                         </button>
                     </div>
-                    <widget name="web_ribbon" title="Archived" bg_color="bg-danger" attrs="{'invisible': [('active', '=', True)]}"/>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
                     <div class="oe_title">
                         <label for="name"/>
                         <h1>
@@ -95,7 +78,12 @@
                     </div>
                     <group>
                         <field name="active" invisible="1"/>
-                        <field name="is_public"/>
+                        <group>
+                            <field name="is_public" widget="boolean_toggle"/>
+                        </group>
+                        <group>
+                            <field name="color" widget="color_picker"/>
+                        </group>
                     </group>
                 </sheet>
             </form>
@@ -108,112 +96,126 @@
         <field name="priority" eval="25"/>
         <field name="arch" type="xml">
             <form string="Contact List">
+                <div class="oe_title">
+                    <label for="name" string="List Name"/>
+                    <h1>
+                        <field name="name" placeholder="e.g. Monthly Newsletter"/>
+                    </h1>
+                </div>
                 <group>
                     <group>
-                        <div class="oe_title">
-                            <label for="name"/>
-                            <h1>
-                                <field name="name" placeholder="e.g. Consumer Newsletter"/>
-                            </h1>
-                        </div>
+                        <field name="is_public" widget="boolean_toggle"/>
+                    </group>
+                    <group>
+                        <field name="color" widget="color_picker"/>
                     </group>
                 </group>
-                <group>
-                    <field name="is_public"/>
-                </group>
+                <footer>
+                    <button string="Create Mailing List" name="action_view_contacts" type="object" class="btn-primary" data-hotkey="q"/>
+                    <button string="Discard" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
             </form>
         </field>
     </record>
 
-    <record id="mailing_list_view_form_simplified_footer" model="ir.ui.view">
-        <field name="name">mailing.list.form.simplified.footer</field>
-        <field name="model">mailing.list</field>
-        <field name="inherit_id" ref="mailing_list_view_form_simplified"/>
-        <field name="mode">primary</field>
-        <field name="priority" eval="30"/>
-        <field name="arch" type="xml">
-            <xpath expr="//form" position="inside">
-                <footer>
-                    <button string="Create" name="close_dialog" type="object" class="btn-primary" data-hotkey="q"/>
-                    <button string="Discard" class="btn-secondary" special="cancel" data-hotkey="z"/>
-                </footer>
-            </xpath>
-        </field>
-    </record>
-
-    <record id="open_create_mass_mailing_list" model="ir.actions.act_window">
+    <record id="action_mailing_list_quick_create" model="ir.actions.act_window">
         <field name="name">Create a Mailing List</field>
         <field name="res_model">mailing.list</field>
         <field name="view_mode">form</field>
-        <field name="view_id" ref="mailing_list_view_form_simplified_footer"/>
+        <field name="view_id" ref="mailing_list_view_form_simplified"/>
         <field name="target">new</field>
+        <field name="context">{'dialog_size' : 'large'}</field>
     </record>
 
     <record id="mailing_list_view_kanban" model="ir.ui.view">
         <field name="name">mailing.list.view.kanban</field>
         <field name="model">mailing.list</field>
         <field name="arch" type="xml">
-            <kanban class="o_kanban_mobile o_kanban_mailing_list" on_create="mass_mailing.open_create_mass_mailing_list" sample="1">
-                <field name="name"/>
-                <field name="contact_count"/>
-                <field name="contact_count_email"/>
-                <field name="contact_count_opt_out"/>
-                <field name="contact_count_blacklisted"/>
-                <field name="contact_pct_bounce"/>
-                <field name="contact_pct_opt_out"/>
-                <field name="contact_pct_blacklisted"/>
+            <kanban class="o_kanban_mobile o_kanban_mailing_list o_kanban_list" sample="1"
+                    on_create="mass_mailing.action_mailing_list_quick_create" highlight_color="color"
+                    action="action_view_contacts" type="object">
                 <field name="active"/>
                 <templates>
-                    <t t-name="kanban-box">
-                        <div class="oe_kanban_global_click">
-                            <div class="oe_kanban_content d-flex flex-column h-100">
-                                <h2 class="mb-3 o_text_overflow">
+                    <t t-name="card">
+                        <div class="d-flex gap-1 flex-row justify-content-between align-items-center flex-wrap">
+                            <div class="col-lg-3 col-sm-6 col-12 py-0 my-auto">
+                                <span class="d-inline-block w-100 text-truncate fs-2 fw-normal lh-sm" t-att-title="record.name.value">
                                     <field name="name"/>
-                                </h2>
-                                <div class="d-flex align-items-center">
-                                    <div class="mr-3">
-                                        <button class="btn btn-primary" name="action_view_contacts" type="object">
-                                            <t t-esc="record.contact_count.value"/>
-                                            <span>Contacts</span>
-                                        </button>
-                                    </div>
-                                    <div class="flex-grow-1 d-flex flex-column align-items-end o_mass_mailing_kanban_contact_links">
-                                        <a name="action_view_contacts_email" type="object">
-                                            <span>Valid Email Recipients</span>
-                                            <span t-esc="record.contact_count_email.value" class="ml-3"/>
-                                        </a>
-                                    </div>
+                                </span>
+                            </div>
+                            <div class="col-lg-1 col-6 my-auto d-flex">
+                                <div class="d-flex flex-row justify-content-start justify-content-md-end">
+                                    <button name="action_view_contacts" type="object"
+                                        class="o_mailing_list_kanban_button o_mailing_list_kanban_big_nb text-primary fw-bold">
+                                        <field name="contact_count"/>
+                                    </button>
+                                    <button name="action_view_contacts" type="object"
+                                        class="o_mailing_list_kanban_button fs-4 lh-1 text-start ms-2">
+                                        Total <br/>Contacts
+                                    </button>
                                 </div>
-                                <div class="flex-grow-1 d-flex align-items-end mt-4">
-                                    <div class="col-12">
-                                        <div class="row mt3">
-                                            <div class="col-3 border-right">
-                                                <a name="action_view_mailings" type="object" class="d-flex flex-column align-items-center">
-                                                    <span><field name="mailing_count"/></span>
-                                                    <span class="text-muted">Mailings</span>
-                                                </a>
-                                            </div>
-                                            <div class="col-3 border-right">
-                                                <a name="action_view_contacts_bouncing" type="object" class="d-flex flex-column align-items-center">
-                                                    <span><field name="contact_pct_bounce"/>%</span>
-                                                    <span class="text-muted">Bounce</span>
-                                                </a>
-                                            </div>
-                                            <div class="col-3 border-right">
-                                                <a name="action_view_contacts_opt_out" type="object" class="d-flex flex-column align-items-center">
-                                                    <span><field name="contact_pct_opt_out"/>%</span>
-                                                    <span class="text-muted">Opt-out</span>
-                                                </a>
-                                            </div>
-                                            <div class="col-3">
-                                                <a name="action_view_contacts_blacklisted" type="object" class="d-flex flex-column align-items-center">
-                                                    <span><field name="contact_pct_blacklisted"/>%</span>
-                                                    <span class="text-muted">Blacklist</span>
-                                                </a>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                            </div>
+                            <div class="o_mailing_list_kanban_stats order-4 order-lg-3 col-lg-5 col-sm-12 col-12 py-0 my-3 my-sm-auto d-flex justify-content-sm-between justify-content-start flex-wrap">
+                                <a class="me-sm-0 me-3 fs-4 fw-light lh-1 text-truncate" tabindex="-1"
+                                    name="action_view_contacts_email" type="object">
+                                    <field name="contact_count_email" class="fw-normal"/>
+                                    <br/>
+                                    <span class="text-muted">
+                                        <i class="oi" data-icon="mail"/> Contacts
+                                    </span>
+                                </a>
+                                <a class="me-sm-0 me-3 fs-4 fw-light lh-1 text-truncate" tabindex="-1"
+                                    name="action_view_mailings" type="object">
+                                    <field name="mailing_count" class="fw-normal"/>
+                                    <br/>
+                                    <span class="text-muted">Mailings</span>
+                                </a>
+                                <hr class="w-100 d-block d-sm-none opacity-0 m-0 p-0"/>
+                                <a class="me-sm-0 me-3 fs-4 fw-light lh-1 text-truncate" tabindex="-1"
+                                    name="action_view_contacts_bouncing" type="object">
+                                    <span class="fw-normal">
+                                        <field name="contact_pct_bounce"/> %
+                                    </span>
+                                    <br/>
+                                    <span class="text-muted">Bounce</span>
+                                </a>
+                                <a class="me-sm-0 me-3 fs-4 fw-light lh-1 text-truncate" tabindex="-1"
+                                    name="action_view_contacts_opt_out" type="object">
+                                    <span class="fw-normal">
+                                        <field name="contact_pct_opt_out"/> %
+                                    </span>
+                                    <br/>
+                                    <span class="text-muted">Opt-Out</span>
+                                </a>
+                                <a class="me-sm-0 me-3 fs-4 fw-light lh-1 text-truncate" tabindex="-1"
+                                    name="action_view_contacts_blacklisted" type="object">
+                                    <span class="fw-normal">
+                                        <field name="contact_pct_blacklisted"/> %
+                                    </span>
+                                    <br/>
+                                    <span class="text-muted">Blacklist</span>
+                                </a>
+                            </div>
+                            <div class="order-3 order-lg-4 col-5 col-lg-2 py-0 pe-3 my-auto d-none d-md-flex flex-wrap justify-content-end gap-1">
+                                <button name="action_open_import" string="Import Contacts"
+                                    type="object" class="btn btn-primary text-nowrap">
+                                    Import Contacts
+                                </button>
+                            </div>
+                        </div>
+                    </t>
+                    <t t-name="menu" t-if="!selection_mode">
+                        <div class="d-flex flex-column">
+                            <a role="menuitem" class="dropdown-item oe_kanban_action" type="open" href="#">Edit</a>
+                            <hr class="my-1"/>
+                            <a role="menuitem" class="dropdown-item oe_kanban_action" name="action_send_mailing" type="object">New Mailing</a>
+                            <hr class="my-1"/>
+                            <a role="menuitem" class="dropdown-item oe_kanban_action" name="action_archive" href="#" type="object" t-if="record.active.raw_value">Archive</a>
+                            <a role="menuitem" class="dropdown-item oe_kanban_action" name="action_unarchive" type="object" t-if="!record.active.raw_value">Unarchive</a>
+                            <a role="menuitem" class="dropdown-item oe_kanban_action" name="unlink" type="object" href="#">Delete</a>
+                            <hr class="my-1 mb-2"/>
+                            <div t-if="widget.editable" role="menuitem" aria-haspopup="true">
+                                <field name="color" widget="kanban_color_picker"/>
                             </div>
                         </div>
                     </t>
@@ -225,7 +227,8 @@
     <record model="ir.actions.act_window" id="action_view_mass_mailing_lists">
         <field name="name">Mailing Lists</field>
         <field name="res_model">mailing.list</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="path">mailing-lists</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="help" type="html">
           <p class="o_view_nocontent_smiling_face">
             Create a Mailing List
@@ -234,8 +237,4 @@
           </p>
         </field>
     </record>
-
-    <menuitem name="Mailing Lists" id="menu_email_mass_mailing_lists"
-        parent="mass_mailing_mailing_list_menu" sequence="3"
-        action="action_view_mass_mailing_lists"/>
 </odoo>

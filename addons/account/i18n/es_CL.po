@@ -7,9 +7,9 @@
 # Daniel Santibáñez Polanco <dansanti@gmail.com>, 2017
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server 11.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2017-11-16 08:08+0000\n"
+"POT-Creation-Date: 2026-09-04 17:44+0000\n"
 "PO-Revision-Date: 2017-11-16 08:08+0000\n"
 "Last-Translator: Daniel Santibáñez Polanco <dansanti@gmail.com>, 2017\n"
 "Language-Team: Spanish (Chile) (https://www.transifex.com/odoo/teams/41243/"
@@ -22,50 +22,18 @@ msgstr ""
 
 #. module: account
 #: model_terms:ir.ui.view,arch_db:account.bill_preview
-#: model_terms:ir.ui.view,arch_db:account.document_tax_totals
-#: model_terms:ir.ui.view,arch_db:account.report_journal
+#: model_terms:ir.ui.view,arch_db:account.document_tax_totals_company_currency_template
+#: model_terms:ir.ui.view,arch_db:account.document_tax_totals_template
 msgid "<strong>Total</strong>"
 msgstr "<strong>Total</strong>"
 
 #. module: account
 #: model:ir.model,name:account.model_account_analytic_account
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__analytic_id
-#: model:ir.model.fields,field_description:account.field_account_invoice_report__analytic_account_id
-#: model:ir.model.fields,field_description:account.field_account_move_line__analytic_account_id
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__analytic_account_id
-#: model_terms:ir.ui.view,arch_db:account.view_account_analytic_default_form_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search_analytic_accounting
 msgid "Analytic Account"
 msgstr "Cuenta analítica"
 
 #. module: account
-#: model:ir.filters,name:account.filter_invoice_product
-msgid "By Product"
-msgstr "Por producto"
-
-#. module: account
-#: model:ir.filters,name:account.filter_invoice_report_salespersons
-msgid "By Salespersons"
-msgstr "Por vendedores"
-
-#. module: account
-#: model_terms:ir.ui.view,arch_db:account.account_automatic_entry_wizard_form
-#: model_terms:ir.ui.view,arch_db:account.account_common_report_view
-#: model_terms:ir.ui.view,arch_db:account.account_invoice_onboarding_sale_tax_form
-#: model_terms:ir.ui.view,arch_db:account.account_invoice_send_wizard_form
-#: model_terms:ir.ui.view,arch_db:account.account_resequence_view
-#: model_terms:ir.ui.view,arch_db:account.account_unreconcile_view
-#: model_terms:ir.ui.view,arch_db:account.cash_box_out_form
-#: model_terms:ir.ui.view,arch_db:account.setup_bank_account_wizard
-#: model_terms:ir.ui.view,arch_db:account.setup_financial_year_opening_form
-#: model_terms:ir.ui.view,arch_db:account.tax_adjustments_wizard
-#: model_terms:ir.ui.view,arch_db:account.validate_account_move_view
-#: model_terms:ir.ui.view,arch_db:account.view_account_accrued_orders_wizard
-#: model_terms:ir.ui.view,arch_db:account.view_account_bnk_stmt_cashbox_footer
-#: model_terms:ir.ui.view,arch_db:account.view_account_bnk_stmt_check
-#: model_terms:ir.ui.view,arch_db:account.view_account_move_reversal
 #: model_terms:ir.ui.view,arch_db:account.view_account_payment_form
-#: model_terms:ir.ui.view,arch_db:account.view_account_payment_register_form
 #: model_terms:ir.ui.view,arch_db:account.view_move_form
 msgid "Cancel"
 msgstr "Cancelar"
@@ -73,6 +41,7 @@ msgstr "Cancelar"
 #. module: account
 #: model:ir.model.fields.selection,name:account.selection__account_invoice_report__state__cancel
 #: model:ir.model.fields.selection,name:account.selection__account_move__state__cancel
+#: model:ir.model.fields.selection,name:account.selection__account_move__status_in_payment__cancel
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
 msgid "Cancelled"
 msgstr "Cancelado"
@@ -81,91 +50,82 @@ msgstr "Cancelado"
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__commercial_partner_id
 #: model:ir.model.fields,field_description:account.field_account_move__commercial_partner_id
 #: model:ir.model.fields,field_description:account.field_account_payment__commercial_partner_id
-#: model:ir.model.fields,help:account.field_account_invoice_report__commercial_partner_id
+#: model_terms:ir.ui.view,arch_db:account.account_move_view_activity
 msgid "Commercial Entity"
 msgstr "Entidad comercial"
 
 #. module: account
-#: model:ir.model,name:account.model_res_company
+#: model:ir.model.fields,field_description:account.field_account_account__company_ids
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__company_ids
 msgid "Companies"
 msgstr "Compañías"
 
 #. module: account
-#: model:ir.model.fields,field_description:account.field_account_account__company_id
+#: model:ir.model,name:account.model_res_company
 #: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard__company_id
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__company_id
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__company_id
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__company_id
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__company_id
 #: model:ir.model.fields,field_description:account.field_account_cash_rounding__company_id
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report__company_id
-#: model:ir.model.fields,field_description:account.field_account_common_report__company_id
+#: model:ir.model.fields,field_description:account.field_account_code_mapping__company_id
 #: model:ir.model.fields,field_description:account.field_account_financial_year_op__company_id
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__company_id
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__company_id
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__company_id
-#: model:ir.model.fields,field_description:account.field_account_group__company_id
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__company_id
 #: model:ir.model.fields,field_description:account.field_account_journal__company_id
-#: model:ir.model.fields,field_description:account.field_account_journal_group__company_id
+#: model:ir.model.fields,field_description:account.field_account_lock_exception__company_id
 #: model:ir.model.fields,field_description:account.field_account_move__company_id
 #: model:ir.model.fields,field_description:account.field_account_move_line__company_id
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__company_id
+#: model:ir.model.fields,field_description:account.field_account_move_send_wizard__company_id
 #: model:ir.model.fields,field_description:account.field_account_partial_reconcile__company_id
 #: model:ir.model.fields,field_description:account.field_account_payment__company_id
 #: model:ir.model.fields,field_description:account.field_account_payment_method_line__company_id
 #: model:ir.model.fields,field_description:account.field_account_payment_register__company_id
 #: model:ir.model.fields,field_description:account.field_account_payment_term__company_id
-#: model:ir.model.fields,field_description:account.field_account_print_journal__company_id
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__company_id
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__company_id
-#: model:ir.model.fields,field_description:account.field_account_root__company_id
+#: model:ir.model.fields,field_description:account.field_account_report_external_value__company_id
+#: model:ir.model.fields,field_description:account.field_account_secure_entries_wizard__company_id
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__company_id
 #: model:ir.model.fields,field_description:account.field_account_tax__company_id
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line__company_id
+#: model:ir.model.fields,field_description:account.field_account_tax_group__company_id
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__company_id
-#: model_terms:ir.ui.view,arch_db:account.view_account_analytic_default_form_search
+#: model_terms:ir.ui.view,arch_db:account.account_bank_statement_line_view_search_cashflow
+#: model_terms:ir.ui.view,arch_db:account.res_company_form_view_onboarding
+#: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
 #: model_terms:ir.ui.view,arch_db:account.view_account_move_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_payment_search
 #: model_terms:ir.ui.view,arch_db:account.view_account_tax_search
+#: model_terms:ir.ui.view,arch_db:account.view_message_tree_audit_log_search
 msgid "Company"
 msgstr "Compañía"
 
 #. module: account
 #: model:ir.model.fields,field_description:account.field_account_account__create_uid
 #: model:ir.model.fields,field_description:account.field_account_account_tag__create_uid
-#: model:ir.model.fields,field_description:account.field_account_account_template__create_uid
-#: model:ir.model.fields,field_description:account.field_account_account_type__create_uid
 #: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard__create_uid
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__create_uid
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__create_uid
+#: model:ir.model.fields,field_description:account.field_account_autopost_bills_wizard__create_uid
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__create_uid
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__create_uid
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_closebalance__create_uid
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__create_uid
 #: model:ir.model.fields,field_description:account.field_account_cash_rounding__create_uid
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__create_uid
-#: model:ir.model.fields,field_description:account.field_account_chart_template__create_uid
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report__create_uid
-#: model:ir.model.fields,field_description:account.field_account_common_report__create_uid
 #: model:ir.model.fields,field_description:account.field_account_financial_year_op__create_uid
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__create_uid
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__create_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account_template__create_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__create_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template__create_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template__create_uid
 #: model:ir.model.fields,field_description:account.field_account_full_reconcile__create_uid
-#: model:ir.model.fields,field_description:account.field_account_group__create_uid
-#: model:ir.model.fields,field_description:account.field_account_group_template__create_uid
 #: model:ir.model.fields,field_description:account.field_account_incoterms__create_uid
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__create_uid
 #: model:ir.model.fields,field_description:account.field_account_journal__create_uid
 #: model:ir.model.fields,field_description:account.field_account_journal_group__create_uid
+#: model:ir.model.fields,field_description:account.field_account_lock_exception__create_uid
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard__create_uid
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__create_uid
 #: model:ir.model.fields,field_description:account.field_account_move__create_uid
 #: model:ir.model.fields,field_description:account.field_account_move_line__create_uid
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__create_uid
+#: model:ir.model.fields,field_description:account.field_account_move_send_batch_wizard__create_uid
+#: model:ir.model.fields,field_description:account.field_account_move_send_wizard__create_uid
 #: model:ir.model.fields,field_description:account.field_account_partial_reconcile__create_uid
 #: model:ir.model.fields,field_description:account.field_account_payment__create_uid
 #: model:ir.model.fields,field_description:account.field_account_payment_method__create_uid
@@ -173,27 +133,19 @@ msgstr "Compañía"
 #: model:ir.model.fields,field_description:account.field_account_payment_register__create_uid
 #: model:ir.model.fields,field_description:account.field_account_payment_term__create_uid
 #: model:ir.model.fields,field_description:account.field_account_payment_term_line__create_uid
-#: model:ir.model.fields,field_description:account.field_account_print_journal__create_uid
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__create_uid
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__create_uid
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__create_uid
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping__create_uid
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template__create_uid
+#: model:ir.model.fields,field_description:account.field_account_report__create_uid
+#: model:ir.model.fields,field_description:account.field_account_report_column__create_uid
+#: model:ir.model.fields,field_description:account.field_account_report_expression__create_uid
+#: model:ir.model.fields,field_description:account.field_account_report_external_value__create_uid
+#: model:ir.model.fields,field_description:account.field_account_report_line__create_uid
 #: model:ir.model.fields,field_description:account.field_account_resequence_wizard__create_uid
+#: model:ir.model.fields,field_description:account.field_account_secure_entries_wizard__create_uid
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__create_uid
 #: model:ir.model.fields,field_description:account.field_account_tax__create_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line__create_uid
 #: model:ir.model.fields,field_description:account.field_account_tax_group__create_uid
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__create_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line_template__create_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_report__create_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line__create_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_template__create_uid
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill__create_uid
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill_email_confirm__create_uid
-#: model:ir.model.fields,field_description:account.field_account_unreconcile__create_uid
-#: model:ir.model.fields,field_description:account.field_cash_box_out__create_uid
-#: model:ir.model.fields,field_description:account.field_tax_adjustments_wizard__create_uid
 #: model:ir.model.fields,field_description:account.field_validate_account_move__create_uid
 msgid "Created by"
 msgstr "Creado por"
@@ -201,37 +153,27 @@ msgstr "Creado por"
 #. module: account
 #: model:ir.model.fields,field_description:account.field_account_account__create_date
 #: model:ir.model.fields,field_description:account.field_account_account_tag__create_date
-#: model:ir.model.fields,field_description:account.field_account_account_template__create_date
-#: model:ir.model.fields,field_description:account.field_account_account_type__create_date
 #: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard__create_date
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__create_date
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__create_date
+#: model:ir.model.fields,field_description:account.field_account_autopost_bills_wizard__create_date
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__create_date
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__create_date
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_closebalance__create_date
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__create_date
 #: model:ir.model.fields,field_description:account.field_account_cash_rounding__create_date
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__create_date
-#: model:ir.model.fields,field_description:account.field_account_chart_template__create_date
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report__create_date
-#: model:ir.model.fields,field_description:account.field_account_common_report__create_date
 #: model:ir.model.fields,field_description:account.field_account_financial_year_op__create_date
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__create_date
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__create_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account_template__create_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__create_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template__create_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template__create_date
 #: model:ir.model.fields,field_description:account.field_account_full_reconcile__create_date
-#: model:ir.model.fields,field_description:account.field_account_group__create_date
-#: model:ir.model.fields,field_description:account.field_account_group_template__create_date
 #: model:ir.model.fields,field_description:account.field_account_incoterms__create_date
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__create_date
 #: model:ir.model.fields,field_description:account.field_account_journal__create_date
 #: model:ir.model.fields,field_description:account.field_account_journal_group__create_date
+#: model:ir.model.fields,field_description:account.field_account_lock_exception__create_date
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard__create_date
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__create_date
 #: model:ir.model.fields,field_description:account.field_account_move__create_date
 #: model:ir.model.fields,field_description:account.field_account_move_line__create_date
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__create_date
+#: model:ir.model.fields,field_description:account.field_account_move_send_batch_wizard__create_date
+#: model:ir.model.fields,field_description:account.field_account_move_send_wizard__create_date
 #: model:ir.model.fields,field_description:account.field_account_partial_reconcile__create_date
 #: model:ir.model.fields,field_description:account.field_account_payment__create_date
 #: model:ir.model.fields,field_description:account.field_account_payment_method__create_date
@@ -239,27 +181,19 @@ msgstr "Creado por"
 #: model:ir.model.fields,field_description:account.field_account_payment_register__create_date
 #: model:ir.model.fields,field_description:account.field_account_payment_term__create_date
 #: model:ir.model.fields,field_description:account.field_account_payment_term_line__create_date
-#: model:ir.model.fields,field_description:account.field_account_print_journal__create_date
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__create_date
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__create_date
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__create_date
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping__create_date
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template__create_date
+#: model:ir.model.fields,field_description:account.field_account_report__create_date
+#: model:ir.model.fields,field_description:account.field_account_report_column__create_date
+#: model:ir.model.fields,field_description:account.field_account_report_expression__create_date
+#: model:ir.model.fields,field_description:account.field_account_report_external_value__create_date
+#: model:ir.model.fields,field_description:account.field_account_report_line__create_date
 #: model:ir.model.fields,field_description:account.field_account_resequence_wizard__create_date
+#: model:ir.model.fields,field_description:account.field_account_secure_entries_wizard__create_date
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__create_date
 #: model:ir.model.fields,field_description:account.field_account_tax__create_date
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line__create_date
 #: model:ir.model.fields,field_description:account.field_account_tax_group__create_date
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__create_date
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line_template__create_date
-#: model:ir.model.fields,field_description:account.field_account_tax_report__create_date
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line__create_date
-#: model:ir.model.fields,field_description:account.field_account_tax_template__create_date
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill__create_date
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill_email_confirm__create_date
-#: model:ir.model.fields,field_description:account.field_account_unreconcile__create_date
-#: model:ir.model.fields,field_description:account.field_cash_box_out__create_date
-#: model:ir.model.fields,field_description:account.field_tax_adjustments_wizard__create_date
 #: model:ir.model.fields,field_description:account.field_validate_account_move__create_date
 msgid "Created on"
 msgstr "Creado en"
@@ -268,22 +202,25 @@ msgstr "Creado en"
 #: model:ir.model,name:account.model_res_currency
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__company_currency_id
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__currency_id
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__currency_id
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__currency_id
-#: model:ir.model.fields,field_description:account.field_account_chart_template__currency_id
+#: model:ir.model.fields,field_description:account.field_account_cash_rounding__currency_ids
+#: model:ir.model.fields,field_description:account.field_account_invoice_report__currency_id
 #: model:ir.model.fields,field_description:account.field_account_journal__currency_id
 #: model:ir.model.fields,field_description:account.field_account_move__currency_id
 #: model:ir.model.fields,field_description:account.field_account_move_line__currency_id
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__currency_id
 #: model:ir.model.fields,field_description:account.field_account_payment__currency_id
 #: model:ir.model.fields,field_description:account.field_account_payment_register__currency_id
-#: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__currency_id
+#: model:ir.model.fields,field_description:account.field_account_payment_term__currency_id
 #: model:ir.model.fields,field_description:account.field_res_config_settings__currency_id
 #: model:ir.model.fields,field_description:account.field_res_partner__currency_id
 #: model:ir.model.fields,field_description:account.field_res_users__currency_id
-#: model_terms:ir.ui.view,arch_db:account.report_journal
+#: model_terms:ir.ui.view,arch_db:account.account_bank_statement_line_view_search_cashflow
+#: model_terms:ir.ui.view,arch_db:account.view_account_form
+#: model_terms:ir.ui.view,arch_db:account.view_account_move_line_payment_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_payment_search
 #: model_terms:ir.ui.view,arch_db:account.view_move_line_form
+#: model_terms:ir.ui.view,arch_db:account.view_move_line_payment_tree
+#: model_terms:ir.ui.view,arch_db:account.view_move_line_tree
 msgid "Currency"
 msgstr "Moneda"
 
@@ -298,14 +235,11 @@ msgid "Customer"
 msgstr "Cliente"
 
 #. module: account
-#: model:ir.model.fields,field_description:account.field_product_product__taxes_id
-#: model:ir.model.fields,field_description:account.field_product_template__taxes_id
-msgid "Customer Taxes"
-msgstr "Impuestos de cliente"
-
-#. module: account
-#: model:ir.model.fields,field_description:account.field_account_account_type__note
-#: model_terms:ir.ui.view,arch_db:account.view_account_type_form
+#: model:ir.model.fields,field_description:account.field_account_account__description
+#: model:ir.model.fields,field_description:account.field_account_tax__description
+#: model_terms:ir.ui.view,arch_db:account.view_account_form
+#: model_terms:ir.ui.view,arch_db:account.view_message_tree_audit_log
+#: model_terms:ir.ui.view,arch_db:account.view_message_tree_audit_log_search
 #: model_terms:ir.ui.view,arch_db:account.view_move_form
 msgid "Description"
 msgstr "Descripción"
@@ -318,38 +252,36 @@ msgstr "Descuento (%)"
 #. module: account
 #: model:ir.model.fields,field_description:account.field_account_account__display_name
 #: model:ir.model.fields,field_description:account.field_account_account_tag__display_name
-#: model:ir.model.fields,field_description:account.field_account_account_template__display_name
-#: model:ir.model.fields,field_description:account.field_account_account_type__display_name
 #: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard__display_name
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__display_name
+#: model:ir.model.fields,field_description:account.field_account_analytic_account__display_name
+#: model:ir.model.fields,field_description:account.field_account_analytic_applicability__display_name
+#: model:ir.model.fields,field_description:account.field_account_analytic_distribution_model__display_name
+#: model:ir.model.fields,field_description:account.field_account_analytic_line__display_name
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__display_name
+#: model:ir.model.fields,field_description:account.field_account_autopost_bills_wizard__display_name
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__display_name
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__display_name
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_closebalance__display_name
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__display_name
 #: model:ir.model.fields,field_description:account.field_account_cash_rounding__display_name
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__display_name
 #: model:ir.model.fields,field_description:account.field_account_chart_template__display_name
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report__display_name
-#: model:ir.model.fields,field_description:account.field_account_common_report__display_name
+#: model:ir.model.fields,field_description:account.field_account_code_mapping__display_name
+#: model:ir.model.fields,field_description:account.field_account_document_import_mixin__display_name
 #: model:ir.model.fields,field_description:account.field_account_financial_year_op__display_name
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__display_name
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__display_name
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account_template__display_name
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__display_name
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template__display_name
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template__display_name
 #: model:ir.model.fields,field_description:account.field_account_full_reconcile__display_name
-#: model:ir.model.fields,field_description:account.field_account_group__display_name
-#: model:ir.model.fields,field_description:account.field_account_group_template__display_name
 #: model:ir.model.fields,field_description:account.field_account_incoterms__display_name
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__display_name
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__display_name
 #: model:ir.model.fields,field_description:account.field_account_journal__display_name
 #: model:ir.model.fields,field_description:account.field_account_journal_group__display_name
+#: model:ir.model.fields,field_description:account.field_account_lock_exception__display_name
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard__display_name
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__display_name
 #: model:ir.model.fields,field_description:account.field_account_move__display_name
 #: model:ir.model.fields,field_description:account.field_account_move_line__display_name
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__display_name
+#: model:ir.model.fields,field_description:account.field_account_move_send__display_name
+#: model:ir.model.fields,field_description:account.field_account_move_send_batch_wizard__display_name
+#: model:ir.model.fields,field_description:account.field_account_move_send_wizard__display_name
 #: model:ir.model.fields,field_description:account.field_account_partial_reconcile__display_name
 #: model:ir.model.fields,field_description:account.field_account_payment__display_name
 #: model:ir.model.fields,field_description:account.field_account_payment_method__display_name
@@ -357,28 +289,52 @@ msgstr "Descuento (%)"
 #: model:ir.model.fields,field_description:account.field_account_payment_register__display_name
 #: model:ir.model.fields,field_description:account.field_account_payment_term__display_name
 #: model:ir.model.fields,field_description:account.field_account_payment_term_line__display_name
-#: model:ir.model.fields,field_description:account.field_account_print_journal__display_name
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__display_name
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__display_name
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__display_name
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping__display_name
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template__display_name
+#: model:ir.model.fields,field_description:account.field_account_report__display_name
+#: model:ir.model.fields,field_description:account.field_account_report_column__display_name
+#: model:ir.model.fields,field_description:account.field_account_report_expression__display_name
+#: model:ir.model.fields,field_description:account.field_account_report_external_value__display_name
+#: model:ir.model.fields,field_description:account.field_account_report_line__display_name
 #: model:ir.model.fields,field_description:account.field_account_resequence_wizard__display_name
 #: model:ir.model.fields,field_description:account.field_account_root__display_name
+#: model:ir.model.fields,field_description:account.field_account_secure_entries_wizard__display_name
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__display_name
 #: model:ir.model.fields,field_description:account.field_account_tax__display_name
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line__display_name
 #: model:ir.model.fields,field_description:account.field_account_tax_group__display_name
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__display_name
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line_template__display_name
-#: model:ir.model.fields,field_description:account.field_account_tax_report__display_name
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line__display_name
-#: model:ir.model.fields,field_description:account.field_account_tax_template__display_name
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill__display_name
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill_email_confirm__display_name
-#: model:ir.model.fields,field_description:account.field_account_unreconcile__display_name
-#: model:ir.model.fields,field_description:account.field_cash_box_out__display_name
-#: model:ir.model.fields,field_description:account.field_tax_adjustments_wizard__display_name
+#: model:ir.model.fields,field_description:account.field_base_document_layout__display_name
+#: model:ir.model.fields,field_description:account.field_base_partner_merge_automatic_wizard__display_name
+#: model:ir.model.fields,field_description:account.field_decimal_precision__display_name
+#: model:ir.model.fields,field_description:account.field_digest_digest__display_name
+#: model:ir.model.fields,field_description:account.field_ir_actions_report__display_name
+#: model:ir.model.fields,field_description:account.field_ir_attachment__display_name
+#: model:ir.model.fields,field_description:account.field_ir_http__display_name
+#: model:ir.model.fields,field_description:account.field_ir_module_module__display_name
+#: model:ir.model.fields,field_description:account.field_kpi_provider__display_name
+#: model:ir.model.fields,field_description:account.field_mail_compose_message__display_name
+#: model:ir.model.fields,field_description:account.field_mail_message__display_name
+#: model:ir.model.fields,field_description:account.field_mail_template__display_name
+#: model:ir.model.fields,field_description:account.field_onboarding_onboarding_step__display_name
+#: model:ir.model.fields,field_description:account.field_product_catalog_line_mixin__display_name
+#: model:ir.model.fields,field_description:account.field_product_catalog_mixin__display_name
+#: model:ir.model.fields,field_description:account.field_product_category__display_name
+#: model:ir.model.fields,field_description:account.field_product_product__display_name
+#: model:ir.model.fields,field_description:account.field_product_template__display_name
+#: model:ir.model.fields,field_description:account.field_report_account_report_hash_integrity__display_name
+#: model:ir.model.fields,field_description:account.field_report_account_report_invoice__display_name
+#: model:ir.model.fields,field_description:account.field_report_account_report_invoice_with_payments__display_name
+#: model:ir.model.fields,field_description:account.field_res_company__display_name
+#: model:ir.model.fields,field_description:account.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:account.field_res_country_group__display_name
+#: model:ir.model.fields,field_description:account.field_res_currency__display_name
+#: model:ir.model.fields,field_description:account.field_res_currency_rate__display_name
+#: model:ir.model.fields,field_description:account.field_res_currency_rate_consolidation_mixin__display_name
+#: model:ir.model.fields,field_description:account.field_res_groups__display_name
+#: model:ir.model.fields,field_description:account.field_res_partner__display_name
+#: model:ir.model.fields,field_description:account.field_res_partner_bank__display_name
+#: model:ir.model.fields,field_description:account.field_sequence_mixin__display_name
+#: model:ir.model.fields,field_description:account.field_uom_uom__display_name
 #: model:ir.model.fields,field_description:account.field_validate_account_move__display_name
 msgid "Display Name"
 msgstr "Nombre mostrado"
@@ -388,72 +344,58 @@ msgstr "Nombre mostrado"
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__fiscal_position_id
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__name
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__position_id
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__position_id
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template__position_id
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__fiscal_position_id
 #: model:ir.model.fields,field_description:account.field_account_move__fiscal_position_id
-#: model:ir.model.fields,field_description:account.field_account_payment__fiscal_position_id
+#: model:ir.model.fields,field_description:account.field_account_tax__fiscal_position_ids
+#: model:ir.model.fields,field_description:account.field_res_company__fiscal_position_ids
 #: model:ir.model.fields,field_description:account.field_res_partner__property_account_position_id
 #: model:ir.model.fields,field_description:account.field_res_users__property_account_position_id
 #: model_terms:ir.ui.view,arch_db:account.view_account_position_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_position_form
-#: model_terms:ir.ui.view,arch_db:account.view_account_position_template_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_position_template_tree
 #: model_terms:ir.ui.view,arch_db:account.view_account_position_tree
+#: model_terms:ir.ui.view,arch_db:account.view_account_tax_search
 msgid "Fiscal Position"
 msgstr "Posición fiscal"
 
 #. module: account
-#: model_terms:ir.ui.view,arch_db:account.account_tax_group_view_search
-#: model_terms:ir.ui.view,arch_db:account.account_tax_report_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_analytic_default_form_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_chart_template_seacrh
-#: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
-#: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_move_filter
-#: model_terms:ir.ui.view,arch_db:account.view_account_move_line_filter
-#: model_terms:ir.ui.view,arch_db:account.view_account_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_tax_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_template_search
-#: model_terms:ir.ui.view,arch_db:account.view_bank_statement_search
+#: model:ir.model.fields,field_description:account.field_account_report__groupby
+#: model:ir.model.fields,field_description:account.field_account_report_line__groupby
 msgid "Group By"
 msgstr "Agrupar por"
 
 #. module: account
 #: model:ir.model.fields,field_description:account.field_account_account__id
 #: model:ir.model.fields,field_description:account.field_account_account_tag__id
-#: model:ir.model.fields,field_description:account.field_account_account_template__id
-#: model:ir.model.fields,field_description:account.field_account_account_type__id
 #: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard__id
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__id
+#: model:ir.model.fields,field_description:account.field_account_analytic_account__id
+#: model:ir.model.fields,field_description:account.field_account_analytic_applicability__id
+#: model:ir.model.fields,field_description:account.field_account_analytic_distribution_model__id
+#: model:ir.model.fields,field_description:account.field_account_analytic_line__id
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__id
+#: model:ir.model.fields,field_description:account.field_account_autopost_bills_wizard__id
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__id
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__id
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_closebalance__id
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__id
 #: model:ir.model.fields,field_description:account.field_account_cash_rounding__id
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__id
 #: model:ir.model.fields,field_description:account.field_account_chart_template__id
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report__id
-#: model:ir.model.fields,field_description:account.field_account_common_report__id
+#: model:ir.model.fields,field_description:account.field_account_code_mapping__id
+#: model:ir.model.fields,field_description:account.field_account_document_import_mixin__id
 #: model:ir.model.fields,field_description:account.field_account_financial_year_op__id
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__id
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__id
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account_template__id
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__id
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template__id
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template__id
 #: model:ir.model.fields,field_description:account.field_account_full_reconcile__id
-#: model:ir.model.fields,field_description:account.field_account_group__id
-#: model:ir.model.fields,field_description:account.field_account_group_template__id
 #: model:ir.model.fields,field_description:account.field_account_incoterms__id
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__id
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__id
 #: model:ir.model.fields,field_description:account.field_account_journal__id
 #: model:ir.model.fields,field_description:account.field_account_journal_group__id
+#: model:ir.model.fields,field_description:account.field_account_lock_exception__id
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard__id
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__id
 #: model:ir.model.fields,field_description:account.field_account_move__id
 #: model:ir.model.fields,field_description:account.field_account_move_line__id
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__id
+#: model:ir.model.fields,field_description:account.field_account_move_send__id
+#: model:ir.model.fields,field_description:account.field_account_move_send_batch_wizard__id
+#: model:ir.model.fields,field_description:account.field_account_move_send_wizard__id
 #: model:ir.model.fields,field_description:account.field_account_partial_reconcile__id
 #: model:ir.model.fields,field_description:account.field_account_payment__id
 #: model:ir.model.fields,field_description:account.field_account_payment_method__id
@@ -461,28 +403,52 @@ msgstr "Agrupar por"
 #: model:ir.model.fields,field_description:account.field_account_payment_register__id
 #: model:ir.model.fields,field_description:account.field_account_payment_term__id
 #: model:ir.model.fields,field_description:account.field_account_payment_term_line__id
-#: model:ir.model.fields,field_description:account.field_account_print_journal__id
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__id
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__id
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__id
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping__id
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template__id
+#: model:ir.model.fields,field_description:account.field_account_report__id
+#: model:ir.model.fields,field_description:account.field_account_report_column__id
+#: model:ir.model.fields,field_description:account.field_account_report_expression__id
+#: model:ir.model.fields,field_description:account.field_account_report_external_value__id
+#: model:ir.model.fields,field_description:account.field_account_report_line__id
 #: model:ir.model.fields,field_description:account.field_account_resequence_wizard__id
 #: model:ir.model.fields,field_description:account.field_account_root__id
+#: model:ir.model.fields,field_description:account.field_account_secure_entries_wizard__id
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__id
 #: model:ir.model.fields,field_description:account.field_account_tax__id
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line__id
 #: model:ir.model.fields,field_description:account.field_account_tax_group__id
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__id
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line_template__id
-#: model:ir.model.fields,field_description:account.field_account_tax_report__id
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line__id
-#: model:ir.model.fields,field_description:account.field_account_tax_template__id
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill__id
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill_email_confirm__id
-#: model:ir.model.fields,field_description:account.field_account_unreconcile__id
-#: model:ir.model.fields,field_description:account.field_cash_box_out__id
-#: model:ir.model.fields,field_description:account.field_tax_adjustments_wizard__id
+#: model:ir.model.fields,field_description:account.field_base_document_layout__id
+#: model:ir.model.fields,field_description:account.field_base_partner_merge_automatic_wizard__id
+#: model:ir.model.fields,field_description:account.field_decimal_precision__id
+#: model:ir.model.fields,field_description:account.field_digest_digest__id
+#: model:ir.model.fields,field_description:account.field_ir_actions_report__id
+#: model:ir.model.fields,field_description:account.field_ir_attachment__id
+#: model:ir.model.fields,field_description:account.field_ir_http__id
+#: model:ir.model.fields,field_description:account.field_ir_module_module__id
+#: model:ir.model.fields,field_description:account.field_kpi_provider__id
+#: model:ir.model.fields,field_description:account.field_mail_compose_message__id
+#: model:ir.model.fields,field_description:account.field_mail_message__id
+#: model:ir.model.fields,field_description:account.field_mail_template__id
+#: model:ir.model.fields,field_description:account.field_onboarding_onboarding_step__id
+#: model:ir.model.fields,field_description:account.field_product_catalog_line_mixin__id
+#: model:ir.model.fields,field_description:account.field_product_catalog_mixin__id
+#: model:ir.model.fields,field_description:account.field_product_category__id
+#: model:ir.model.fields,field_description:account.field_product_product__id
+#: model:ir.model.fields,field_description:account.field_product_template__id
+#: model:ir.model.fields,field_description:account.field_report_account_report_hash_integrity__id
+#: model:ir.model.fields,field_description:account.field_report_account_report_invoice__id
+#: model:ir.model.fields,field_description:account.field_report_account_report_invoice_with_payments__id
+#: model:ir.model.fields,field_description:account.field_res_company__id
+#: model:ir.model.fields,field_description:account.field_res_config_settings__id
+#: model:ir.model.fields,field_description:account.field_res_country_group__id
+#: model:ir.model.fields,field_description:account.field_res_currency__id
+#: model:ir.model.fields,field_description:account.field_res_currency_rate__id
+#: model:ir.model.fields,field_description:account.field_res_currency_rate_consolidation_mixin__id
+#: model:ir.model.fields,field_description:account.field_res_groups__id
+#: model:ir.model.fields,field_description:account.field_res_partner__id
+#: model:ir.model.fields,field_description:account.field_res_partner_bank__id
+#: model:ir.model.fields,field_description:account.field_sequence_mixin__id
+#: model:ir.model.fields,field_description:account.field_uom_uom__id
 #: model:ir.model.fields,field_description:account.field_validate_account_move__id
 msgid "ID"
 msgstr "ID (identificación)"
@@ -496,28 +462,36 @@ msgid ""
 msgstr ""
 "Si se establece, este valor se utilizará como la etiqueta de un subtotal sin "
 "incluir este grupo de impuestos antes de mostrarlo. Si no se establece, el "
-"grupo de impuestos se mostrará después del subtotal \"total neto\"."
+"grupo de impuestos  se mostrará después del subtotal \"monto neto\"."
 
 #. module: account
 #: model:ir.model.fields,field_description:account.field_product_category__property_account_income_categ_id
 #: model:ir.model.fields,field_description:account.field_product_product__property_account_income_id
 #: model:ir.model.fields,field_description:account.field_product_template__property_account_income_id
-#: model_terms:ir.ui.view,arch_db:account.view_account_chart_template_seacrh
+#: model:ir.model.fields,field_description:account.field_res_company__income_account_id
+#: model:ir.model.fields,field_description:account.field_res_config_settings__income_account_id
 msgid "Income Account"
 msgstr "Cuenta de ingresos"
 
 #. module: account
+#. odoo-javascript
+#. odoo-python
 #: code:addons/account/models/account_move.py:0
-#: model:ir.model.fields,field_description:account.field_res_partner__invoice_warn
-#: model:ir.model.fields,field_description:account.field_res_users__invoice_warn
+#: code:addons/account/static/src/components/receipt_selector/receipt_selector.js:0
+#: model:ir.model.fields.selection,name:account.selection__account_analytic_applicability__business_domain__invoice
 #: model:ir.model.fields.selection,name:account.selection__account_payment__reconciled_invoices_type__invoice
+#: model:ir.model.fields.selection,name:account.selection__account_tax_repartition_line__document_type__invoice
 #: model_terms:ir.ui.view,arch_db:account.account_journal_dashboard_kanban_view
 #: model_terms:ir.ui.view,arch_db:account.report_invoice_document
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
 #: model_terms:ir.ui.view,arch_db:account.view_move_form
-#, python-format
 msgid "Invoice"
 msgstr "Factura"
+
+#. module: account
+#: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
+msgid "Invoice Line"
+msgstr "Línea factura"
 
 #. module: account
 #: model_terms:ir.ui.view,arch_db:account.view_move_form
@@ -535,30 +509,36 @@ msgid "Invoiced"
 msgstr "Facturado"
 
 #. module: account
+#. odoo-python
 #: code:addons/account/controllers/portal.py:0
+#: code:addons/account/models/account_move.py:0
+#: model:ir.actions.act_window,name:account.action_move_out_invoice
 #: model:ir.actions.act_window,name:account.action_move_out_invoice_type
-#: model:ir.actions.report,name:account.account_invoices
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__invoice_ids
+#: model:ir.model.fields,field_description:account.field_account_payment__invoice_ids
 #: model:ir.model.fields,field_description:account.field_res_partner__invoice_ids
 #: model:ir.model.fields,field_description:account.field_res_users__invoice_ids
 #: model:ir.ui.menu,name:account.menu_action_move_out_invoice_type
 #: model_terms:ir.ui.view,arch_db:account.account_journal_dashboard_kanban_view
 #: model_terms:ir.ui.view,arch_db:account.portal_my_invoices
+#: model_terms:ir.ui.view,arch_db:account.validate_account_move_view
+#: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
+#: model_terms:ir.ui.view,arch_db:account.view_account_move_line_payment_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_payment_graph
 #: model_terms:ir.ui.view,arch_db:account.view_invoice_tree
-#, python-format
+#: model_terms:ir.ui.view,arch_db:account.view_move_form
 msgid "Invoices"
 msgstr "Facturas"
 
 #. module: account
 #: model:ir.actions.act_window,name:account.action_account_invoice_report_all
-#: model:ir.actions.act_window,name:account.action_account_invoice_report_all_supp
 #: model_terms:ir.ui.view,arch_db:account.account_invoice_report_view_tree
 #: model_terms:ir.ui.view,arch_db:account.account_journal_dashboard_kanban_view
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_graph
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_pivot
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
+#: model_terms:ir.ui.view,arch_db:account.view_account_move_graph_invoice
+#: model_terms:ir.ui.view,arch_db:account.view_account_move_pivot_invoice
 msgid "Invoices Analysis"
 msgstr "Análisis de facturas"
 
@@ -568,8 +548,10 @@ msgid "Invoices Statistics"
 msgstr "Estadísticas de facturas"
 
 #. module: account
+#: model:ir.module.module,shortdesc:base.module_account
 #: model:ir.ui.menu,name:account.account_invoicing_menu
 #: model:ir.ui.menu,name:account.menu_finance
+#: model:res.groups,name:account.group_account_invoice
 #: model_terms:ir.ui.view,arch_db:account.digest_digest_view_form
 #: model_terms:ir.ui.view,arch_db:account.res_config_settings_view_form
 #: model_terms:ir.ui.view,arch_db:account.view_partner_property_form
@@ -577,107 +559,29 @@ msgid "Invoicing"
 msgstr "Facturando"
 
 #. module: account
-#: model:ir.model.fields,field_description:account.field_account_account____last_update
-#: model:ir.model.fields,field_description:account.field_account_account_tag____last_update
-#: model:ir.model.fields,field_description:account.field_account_account_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_account_type____last_update
-#: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard____last_update
-#: model:ir.model.fields,field_description:account.field_account_analytic_default____last_update
-#: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard____last_update
-#: model:ir.model.fields,field_description:account.field_account_bank_statement____last_update
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox____last_update
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_closebalance____last_update
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_cash_rounding____last_update
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_chart_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report____last_update
-#: model:ir.model.fields,field_description:account.field_account_common_report____last_update
-#: model:ir.model.fields,field_description:account.field_account_financial_year_op____last_update
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position____last_update
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account____last_update
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax____last_update
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_full_reconcile____last_update
-#: model:ir.model.fields,field_description:account.field_account_group____last_update
-#: model:ir.model.fields,field_description:account.field_account_group_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_incoterms____last_update
-#: model:ir.model.fields,field_description:account.field_account_invoice_report____last_update
-#: model:ir.model.fields,field_description:account.field_account_invoice_send____last_update
-#: model:ir.model.fields,field_description:account.field_account_journal____last_update
-#: model:ir.model.fields,field_description:account.field_account_journal_group____last_update
-#: model:ir.model.fields,field_description:account.field_account_move____last_update
-#: model:ir.model.fields,field_description:account.field_account_move_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_move_reversal____last_update
-#: model:ir.model.fields,field_description:account.field_account_partial_reconcile____last_update
-#: model:ir.model.fields,field_description:account.field_account_payment____last_update
-#: model:ir.model.fields,field_description:account.field_account_payment_method____last_update
-#: model:ir.model.fields,field_description:account.field_account_payment_method_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_payment_register____last_update
-#: model:ir.model.fields,field_description:account.field_account_payment_term____last_update
-#: model:ir.model.fields,field_description:account.field_account_payment_term_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_print_journal____last_update
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model____last_update
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping____last_update
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_resequence_wizard____last_update
-#: model:ir.model.fields,field_description:account.field_account_root____last_update
-#: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax_group____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax_report____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line____last_update
-#: model:ir.model.fields,field_description:account.field_account_tax_template____last_update
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill____last_update
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill_email_confirm____last_update
-#: model:ir.model.fields,field_description:account.field_account_unreconcile____last_update
-#: model:ir.model.fields,field_description:account.field_cash_box_out____last_update
-#: model:ir.model.fields,field_description:account.field_tax_adjustments_wizard____last_update
-#: model:ir.model.fields,field_description:account.field_validate_account_move____last_update
-msgid "Last Modified on"
-msgstr "Última modificación en"
-
-#. module: account
 #: model:ir.model.fields,field_description:account.field_account_account__write_uid
 #: model:ir.model.fields,field_description:account.field_account_account_tag__write_uid
-#: model:ir.model.fields,field_description:account.field_account_account_template__write_uid
-#: model:ir.model.fields,field_description:account.field_account_account_type__write_uid
 #: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard__write_uid
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__write_uid
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__write_uid
+#: model:ir.model.fields,field_description:account.field_account_autopost_bills_wizard__write_uid
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__write_uid
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__write_uid
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_closebalance__write_uid
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__write_uid
 #: model:ir.model.fields,field_description:account.field_account_cash_rounding__write_uid
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__write_uid
-#: model:ir.model.fields,field_description:account.field_account_chart_template__write_uid
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report__write_uid
-#: model:ir.model.fields,field_description:account.field_account_common_report__write_uid
 #: model:ir.model.fields,field_description:account.field_account_financial_year_op__write_uid
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__write_uid
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__write_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account_template__write_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__write_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template__write_uid
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template__write_uid
 #: model:ir.model.fields,field_description:account.field_account_full_reconcile__write_uid
-#: model:ir.model.fields,field_description:account.field_account_group__write_uid
-#: model:ir.model.fields,field_description:account.field_account_group_template__write_uid
 #: model:ir.model.fields,field_description:account.field_account_incoterms__write_uid
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__write_uid
 #: model:ir.model.fields,field_description:account.field_account_journal__write_uid
 #: model:ir.model.fields,field_description:account.field_account_journal_group__write_uid
+#: model:ir.model.fields,field_description:account.field_account_lock_exception__write_uid
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard__write_uid
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__write_uid
 #: model:ir.model.fields,field_description:account.field_account_move__write_uid
 #: model:ir.model.fields,field_description:account.field_account_move_line__write_uid
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__write_uid
+#: model:ir.model.fields,field_description:account.field_account_move_send_batch_wizard__write_uid
+#: model:ir.model.fields,field_description:account.field_account_move_send_wizard__write_uid
 #: model:ir.model.fields,field_description:account.field_account_partial_reconcile__write_uid
 #: model:ir.model.fields,field_description:account.field_account_payment__write_uid
 #: model:ir.model.fields,field_description:account.field_account_payment_method__write_uid
@@ -685,27 +589,19 @@ msgstr "Última modificación en"
 #: model:ir.model.fields,field_description:account.field_account_payment_register__write_uid
 #: model:ir.model.fields,field_description:account.field_account_payment_term__write_uid
 #: model:ir.model.fields,field_description:account.field_account_payment_term_line__write_uid
-#: model:ir.model.fields,field_description:account.field_account_print_journal__write_uid
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__write_uid
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__write_uid
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__write_uid
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping__write_uid
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template__write_uid
+#: model:ir.model.fields,field_description:account.field_account_report__write_uid
+#: model:ir.model.fields,field_description:account.field_account_report_column__write_uid
+#: model:ir.model.fields,field_description:account.field_account_report_expression__write_uid
+#: model:ir.model.fields,field_description:account.field_account_report_external_value__write_uid
+#: model:ir.model.fields,field_description:account.field_account_report_line__write_uid
 #: model:ir.model.fields,field_description:account.field_account_resequence_wizard__write_uid
+#: model:ir.model.fields,field_description:account.field_account_secure_entries_wizard__write_uid
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__write_uid
 #: model:ir.model.fields,field_description:account.field_account_tax__write_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line__write_uid
 #: model:ir.model.fields,field_description:account.field_account_tax_group__write_uid
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__write_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line_template__write_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_report__write_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line__write_uid
-#: model:ir.model.fields,field_description:account.field_account_tax_template__write_uid
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill__write_uid
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill_email_confirm__write_uid
-#: model:ir.model.fields,field_description:account.field_account_unreconcile__write_uid
-#: model:ir.model.fields,field_description:account.field_cash_box_out__write_uid
-#: model:ir.model.fields,field_description:account.field_tax_adjustments_wizard__write_uid
 #: model:ir.model.fields,field_description:account.field_validate_account_move__write_uid
 msgid "Last Updated by"
 msgstr "Última actualización de"
@@ -713,37 +609,27 @@ msgstr "Última actualización de"
 #. module: account
 #: model:ir.model.fields,field_description:account.field_account_account__write_date
 #: model:ir.model.fields,field_description:account.field_account_account_tag__write_date
-#: model:ir.model.fields,field_description:account.field_account_account_template__write_date
-#: model:ir.model.fields,field_description:account.field_account_account_type__write_date
 #: model:ir.model.fields,field_description:account.field_account_accrued_orders_wizard__write_date
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__write_date
 #: model:ir.model.fields,field_description:account.field_account_automatic_entry_wizard__write_date
+#: model:ir.model.fields,field_description:account.field_account_autopost_bills_wizard__write_date
 #: model:ir.model.fields,field_description:account.field_account_bank_statement__write_date
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__write_date
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_closebalance__write_date
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__write_date
 #: model:ir.model.fields,field_description:account.field_account_cash_rounding__write_date
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__write_date
-#: model:ir.model.fields,field_description:account.field_account_chart_template__write_date
-#: model:ir.model.fields,field_description:account.field_account_common_journal_report__write_date
-#: model:ir.model.fields,field_description:account.field_account_common_report__write_date
 #: model:ir.model.fields,field_description:account.field_account_financial_year_op__write_date
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__write_date
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position_account__write_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_account_template__write_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax__write_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_tax_template__write_date
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template__write_date
 #: model:ir.model.fields,field_description:account.field_account_full_reconcile__write_date
-#: model:ir.model.fields,field_description:account.field_account_group__write_date
-#: model:ir.model.fields,field_description:account.field_account_group_template__write_date
 #: model:ir.model.fields,field_description:account.field_account_incoterms__write_date
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__write_date
 #: model:ir.model.fields,field_description:account.field_account_journal__write_date
 #: model:ir.model.fields,field_description:account.field_account_journal_group__write_date
+#: model:ir.model.fields,field_description:account.field_account_lock_exception__write_date
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard__write_date
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__write_date
 #: model:ir.model.fields,field_description:account.field_account_move__write_date
 #: model:ir.model.fields,field_description:account.field_account_move_line__write_date
 #: model:ir.model.fields,field_description:account.field_account_move_reversal__write_date
+#: model:ir.model.fields,field_description:account.field_account_move_send_batch_wizard__write_date
+#: model:ir.model.fields,field_description:account.field_account_move_send_wizard__write_date
 #: model:ir.model.fields,field_description:account.field_account_partial_reconcile__write_date
 #: model:ir.model.fields,field_description:account.field_account_payment__write_date
 #: model:ir.model.fields,field_description:account.field_account_payment_method__write_date
@@ -751,72 +637,63 @@ msgstr "Última actualización de"
 #: model:ir.model.fields,field_description:account.field_account_payment_register__write_date
 #: model:ir.model.fields,field_description:account.field_account_payment_term__write_date
 #: model:ir.model.fields,field_description:account.field_account_payment_term_line__write_date
-#: model:ir.model.fields,field_description:account.field_account_print_journal__write_date
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__write_date
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__write_date
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__write_date
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping__write_date
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template__write_date
+#: model:ir.model.fields,field_description:account.field_account_report__write_date
+#: model:ir.model.fields,field_description:account.field_account_report_column__write_date
+#: model:ir.model.fields,field_description:account.field_account_report_expression__write_date
+#: model:ir.model.fields,field_description:account.field_account_report_external_value__write_date
+#: model:ir.model.fields,field_description:account.field_account_report_line__write_date
 #: model:ir.model.fields,field_description:account.field_account_resequence_wizard__write_date
+#: model:ir.model.fields,field_description:account.field_account_secure_entries_wizard__write_date
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__write_date
 #: model:ir.model.fields,field_description:account.field_account_tax__write_date
-#: model:ir.model.fields,field_description:account.field_account_tax_carryover_line__write_date
 #: model:ir.model.fields,field_description:account.field_account_tax_group__write_date
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__write_date
-#: model:ir.model.fields,field_description:account.field_account_tax_repartition_line_template__write_date
-#: model:ir.model.fields,field_description:account.field_account_tax_report__write_date
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line__write_date
-#: model:ir.model.fields,field_description:account.field_account_tax_template__write_date
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill__write_date
-#: model:ir.model.fields,field_description:account.field_account_tour_upload_bill_email_confirm__write_date
-#: model:ir.model.fields,field_description:account.field_account_unreconcile__write_date
-#: model:ir.model.fields,field_description:account.field_cash_box_out__write_date
-#: model:ir.model.fields,field_description:account.field_tax_adjustments_wizard__write_date
 #: model:ir.model.fields,field_description:account.field_validate_account_move__write_date
 msgid "Last Updated on"
 msgstr "Última actualización en"
 
 #. module: account
-#: model:ir.model.fields.selection,name:account.selection__account_bank_statement__state__open
-#: model_terms:ir.ui.view,arch_db:account.view_bank_statement_search
-msgid "New"
-msgstr "Nueva"
-
-#. module: account
+#. odoo-python
 #: code:addons/account/wizard/account_automatic_entry_wizard.py:0
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__partner_id
+#: model:ir.model.fields,field_description:account.field_account_analytic_line__partner_id
+#: model:ir.model.fields,field_description:account.field_account_autopost_bills_wizard__partner_id
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__partner_id
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__partner_id
 #: model:ir.model.fields,field_description:account.field_account_move__partner_id
 #: model:ir.model.fields,field_description:account.field_account_move_line__partner_id
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_partner_mapping__partner_id
-#: model_terms:ir.ui.view,arch_db:account.report_journal
-#: model_terms:ir.ui.view,arch_db:account.view_account_analytic_default_form_search
+#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__partner_id
+#: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__partner_id
+#: model:ir.model.fields,field_description:account.field_mail_mail__account_audit_log_partner_id
+#: model:ir.model.fields,field_description:account.field_mail_message__account_audit_log_partner_id
+#: model:ir.model.fields,field_description:account.field_res_partner_bank__partner_id
 #: model_terms:ir.ui.view,arch_db:account.view_account_analytic_line_filter_inherit_account
+#: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
 #: model_terms:ir.ui.view,arch_db:account.view_account_move_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_move_line_filter
+#: model_terms:ir.ui.view,arch_db:account.view_account_move_line_payment_filter
+#: model_terms:ir.ui.view,arch_db:account.view_account_payment_search
 #: model_terms:ir.ui.view,arch_db:account.view_account_various_payment_tree
-#, python-format
 msgid "Partner"
 msgstr "Empresa"
 
 #. module: account
-#: model:ir.model.fields,field_description:account.field_account_invoice_send__is_print
-#: model:ir.model.fields,field_description:account.field_res_config_settings__invoice_is_print
-#: model_terms:ir.ui.view,arch_db:account.account_common_report_view
-#: model_terms:ir.ui.view,arch_db:account.account_invoice_send_wizard_form
-#: model_terms:ir.ui.view,arch_db:account.portal_invoice_page
+#. odoo-javascript
+#: code:addons/account/static/src/components/account_move_form/account_move_form.js:0
+#: code:addons/account/static/src/views/account_move_list/account_move_list_controller.js:0
+#: model_terms:ir.ui.view,arch_db:account.view_move_form
 msgid "Print"
 msgstr "Imprimir"
 
 #. module: account
-#: model:ir.model,name:account.model_product_product
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__product_id
+#: model:ir.model,name:account.model_product_template
+#: model:ir.model.fields,field_description:account.field_account_analytic_distribution_model__product_id
 #: model:ir.model.fields,field_description:account.field_account_analytic_line__product_id
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__product_id
 #: model:ir.model.fields,field_description:account.field_account_move_line__product_id
-#: model_terms:ir.ui.view,arch_db:account.view_account_analytic_default_form_search
+#: model:ir.model.fields.selection,name:account.selection__account_move_line__display_type__product
 #: model_terms:ir.ui.view,arch_db:account.view_account_analytic_line_filter_inherit_account
 #: model_terms:ir.ui.view,arch_db:account.view_move_line_form
 msgid "Product"
@@ -824,15 +701,14 @@ msgstr "Producto"
 
 #. module: account
 #: model:ir.model,name:account.model_product_category
+#: model:ir.model.fields,field_description:account.field_account_analytic_applicability__product_categ_id
+#: model:ir.model.fields,field_description:account.field_account_analytic_distribution_model__product_categ_id
+#: model:ir.model.fields,field_description:account.field_account_analytic_line__product_category
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__product_categ_id
+#: model:ir.model.fields,field_description:account.field_account_move_line__product_category_id
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
 msgid "Product Category"
 msgstr "Categoría de producto"
-
-#. module: account
-#: model:ir.model,name:account.model_product_template
-msgid "Product Template"
-msgstr "Plantilla producto"
 
 #. module: account
 #: model:ir.actions.act_window,name:account.product_product_action_purchasable
@@ -840,7 +716,6 @@ msgstr "Plantilla producto"
 #: model:ir.model.fields.selection,name:account.selection__account_account_tag__applicability__products
 #: model:ir.ui.menu,name:account.product_product_menu_purchasable
 #: model:ir.ui.menu,name:account.product_product_menu_sellable
-#: model_terms:ir.ui.view,arch_db:account.product_template_view_tree
 msgid "Products"
 msgstr "Productos"
 
@@ -852,21 +727,26 @@ msgstr "Cantidad"
 #. module: account
 #: model:ir.ui.menu,name:account.account_report_folder
 #: model:ir.ui.menu,name:account.menu_finance_reports
+#: model_terms:ir.ui.view,arch_db:account.product_template_form_view
+#: model_terms:ir.ui.view,arch_db:account.res_config_settings_view_form
 msgid "Reporting"
 msgstr "Informes"
 
 #. module: account
 #: model_terms:ir.ui.view,arch_db:account.view_account_tax_search
-#: model_terms:ir.ui.view,arch_db:account.view_account_tax_template_search
 msgid "Sale"
 msgstr "Venta"
 
 #. module: account
+#. odoo-python
+#: code:addons/account/models/chart_template.py:0
+#: model:account.account,name:account.24_l10n_id_41000010
+#: model:account.journal,name:account.21_sale
+#: model:account.journal,name:account.22_sale
+#: model:account.journal,name:account.24_sale
 #: model:ir.actions.act_window,name:account.action_account_moves_journal_sales
 #: model:ir.model.fields.selection,name:account.selection__account_journal__type__sale
 #: model:ir.model.fields.selection,name:account.selection__account_tax__type_tax_use__sale
-#: model:ir.model.fields.selection,name:account.selection__account_tax_template__type_tax_use__sale
-#: model:ir.ui.menu,name:account.menu_action_account_moves_journal_sales
 #: model_terms:ir.ui.view,arch_db:account.view_account_journal_search
 #: model_terms:ir.ui.view,arch_db:account.view_account_move_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_move_line_filter
@@ -877,7 +757,6 @@ msgstr "Ventas"
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__invoice_user_id
 #: model:ir.model.fields,field_description:account.field_account_invoice_report__invoice_user_id
 #: model:ir.model.fields,field_description:account.field_account_move__invoice_user_id
-#: model:ir.model.fields,field_description:account.field_account_payment__invoice_user_id
 #: model_terms:ir.ui.view,arch_db:account.portal_invoice_page
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
@@ -886,26 +765,24 @@ msgid "Salesperson"
 msgstr "Vendedor"
 
 #. module: account
-#: model:ir.model.fields,field_description:account.field_account_analytic_default__sequence
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__sequence
+#: model:ir.model.fields,field_description:account.field_account_cash_rounding__sequence
 #: model:ir.model.fields,field_description:account.field_account_fiscal_position__sequence
-#: model:ir.model.fields,field_description:account.field_account_fiscal_position_template__sequence
 #: model:ir.model.fields,field_description:account.field_account_journal__sequence
 #: model:ir.model.fields,field_description:account.field_account_journal_group__sequence
+#: model:ir.model.fields,field_description:account.field_account_merge_wizard_line__sequence
 #: model:ir.model.fields,field_description:account.field_account_move_line__sequence
 #: model:ir.model.fields,field_description:account.field_account_payment_method_line__sequence
 #: model:ir.model.fields,field_description:account.field_account_payment_term__sequence
-#: model:ir.model.fields,field_description:account.field_account_payment_term_line__sequence
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model__sequence
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__sequence
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__sequence
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_template__sequence
+#: model:ir.model.fields,field_description:account.field_account_report__sequence
+#: model:ir.model.fields,field_description:account.field_account_report_column__sequence
+#: model:ir.model.fields,field_description:account.field_account_report_line__sequence
 #: model:ir.model.fields,field_description:account.field_account_setup_bank_manual_config__sequence
 #: model:ir.model.fields,field_description:account.field_account_tax__sequence
 #: model:ir.model.fields,field_description:account.field_account_tax_group__sequence
 #: model:ir.model.fields,field_description:account.field_account_tax_repartition_line__sequence
-#: model:ir.model.fields,field_description:account.field_account_tax_report_line__sequence
-#: model:ir.model.fields,field_description:account.field_account_tax_template__sequence
 msgid "Sequence"
 msgstr "Secuencia"
 
@@ -916,44 +793,42 @@ msgid "Source Document"
 msgstr "Documento origen"
 
 #. module: account
+#. odoo-python
 #: code:addons/account/controllers/portal.py:0
-#: model:ir.model.fields,field_description:account.field_account_bank_statement__state
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__state
 #: model:ir.model.fields,field_description:account.field_account_move__state
 #: model:ir.model.fields,field_description:account.field_account_move_line__parent_state
-#: model:ir.model.fields,field_description:account.field_account_payment__state
 #: model_terms:ir.ui.view,arch_db:account.portal_my_invoices
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_invoice_report_search
 #: model_terms:ir.ui.view,arch_db:account.view_account_move_filter
 #: model_terms:ir.ui.view,arch_db:account.view_account_payment_search
-#: model_terms:ir.ui.view,arch_db:account.view_bank_statement_search
-#, python-format
+#: model_terms:ir.ui.view,arch_db:account.view_invoice_tree
 msgid "Status"
 msgstr "Estado"
 
 #. module: account
-#: model:ir.model.fields,field_description:account.field_account_cashbox_line__subtotal
 #: model:ir.model.fields,field_description:account.field_account_move_line__price_subtotal
-#: model_terms:ir.ui.view,arch_db:account.view_move_form
 msgid "Subtotal"
 msgstr "Subtotal"
 
 #. module: account
+#. odoo-python
 #: code:addons/account/models/account_account.py:0
-#: code:addons/account/models/company.py:0
-#: model:account.tax.group,name:account.tax_group_taxes
+#: model:account.account,name:account.22_us_group_8
+#: model:account.tax.group,name:account.24_default_tax_group
 #: model:ir.actions.act_window,name:account.action_tax_form
+#: model:ir.model.fields,field_description:account.field_account_fiscal_position__tax_ids
 #: model:ir.model.fields,field_description:account.field_account_move_line__tax_ids
 #: model:ir.model.fields,field_description:account.field_account_reconcile_model_line__tax_ids
-#: model:ir.model.fields,field_description:account.field_account_reconcile_model_line_template__tax_ids
 #: model:ir.model.fields.selection,name:account.selection__account_account_tag__applicability__taxes
 #: model:ir.ui.menu,name:account.menu_action_tax_form
-#: model_terms:ir.ui.view,arch_db:account.onboarding_sale_tax_step
-#: model_terms:ir.ui.view,arch_db:account.onboarding_taxes_step
+#: model:onboarding.onboarding.step,title:account.onboarding_onboarding_step_sales_tax
+#: model_terms:ir.ui.view,arch_db:account.document_tax_totals_company_currency_template
 #: model_terms:ir.ui.view,arch_db:account.res_config_settings_view_form
+#: model_terms:ir.ui.view,arch_db:account.view_account_move_line_filter
+#: model_terms:ir.ui.view,arch_db:account.view_message_tree_audit_log_search
 #: model_terms:ir.ui.view,arch_db:account.view_move_line_form
-#, python-format
 msgid "Taxes"
 msgstr "Impuestos"
 
@@ -963,19 +838,17 @@ msgid "To Invoice"
 msgstr "Para facturar"
 
 #. module: account
-#. openerp-web
-#: code:addons/account/static/src/xml/tax_totals.xml:0
-#: model:ir.model.fields,field_description:account.field_account_bank_statement_cashbox__total
+#. odoo-javascript
+#: code:addons/account/static/src/components/product_catalog/search/search_panel/search_panel.xml:0
+#: code:addons/account/static/src/components/tax_totals/tax_totals.xml:0
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__amount_total
+#: model:ir.model.fields,field_description:account.field_account_invoice_report__price_total
 #: model:ir.model.fields,field_description:account.field_account_move__amount_total
 #: model:ir.model.fields,field_description:account.field_account_move_line__price_total
-#: model:ir.model.fields,field_description:account.field_account_payment__amount_total
 #: model_terms:ir.ui.view,arch_db:account.account_invoice_report_view_tree
 #: model_terms:ir.ui.view,arch_db:account.view_account_payment_tree
 #: model_terms:ir.ui.view,arch_db:account.view_invoice_tree
-#: model_terms:ir.ui.view,arch_db:account.view_move_form
 #: model_terms:ir.ui.view,arch_db:account.view_move_tree
-#, python-format
 msgid "Total"
 msgstr "Total"
 
@@ -985,23 +858,25 @@ msgid "Unit Price"
 msgstr "Precio un."
 
 #. module: account
-#: model:ir.model.fields,field_description:account.field_account_invoice_report__product_uom_id
-#: model:ir.model.fields,field_description:account.field_account_move_line__product_uom_id
-msgid "Unit of Measure"
-msgstr "Unidad de medida"
-
-#. module: account
+#. odoo-javascript
+#. odoo-python
 #: code:addons/account/models/account_move.py:0
+#: code:addons/account/models/account_tax.py:0
+#: code:addons/account/static/src/helpers/account_tax.js:0
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__amount_untaxed
+#: model:ir.model.fields,field_description:account.field_account_invoice_report__price_subtotal
 #: model:ir.model.fields,field_description:account.field_account_move__amount_untaxed
-#: model:ir.model.fields,field_description:account.field_account_payment__amount_untaxed
-#, python-format
+#: model_terms:ir.ui.view,arch_db:account.document_tax_totals_template
 msgid "Untaxed Amount"
-msgstr "Total neto"
+msgstr "Monto neto"
 
 #. module: account
 #: model:ir.model.fields,field_description:account.field_account_bank_statement_line__amount_untaxed_signed
 #: model:ir.model.fields,field_description:account.field_account_move__amount_untaxed_signed
-#: model:ir.model.fields,field_description:account.field_account_payment__amount_untaxed_signed
 msgid "Untaxed Amount Signed"
-msgstr "Total neto firmado"
+msgstr "Monto neto firmado"
+
+#. module: account
+#: model_terms:ir.ui.view,arch_db:account.document_tax_totals_company_currency_template
+msgid "Untaxed amount"
+msgstr "Monto neto"

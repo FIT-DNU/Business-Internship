@@ -1,28 +1,21 @@
-/** @odoo-module **/
-
+import { _t } from "@web/core/l10n/translation";
 import { browser } from "@web/core/browser/browser";
-import { ConnectionLostError } from "@web/core/network/rpc_service";
+import { ConnectionLostError, rpc } from "@web/core/network/rpc";
 import { registry } from "@web/core/registry";
+import { markup } from "@odoo/owl";
 
 export const calendarNotificationService = {
-    dependencies: ["action", "notification", "rpc"],
+    dependencies: ["action", "bus_service", "notification"],
 
-    start(env, { action, notification, rpc }) {
+    start(env, { action, bus_service, notification }) {
         let calendarNotifTimeouts = {};
         let nextCalendarNotifTimeout = null;
         const displayedNotifications = new Set();
 
-        env.bus.on("WEB_CLIENT_READY", null, async () => {
-            const legacyEnv = owl.Component.env;
-            legacyEnv.services.bus_service.onNotification(this, (notifications) => {
-                for (const { payload, type } of notifications) {
-                    if (type === "calendar.alarm") {
-                        displayCalendarNotification(payload);
-                    }
-                }
-            });
-            legacyEnv.services.bus_service.startPolling();
+        bus_service.subscribe("calendar.alarm", (payload) => {
+            displayCalendarNotification(payload);
         });
+        bus_service.start();
 
         /**
          * Displays the Calendar notification on user's screen
@@ -42,7 +35,7 @@ export const calendarNotificationService = {
                     return;
                 }
                 calendarNotifTimeouts[key] = browser.setTimeout(function () {
-                    const notificationRemove = notification.add(notif.message, {
+                    const notificationRemove = notification.add(markup(notif.message), {
                         title: notif.title,
                         type: "warning",
                         sticky: true,
@@ -51,33 +44,26 @@ export const calendarNotificationService = {
                         },
                         buttons: [
                             {
-                                name: env._t("OK"),
-                                primary: true,
+                                name: _t("OK"),
                                 onClick: async () => {
                                     await rpc("/calendar/notify_ack");
                                     notificationRemove();
                                 },
                             },
                             {
-                                name: env._t("Details"),
+                                name: _t("Details"),
                                 onClick: async () => {
                                     await action.doAction({
-                                        type: 'ir.actions.act_window',
-                                        res_model: 'calendar.event',
+                                        type: "ir.actions.act_window",
+                                        res_model: "calendar.event",
                                         res_id: notif.event_id,
-                                        views: [[false, 'form']],
-                                    }
-                                    );
-                                    notificationRemove();
-                                },
-                            },
-                            {
-                                name: env._t("Snooze"),
-                                onClick: () => {
+                                        views: [[false, "form"]],
+                                    });
                                     notificationRemove();
                                 },
                             },
                         ],
+                        className: env.isMobile ? "o_line_clamp_2" : "o_line_clamp_5",
                     });
                     displayedNotifications.add(key);
                 }, notif.timer * 1000);

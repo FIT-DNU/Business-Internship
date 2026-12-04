@@ -29,15 +29,17 @@
     </record>
 
     <record id="mailing_contact_view_tree" model="ir.ui.view">
-        <field name="name">mailing.contact.view.tree.inherit.sms</field>
+        <field name="name">mailing.contact.view.list.inherit.sms</field>
         <field name="model">mailing.contact</field>
         <field name="inherit_id" ref="mass_mailing.mailing_contact_view_tree"/>
         <field name="priority">20</field>
         <field name="arch" type="xml">
+            <xpath expr="//field[@name='email']" position="after">
+                <field name="mobile" class="o_force_ltr" readonly="1"/>
+            </xpath>
             <xpath expr="//field[@name='is_blacklisted']" position="after">
-                <field name="mobile" class="o_force_ltr"/>
-                <field name="phone_sanitized" invisible="1"/>
-                <field name="phone_sanitized_blacklisted"/>
+                <field name="phone_sanitized" column_invisible="True"/>
+                <field name="phone_sanitized_blacklisted" string="&#x1F4F5; Blacklisted"/>
             </xpath>
         </field>
     </record>
@@ -50,13 +52,12 @@
             <xpath expr="//div[@name='email_details']" position="after">
                 <label for="mobile" class="oe_inline"/>
                 <div class="o_row o_row_readonly" name="phone_details">
-                    <button name="phone_action_blacklist_remove" class="fa fa-ban text-danger"
+                    <button name="phone_action_blacklist_remove" class="oi text-danger" data-icon="block"
                         title="This phone number is blacklisted for SMS Marketing. Click to unblacklist."
                         type="object" context="{'default_phone': mobile}" groups="base.group_user"
-                        attrs="{'invisible': [('mobile_blacklisted', '=', False)]}"/>
-                    <field name="mobile" widget="phone" options="{'enable_sms': True}"/>
+                        invisible="not phone_blacklisted"/>
+                    <field name="mobile" string="Phone" widget="phone" options="{'enable_sms': True}"/>
                     <field name="phone_sanitized" invisible="1"/>
-                    <field name="mobile_blacklisted" invisible="1"/>
                 </div>
             </xpath>
         </field>
@@ -67,20 +68,19 @@
         <field name="model">mailing.contact</field>
         <field name="inherit_id" ref="mass_mailing.mailing_contact_view_kanban"/>
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='email']" position="after">
-                <field name="mobile" widget="phone"/>
-                <field name="phone_sanitized" invisible="1"/>
-            </xpath>
-            <xpath expr="//t[@t-esc='record.email.value']" position="after">
-                <t t-esc="record.mobile.value"/>
+           <xpath expr="//t[@t-name='card']/div[@name='contact_email']" position="after">
+               <div invisible="not mobile">
+                   <i class="oi oi-filled text-primary me-2" data-icon="phone" title="Phone"/>
+                   <field name="mobile"/>
+               </div>
             </xpath>
         </field>
     </record>
 
     <record id="mailing_contact_action_sms" model="ir.actions.act_window">
-        <field name="name">Mailing List Contacts</field>
+        <field name="name">Mailing Contacts</field>
         <field name="res_model">mailing.contact</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="context">{'mailing_sms': True, 'search_default_filter_not_phone_bl': 1, }</field>
         <field name="view_id" ref="mailing_contact_view_tree"/>
         <field name="help" type="html">
@@ -91,10 +91,4 @@
             </p>
         </field>
     </record>
-
-    <!-- SMS Marketing / Contacts Lists / Contacts Lists -->
-    <record id="mass_mailing_sms.mailing_contact_menu_sms" model="ir.ui.menu">
-        <field name="action" ref="mailing_contact_action_sms"/>
-    </record>
-
 </odoo>

@@ -1,9 +1,9 @@
 Switzerland, France, 2015-02-10
 
-Camptocamp SA and Camptocamp SaS agrees to the terms of the Odoo Corporate
+Camptocamp SA and Camptocamp SaS agrees to the terms of the Odoo Corporate 
 Contributor License Agreement v1.0.
 
-I declare that I am authorized and able to make this agreement and sign this
+I declare that I am authorized and able to make this agreement and sign this 
 declaration.
 
 Signed,
@@ -54,3 +54,11 @@ Victor Vermot-Petit-Outhenin victor.vermot@camptocamp.com https://github.com/vic
 Sarah Jallon sarah.jallon@camptocamp.com https://github.com/sarsurgithub
 Ricardo Almeida Soares ricardo.almeidasoares@camptocamp.com https://github.com/ricardoalso
 Italo Lopes italo.lopes@camptocamp.com https://github.com/imlopes
+Rafael Lima rafael.lima@camptocamp.com https://github.com/rlimaeco
+Luca Policastro luca.policastro@camptocamp.com https://github.com/Luca-Policastro
+Tomasz Walter tomasz.walter@camptocamp.com https://github.com/twalter-c2c
+Florent Xicluna florent.xicluna@camptocamp.com https://github.com/florentx
+Paolo Yammouni paolo.yammouni@camptocamp.com https://github.com/paoloyam
+Cyril Jeanneret cyril.jeanneret@camptocamp.com https://github.com/cyrilmanuel
+Henry Backman henry.backman@camptocamp.com https://github.com/henrybackman
+Florent Xicluna florent.xicluna@camptocamp.com https://github.com/florentx

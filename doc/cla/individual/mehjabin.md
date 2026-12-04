@@ -1,4 +1,4 @@
-India, 2023-01-23
+India, 2022-12-20
 
 I hereby agree to the terms of the Odoo Individual Contributor License
 Agreement v1.0.

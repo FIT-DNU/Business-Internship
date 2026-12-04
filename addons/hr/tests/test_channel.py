@@ -1,29 +1,44 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo.addons.hr.tests.common import TestHrCommon
+from odoo.tests.common import tagged
 
 
+@tagged("post_install", "-at_install")
 class TestChannel(TestHrCommon):
 
-    def setUp(self):
-        super(TestChannel, self).setUp()
+    @classmethod
+    def setUpClass(cls):
+        super(TestChannel, cls).setUpClass()
 
-        self.channel = self.env['mail.channel'].create({'name': 'Test'})
+        cls.channel = cls.env['discuss.channel'].create({'name': 'Test'})
 
-        emp0 = self.env['hr.employee'].create({
-            'user_id': self.res_users_hr_officer.id,
+        cls.emp0 = cls.env['hr.employee'].create({
+            'user_id': cls.res_users_hr_officer.id,
         })
-        self.department = self.env['hr.department'].create({
+        cls.department = cls.env['hr.department'].create({
             'name': 'Test Department',
-            'member_ids': [(4, emp0.id)],
         })
 
     def test_auto_subscribe_department(self):
         self.assertEqual(self.channel.channel_partner_ids, self.env['res.partner'])
+        self.emp0.write({'department_id': self.department.id})
+        self.department.invalidate_recordset(['member_ids'])
+        self.assertEqual(self.department.member_ids, self.emp0)
 
         self.channel.write({
             'subscription_department_ids': [(4, self.department.id)]
         })
 
-        self.assertEqual(self.channel.channel_partner_ids, self.department.mapped('member_ids.user_id.partner_id'))
+        self.assertEqual(self.channel.channel_partner_ids, self.emp0.user_id.partner_id)
+
+    def test_auto_subscribe_when_updating_employee_department(self):
+        self.channel.write({
+            'subscription_department_ids': [(4, self.department.id)],
+        })
+        self.assertEqual(self.channel.channel_partner_ids, self.env['res.partner'])
+        self.department.invalidate_recordset(['member_ids'])
+
+        self.emp0.write({'department_id': self.department.id})
+
+        self.assertEqual(self.channel.channel_partner_ids, self.emp0.user_id.partner_id)

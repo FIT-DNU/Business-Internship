@@ -9,17 +9,17 @@
                 display: block;
                 @include o-position-absolute($left: 50%);
                 height: 100%;
-                border-right: 1px solid gray('200');
+                border-right: 1px solid map-get($grays, '200');
             }
         }
     }
 
-    .fa {
+    .oi {
         opacity: 0.5;
     }
 
-    .text-right{
-        .fa {
+    .text-end{
+        .oi {
             float: right;
             margin-left: .5em;
         }
@@ -28,8 +28,8 @@
             display: block;
         }
     }
-    .text-left{
-        .fa {
+    .text-start{
+        .oi {
             float: left;
             margin-right: .5em;
         }
@@ -47,12 +47,12 @@
     }
 }
 
-@include media-breakpoint-down(md) {
+@include media-breakpoint-down(lg) {
     #wrapwrap .s_showcase:not([data-vcss]) {
-        .text-right, .text-left {
+        .text-end, .text-start {
             text-align: center;
 
-            .fa {
+            .oi {
                 font-size: 2em;
                 opacity: 0.5;
                 float: none;

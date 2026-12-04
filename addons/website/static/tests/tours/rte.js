@@ -1,229 +1,403 @@
-odoo.define('website.tour.rte', function (require) {
-'use strict';
+import {
+    clickOnEditAndWaitEditMode,
+    clickOnSave,
+    insertSnippet,
+    registerWebsitePreviewTour,
+    addLanguage,
+} from "@website/js/tours/tour_utils";
+import { editorsWeakMap, setSelection } from "@html_editor/../tests/tours/helpers/editor";
 
-var ajax = require('web.ajax');
-var session = require('web.session');
-var tour = require('web_tour.tour');
+function installParseltongueAndOpenLangDropdown() {
+    return [
+        ...addLanguage("Parseltongue", "pa-GB"),
+        {
+            content: "click language dropdown (2)",
+            trigger: ":iframe .js_language_selector .dropdown-toggle",
+            run: "click",
+        },
+    ];
+}
 
-var domReady = new Promise(function (resolve) {
-    $(resolve);
-});
-var ready = Promise.all([domReady, session.is_bound, ajax.loadXML()]);
+registerWebsitePreviewTour(
+    "rte_translator",
+    {
+        edition: true,
+    },
+    () => [
+        ...installParseltongueAndOpenLangDropdown(),
+        {
+            content: "go to english version",
+            trigger: ':iframe .o_header_language_selector a[data-url_code="en"]',
+            run: "click",
+        },
+        {
+            trigger: ':iframe html[lang*="en-US"]',
+        },
+        {
+            content: "Open new page menu",
+            trigger: ".o_menu_systray .o_new_content_container button",
+            run: "click",
+        },
+        {
+            content: "click on new page",
+            trigger: "button.o_new_content_element",
+            run: "click",
+        },
+        {
+            content: "click on 'Blank Page'",
+            trigger: "button[data-name='add_blank_page']",
+            run: "click",
+        },
+        {
+            content: "insert file name",
+            trigger:
+                ".modal:not(.o_inactive_modal):contains(new page) .modal-body input[type=text]",
+            run: "edit rte_translator.xml && press Enter",
+        },
+        {
+            trigger:
+                '.modal:not(.o_inactive_modal):contains(new page) .modal-body input[type="text"]:value(rte_translator.xml)',
+        },
+        {
+            content: "create file",
+            trigger:
+                ".modal:not(.o_inactive_modal):contains(new page) button.btn-primary:contains(create)",
+            run: "click",
+        },
+        {
+            content: "click on the 'page manager' button",
+            trigger: 'button[name="website.action_website_pages_list"]',
+            run: "click",
+        },
+        {
+            content: "click on the record to display the xml file in the iframe",
+            trigger: 'td:contains("rte_translator.xml")',
+            run: "click",
+        },
+        {
+            content: "Open new page menu",
+            trigger: ".o_menu_systray .o_new_content_container button",
+            run: "click",
+        },
+        {
+            content: "click on new page",
+            trigger: "button.o_new_content_element",
+            run: "click",
+        },
+        {
+            content: "click on 'Blank Page'",
+            trigger: "button[data-name='add_blank_page']",
+            run: "click",
+        },
+        {
+            content: "insert page name",
+            trigger: '.modal .modal-dialog .modal-body input[type="text"]',
+            run: "edit rte_translator",
+        },
+        {
+            trigger: 'input[type="text"]:value(rte_translator)',
+        },
+        {
+            content: "create page",
+            trigger: ".modal button.btn-primary:contains(create)",
+            run: "click",
+        },
+        {
+            trigger: "body:not(:has(.modal))",
+        },
+        ...insertSnippet({
+            id: "s_cover",
+            name: "Cover",
+            groupName: "Intro",
+        }),
+        {
+            content: "change content",
+            trigger: ":iframe #wrap",
+            run() {
+                this.anchor.querySelector("p").innerHTML =
+                    '<p>Write one or <font style="background-color: yellow;">two paragraphs <b>describing</b></font> your product or\
+            <font style="color: rgb(255, 0, 0);">services</font>. To be successful your content needs to be\
+            useful to your <a href="/999">readers</a>.</p> <input value="test translate default value" placeholder="test translate placeholder"/>\
+            <p>&lt;b&gt;&lt;/b&gt; is an HTML&nbsp;tag &amp; is empty</p>';
+                this.anchor.querySelector(".oe_img_bg").title = "test translate image title";
+                const editor = editorsWeakMap.get(this.anchor.ownerDocument);
+                editor.shared.history.commit();
+            },
+        },
+        {
+            content: "ensure change was applied",
+            trigger: ":iframe #wrap p:first b",
+        },
+        ...clickOnSave(),
+        {
+            content: "click language dropdown (3)",
+            trigger: ":iframe .js_language_selector .dropdown-toggle",
+            run: "click",
+        },
+        {
+            trigger: ':iframe html[lang*="en"]',
+        },
+        {
+            trigger: ":iframe .js_language_selector > button:contains(English)",
+        },
+        {
+            content: "click on Parseltongue version",
+            trigger: ':iframe .js_language_selector a[data-url_code="pa_GB"]',
+            run: "click",
+        },
+        {
+            trigger: ":iframe .js_language_selector > button:contains(Parseltongue)",
+        },
+        {
+            content: "edit",
+            trigger: ".o-website-btn-custo-primary.dropdown-toggle:contains('edit')",
+            run: "click",
+        },
+        {
+            trigger: ":iframe html:not(:has(#wrap p span))",
+        },
+        {
+            content: "translate",
+            trigger: ".o_translate_website_dropdown_item",
+            run: "click",
+        },
+        {
+            content: "close modal",
+            trigger: ".modal-footer .btn-secondary",
+            run: "click",
+        },
+        {
+            content: "check if translation is activate",
+            trigger: ":iframe [data-oe-translation-source-sha]",
+        },
+        {
+            trigger: ".o_builder_sidebar_open",
+        },
+        {
+            content: "Check that the generic 'Translation' option is always visible",
+            trigger: ".o_customize_tab .options-container [data-label='Translate to']",
+        },
+        {
+            trigger: ":iframe .js_language_selector > button:contains(Parseltongue)",
+        },
+        {
+            content: "translate text",
+            trigger: ":iframe #wrap p font:first",
+            async run(actionHelper) {
+                await actionHelper.editor("translated Parseltongue text");
+                setSelection({ anchorNode: this.anchor.childNodes[0], anchorOffset: 22 });
+                this.anchor.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "_" }));
+                this.anchor.dispatchEvent(new InputEvent("input", { bubbles: true }));
+            },
+        },
+        {
+            content: "translate text with special char",
+            trigger: ":iframe #wrap input + p span:first",
+            async run(actionHelper) {
+                await actionHelper.click();
+                this.anchor.textContent = "<{translated}>" + this.anchor.textContent;
+                const editor = editorsWeakMap.get(this.anchor.ownerDocument);
+                editor.shared.history.commit();
+                setSelection({ anchorNode: this.anchor.childNodes[0], anchorOffset: 0 });
+                this.anchor.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "_" }));
+                this.anchor.dispatchEvent(new InputEvent("input", { bubbles: true }));
+            },
+        },
+        {
+            trigger: ":iframe #wrap .o_dirty font:first:contains(translated Parseltongue text)",
+        },
+        {
+            content: "click on input",
+            trigger: ":iframe #wrap input:first",
+            run: "click",
+        },
+        {
+            content: "translate placeholder",
+            trigger: `.options-container [data-action-id='translateAttribute'][data-action-param='placeholder'] input`,
+            run: "edit test Parseltongue placeholder",
+        },
+        {
+            content: "translate default value",
+            trigger: `.options-container [data-action-id='translateAttribute'][data-action-param='value'] input`,
+            run: "edit test Parseltongue default value",
+        },
+        {
+            content: "check: input marked as translated",
+            trigger: ':iframe input[placeholder="test Parseltongue placeholder"].oe_translated',
+        },
+        ...clickOnSave(),
+        {
+            content: "check: content is translated",
+            trigger: ":iframe #wrap p font:first:contains(translated Parseltongue text)",
+        },
+        {
+            content: "check: content with special char is translated",
+            trigger: ":iframe #wrap input + p:contains(<{translated}><b></b> is an HTML tag & )",
+        },
+        {
+            content: "check: placeholder translation",
+            trigger: ':iframe input[placeholder="test Parseltongue placeholder"]',
+        },
+        {
+            content: "check: default value translation",
+            trigger: ':iframe input[value="test Parseltongue default value"]',
+        },
+        {
+            trigger: ':iframe html[lang*="pa-GB"]:not(:has(#wrap p span))',
+        },
+        {
+            content: "open language selector",
+            trigger: ":iframe .js_language_selector button:first",
+            run: "click",
+        },
+        {
+            content: "return to english version",
+            trigger: ':iframe .js_language_selector a[data-url_code="en"]',
+            run: "click",
+        },
+        {
+            trigger: ":iframe .js_language_selector > button:contains(English)",
+        },
+        {
+            content: "check: default value translation",
+            trigger: ':iframe input[placeholder="test translate placeholder"]',
+        },
+        {
+            content: "Check body",
+            trigger:
+                ":iframe body:not(:has(#wrap p font:first:text(paragraphs <b>describing</b>)))",
+        },
+        {
+            content: "check edit button is not in translate mode",
+            trigger:
+                "body .o_menu_systray .o_menu_systray_item.o_edit_website_container button:not(.o-dropdown)",
+        },
+        ...clickOnEditAndWaitEditMode(),
+        {
+            content: "select text",
+            trigger: ":iframe #wrap p",
+            async run(actionHelper) {
+                await actionHelper.click();
+                var el = this.anchor;
+                var mousedown = document.createEvent("MouseEvents");
+                mousedown.initMouseEvent(
+                    "mousedown",
+                    true,
+                    true,
+                    window,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    false,
+                    false,
+                    false,
+                    false,
+                    0,
+                    el
+                );
+                el.dispatchEvent(mousedown);
+                var mouseup = document.createEvent("MouseEvents");
+                setSelection({
+                    anchorNode: this.anchor.childNodes[0],
+                    anchorOffset: 6,
+                    focusNode: el.childNodes[2],
+                    focusOffset: 13,
+                });
+                mouseup.initMouseEvent(
+                    "mouseup",
+                    true,
+                    true,
+                    window,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    false,
+                    false,
+                    false,
+                    false,
+                    0,
+                    el
+                );
+                el.dispatchEvent(mouseup);
+            },
+            // This is disabled for now because it reveals a bug that is fixed in saas-15.1
+            // and considered a tradeoff in 15.0. The bug concerns the invalidation of
+            // translations when inserting tags with more than one character. Whereas <u>
+            // didn't trigger an invalidation, <span style="text-decoration-line: underline;">
+            // does.
+            // }, {
+            //     content: "underline",
+            //     trigger: '.oe-toolbar #underline',
+        },
+        ...clickOnSave(),
+        {
+            content: "click language dropdown (4)",
+            trigger: ":iframe .js_language_selector .dropdown-toggle",
+            run: "click",
+        },
+        {
+            content: "return in Parseltongue",
+            trigger:
+                ':iframe html[lang="en-US"] .js_language_selector .js_change_lang[data-url_code="pa_GB"]',
+            run: "click",
+        },
+        {
+            trigger: ':iframe html[lang*="pa-GB"]',
+        },
+        {
+            content: "check bis: content is translated",
+            trigger: ":iframe #wrap p font:first:contains(translated Parseltongue text)",
+            run: "click",
+        },
+        {
+            content: "check bis: placeholder translation",
+            trigger: ':iframe input[placeholder="test Parseltongue placeholder"]',
+            run: "edit Test",
+        },
+        {
+            content: "open site menu",
+            trigger: 'button[data-menu-xmlid="website.menu_site"]',
+            run: "click",
+        },
+        {
+            content: "Open HTML editor",
+            trigger: 'a[data-menu-xmlid="website.menu_ace_editor"]',
+            run: "click",
+        },
+        {
+            content: "Check that the editor is not showing translated content (1)",
+            trigger: '.ace_text-layer .ace_line:contains("an HTML")',
+            run() {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(this.anchor.textContent, "text/html");
+                const lineEscapedText = doc.body.querySelector("p:last-child").textContent;
+                if (lineEscapedText !== "&lt;b&gt;&lt;/b&gt; is an HTML&nbsp;tag &amp; is empty") {
+                    console.error(
+                        "The HTML editor should display the correct untranslated content"
+                    );
+                    document
+                        .querySelector("iframe:not(.o_ignore_in_tour)")
+                        .contentDocument.body.classList.add("rte_translator_error");
+                    const editor = editorsWeakMap.get(this.anchor.ownerDocument);
+                    editor.shared.history.commit();
+                }
+            },
+        },
+        {
+            content: "Check that the editor is not showing translated content (2)",
+            trigger: ":iframe body:not(.rte_translator_error)",
+        },
+    ]
+);
 
-tour.register('rte_translator', {
-    test: true,
-    url: '/',
-    wait_for: ready,
-}, [{
-    content: "click language dropdown",
-    trigger: '.js_language_selector .dropdown-toggle',
-}, {
-    content: "click on Add a language",
-    trigger: 'a.o_add_language',
-}, {
-    content: "select Parseltongue",
-    trigger: 'select[name="lang"]',
-    run: 'text "pa_GB"',
-}, {
-    content: "load Parseltongue",
-    trigger: '.modal-footer button:first',
-    extra_trigger: '.modal select[name="lang"]:propValueContains(pa_GB)',
-}, {
-    content: "click language dropdown (2)",
-    trigger: '.js_language_selector .dropdown-toggle',
-    timeout: 60000,
-}, {
-    content: "go to english version",
-    trigger: '.js_language_selector a[data-url_code="en"]',
-    extra_trigger: 'html[lang*="pa-GB"]',
-}, {
-    content: "Open new page menu",
-    trigger: "body:has(#o_new_content_menu_choices.o_hidden) #new-content-menu > a",
-    extra_trigger: 'a[data-action="edit"]',
-    consumeVisibleOnly: true,
-}, {
-    content: "click on new page",
-    trigger: 'a[data-action="new_page"]',
-}, {
-    content: "insert page name",
-    trigger: '#editor_new_page input[type="text"]',
-    run: 'text rte_translator',
-}, {
-    content: "create page",
-    trigger: 'button.btn-continue',
-    extra_trigger: 'input[type="text"]:propValue(rte_translator)',
-}, {
-    content: "drop a snippet",
-    trigger: "#snippet_structure .oe_snippet:eq(1) .oe_snippet_thumbnail",
-    run: 'drag_and_drop #wrap',
-}, {
-    content: "change content",
-    trigger: '#wrap',
-    run: function () {
-        $("#wrap p:first").replaceWith('<p>Write one or <font style="background-color: yellow;">two paragraphs <b>describing</b></font> your product or\
-                <font style="color: rgb(255, 0, 0);">services</font>. To be successful your content needs to be\
-                useful to your <a href="/999">readers</a>.</p> <input value="test translate default value" placeholder="test translate placeholder"/>\
-                <p>&lt;b&gt;&lt;/b&gt; is an HTML&nbsp;tag &amp; is empty</p>');
-        $("#wrap img").attr("title", "test translate image title");
-    }
-}, {
-    content: "save",
-    trigger: 'button[data-action=save]',
-    extra_trigger: '#wrap p:first b',
-}, {
-    content: "click language dropdown (3)",
-    trigger: '.js_language_selector .dropdown-toggle',
-    extra_trigger: 'body:not(.o_wait_reload):not(:has(.note-editor)) a[data-action="edit"]',
-}, {
-    content: "click on Parseltongue version",
-    trigger: '.js_language_selector a[data-url_code="pa_GB"]',
-    extra_trigger: 'html[lang*="en"]:not(:has(button[data-action=save]))',
-}, {
-    content: "translate",
-    trigger: 'html:not(:has(#wrap p span)) .o_menu_systray a[data-action="translate"]',
-}, {
-    content: "close modal",
-    trigger: '.modal-footer .btn-secondary',
-}, {
-    content: "check if translation is activate",
-    trigger: '[data-oe-translation-id]',
-}, {
-    content: "translate text",
-    extra_trigger: '.editor_started',
-    trigger: '#wrap p font:first',
-    run: function (actionHelper) {
-        actionHelper.text('translated Parseltongue text');
-        const Wysiwyg = odoo.__DEBUG__.services['web_editor.wysiwyg'];
-        Wysiwyg.setRange(this.$anchor.contents()[0], 22);
-        this.$anchor.trigger($.Event("keyup", {key: '_', keyCode: 95}));
-        this.$anchor.trigger('input');
+registerWebsitePreviewTour(
+    "multiple_websites_add_language",
+    {
+        edition: true,
     },
-}, {
-    content: "translate text with special char",
-    trigger: '#wrap input + p span:first',
-    run: function (actionHelper) {
-        actionHelper.click();
-        this.$anchor.prepend('&lt;{translated}&gt;');
-        const Wysiwyg = odoo.__DEBUG__.services['web_editor.wysiwyg'];
-        Wysiwyg.setRange(this.$anchor.contents()[0], 0);
-        this.$anchor.trigger($.Event("keyup", {key: '_', keyCode: 95}));
-        this.$anchor.trigger('input');
-    },
-}, {
-    content: "click on input",
-    trigger: '#wrap input:first',
-    extra_trigger: '#wrap .o_dirty font:first:contains(translated Parseltongue text)',
-    run: 'click',
-}, {
-    content: "translate placeholder",
-    trigger: 'input:first',
-    run: 'text test Parseltongue placeholder',
-}, {
-    content: "translate default value",
-    trigger: 'input:last',
-    run: 'text test Parseltongue default value',
-}, {
-    content: "close modal",
-    trigger: '.modal-footer .btn-primary',
-    extra_trigger: '.modal input:propValue(test Parseltongue placeholder)',
-}, {
-    content: "check: input marked as translated",
-    trigger: '#wrap input[placeholder="test Parseltongue placeholder"].oe_translated',
-    run: () => {},
-}, {
-    content: "save translation",
-    trigger: 'button[data-action=save]',
-}, {
-    content: "check: content is translated",
-    trigger: '#wrap p font:first:contains(translated Parseltongue text)',
-    extra_trigger: 'body:not(.o_wait_reload):not(:has(.note-editor)) a[data-action="edit_master"]',
-    run: function () {}, // it's a check
-}, {
-    content: "check: content with special char is translated",
-    trigger: "#wrap input + p:contains(<{translated}><b></b> is an HTML\xa0tag & )",
-    run: function () {}, // it's a check
-
-}, {
-    content: "check: placeholder translation",
-    trigger: 'input[placeholder="test Parseltongue placeholder"]',
-    run: function () {}, // it's a check
-}, {
-    content: "check: default value translation",
-    trigger: '#wrap input[value="test Parseltongue default value"]',
-    run: () => {},
-}, {
-    content: "open language selector",
-    trigger: '.js_language_selector button:first',
-    extra_trigger: 'html[lang*="pa-GB"]:not(:has(#wrap p span))',
-}, {
-    content: "return to english version",
-    trigger: '.js_language_selector a[data-url_code="en"]',
-}, {
-    content: "edit english version",
-    trigger: 'a[data-action=edit]',
-    extra_trigger: 'body:not(:has(#wrap p font:first:containsExact(paragraphs <b>describing</b>)))',
-}, {
-    content: "select text",
-    extra_trigger: '#oe_snippets.o_loaded',
-    trigger: '#wrap p',
-    run: function (actionHelper) {
-        actionHelper.click();
-        var el = this.$anchor[0];
-        var mousedown = document.createEvent('MouseEvents');
-        mousedown.initMouseEvent('mousedown', true, true, window, 0, 0, 0, 0, 0, false, false, false, false, 0, el);
-        el.dispatchEvent(mousedown);
-        var mouseup = document.createEvent('MouseEvents');
-        const Wysiwyg = odoo.__DEBUG__.services['web_editor.wysiwyg'];
-        Wysiwyg.setRange(el.childNodes[2], 6, el.childNodes[2], 13);
-        mouseup.initMouseEvent('mouseup', true, true, window, 0, 0, 0, 0, 0, false, false, false, false, 0, el);
-        el.dispatchEvent(mouseup);
-    },
-// This is disabled for now because it reveals a bug that is fixed in saas-15.1
-// and considered a tradeoff in 15.0. The bug concerns the invalidation of
-// translations when inserting tags with more than one character. Whereas <u>
-// didn't trigger an invalidation, <span style="text-decoration-line: underline;">
-// does.
-// }, {
-//     content: "underline",
-//     trigger: '.oe-toolbar #underline',
-}, {
-    content: "save new change",
-    trigger: 'button[data-action=save]',
-    // See comment above.
-    // extra_trigger: '#wrap.o_dirty p span[style*="text-decoration-line: underline;"]',
-}, {
-    content: "click language dropdown (4)",
-    trigger: '.js_language_selector .dropdown-toggle',
-    extra_trigger: 'body:not(.o_wait_reload):not(:has(.note-editor)) a[data-action="edit"]',
-}, {
-    content: "return in Parseltongue",
-    trigger: 'html[lang="en-US"] .js_language_selector .js_change_lang[data-url_code="pa_GB"]',
-}, {
-    content: "check bis: content is translated",
-    trigger: '#wrap p font:first:contains(translated Parseltongue text)',
-    extra_trigger: 'html[lang*="pa-GB"] body:not(:has(button[data-action=save]))',
-}, {
-    content: "check bis: placeholder translation",
-    trigger: 'input[placeholder="test Parseltongue placeholder"]',
-}, {
-    content: "Open customize menu",
-    trigger: "#customize-menu > .dropdown-toggle",
-}, {
-    content: "Open HTML editor",
-    trigger: "[data-action='ace']",
-}, {
-    content: "Check that the editor is not showing translated content (1)",
-    trigger: '.ace_text-layer .ace_line:contains("an HTML")',
-    run: function (actions) {
-        var lineEscapedText = $(this.$anchor.text()).text();
-        if (lineEscapedText !== "&lt;b&gt;&lt;/b&gt; is an HTML&nbsp;tag &amp; is empty") {
-            console.error('The HTML editor should display the correct untranslated content');
-            $('body').addClass('rte_translator_error');
-        }
-    },
-}, {
-    content: "Check that the editor is not showing translated content (2)",
-    trigger: 'body:not(.rte_translator_error)',
-    run: function () {},
-}]);
-});
+    () => [...installParseltongueAndOpenLangDropdown()]
+);

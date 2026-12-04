@@ -1,19 +1,11 @@
-/** @odoo-module **/
-
-const { Component, tags } = owl;
-
-export class NotUpdatable extends Component {
-    shouldUpdate() {
-        return false;
-    }
-}
-NotUpdatable.template = tags.xml`<t t-slot="default" />`;
+import { Component, onError, useProps, xml } from "@odoo/owl";
 
 export class ErrorHandler extends Component {
-    catchError(error) {
-        if (this.props.onError) {
+    static template = xml`<t t-call-slot="default" />`;
+    props = useProps(["onError", "slots"]);
+    setup() {
+        onError((error) => {
             this.props.onError(error);
-        }
+        });
     }
 }
-ErrorHandler.template = tags.xml`<t t-slot="default" />`;

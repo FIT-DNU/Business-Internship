@@ -1,34 +1,38 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-import requests
 import logging
+import time
 
-from odoo import api, fields, models, tools, _
+from odoo import api, fields, models, modules, tools, _
 from odoo.exceptions import UserError
+from odoo.http import request
 
 
 _logger = logging.getLogger(__name__)
 
 
-class GeoProvider(models.Model):
-    _name = "base.geo_provider"
+def get_google_map_api_key(env):
+    return env['ir.config_parameter'].sudo().get_str('base_geolocalize.google_map_api_key')
+
+
+class BaseGeo_Provider(models.Model):
+    _name = 'base.geo_provider'
     _description = "Geo Provider"
 
-    tech_name = fields.Char()
+    tech_name = fields.Char(string="Technical Name")
     name = fields.Char()
 
 
-class GeoCoder(models.AbstractModel):
+class BaseGeocoder(models.AbstractModel):
     """
     Abstract class used to call Geolocalization API and convert addresses
     into GPS coordinates.
     """
-    _name = "base.geocoder"
+    _name = 'base.geocoder'
     _description = "Geo Coder"
 
     @api.model
     def _get_provider(self):
-        prov_id = self.env['ir.config_parameter'].sudo().get_param('base_geolocalize.geo_provider')
+        prov_id = self.env['ir.config_parameter'].sudo().get_int('base_geolocalize.geo_provider')
         if prov_id:
             provider = self.env['base.geo_provider'].browse(int(prov_id))
         if not prov_id or not provider.exists():
@@ -67,8 +71,8 @@ class GeoCoder(models.AbstractModel):
             result = service(addr, **kw)
         except AttributeError:
             raise UserError(_(
-                'Provider %s is not implemented for geolocation service.'
-            ) % provider)
+                'Provider %s is not implemented for geolocation service.',
+                provider))
         except UserError:
             raise
         except Exception:
@@ -85,6 +89,8 @@ class GeoCoder(models.AbstractModel):
         if not addr:
             _logger.info('invalid address given')
             return None
+        time.sleep(15 if self.env.context.get('cron_id') else 1)
+        import requests  # noqa: PLC0415
         url = 'https://nominatim.openstreetmap.org/search'
         try:
             headers = {'User-Agent': 'Odoo (http://www.odoo.com/contactus)'}
@@ -99,11 +105,47 @@ class GeoCoder(models.AbstractModel):
         return float(geo['lat']), float(geo['lon'])
 
     @api.model
+    def _call_openstreetmap_reverse(self, lat, lon):
+        """
+        Use Openstreemap Nominatim service to retrieve location from latitude and longitude
+        :param lat: Latitude
+        :param lon: Longitude
+        :return: Address string or None if not found
+
+        """
+        if not (lat and lon):
+            _logger.info("invalid latitude or longitude given")
+            return None
+        if tools.config['test_enable'] or modules.module.current_test:
+            raise UserError(_("OpenStreetMap calls disabled in testing environment."))
+        time.sleep(15 if self.env.context.get('cron_id') else 1)
+        import requests  # noqa: PLC0415
+        try:
+            headers = {"User-Agent": "Odoo (http://www.odoo.com/contactus)"}
+            response = requests.get(
+                "https://nominatim.openstreetmap.org/reverse",
+                headers=headers,
+                params={"format": "json", "lat": lat, "lon": lon},
+                timeout=10,
+            )
+            _logger.info("openstreetmap nominatim service called")
+            if response.status_code != 200:
+                _logger.warning(
+                    "Request to openstreetmap failed.\nCode: %s\nContent: %s",
+                    response.status_code,
+                    response.content,
+                )
+            result = response.json()
+        except Exception as e:  # noqa: BLE001
+            self._raise_query_error(e)
+        return result
+
+    @api.model
     def _call_googlemap(self, addr, **kw):
         """ Use google maps API. It won't work without a valid API key.
         :return: (latitude, longitude) or None if not found
         """
-        apikey = self.env['ir.config_parameter'].sudo().get_param('base_geolocalize.google_map_api_key')
+        apikey = get_google_map_api_key(self.env)
         if not apikey:
             raise UserError(_(
                 "API key for GeoCoding (Places) required.\n"
@@ -113,6 +155,7 @@ class GeoCoder(models.AbstractModel):
         params = {'sensor': 'false', 'address': addr, 'key': apikey}
         if kw.get('force_country'):
             params['components'] = 'country:%s' % kw['force_country']
+        import requests  # noqa: PLC0415
         try:
             result = requests.get(url, params).json()
         except Exception as e:
@@ -128,12 +171,40 @@ class GeoCoder(models.AbstractModel):
                               '\n\nGoogle made this a paid feature.\n'
                               'You should first enable billing on your Google account.\n'
                               'Then, go to Developer Console, and enable the APIs:\n'
-                              'Geocoding, Maps Static, Maps Javascript.\n') % result.get('error_message')
+                              'Geocoding, Maps Static, Maps Javascript.\n', result.get('error_message'))
                 raise UserError(error_msg)
             geo = result['results'][0]['geometry']['location']
             return float(geo['lat']), float(geo['lng'])
         except (KeyError, ValueError):
             _logger.debug('Unexpected Gmaps API answer %s', result.get('error_message', ''))
+            return None
+
+    @api.model
+    def _call_googlemap_reverse(self, latitude, longitude):
+        """ Use Google Maps Reverse Geocoding API to get address components from coordinates.
+        :return: dict with address components or None
+        """
+        apikey = get_google_map_api_key(self.env)
+        if not apikey:
+            return None
+
+        params = {'latlng': f"{latitude},{longitude}", 'key': apikey}
+
+        import requests  # noqa: PLC0415
+        try:
+            result = requests.get("https://maps.googleapis.com/maps/api/geocode/json", params, timeout=10).json()
+        except Exception as e:  # noqa: BLE001
+            _logger.warning('Google Maps Reverse Geocoding query failed: %s', e)
+            return None
+
+        try:
+            if result['status'] != 'OK':
+                _logger.debug('Invalid Gmaps Reverse call: %s - %s',
+                              result['status'], result.get('error_message', ''))
+                return None
+            return result['results'][0]['address_components']
+        except (KeyError, ValueError, IndexError):
+            _logger.debug('Unexpected Gmaps Reverse API answer %s', result.get('error_message', ''))
             return None
 
     @api.model
@@ -144,8 +215,7 @@ class GeoCoder(models.AbstractModel):
             state,
             country
         ]
-        address_list = [item for item in address_list if item]
-        return tools.ustr(', '.join(address_list))
+        return ', '.join(filter(None, address_list))
 
     @api.model
     def _geo_query_address_googlemap(self, street=None, zip=None, city=None, state=None, country=None):
@@ -157,4 +227,40 @@ class GeoCoder(models.AbstractModel):
         return self._geo_query_address_default(street=street, zip=zip, city=city, state=state, country=country)
 
     def _raise_query_error(self, error):
-        raise UserError(_('Error with geolocation server:') + ' %s' % error)
+        raise UserError(_('Error with geolocation server: %s', error))
+
+    def _get_localisation(self, latitude, longitude):
+        city = request.geoip.city.name
+        country_code = request.geoip.country_code
+        postcode = False
+
+        # Try Google Maps if API key exists
+        if gmaps_address_components := self._call_googlemap_reverse(latitude, longitude):
+            for component in gmaps_address_components:
+                types = component.get('types', [])
+                if 'locality' in types or 'sublocality' in types:
+                    city = component.get('long_name')
+                elif 'country' in types:
+                    country_code = component.get('short_name')
+                elif 'postal_code' in types:
+                    postcode = component.get('long_name')
+
+        # Fallback to OpenStreetMap
+        if not (city and country_code):
+            # for now, we use openstreetmap, if needed, we will add a setting like "partner geolocation" that let the
+            # user decide wich provider to use to localise the partner.
+            result = self._call_openstreetmap_reverse(latitude, longitude)
+            if result and (address := result.get("address")):
+                country_code = address.get("country_code")
+                city = address.get("city_district") or address.get("town") or address.get("village") or address.get("city")
+                postcode = address.get("postcode")
+
+        country = self.env["res.country"].search([("code", "=", country_code.upper())], limit=1) if country_code else False
+
+        res = postcode or ""
+        if city:
+            res += f" {city}" if res else city
+        if country:
+            res += f", {country.name}" if res else country.name
+
+        return res or _("Unknown")

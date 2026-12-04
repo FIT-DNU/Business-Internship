@@ -1,60 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <data noupdate="1">
-        <function model="ir.model.data" name="_update_xmlids">
-            <value model="base" eval="[{
-                'xml_id': 'stock.chi_picking_type_in',
-                'record': obj().env.ref('stock.stock_warehouse_shop0').in_type_id,
-                'noupdate': True,
-            }, {
-                'xml_id': 'stock.chi_picking_type_out',
-                'record': obj().env.ref('stock.stock_warehouse_shop0').out_type_id,
-                'noupdate': True,
-            }, {
-                'xml_id': 'stock.stock_location_shop0',
-                'record': obj().env.ref('stock.stock_warehouse_shop0').lot_stock_id,
-                'noupdate': True,
-            }]"/>
-        </function>
-
         <record id="location_refrigerator_small" model="stock.location">
             <field name="name">Small Refrigerator</field>
             <field name="usage">internal</field>
             <field name="location_id" ref="stock.stock_location_14"/>
-            <field name="barcode">WH-SHELF-REF</field>
+            <field name="barcode">REFRIG</field>
         </record>
 
         <record id="product_cable_management_box" model="product.product">
             <field name="default_code">FURN_5555</field>
             <field name="name">Cable Management Box</field>
-            <field name="detailed_type">product</field>
-            <field name="weight">0.01</field>
-            <field name="categ_id" ref="product.product_category_5"/>
+            <field name="is_storable" eval="True"/>
+            <field name="categ_id" ref="product.product_category_office"/>
             <field name="lst_price">100.0</field>
             <field name="standard_price">70.0</field>
             <field name="weight">1.0</field>
             <field name="tracking">lot</field>
             <field name="uom_id" ref="uom.product_uom_unit"/>
-            <field name="uom_po_id" ref="uom.product_uom_unit"/>
-            <field name="image_1920" type="base64" file="stock/static/img/cable_management.png"/>
+            <field name="image_1920" type="bytes" file="stock/static/img/cable_management.jpg"/>
         </record>
 
-        <record id="lot_product_cable_management" model="stock.production.lot">
+        <record id="lot_product_cable_management" model="stock.lot">
             <field name="name">LOT-000001</field>
             <field name="product_id" ref="stock.product_cable_management_box"/>
-            <field name="company_id" ref="base.main_company"/>
         </record>
 
-        <record id="lot_product_product_cable_management_box_0" model="stock.production.lot">
+        <record id="lot_product_product_cable_management_box_0" model="stock.lot">
             <field name="name">CM-BOX-00001</field>
             <field name="product_id" ref="stock.product_cable_management_box"/>
-            <field name="company_id" ref="base.main_company"/>
         </record>
 
-        <record id="lot_product_product_cable_management_box_1" model="stock.production.lot">
+        <record id="lot_product_product_cable_management_box_1" model="stock.lot">
             <field name="name">CM-BOX-00002</field>
             <field name="product_id" ref="stock.product_cable_management_box"/>
-            <field name="company_id" ref="base.main_company"/>
         </record>
 
         <record id="stock_inventory_icecream_lot_0" model="stock.quant">
@@ -86,10 +65,10 @@
             <field name="scheduled_date" eval="DateTime.today()"/>
             <field name="location_id" ref="stock.stock_location_stock"/>
             <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_27').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_27'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 15.0,
                 'picking_type_id': ref('stock.picking_type_out'),
                 'location_id': ref('stock.stock_location_stock'),
@@ -105,10 +84,10 @@
             <field name="scheduled_date" eval="DateTime.today() - timedelta(days=15)"/>
             <field name="location_id" ref="stock.stock_location_stock"/>
             <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_6').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_6'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 180.0,
                 'picking_type_id': ref('stock.picking_type_out'),
                 'location_id': ref('stock.stock_location_stock'),
@@ -124,10 +103,10 @@
             <field name="scheduled_date" eval="DateTime.today() - timedelta(days=5)"/>
             <field name="location_id" ref="stock.stock_location_stock"/>
             <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_delivery_02').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_delivery_02'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 45.0,
                 'picking_type_id': ref('stock.picking_type_out'),
                 'location_id': ref('stock.stock_location_stock'),
@@ -143,10 +122,10 @@
             <field name="scheduled_date" eval="DateTime.today()"/>
             <field name="location_id" ref="stock.stock_location_stock"/>
             <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_5').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_5'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 75.0,
                 'picking_type_id': ref('stock.picking_type_out'),
                 'location_id': ref('stock.stock_location_stock'),
@@ -162,10 +141,10 @@
             <field name="scheduled_date" eval="DateTime.today() - timedelta(days=7)"/>
             <field name="location_id" ref="stock.stock_location_stock"/>
             <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_3').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_3'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 16.0,
                 'picking_type_id': ref('stock.picking_type_out'),
                 'location_id': ref('stock.stock_location_stock'),
@@ -181,10 +160,10 @@
             <field name="scheduled_date" eval="DateTime.today() - timedelta(days=12)"/>
             <field name="location_id" ref="stock.stock_location_stock"/>
             <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_3').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_3'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 40.0,
                 'picking_type_id': ref('stock.picking_type_out'),
                 'location_id': ref('stock.stock_location_stock'),
@@ -200,10 +179,10 @@
             <field name="scheduled_date" eval="DateTime.today() - timedelta(days=20)"/>
             <field name="location_id" ref="stock.stock_location_stock"/>
             <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_6').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_6'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 50.0,
                 'picking_type_id': ref('stock.picking_type_out'),
                 'location_id': ref('stock.stock_location_stock'),
@@ -211,16 +190,206 @@
             })]"/>
         </record>
 
+        <record id="outgoing_shipment_main_warehouse7" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=20)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_product_acoustic_bloc_screens_black'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 60.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse8" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=60)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_product_acoustic_bloc_screens_black'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 400.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse9" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=20)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.desk_organizer'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 300.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse10" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=60)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.desk_organizer'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 350.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse11" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=20)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_delivery_01'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 30.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse12" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=60)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_delivery_01'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 62.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse13" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=20)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_product_20'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 60.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse14" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=60)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_product_20'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 80.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse15" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=20)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_delivery_02'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 30.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
+        <record id="outgoing_shipment_main_warehouse16" model="stock.picking">
+            <field name="picking_type_id" ref="stock.picking_type_out"/>
+            <field name="origin">outgoing shipment</field>
+            <field name="user_id"></field>
+            <field name="partner_id" ref="base.res_partner_1"/>
+            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=60)"/>
+            <field name="location_id" ref="stock.stock_location_stock"/>
+            <field name="location_dest_id" ref="stock.stock_location_customers"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_delivery_02'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 160.0,
+                'picking_type_id': ref('stock.picking_type_out'),
+                'location_id': ref('stock.stock_location_stock'),
+                'location_dest_id': ref('stock.stock_location_customers'),
+            })]"/>
+        </record>
+
         <!-- Create STOCK_PICKING for IN -->
-        <record id="incomming_shipment" model="stock.picking">
+        <record id="incoming_shipment" model="stock.picking">
             <field name="user_id"></field>
             <field name="picking_type_id" ref="stock.picking_type_in"/>
             <field name="location_id" ref="stock.stock_location_suppliers"/>
             <field name="location_dest_id" ref="stock.stock_location_stock"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('stock.product_cable_management_box').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('stock.product_cable_management_box'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 50.0,
                 'picking_type_id': ref('stock.picking_type_in'),
                 'location_id': ref('stock.stock_location_suppliers'),
@@ -228,17 +397,17 @@
             })]"/>
         </record>
 
-        <record id="incomming_shipment1" model="stock.picking">
+        <record id="incoming_shipment1" model="stock.picking">
             <field name="user_id"></field>
             <field name="picking_type_id" ref="stock.picking_type_in"/>
             <field name="partner_id" ref="base.res_partner_1"/>
             <field name="scheduled_date" eval="DateTime.today() - timedelta(days=5)"/>
             <field name="location_id" ref="stock.stock_location_suppliers"/>
             <field name="location_dest_id" ref="stock.stock_location_stock"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_delivery_01').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_delivery_01'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 35.0,
                 'picking_type_id': ref('stock.picking_type_in'),
                 'location_id': ref('stock.stock_location_suppliers'),
@@ -246,16 +415,16 @@
             })]"/>
         </record>
 
-        <record id="incomming_shipment2" model="stock.picking">
+        <record id="incoming_shipment2" model="stock.picking">
             <field name="user_id"></field>
             <field name="picking_type_id" ref="stock.picking_type_in"/>
             <field name="partner_id" ref="base.res_partner_1"/>
             <field name="location_id" ref="stock.stock_location_suppliers"/>
             <field name="location_dest_id" ref="stock.stock_location_stock"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_22').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_22'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 125.0,
                 'picking_type_id': ref('stock.picking_type_in'),
                 'location_id': ref('stock.stock_location_suppliers'),
@@ -263,16 +432,16 @@
             })]"/>
         </record>
 
-        <record id="incomming_shipment3" model="stock.picking">
+        <record id="incoming_shipment3" model="stock.picking">
             <field name="user_id"></field>
             <field name="picking_type_id" ref="stock.picking_type_in"/>
             <field name="partner_id" ref="base.res_partner_1"/>
             <field name="location_id" ref="stock.stock_location_suppliers"/>
             <field name="location_dest_id" ref="stock.stock_location_stock"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_10').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_product_10'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 120.0,
                 'picking_type_id': ref('stock.picking_type_in'),
                 'location_id': ref('stock.stock_location_suppliers'),
@@ -280,16 +449,16 @@
             })]"/>
         </record>
 
-        <record id="incomming_shipment4" model="stock.picking">
+        <record id="incoming_shipment4" model="stock.picking">
             <field name="user_id"></field>
             <field name="picking_type_id" ref="stock.picking_type_in"/>
             <field name="partner_id" ref="base.res_partner_1"/>
             <field name="location_id" ref="stock.stock_location_suppliers"/>
             <field name="location_dest_id" ref="stock.stock_location_stock"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_delivery_02').name,
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
                 'product_id': ref('product.product_delivery_02'),
-                'product_uom': ref('uom.product_uom_unit'),
+                'uom_id': ref('uom.product_uom_unit'),
                 'product_uom_qty': 50.0,
                 'picking_type_id': ref('stock.picking_type_in'),
                 'location_id': ref('stock.stock_location_suppliers'),
@@ -297,162 +466,37 @@
             })]"/>
         </record>
 
-        <!-- Create STOCK_PICKING_IN for Chicago Warehouse-->
-        <record id="incomming_chicago_warehouse" model="stock.picking">
-            <field name="picking_type_id" ref="stock.chi_picking_type_in"/>
-            <field name="origin">incoming_chicago_warehouse</field>
+        <record id="incoming_shipment5" model="stock.picking">
             <field name="user_id"></field>
-            <field name="scheduled_date" eval="DateTime.today()"/>
+            <field name="picking_type_id" ref="stock.picking_type_in"/>
+            <field name="partner_id" ref="base.res_partner_1"/>
             <field name="location_id" ref="stock.stock_location_suppliers"/>
-            <field name="location_dest_id" ref="stock.stock_location_shop0"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_9').name,
-                'product_id': ref('product.product_product_9'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 25.0,
-                'picking_type_id': ref('stock.chi_picking_type_in'),
+            <field name="location_dest_id" ref="stock.stock_location_stock"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.product_product_acoustic_bloc_screens_black'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 460.0,
+                'picking_type_id': ref('stock.picking_type_in'),
                 'location_id': ref('stock.stock_location_suppliers'),
-                'location_dest_id': ref('stock.stock_location_shop0'),
-                'company_id': ref('stock.res_company_1'),
+                'location_dest_id': ref('stock.stock_location_stock'),
             })]"/>
         </record>
 
-        <record id="incomming_chicago_warehouse1" model="stock.picking">
+        <record id="incoming_shipment6" model="stock.picking">
             <field name="user_id"></field>
-            <field name="picking_type_id" ref="stock.chi_picking_type_in"/>
-            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=5)"/>
+            <field name="picking_type_id" ref="stock.picking_type_in"/>
+            <field name="partner_id" ref="base.res_partner_1"/>
             <field name="location_id" ref="stock.stock_location_suppliers"/>
-            <field name="location_dest_id" ref="stock.stock_location_shop0"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_delivery_01').name,
-                'product_id': ref('product.product_delivery_01'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 180.0,
-                'picking_type_id': ref('stock.chi_picking_type_in'),
+            <field name="location_dest_id" ref="stock.stock_location_stock"/>
+            <field name="state">draft</field>
+            <field name="move_ids" model="stock.move" eval="[(0, 0, {
+                'product_id': ref('product.desk_organizer'),
+                'uom_id': ref('uom.product_uom_unit'),
+                'product_uom_qty': 650.0,
+                'picking_type_id': ref('stock.picking_type_in'),
                 'location_id': ref('stock.stock_location_suppliers'),
-                'location_dest_id': ref('stock.stock_location_shop0'),
-                'company_id': ref('stock.res_company_1'),
-            })]"/>
-        </record>
-
-        <record id="incomming_chicago_warehouse2" model="stock.picking">
-            <field name="user_id"></field>
-            <field name="picking_type_id" ref="stock.chi_picking_type_in"/>
-            <field name="location_id" ref="stock.stock_location_suppliers"/>
-            <field name="location_dest_id" ref="stock.stock_location_shop0"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_delivery_01').name,
-                'product_id': ref('product.product_delivery_01'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 45.0,
-                'picking_type_id': ref('stock.chi_picking_type_in'),
-                'location_id': ref('stock.stock_location_suppliers'),
-                'location_dest_id': ref('stock.stock_location_shop0'),
-                'company_id': ref('stock.res_company_1'),
-            })]"/>
-        </record>
-
-        <record id="incomming_chicago_warehouse3" model="stock.picking">
-            <field name="user_id"></field>
-            <field name="picking_type_id" ref="stock.chi_picking_type_in"/>
-            <field name="origin">chicago_warehouse</field>
-            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=2)"/>
-            <field name="location_id" ref="stock.stock_location_suppliers"/>
-            <field name="location_dest_id" ref="stock.stock_location_shop0"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_22').name,
-                'product_id': ref('product.product_product_22'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 75.0,
-                'picking_type_id': ref('stock.chi_picking_type_in'),
-                'location_id': ref('stock.stock_location_suppliers'),
-                'location_dest_id': ref('stock.stock_location_shop0'),
-                'company_id': ref('stock.res_company_1'),
-            })]"/>
-        </record>
-
-        <!-- Create STOCK_PICKING_OUT for Chicago Warehouse -->
-        <record id="outgoing_chicago_warehouse" model="stock.picking">
-            <field name="picking_type_id" ref="stock.chi_picking_type_out"/>
-            <field name="user_id"></field>
-            <field name="origin">outgoing_chicago_warehouse</field>
-            <field name="scheduled_date" eval="DateTime.today()"/>
-            <field name="location_id" ref="stock.stock_location_shop0"/>
-            <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_27').name,
-                'product_id': ref('product.product_product_27'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 15.0,
-                'picking_type_id': ref('stock.chi_picking_type_out'),
-                'location_id': ref('stock.stock_location_shop0'),
-                'location_dest_id': ref('stock.stock_location_customers'),
-                'company_id': ref('stock.res_company_1'),
-            })]"/>
-        </record>
-
-        <record id="outgoing_chicago_warehouse1" model="stock.picking">
-            <field name="user_id"></field>
-            <field name="picking_type_id" ref="stock.chi_picking_type_out"/>
-            <field name="origin">outgoing_shipment_chicago_warehouse</field>
-            <field name="scheduled_date" eval="DateTime.today() - timedelta(days=10)"/>
-            <field name="location_id" ref="stock.stock_location_shop0"/>
-            <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_6').name,
-                'product_id': ref('product.product_product_6'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 180.0,
-                'picking_type_id': ref('stock.chi_picking_type_out'),
-                'location_id': ref('stock.stock_location_shop0'),
-                'location_dest_id': ref('stock.stock_location_customers'),
-                'company_id': ref('stock.res_company_1'),
-            })]"/>
-        </record>
-
-        <record id="outgoing_chicago_warehouse2" model="stock.picking">
-            <field name="user_id"></field>
-            <field name="picking_type_id" ref="stock.chi_picking_type_out"/>
-            <field name="origin">chicago_warehouse</field>
-            <field name="scheduled_date" eval="DateTime.today()"/>
-            <field name="location_id" ref="stock.stock_location_shop0"/>
-            <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_delivery_02').name,
-                'product_id': ref('product.product_delivery_02'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 45.0,
-                'picking_type_id': ref('stock.chi_picking_type_out'),
-                'location_id': ref('stock.stock_location_shop0'),
-                'location_dest_id': ref('stock.stock_location_customers'),
-                'company_id': ref('stock.res_company_1'),
-            })]"/>
-        </record>
-
-        <record id="outgoing_chicago_warehouse3" model="stock.picking">
-            <field name="user_id"></field>
-            <field name="picking_type_id" ref="stock.chi_picking_type_out"/>
-            <field name="origin">outgoing chicago warehouse</field>
-            <field name="scheduled_date" eval="DateTime.today()"/>
-            <field name="location_id" ref="stock.stock_location_shop0"/>
-            <field name="location_dest_id" ref="stock.stock_location_customers"/>
-            <field name="company_id" ref="stock.res_company_1"/>
-            <field name="move_lines" model="stock.move" eval="[(0, 0, {
-                'name': obj().env.ref('product.product_product_5').name,
-                'product_id': ref('product.product_product_5'),
-                'product_uom': ref('uom.product_uom_unit'),
-                'product_uom_qty': 75.0,
-                'picking_type_id': ref('stock.chi_picking_type_out'),
-                'location_id': ref('stock.stock_location_shop0'),
-                'location_dest_id': ref('stock.stock_location_customers'),
-                'company_id': ref('stock.res_company_1'),
+                'location_dest_id': ref('stock.stock_location_stock'),
             })]"/>
         </record>
 
@@ -463,51 +507,94 @@
                 obj().env.ref('stock.outgoing_shipment_main_warehouse4').id,
                 obj().env.ref('stock.outgoing_shipment_main_warehouse5').id,
                 obj().env.ref('stock.outgoing_shipment_main_warehouse6').id,
-                obj().env.ref('stock.incomming_shipment1').id,
-                obj().env.ref('stock.incomming_shipment2').id,
-                obj().env.ref('stock.incomming_shipment3').id,
-                obj().env.ref('stock.outgoing_chicago_warehouse1').id,
-                obj().env.ref('stock.outgoing_chicago_warehouse2').id,
-                obj().env.ref('stock.outgoing_chicago_warehouse3').id,
-                obj().env.ref('stock.incomming_chicago_warehouse1').id,
-                obj().env.ref('stock.incomming_chicago_warehouse2').id,
-                obj().env.ref('stock.incomming_chicago_warehouse3').id]"/>
+                obj().env.ref('stock.outgoing_shipment_main_warehouse7').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse8').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse9').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse10').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse11').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse12').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse13').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse14').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse15').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse16').id,
+                obj().env.ref('stock.incoming_shipment1').id,
+                obj().env.ref('stock.incoming_shipment2').id,
+                obj().env.ref('stock.incoming_shipment3').id,
+                obj().env.ref('stock.incoming_shipment5').id,
+                obj().env.ref('stock.incoming_shipment6').id,
+            ]"/>
         </function>
 
         <function model="stock.picking" name="action_assign">
             <value model="stock.picking" eval="[
                 obj().env.ref('stock.outgoing_shipment_main_warehouse1').id,
-                obj().env.ref('stock.outgoing_shipment_main_warehouse4').id,
                 obj().env.ref('stock.outgoing_shipment_main_warehouse5').id,
                 obj().env.ref('stock.outgoing_shipment_main_warehouse6').id,
-                obj().env.ref('stock.outgoing_chicago_warehouse1').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse7').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse8').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse9').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse10').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse11').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse12').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse13').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse14').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse15').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse16').id,
             ]"/>
         </function>
 
         <!-- Adds move lines qty. done -->
         <function model="stock.move.line" name="write">
             <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse1'))]"/>
-            <value eval="{'qty_done': 100}"/>
-        </function>
-        <function model="stock.move.line" name="write">
-            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse4'))]"/>
-            <value eval="{'qty_done': 16}"/>
+            <value eval="{'quantity': 100}"/>
         </function>
         <function model="stock.move.line" name="write">
             <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse5'))]"/>
-            <value eval="{'qty_done': 32}"/>
+            <value eval="{'quantity': 32}"/>
         </function>
         <function model="stock.move.line" name="write">
             <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse6'))]"/>
-            <value eval="{'qty_done': 50}"/>
+            <value eval="{'quantity': 50}"/>
         </function>
         <function model="stock.move.line" name="write">
-            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.incomming_chicago_warehouse1'))]"/>
-            <value eval="{'qty_done': 100}"/>
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse7'))]"/>
+            <value eval="{'quantity': 60}"/>
         </function>
         <function model="stock.move.line" name="write">
-            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_chicago_warehouse1'))]"/>
-            <value eval="{'qty_done': 100}"/>
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse8'))]"/>
+            <value eval="{'quantity': 400}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse9'))]"/>
+            <value eval="{'quantity': 300}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse10'))]"/>
+            <value eval="{'quantity': 350}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse11'))]"/>
+            <value eval="{'quantity': 30}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse12'))]"/>
+            <value eval="{'quantity': 62}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse13'))]"/>
+            <value eval="{'quantity': 60}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse14'))]"/>
+            <value eval="{'quantity': 80}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse15'))]"/>
+            <value eval="{'quantity': 30}"/>
+        </function>
+        <function model="stock.move.line" name="write">
+            <value model="stock.move.line" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse16'))]"/>
+            <value eval="{'quantity': 160}"/>
         </function>
 
         <function model="stock.picking" name="_action_done">
@@ -515,14 +602,18 @@
                 obj().env.ref('stock.outgoing_shipment_main_warehouse1').id,
                 obj().env.ref('stock.outgoing_shipment_main_warehouse5').id,
                 obj().env.ref('stock.outgoing_shipment_main_warehouse6').id,
-                obj().env.ref('stock.incomming_chicago_warehouse1').id,
-                obj().env.ref('stock.outgoing_chicago_warehouse1').id,
-                obj().env.ref('stock.outgoing_chicago_warehouse2').id]"/>
+                obj().env.ref('stock.outgoing_shipment_main_warehouse7').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse8').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse9').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse10').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse11').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse12').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse13').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse14').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse15').id,
+                obj().env.ref('stock.outgoing_shipment_main_warehouse16').id,
+            ]"/>
         </function>
-
-        <record id="stock.outgoing_chicago_warehouse1" model="stock.picking">
-            <field name="date_done" eval="DateTime.today() - timedelta(days=5)"/>
-        </record>
 
         <record id="stock.outgoing_shipment_main_warehouse5" model="stock.picking">
             <field name="date_done" eval="DateTime.today() - timedelta(days=17)"/>
@@ -530,6 +621,46 @@
 
         <record id="stock.outgoing_shipment_main_warehouse6" model="stock.picking">
             <field name="date_done" eval="DateTime.today() - timedelta(days=7)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse7" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=20)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse8" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=60)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse9" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=20)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse10" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=60)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse11" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=20)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse12" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=60)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse13" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=20)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse14" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=60)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse15" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=20)"/>
+        </record>
+
+        <record id="stock.outgoing_shipment_main_warehouse16" model="stock.picking">
+            <field name="date_done" eval="DateTime.today() - timedelta(days=60)"/>
         </record>
 
         <function model="stock.move" name="write">
@@ -545,6 +676,56 @@
         <function model="stock.move" name="write">
             <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse6'))]"/>
             <value eval="{'date': DateTime.today() - timedelta(days=7)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse7'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=20)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse8'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=60)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse9'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=20)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse10'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=60)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse11'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=20)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse12'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=60)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse13'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=20)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse14'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=60)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse15'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=20)}"/>
+        </function>
+
+        <function model="stock.move" name="write">
+            <value model="stock.move" search="[('picking_id', '=', ref('stock.outgoing_shipment_main_warehouse16'))]"/>
+            <value eval="{'date': DateTime.today() - timedelta(days=60)}"/>
         </function>
 
     </data>

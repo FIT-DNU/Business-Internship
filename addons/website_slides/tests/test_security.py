@@ -1,19 +1,17 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-import base64
 
-from odoo import http
+from odoo.addons.base.tests.files import PNG_RAW
 from odoo.addons.mail.tests.common import mail_new_test_user
 from odoo.addons.website_slides.tests import common
 from odoo.exceptions import AccessError
 from odoo.tests import tagged, HttpCase
-from odoo.tools import mute_logger
+from odoo.tools import BinaryBytes, mute_logger
 
 
 @tagged('security')
 class TestAccess(common.SlidesCase):
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_access_channel_invite(self):
         """ Invite channels don't give enroll if not member """
         self.channel.write({'enroll': 'invite'})
@@ -43,12 +41,23 @@ class TestAccess(common.SlidesCase):
         self.slide.with_user(self.user_emp).read(['name'])
 
         # not member anymore -> cannot read
+        membership.action_archive()
+        self.channel.with_user(self.user_emp).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_emp).read(['name'])
+
+        # re-activate member -> can read again
+        membership.action_unarchive()
+        self.channel.with_user(self.user_emp).read(['name'])
+        self.slide.with_user(self.user_emp).read(['name'])
+
+        # unlink membership -> cannot read
         membership.unlink()
         self.channel.with_user(self.user_emp).read(['name'])
         with self.assertRaises(AccessError):
             self.slide.with_user(self.user_emp).read(['name'])
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_access_channel_public(self):
         """ Public channels don't give enroll if not member """
         self.channel.write({'enroll': 'public'})
@@ -69,40 +78,40 @@ class TestAccess(common.SlidesCase):
         with self.assertRaises(AccessError):
             self.slide.with_user(self.user_public).read(['name'])
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_access_channel_publish(self):
         """ Unpublished channels and their content are visible only to eLearning people """
         self.channel.write({'is_published': False, 'enroll': 'public'})
-        self.channel.flush(['is_published', 'website_published', 'enroll'])
+        self.channel.flush_model()
 
         # channel available only to eLearning
-        self.channel.invalidate_cache(['name'])
+        self.channel.invalidate_model(['name'])
         self.channel.with_user(self.user_officer).read(['name'])
-        self.channel.invalidate_cache(['name'])
+        self.channel.invalidate_model(['name'])
         self.channel.with_user(self.user_manager).read(['name'])
         with self.assertRaises(AccessError):
-            self.channel.invalidate_cache(['name'])
+            self.channel.invalidate_model(['name'])
             self.channel.with_user(self.user_emp).read(['name'])
         with self.assertRaises(AccessError):
-            self.channel.invalidate_cache(['name'])
+            self.channel.invalidate_model(['name'])
             self.channel.with_user(self.user_portal).read(['name'])
         with self.assertRaises(AccessError):
-            self.channel.invalidate_cache(['name'])
+            self.channel.invalidate_model(['name'])
             self.channel.with_user(self.user_public).read(['name'])
 
         # slide available only to eLearning
-        self.channel.invalidate_cache(['name'])
+        self.channel.invalidate_model(['name'])
         self.slide.with_user(self.user_officer).read(['name'])
-        self.channel.invalidate_cache(['name'])
+        self.channel.invalidate_model(['name'])
         self.slide.with_user(self.user_manager).read(['name'])
         with self.assertRaises(AccessError):
-            self.slide.invalidate_cache(['name'])
+            self.slide.invalidate_model(['name'])
             self.slide.with_user(self.user_emp).read(['name'])
         with self.assertRaises(AccessError):
-            self.slide.invalidate_cache(['name'])
+            self.slide.invalidate_model(['name'])
             self.slide.with_user(self.user_portal).read(['name'])
         with self.assertRaises(AccessError):
-            self.slide.invalidate_cache(['name'])
+            self.slide.invalidate_model(['name'])
             self.slide.with_user(self.user_public).read(['name'])
 
         # even members cannot see unpublished content
@@ -111,10 +120,10 @@ class TestAccess(common.SlidesCase):
             'partner_id': self.user_emp.partner_id.id,
         })
         with self.assertRaises(AccessError):
-            self.channel.invalidate_cache(['name'])
+            self.channel.invalidate_model(['name'])
             self.channel.with_user(self.user_emp).read(['name'])
         with self.assertRaises(AccessError):
-            self.slide.invalidate_cache(['name'])
+            self.slide.invalidate_model(['name'])
             self.slide.with_user(self.user_emp).read(['name'])
 
         # publish channel but content unpublished (even if can be previewed) still unavailable
@@ -123,29 +132,29 @@ class TestAccess(common.SlidesCase):
             'is_preview': True,
             'is_published': False,
         })
-        self.channel.flush(['website_published'])
-        self.slide.flush(['is_preview', 'website_published'])
+        self.channel.flush_model()
+        self.slide.flush_model()
 
-        self.slide.invalidate_cache(['name'])
+        self.slide.invalidate_model(['name'])
         self.slide.with_user(self.user_officer).read(['name'])
-        self.slide.invalidate_cache(['name'])
+        self.slide.invalidate_model(['name'])
         self.slide.with_user(self.user_manager).read(['name'])
         with self.assertRaises(AccessError):
-            self.slide.invalidate_cache(['name'])
+            self.slide.invalidate_model(['name'])
             self.slide.with_user(self.user_emp).read(['name'])
         with self.assertRaises(AccessError):
-            self.slide.invalidate_cache(['name'])
+            self.slide.invalidate_model(['name'])
             self.slide.with_user(self.user_portal).read(['name'])
         with self.assertRaises(AccessError):
-            self.slide.invalidate_cache(['name'])
+            self.slide.invalidate_model(['name'])
             self.slide.with_user(self.user_public).read(['name'])
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_access_slide_preview(self):
         """ Slides with preview flag are always visible even to non members if published """
         self.channel.write({'enroll': 'invite'})
         self.slide.write({'is_preview': True})
-        self.slide.flush(['is_preview'])
+        self.slide.flush_model()
 
         self.slide.with_user(self.user_officer).read(['name'])
         self.slide.with_user(self.user_manager).read(['name'])
@@ -153,12 +162,271 @@ class TestAccess(common.SlidesCase):
         self.slide.with_user(self.user_portal).read(['name'])
         self.slide.with_user(self.user_public).read(['name'])
 
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_channel_visibility_public(self):
+        self.channel.write({'visibility': 'public'})
+        self.slide.write({'is_preview': True})
+        self.slide.flush_model()
+
+        self.channel.with_user(self.user_officer).read(['name'])
+        self.channel.with_user(self.user_manager).read(['name'])
+        self.channel.with_user(self.user_emp).read(['name'])
+        self.channel.with_user(self.user_portal).read(['name'])
+        self.channel.with_user(self.user_public).read(['name'])
+
+        self.slide.with_user(self.user_officer).read(['name'])
+        self.slide.with_user(self.user_manager).read(['name'])
+        self.slide.with_user(self.user_emp).read(['name'])
+        self.slide.with_user(self.user_portal).read(['name'])
+        self.slide.with_user(self.user_public).read(['name'])
+
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_channel_public_with_website_published(self):
+        self.channel.write({'visibility': 'public', 'website_published': False})
+
+        self.channel.with_user(self.user_officer).read(['name'])
+        self.channel.with_user(self.user_manager).read(['name'])
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_emp).read(['name'])
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_portal).read(['name'])
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_public).read(['name'])
+
+        self.slide.with_user(self.user_officer).read(['name'])
+        self.slide.with_user(self.user_manager).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_emp).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_portal).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_public).read(['name'])
+
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_channel_visibility_members(self):
+        self.channel.write({'visibility': 'members'})
+        self.channel.flush_model()
+        user_emp_membership = self.env['slide.channel.partner'].create({
+            'channel_id': self.channel.id,
+            'partner_id': self.user_emp.partner_id.id,
+        })
+
+        self.channel.with_user(self.user_emp).read(['name'])
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_portal).read(['name'])
+
+        user_emp_membership.action_archive()
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_emp).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_emp).read(['name'])
+
+        user_emp_membership.unlink()
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_emp).read(['name'])
+
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_channel_visiblilty_members_as_invited(self):
+        self.channel.visibility = 'members'
+        self.channel.flush_recordset()
+
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_portal).read(['name'])
+
+        user_portal_membership = self.env['slide.channel.partner'].create({
+            'channel_id': self.channel.id,
+            'partner_id': self.user_portal.partner_id.id,
+            'member_status': 'invited'
+        })
+        self.channel.with_user(self.user_portal).read(['name'])
+
+        user_portal_membership.action_archive()
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_portal).read(['name'])
+
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_channel_members_with_website_published(self):
+        self.channel.write({'visibility': 'members', 'website_published': False})
+        self.channel.flush_model()
+
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_emp).read(['name'])
+
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_portal).read(['name'])
+
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_channel_visibility_connected(self):
+        self.channel.write({'visibility': 'connected'})
+
+        self.channel.with_user(self.user_officer).read(['name'])
+        self.channel.with_user(self.user_manager).read(['name'])
+        self.channel.with_user(self.user_emp).read(['name'])
+        self.channel.with_user(self.user_portal).read(['name'])
+        with self.assertRaises(AccessError):
+            self.channel.with_user(self.user_public).read(['name'])
+
+        self.slide.with_user(self.user_officer).read(['name'])
+        self.slide.with_user(self.user_manager).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_emp).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_portal).read(['name'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_public).read(['name'])
+
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_channel_visiblilty_connected_as_invited(self):
+        self.channel.visibility = 'connected'
+        self.channel.flush_recordset()
+
+        self.env['slide.channel.partner'].create({
+            'channel_id': self.channel.id,
+            'partner_id': self.user_emp.partner_id.id,
+            'member_status': 'invited'
+        })
+        self.channel.with_user(self.user_emp).read(['name'])
+
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
+    def test_access_slide_slide_as_invited(self):
+        """ Check that preview slides are visible to logged invited attendees, but not others, nor non published ones."""
+        self.env['slide.channel.partner'].create({
+            'channel_id': self.channel.id,
+            'partner_id': self.user_portal.partner_id.id,
+            'member_status': 'invited'
+        })
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_portal).read(['name'])
+
+        self.slide.is_preview = True
+        self.slide.with_user(self.user_portal).read(['name'])
+
+        self.channel.visibility = 'connected'
+        self.channel.flush_recordset()
+        self.slide.with_user(self.user_portal).read(['name'])
+
+        self.channel.visibility = 'members'
+        self.channel.flush_recordset()
+        self.slide.with_user(self.user_portal).read(['name'])
+
+        self.slide.is_published = False
+        self.slide.flush_recordset(['is_published'])
+        with self.assertRaises(AccessError):
+            self.slide.with_user(self.user_portal).read(['name'])
+
+
+@tagged('at_install', '-post_install')  # LEGACY at_install, fails post install
+class TestAccessHttp(common.SlidesCase, HttpCase):
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access', 'odoo.http')
+    def test_access_slide_attachment(self):
+        """Check the document of slides, pdf or images, stored in a binary field, so as `ir.attachment`,
+        are accessible to a user according to his access to the slide itself"""
+        image_placeholder = self.env['ir.binary']._placeholder()
+
+        slides = self.env['slide.slide'].create([
+            {
+                'name': 'Foo',
+                'channel_id': self.channel.id,
+                'slide_category': 'infographic',
+                'is_published': True,
+                'binary_content': BinaryBytes(PNG_RAW),
+                'is_preview': True,
+            },
+            {
+                'name': 'Bar',
+                'channel_id': self.channel.id,
+                'slide_category': 'document',
+                'is_published': True,
+                'binary_content': BinaryBytes(b'bar'),
+                'is_preview': True,
+            },
+        ])
+        slide_image, slide_pdf = slides
+
+        def can_read_slides_content(user, can_read):
+            self.authenticate(user.login, user.login)
+
+            # Image slide
+            for url in [
+                f'/slides/slide/{slide_image.id}/get_image?field=image_1024',
+                f'/web/image/slide.slide/{slide_image.id}/image_1024',
+                f'/web/content/slide.slide/{slide_image.id}/binary_content',
+                f'/web/content/slide.slide/{slide_image.id}/image_binary_content',
+            ]:
+                response = self.url_open(url)
+                if can_read:
+                    self.assertEqual(
+                        response.content,
+                        PNG_RAW,
+                        f'{user.login} must be able to see the slide image',
+                    )
+                else:
+                    self.assertTrue(
+                        response.status_code == 404 or response.content in (image_placeholder, b''),
+                        f'{user.login} must not be able to see the slide image',
+                    )
+
+            # PDF Slide
+            for url in [
+                f'/slides/slide/{slide_pdf.id}/pdf_content',
+                f'/web/content/slide.slide/{slide_pdf.id}/binary_content',
+                f'/web/content/slide.slide/{slide_pdf.id}/document_binary_content',
+            ]:
+                response = self.url_open(url)
+                if can_read:
+                    self.assertEqual(
+                        response.content,
+                        b'bar',
+                        f'{user.login} must be able to see the slide pdf',
+                    )
+                else:
+                    self.assertTrue(
+                        response.status_code == 404 or response.url.endswith('/slides?invite_error=no_rights'),
+                        f'{user.login} must not be able to see the slide pdf',
+                    )
+
+        for user, expected in [
+            (self.user_public, True),
+            (self.user_portal, True),
+            (self.user_emp, True),
+            (self.user_manager, True),
+            (self.user_officer, True),
+        ]:
+            can_read_slides_content(user, expected)
+
+        slides.is_preview = False
+
+        for user, expected in [
+            (self.user_public, False),
+            (self.user_portal, False),
+            (self.user_emp, False),
+            (self.user_manager, True),
+            (self.user_officer, True),
+        ]:
+            can_read_slides_content(user, expected)
+
+        membership = self.env['slide.channel.partner'].create({
+            'channel_id': self.channel.id,
+            'partner_id': self.user_emp.partner_id.id,
+        })
+        can_read_slides_content(self.user_emp, True)
+        membership.unlink()
+        can_read_slides_content(self.user_emp, False)
+
+        membership = self.env['slide.channel.partner'].create({
+            'channel_id': self.channel.id,
+            'partner_id': self.user_portal.partner_id.id,
+        })
+        can_read_slides_content(self.user_portal, True)
+        membership.unlink()
+        can_read_slides_content(self.user_portal, False)
+
 
 @tagged('functional', 'security')
 class TestRemoveMembership(common.SlidesCase):
 
     def setUp(self):
-        super(TestRemoveMembership, self).setUp()
+        super().setUp()
         self.channel_partner = self.env['slide.channel.partner'].create({
             'channel_id': self.channel.id,
             'partner_id': self.customer.id,
@@ -191,9 +459,9 @@ class TestRemoveMembership(common.SlidesCase):
 @tagged('functional')
 class TestAccessFeatures(common.SlidesCase):
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_channel_auto_subscription(self):
-        user_employees = self.env['res.users'].search([('groups_id', 'in', self.ref('base.group_user'))])
+        user_employees = self.env['res.users'].search([('all_group_ids', 'in', self.ref('base.group_user'))])
 
         channel = self.env['slide.channel'].with_user(self.user_officer).create({
             'name': 'Test',
@@ -201,40 +469,40 @@ class TestAccessFeatures(common.SlidesCase):
             'is_published': True,
             'enroll_group_ids': [(4, self.ref('base.group_user'))]
         })
-        channel.invalidate_cache(['partner_ids'])
+        channel.invalidate_model(['partner_ids'])
         self.assertEqual(channel.partner_ids, user_employees.mapped('partner_id'))
 
         new_user = self.env['res.users'].create({
             'name': 'NewUser',
             'login': 'NewUser',
-            'groups_id': [(6, 0, [self.ref('base.group_user')])]
+            'group_ids': [(6, 0, [self.ref('base.group_user')])]
         })
-        channel.invalidate_cache()
+        channel.invalidate_model()
         self.assertEqual(channel.partner_ids, user_employees.mapped('partner_id') | new_user.partner_id)
 
         new_user_2 = self.env['res.users'].create({
             'name': 'NewUser2',
             'login': 'NewUser2',
-            'groups_id': [(5, 0)]
+            'group_ids': [(5, 0)]
         })
-        channel.invalidate_cache()
+        channel.invalidate_model()
         self.assertEqual(channel.partner_ids, user_employees.mapped('partner_id') | new_user.partner_id)
-        new_user_2.write({'groups_id': [(4, self.ref('base.group_user'))]})
-        channel.invalidate_cache()
+        new_user_2.write({'group_ids': [(4, self.ref('base.group_user'))]})
+        channel.invalidate_model()
         self.assertEqual(channel.partner_ids, user_employees.mapped('partner_id') | new_user.partner_id | new_user_2.partner_id)
 
         new_user_3 = self.env['res.users'].create({
             'name': 'NewUser3',
             'login': 'NewUser3',
-            'groups_id': [(5, 0)]
+            'group_ids': [(5, 0)]
         })
-        channel.invalidate_cache()
+        channel.invalidate_model()
         self.assertEqual(channel.partner_ids, user_employees.mapped('partner_id') | new_user.partner_id | new_user_2.partner_id)
-        self.env.ref('base.group_user').write({'users': [(4, new_user_3.id)]})
-        channel.invalidate_cache()
+        self.env.ref('base.group_user').write({'user_ids': [(4, new_user_3.id)]})
+        channel.invalidate_model()
         self.assertEqual(channel.partner_ids, user_employees.mapped('partner_id') | new_user.partner_id | new_user_2.partner_id | new_user_3.partner_id)
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_channel_access_fields_employee(self):
         channel_manager = self.channel.with_user(self.user_manager)
         channel_emp = self.channel.with_user(self.user_emp)
@@ -245,13 +513,13 @@ class TestAccessFeatures(common.SlidesCase):
         self.assertFalse(channel_portal.can_publish)
 
         # allow employees to upload
-        channel_manager.write({'upload_group_ids': [(4, self.ref('base.group_user'))]})
+        channel_manager.sudo().write({'upload_group_ids': [(4, self.ref('base.group_user'))]})
         self.assertTrue(channel_emp.can_upload)
         self.assertFalse(channel_emp.can_publish)
         self.assertFalse(channel_portal.can_upload)
         self.assertFalse(channel_portal.can_publish)
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_channel_access_fields_officer(self):
         self.assertEqual(self.channel.user_id, self.user_officer)
 
@@ -259,12 +527,12 @@ class TestAccessFeatures(common.SlidesCase):
         self.assertTrue(channel_officer.can_upload)
         self.assertTrue(channel_officer.can_publish)
 
-        channel_officer.write({'upload_group_ids': [(4, self.ref('base.group_system'))]})
+        channel_officer.sudo().write({'upload_group_ids': [(4, self.ref('base.group_system'))]})
         self.assertTrue(channel_officer.can_upload)
         self.assertTrue(channel_officer.can_publish)
 
         channel_manager = self.channel.with_user(self.user_manager)
-        channel_manager.write({
+        channel_manager.sudo().write({
             'upload_group_ids': [(5, 0)],
             'user_id': self.user_manager.id
         })
@@ -273,14 +541,14 @@ class TestAccessFeatures(common.SlidesCase):
         self.assertTrue(channel_manager.can_upload)
         self.assertTrue(channel_manager.can_publish)
 
-    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_rule')
+    @mute_logger('odoo.models', 'odoo.addons.base.models.ir_access')
     def test_channel_access_fields_manager(self):
         channel_manager = self.channel.with_user(self.user_manager)
         self.assertTrue(channel_manager.can_upload)
         self.assertTrue(channel_manager.can_publish)
 
         # test upload group limitation: member of group_system OR responsible OR manager
-        channel_manager.write({'upload_group_ids': [(4, self.ref('base.group_system'))]})
+        channel_manager.sudo().write({'upload_group_ids': [(4, self.ref('base.group_system'))]})
         self.assertFalse(channel_manager.can_upload)
         self.assertFalse(channel_manager.can_publish)
         channel_manager.write({'user_id': self.user_manager.id})
@@ -288,34 +556,46 @@ class TestAccessFeatures(common.SlidesCase):
         self.assertTrue(channel_manager.can_publish)
 
         # Needs the manager to write on channel as user_officer is not the responsible anymore
-        channel_manager.write({'upload_group_ids': [(5, 0)]})
+        channel_manager.sudo().write({'upload_group_ids': [(5, 0)]})
         self.assertTrue(channel_manager.can_upload)
         self.assertTrue(channel_manager.can_publish)
         channel_manager.write({'user_id': self.user_officer.id})
         self.assertTrue(channel_manager.can_upload)
         self.assertTrue(channel_manager.can_publish)
 
-        # superuser should always be able to publish even if he's not the responsible
+        # superuser should always be able to publish even if they are not the responsible
         channel_superuser = self.channel.sudo()
-        channel_superuser.invalidate_cache(['can_upload', 'can_publish'])
+        channel_superuser.invalidate_recordset(['can_upload', 'can_publish'])
         self.assertTrue(channel_superuser.can_upload)
         self.assertTrue(channel_superuser.can_publish)
 
-    @mute_logger('odoo.models.unlink', 'odoo.addons.base.models.ir_rule', 'odoo.addons.base.models.ir_model')
+    @mute_logger('odoo.models.unlink', 'odoo.addons.base.models.ir_access')
     def test_resource_access(self):
         resource_values = {
             'name': 'Image',
             'slide_id': self.slide_3.id,
-            'data': base64.b64encode(b'Some content')
+            'resource_type': 'file',
+            'data': BinaryBytes(b'Some content')
         }
         resource1, resource2 = self.env['slide.slide.resource'].with_user(self.user_officer).create(
             [resource_values for _ in range(2)])
-
-        # No public access
+        resource3 = self.env['slide.slide.resource'].with_user(self.user_officer).create([
+            {'name': 'Link',
+             'slide_id': self.slide_3.id,
+             'resource_type': 'url',
+             'link': 'https://www.odoo.com'}
+        ])
+        # No public access to resources
         with self.assertRaises(AccessError):
             resource1.with_user(self.user_public).read(['name'])
+            resource3.with_user(self.user_public).read(['name'])
+
         with self.assertRaises(AccessError):
             resource1.with_user(self.user_public).write({'name': 'other name'})
+            resource3.with_user(self.user_public).write({'name': 'other name'})
+
+        # public access to knowing if there are resources
+        self.assertTrue(self.slide_3.with_user(self.user_public).sudo().slide_resource_ids)
 
         # No random portal access
         with self.assertRaises(AccessError):
@@ -354,38 +634,41 @@ class TestAccessFeatures(common.SlidesCase):
         self.env['slide.slide.resource'].with_user(self.user_manager).create(resource_values)
 
 
-@tagged('functional')
+@tagged("functional")
 class TestReview(common.SlidesCase, HttpCase):
-    @mute_logger('odoo.addons.http_routing.models.ir_http', 'odoo.http')
+    @mute_logger("odoo.addons.http_routing.models.ir_http", "odoo.http")
     def test_channel_multiple_reviews(self):
         self.authenticate("admin", "admin")
 
-        res1 = self.opener.post(
-            url='%s/mail/chatter_post' % self.base_url(),
+        res1 = self.url_open(
+            url="%s/mail/message/post" % self.base_url(),
             json={
-                'params': {
-                    'res_id': self.channel.id,
-                    'res_model': 'slide.channel',
-                    'message': 'My first review :)',
-                    'rating_value': '2',
-                    'pid': self.env.user.partner_id.id,
-                    'csrf_token': http.WebRequest.csrf_token(self),
+                "params": {
+                    "thread_model": "slide.channel",
+                    "thread_id": self.channel.id,
+                    "post_data": {
+                        "body": "My first review :)",
+                        "subtype_xmlid": "mail.mt_comment",
+                        "rating_value": "2",
+                    },
+                    "pid": self.env.user.partner_id.id,
                 },
             },
         )
         self.assertIn("My first review :)", res1.text)
 
-
-        res2 = self.opener.post(
-            url='%s/mail/chatter_post' % self.base_url(),
+        res2 = self.url_open(
+            url="%s/mail/message/post" % self.base_url(),
             json={
-                'params': {
-                    'res_id': self.channel.id,
-                    'res_model': 'slide.channel',
-                    'message': 'My second review :)',
-                    'rating_value': '2',
-                    'pid': self.env.user.partner_id.id,
-                    'csrf_token': http.WebRequest.csrf_token(self),
+                "params": {
+                    "thread_model": "slide.channel",
+                    "thread_id": self.channel.id,
+                    "post_data": {
+                        "body": "My second review :)",
+                        "subtype_xmlid": "mail.mt_comment",
+                        "rating_value": "2",
+                    },
+                    "pid": self.env.user.partner_id.id,
                 },
             },
         )

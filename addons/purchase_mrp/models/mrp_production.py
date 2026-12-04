@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import api, fields, models, _
+from odoo import api, Command, fields, models, _
 
 
 class MrpProduction(models.Model):
@@ -12,15 +12,14 @@ class MrpProduction(models.Model):
         compute='_compute_purchase_order_count',
         groups='purchase.group_purchase_user')
 
-    @api.depends('procurement_group_id.stock_move_ids.created_purchase_line_id.order_id', 'procurement_group_id.stock_move_ids.move_orig_ids.purchase_line_id.order_id')
+    @api.depends('reference_ids', 'reference_ids.purchase_ids')
     def _compute_purchase_order_count(self):
         for production in self:
-            production.purchase_order_count = len(production.procurement_group_id.stock_move_ids.created_purchase_line_id.order_id |
-                                                  production.procurement_group_id.stock_move_ids.move_orig_ids.purchase_line_id.order_id)
+            production.purchase_order_count = len(production._get_purchase_orders())
 
     def action_view_purchase_orders(self):
         self.ensure_one()
-        purchase_order_ids = (self.procurement_group_id.stock_move_ids.created_purchase_line_id.order_id | self.procurement_group_id.stock_move_ids.move_orig_ids.purchase_line_id.order_id).ids
+        purchase_order_ids = self._get_purchase_orders().ids
         action = {
             'res_model': 'purchase.order',
             'type': 'ir.actions.act_window',
@@ -34,12 +33,37 @@ class MrpProduction(models.Model):
             action.update({
                 'name': _("Purchase Order generated from %s", self.name),
                 'domain': [('id', 'in', purchase_order_ids)],
-                'view_mode': 'tree,form',
+                'view_mode': 'list,form',
             })
         return action
 
     def _get_document_iterate_key(self, move_raw_id):
         iterate_key = super(MrpProduction, self)._get_document_iterate_key(move_raw_id)
-        if not iterate_key and move_raw_id.created_purchase_line_id:
-            iterate_key = 'created_purchase_line_id'
+        if not iterate_key and move_raw_id.created_purchase_line_ids:
+            iterate_key = 'created_purchase_line_ids'
         return iterate_key
+
+    def _get_purchase_orders(self):
+        self.ensure_one()
+        moves = self.move_raw_ids.browse(self.move_raw_ids._rollup_move_origs())
+        purchase_lines = moves.created_purchase_line_ids | moves.purchase_line_id
+        # MTSO: the PO line only shares the references, no move chain reaches it
+        purchase_lines |= self.reference_ids.purchase_ids.order_line.filtered(
+            lambda line: line.state != 'cancel'
+            and line.product_id in self.move_raw_ids.product_id
+            and not (line.move_dest_ids | line.move_ids.move_dest_ids).raw_material_production_id
+        )
+        return purchase_lines.mapped('order_id')
+
+    def _prepare_merge_orig_links(self):
+        origs = super()._prepare_merge_orig_links()
+        for move in self.move_raw_ids:
+            if not move.move_orig_ids or not move.created_purchase_line_ids:
+                continue
+            origs[move.bom_line_id.id].setdefault('created_purchase_line_ids', set()).update(move.created_purchase_line_ids.ids)
+        for vals in origs.values():
+            if vals.get('created_purchase_line_ids'):
+                vals['created_purchase_line_ids'] = [Command.set(vals['created_purchase_line_ids'])]
+            else:
+                vals['created_purchase_line_ids'] = []
+        return origs

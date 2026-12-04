@@ -1,10 +1,10 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 from datetime import date, datetime, timedelta
 from dateutil.relativedelta import relativedelta
 
+from odoo import Command
 from odoo.exceptions import ValidationError
-from odoo.tests.common import Form, TransactionCase
+from odoo.tests import tagged, Form, TransactionCase
 
 
 class TestInventory(TransactionCase):
@@ -18,14 +18,12 @@ class TestInventory(TransactionCase):
         cls.uom_unit = cls.env.ref('uom.product_uom_unit')
         cls.product1 = cls.env['product.product'].create({
             'name': 'Product A',
-            'type': 'product',
-            'categ_id': cls.env.ref('product.product_category_all').id,
+            'is_storable': True,
         })
         cls.product2 = cls.env['product.product'].create({
             'name': 'Product A',
-            'type': 'product',
+            'is_storable': True,
             'tracking': 'serial',
-            'categ_id': cls.env.ref('product.product_category_all').id,
         })
 
     def test_inventory_1(self):
@@ -63,10 +61,9 @@ class TestInventory(TransactionCase):
 
         self.assertEqual(len(inventory_quant), 0)
 
-        lot1 = self.env['stock.production.lot'].create({
+        lot1 = self.env['stock.lot'].create({
             'name': 'sn2',
             'product_id': self.product2.id,
-            'company_id': self.env.company.id,
         })
         inventory_quant = self.env['stock.quant'].create({
             'location_id': self.stock_location.id,
@@ -95,10 +92,9 @@ class TestInventory(TransactionCase):
         ])
         self.assertEqual(len(inventory_quant), 0)
 
-        lot1 = self.env['stock.production.lot'].create({
+        lot1 = self.env['stock.lot'].create({
             'name': 'sn2',
             'product_id': self.product2.id,
-            'company_id': self.env.company.id,
         })
         inventory_quant = self.env['stock.quant'].create({
             'location_id': self.stock_location.id,
@@ -123,10 +119,9 @@ class TestInventory(TransactionCase):
         ]
         inventory_quants = self.env['stock.quant'].search(quant_domain)
         self.assertEqual(len(inventory_quants), 0)
-        lot1 = self.env['stock.production.lot'].create({
+        lot1 = self.env['stock.lot'].create({
             'name': 'sn2',
             'product_id': self.product2.id,
-            'company_id': self.env.company.id,
         })
         self.env['stock.quant'].create({
             'location_id': self.stock_location.id,
@@ -146,14 +141,7 @@ class TestInventory(TransactionCase):
         })
         inventory_quants = self.env['stock.quant'].search(quant_domain)
         self.assertEqual(len(inventory_quants), 2)
-        stock_confirmation_action = inventory_quants.action_apply_inventory()
-        stock_confirmation_wizard_form = Form(
-            self.env['stock.track.confirmation'].with_context(
-                **stock_confirmation_action['context'])
-        )
-
-        stock_confirmation_wizard = stock_confirmation_wizard_form.save()
-        stock_confirmation_wizard.action_confirm()
+        inventory_quants.action_apply_inventory()
 
         # check
         self.assertEqual(self.env['stock.quant']._get_available_quantity(self.product2, self.stock_location, lot_id=lot1, strict=False), 11.0)
@@ -200,19 +188,17 @@ class TestInventory(TransactionCase):
         # Make a chain of two moves, validate the first and check that 10 products are reserved
         # in the second one.
         move_stock_pack = self.env['stock.move'].create({
-            'name': 'test_link_2_1',
             'location_id': self.stock_location.id,
             'location_dest_id': self.pack_location.id,
             'product_id': self.product1.id,
-            'product_uom': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'product_uom_qty': 10.0,
         })
         move_pack_cust = self.env['stock.move'].create({
-            'name': 'test_link_2_2',
             'location_id': self.pack_location.id,
             'location_dest_id': self.customer_location.id,
             'product_id': self.product1.id,
-            'product_uom': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'product_uom_qty': 10.0,
         })
         move_stock_pack.write({'move_dest_ids': [(4, move_pack_cust.id, 0)]})
@@ -220,7 +206,8 @@ class TestInventory(TransactionCase):
         (move_stock_pack + move_pack_cust)._action_confirm()
         move_stock_pack._action_assign()
         self.assertEqual(move_stock_pack.state, 'assigned')
-        move_stock_pack.move_line_ids.qty_done = 10
+        move_stock_pack.move_line_ids.quantity = 10
+        move_stock_pack.picked = True
         move_stock_pack._action_done()
         self.assertEqual(move_stock_pack.state, 'done')
         self.assertEqual(move_pack_cust.state, 'assigned')
@@ -238,13 +225,13 @@ class TestInventory(TransactionCase):
         self.assertEqual(self.env['stock.quant']._gather(self.product1, self.pack_location).quantity, 8.0)
         self.assertEqual(self.env['stock.quant']._get_available_quantity(self.product1, self.pack_location), 0)
         self.assertEqual(move_pack_cust.state, 'partially_available')
-        self.assertEqual(move_pack_cust.reserved_availability, 8)
+        self.assertEqual(move_pack_cust.quantity, 8)
 
         # If the user tries to assign again, only 8 products are available and thus the reservation
         # state should not change.
         move_pack_cust._action_assign()
         self.assertEqual(move_pack_cust.state, 'partially_available')
-        self.assertEqual(move_pack_cust.reserved_availability, 8)
+        self.assertEqual(move_pack_cust.quantity, 8)
 
         # Make a new inventory adjustment and add two new products.
         inventory_quant = self.env['stock.quant'].search([
@@ -258,7 +245,7 @@ class TestInventory(TransactionCase):
 
         # Nothing should have changed for our pack move
         self.assertEqual(move_pack_cust.state, 'partially_available')
-        self.assertEqual(move_pack_cust.reserved_availability, 8)
+        self.assertEqual(move_pack_cust.quantity, 8)
 
         # Running _action_assign will now find the new available quantity. Since the products
         # are not differentiated (no lot/pack/owner), even if the new available quantity is not directly
@@ -267,7 +254,8 @@ class TestInventory(TransactionCase):
         self.assertEqual(move_pack_cust.state, 'assigned')
 
         # move all the things
-        move_pack_cust.move_line_ids.qty_done = 10
+        move_pack_cust.move_line_ids.quantity = 10
+        move_pack_cust.picked = True
         move_stock_pack._action_done()
 
         self.assertEqual(self.env['stock.quant']._get_available_quantity(self.product1, self.pack_location), 0)
@@ -278,7 +266,7 @@ class TestInventory(TransactionCase):
         owner1 = self.env['res.partner'].create({'name': 'test_inventory_7'})
         vals = {
             'product_id': self.product1.id,
-            'product_uom_id': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'owner_id': owner1.id,
             'location_id': self.stock_location.id,
             'quantity': 1,
@@ -301,7 +289,7 @@ class TestInventory(TransactionCase):
         after an adjustment.
         """
         # Set product quantity to 42.
-        inventory_quant = self.env['stock.quant'].create(vals={
+        inventory_quant = self.env['stock.quant'].create({
             'product_id': self.product1.id,
             'location_id': self.stock_location.id,
             'inventory_quantity': 42,
@@ -322,6 +310,69 @@ class TestInventory(TransactionCase):
             'inventory_quantity_set': False,
         })
         self.assertEqual(inventory_quant.inventory_quantity_set, False)
+
+    def test_inventory_request_count_quantity(self):
+        """ Ensures when a request to count a quant for tracked product is done, other quants for
+        the same product in the same location are also marked as to count."""
+        # Config: enable tracking and multilocations.
+        self.env.user.group_ids = [
+            Command.link(self.env.ref('stock.group_production_lot').id),
+            Command.link(self.env.ref('stock.group_stock_multi_locations').id)
+        ]
+        # Creates other locations.
+        stock_location_2 = self.env['stock.location'].create({
+            'name': 'stock 2',
+            'location_id': self.stock_location.location_id.id,
+        })
+        sub_location = self.env['stock.location'].create({
+            'name': 'stock 2',
+            'location_id': self.stock_location.id,
+        })
+        # Creates some quants for product2 (tracked by serail numbers.)
+        serial_numbers = self.env['stock.lot'].create([{
+            'product_id': self.product2.id,
+            'name': f'sn{i + 1}'
+        } for i in range(4)])
+        quants = self.env['stock.quant'].create([
+            {
+                'location_id': self.stock_location.id,
+                'product_id': self.product2.id,
+                'lot_id': serial_numbers[0].id,
+                'inventory_quantity': 1,
+            },
+            {
+                'location_id': self.stock_location.id,
+                'product_id': self.product2.id,
+                'lot_id': serial_numbers[1].id,
+                'inventory_quantity': 1,
+            },
+            {
+                'location_id': sub_location.id,
+                'product_id': self.product2.id,
+                'lot_id': serial_numbers[2].id,
+                'inventory_quantity': 1,
+            },
+            {
+                'location_id': stock_location_2.id,
+                'product_id': self.product2.id,
+                'lot_id': serial_numbers[3].id,
+                'inventory_quantity': 1,
+            }
+        ])
+        # Request count for 1 quant => The other quant in the same location
+        # should also be updated, other quants shouldn't
+        request_wizard = self.env['stock.request.count'].create({
+            'quant_ids': quants[1].ids,
+            'show_expected_quantity': False,
+            'user_id': self.env.user.id,
+        })
+        request_wizard.action_request_count()
+        self.assertRecordValues(quants, [
+            {'lot_id': serial_numbers[0].id, 'user_id': self.env.user.id, 'location_id': self.stock_location.id},
+            {'lot_id': serial_numbers[1].id, 'user_id': self.env.user.id, 'location_id': self.stock_location.id},
+            {'lot_id': serial_numbers[2].id, 'user_id': False, 'location_id': sub_location.id},
+            {'lot_id': serial_numbers[3].id, 'user_id': False, 'location_id': stock_location_2.id},
+        ])
 
     def test_inventory_outdate_1(self):
         """ Checks that applying an inventory adjustment that is outdated due to
@@ -344,16 +395,16 @@ class TestInventory(TransactionCase):
 
         # Deliver 3 units
         move_out = self.env['stock.move'].create({
-            'name': 'Outgoing move of 3 units',
             'location_id': self.stock_location.id,
             'location_dest_id': self.customer_location.id,
             'product_id': self.product1.id,
-            'product_uom': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'product_uom_qty': 3.0,
         })
         move_out._action_confirm()
         move_out._action_assign()
-        move_out.move_line_ids.qty_done = 3
+        move_out.move_line_ids.quantity = 3
+        move_out.picked = True
         move_out._action_done()
 
         # Ensure that diff didn't change.
@@ -377,7 +428,7 @@ class TestInventory(TransactionCase):
         # Set initial quantity to 7
         vals = {
             'product_id': self.product1.id,
-            'product_uom_id': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'location_id': self.stock_location.id,
             'quantity': 7,
             'inventory_quantity': 7
@@ -386,16 +437,17 @@ class TestInventory(TransactionCase):
 
         # Decrease quant to 3 and inventory line is now outdated
         move_out = self.env['stock.move'].create({
-            'name': 'Outgoing move of 3 units',
             'location_id': self.stock_location.id,
             'location_dest_id': self.customer_location.id,
             'product_id': self.product1.id,
-            'product_uom': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'product_uom_qty': 4.0,
         })
+        quant.invalidate_recordset()
         move_out._action_confirm()
         move_out._action_assign()
-        move_out.move_line_ids.qty_done = 4
+        move_out.move_line_ids.quantity = 4
+        move_out.picked = True
         move_out._action_done()
 
         self.assertEqual(quant.inventory_quantity, 7)
@@ -412,7 +464,7 @@ class TestInventory(TransactionCase):
         # Set initial quantity to 10
         vals = {
             'product_id': self.product1.id,
-            'product_uom_id': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'location_id': self.stock_location.id,
             'quantity': 10,
         }
@@ -430,7 +482,7 @@ class TestInventory(TransactionCase):
         # Set initial quantity to 7 and create inventory adjustment for product1
         inventory_quant = self.env['stock.quant'].create({
             'product_id': self.product1.id,
-            'product_uom_id': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'location_id': self.stock_location.id,
             'quantity': 7,
             'inventory_quantity': 5
@@ -439,12 +491,11 @@ class TestInventory(TransactionCase):
         # Create quant for product3
         product3 = self.env['product.product'].create({
             'name': 'Product C',
-            'type': 'product',
-            'categ_id': self.env.ref('product.product_category_all').id,
+            'is_storable': True,
         })
         self.env['stock.quant'].create({
             'product_id': product3.id,
-            'product_uom_id': self.uom_unit.id,
+            'uom_id': self.uom_unit.id,
             'location_id': self.stock_location.id,
             'inventory_quantity': 22,
             'reserved_quantity': 0,
@@ -458,7 +509,7 @@ class TestInventory(TransactionCase):
         dates auto-generate and apply relevant dates.
         """
         grp_multi_loc = self.env.ref('stock.group_stock_multi_locations')
-        self.env.user.write({'groups_id': [(4, grp_multi_loc.id)]})
+        self.env.user.write({'group_ids': [(4, grp_multi_loc.id)]})
         now = datetime.now()
         today = now.date()
 

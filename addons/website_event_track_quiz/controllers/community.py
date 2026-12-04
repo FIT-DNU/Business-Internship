@@ -4,7 +4,6 @@
 import math
 
 from odoo import http
-from odoo.addons.http_routing.models.ir_http import slug
 from odoo.addons.website_event.controllers.community import EventCommunityController
 from odoo.http import request
 
@@ -27,11 +26,10 @@ class WebsiteEventTrackQuizCommunityController(EventCommunityController):
         values = self._get_community_leaderboard_render_values(event, None, None)
         return request.render('website_event_track_quiz.event_leaderboard', values)
 
-    @http.route('/event/<model("event.event"):event>/community',
-                type='http', auth="public", website=True, sitemap=False)
+    @http.route()
     def community(self, event, **kwargs):
         values = self._get_community_leaderboard_render_values(event, None, None)
-        return request.render('website_event_track_quiz.event_leaderboard', values)
+        return request.render('website_event_track_quiz.event_leaderboard', values | {'seo_object': event.community_menu_ids})
 
     def _get_community_leaderboard_render_values(self, event, search_term, page):
         values = self._get_leaderboard(event, search_term)
@@ -40,13 +38,13 @@ class WebsiteEventTrackQuizCommunityController(EventCommunityController):
         user_count = len(values['visitors'])
         if user_count:
             page_count = math.ceil(user_count / self._visitors_per_page)
-            url = '/event/%s/community/leaderboard/results' % (slug(event))
+            url = '/event/%s/community/leaderboard/results' % (request.env['ir.http']._slug(event))
             if values.get('current_visitor_position') and not page:
                 values['scroll_to_position'] = True
                 page = math.ceil(values['current_visitor_position'] / self._visitors_per_page)
             elif not page:
                 page = 1
-            pager = request.website.pager(url=url, total=user_count, page=page, step=self._visitors_per_page,
+            pager = self.env.website.pager(url=url, total=user_count, page=page, step=self._visitors_per_page,
                                           scope=page_count if page_count < self._pager_max_pages else self._pager_max_pages,
                                           url_args={'search': search_term})
             values['visitors'] = values['visitors'][(page - 1) * self._visitors_per_page: (page) * self._visitors_per_page]
@@ -56,14 +54,14 @@ class WebsiteEventTrackQuizCommunityController(EventCommunityController):
         return values
 
     def _get_leaderboard(self, event, searched_name=None):
-        current_visitor = request.env['website.visitor']._get_visitor_from_request(force_create=False)
-        track_visitor_data = request.env['event.track.visitor'].sudo().read_group(
+        current_visitor = request.env['ir.http']._get_visitor_from_request()
+        track_visitor_data = request.env['event.track.visitor'].sudo()._read_group(
             [('track_id', 'in', event.track_ids.ids),
              ('visitor_id', '!=', False),
              ('quiz_points', '>', 0)],
-            ['id', 'visitor_id', 'points:sum(quiz_points)'],
-            ['visitor_id'], orderby="points DESC")
-        data_map = {datum['visitor_id'][0]: datum['points'] for datum in track_visitor_data if datum.get('visitor_id')}
+            ['visitor_id'],
+            ['quiz_points:sum'], order='quiz_points:sum DESC, visitor_id ASC')
+        data_map = {visitor.id: points for visitor, points in track_visitor_data}
         leaderboard = []
         position = 1
         current_visitor_position = False

@@ -4,99 +4,126 @@
     <record id="project_project_view_form" model="ir.ui.view">
         <field name="name">project.project.form.inherit</field>
         <field name="model">project.project</field>
-        <field name="inherit_id" ref="hr_timesheet.project_invoice_form"/>
+        <field name="inherit_id" ref="project.edit_project"/>
+        <field name="priority">24</field>
         <field name="arch" type="xml">
-            <xpath expr="//button[@name='action_view_so']" position="attributes">
-                <attribute name="attrs">{'invisible': ['|', ('allow_billable', '=', False), ('sale_order_id', '=', False)]}</attribute>
+            <xpath expr="//button[@name='action_view_sos'][1]" position="attributes">
+                <attribute name="context">{'create_for_project_id': id, 'default_project_id': id, 'default_partner_id': partner_id}</attribute>
             </xpath>
-            <xpath expr="//button[@name='%(project.action_project_task_burndown_chart_report)d']" position="after">
-                <button name="action_billable_time_button" type="object" class="oe_stat_button" icon="fa-clock-o" attrs="{'invisible': ['|', ('allow_timesheets', '=', False), ('analytic_account_id', '=', False)]}" groups="hr_timesheet.group_hr_timesheet_approver">
-                    <div class="o_field_widget o_stat_info">
-                        <div class="oe_inline">
-                            <span class="o_stat_value mr-1">
-                                <field name="billable_percentage" widget="statinfo" nolabel="1"/>%
-                            </span>
-                        </div>
-                        <span class="o_stat_text">
-                        Billable Time
-                        </span>
-                    </div>
-                </button>
+            <xpath expr="//button[@name='action_view_sos'][2]" position="attributes">
+                <attribute name="context">{'create_for_project_id': id, 'default_project_id': id, 'default_partner_id': partner_id}</attribute>
             </xpath>
-            <xpath expr="//header" position="inside">
-                <!-- To be removed in master -->
-                <button name="action_make_billable" string="Create Sales Order" type="object" groups="sales_team.group_sale_salesman" invisible="1"/>
+            <xpath expr="//setting[@id='allow_billable_container']" position="before">
+                <setting id="timesheet_settings" position="move"/>
             </xpath>
+            <xpath expr="//group[@name='group_sales_invoicing']" position="attributes">
+                <attribute name="string">Time Billing</attribute>
+            </xpath>
+            <xpath expr="//group[@name='group_time_managment']" position="replace"/>
             <xpath expr="//page[@name='settings']" position="after">
-                <page name="billing_employee_rate" string="Invoicing" attrs="{'invisible': ['|', ('allow_billable', '=', False), ('partner_id', '=', False)]}">
-                    <group>
-                        <group>
-                            <field name="display_create_order" invisible="1"/>
-                            <field name="pricing_type" invisible="1" widget="radio"/>
-                            <field name="timesheet_product_id" string="Default Service" invisible="1" context="{'default_detailed_type': 'service', 'default_service_policy': 'delivered_timesheet', 'default_service_type': 'timesheet'}"/>
-                            <field name="sale_order_id" invisible="1" options="{'no_create': True, 'no_edit': True, 'delete': False, 'no_open': True}"/>
-                            <field name="sale_line_id" string="Default Sales Order Item" options="{'no_create': True, 'no_edit': True, 'delete': False, 'no_open': True}"/>
-                        </group>
-                    </group>
-                    <field name="sale_line_employee_ids">
-                        <tree editable="bottom">
-                            <field name="company_id" invisible="1"/>
-                            <field name="partner_id" invisible="1"/>
-                            <field name="employee_id" options="{'no_create': True}"/>
-                            <field name="sale_line_id" attrs="{'required': True}" options="{'no_create': True}"/>
+                <page name="billing_employee_rate" string="Invoicing" invisible="not allow_billable or not partner_id or is_template">
+                    <field name="sale_line_employee_ids" mode="list,kanban" context="{'default_sale_line_id': sale_line_id}">
+                        <list editable="bottom">
+                            <field name="company_id" column_invisible="True"/>
+                            <field name="partner_id" column_invisible="True"/>
+                            <field name="sale_order_id" column_invisible="True"/>
+                            <field name="employee_id" widget="many2one_avatar_employee" context="{'create_project_employee_mapping': company_id}"/>
+                            <field name="existing_employee_ids" column_invisible="True"/>
+                            <field name="sale_line_id" column_invisible="parent.id" required="True" options="{'no_create': True}" context="{'search_default_order_id': sale_order_id}"/>
+                            <field name="sale_line_id" column_invisible="not parent.id" required="True" groups="!sales_team.group_sale_salesman" options="{'no_create': True}"
+                                context="{'search_default_order_id': sale_order_id}"/>
+                            <field name="sale_line_id" column_invisible="not parent.id" required="True" groups="sales_team.group_sale_salesman"
+                                options="{'no_create': True, 'no_open': True}"
+                                context="{
+                                    'search_default_order_id': sale_order_id,
+                                    'so_form_view_ref': 'sale_project.view_order_simple_form',
+                                    'create_for_employee_mapping': True,
+                                    'default_partner_id': partner_id,
+                                    'default_company_id': company_id,
+                                    'default_project_id': project_id,
+                                }"
+                                widget="so_line_create_button"
+                            />
                             <field name="price_unit" widget="monetary" force_save="1" options="{'currency_field': 'currency_id'}"/>
-                            <field name="cost"/>
-                            <field name="is_cost_changed" invisible="1"/>
-                            <field name="currency_id" invisible="1"/>
-                            <field name="cost_currency_id" invisible="1"/>
-                        </tree>
+                            <field name="display_cost" widget="monetary" options="{'currency_field': 'cost_currency_id'}"/>
+                            <field name="is_cost_changed" column_invisible="True"/>
+                            <field name="currency_id" column_invisible="True"/>
+                            <field name="cost_currency_id" column_invisible="True"/>
+                        </list>
+                        <kanban class="o_kanban_mobile">
+                            <field name="currency_id"/>
+                            <templates>
+                                <t t-name="card">
+                                    <div class="row">
+                                        <div class="col-8 d-flex">
+                                            <field name="employee_id" widget="many2one_avatar_employee"/>
+                                            <field name="employee_id" class="fw-bold ps-1"/>
+                                        </div>
+                                        <div class="col-4 float-end text-end">
+                                            <b>Unit Price: </b>
+                                            <field name="price_unit" widget="monetary" force_save="1" options="{'currency_field': 'currency_id'}"/>
+                                        </div>
+                                    </div>
+                                    <div class="row">
+                                        <field name="sale_line_id" class="col-8 text-muted"/>
+                                        <div class="col-4 float-end text-end">
+                                            <b>Daily Cost: </b>
+                                            <field name="display_cost" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                        </div>
+                                    </div>
+                                </t>
+                            </templates>
+                        </kanban>
+                        <form  string="Timesheet Activities">
+                            <sheet>
+                                <group>
+                                    <field name="existing_employee_ids" invisible="1"/>
+                                    <field name="partner_id" invisible="1"/>
+                                    <field name="sale_order_id" invisible="1"/>
+                                    <field name="currency_id" invisible="1"/>
+                                    <field name="employee_id" widget="many2one_avatar_employee" required="1"/>
+                                    <field name="sale_line_id" invisible="parent.id" options="{'no_create': True}" context="{'search_default_order_id': sale_order_id}"/>
+                                    <field name="sale_line_id" invisible="not parent.id" required="True" groups="!sales_team.group_sale_salesman" options="{'no_create': True}"
+                                        context="{'search_default_order_id': sale_order_id}"/>
+                                    <field name="sale_line_id" invisible="not parent.id" required="True" groups="sales_team.group_sale_salesman" options="{'no_create': True}"
+                                        widget="so_line_create_button"
+                                        context="{
+                                            'search_default_order_id': sale_order_id,
+                                            'so_form_view_ref': 'sale_project.view_order_simple_form',
+                                            'create_for_employee_mapping': True,
+                                            'default_partner_id': partner_id,
+                                            'default_company_id': company_id,
+                                            'default_project_id': project_id,
+                                         }"
+                                    />
+                                    <field name="price_unit" widget="monetary" readonly="True" force_save="1" options="{'currency_field': 'currency_id'}"/>
+                                    <field name="display_cost" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                </group>
+                            </sheet>
+                        </form>
                     </field>
+                    <p class="text-muted">
+                        <i class="oi" data-icon="lightbulb"/>
+                        <span>
+                            Define the rate at which an employee's time is billed based on their expertise, skills, or experience.
+                            To bill the same service at a different rate, create separate sales order items.
+                        </span>
+                    </p>
                 </page>
             </xpath>
-            <xpath expr="//div[@id='timesheet_settings']" position="after">
-                <div class="col-lg-6 o_setting_box" id="allow_billable_container">
-                    <div class="o_setting_left_pane">
-                        <field name="allow_billable"/>
-                    </div>
-                    <div class="o_setting_right_pane">
-                        <label for="allow_billable"/>
-                        <div class="text-muted" id="allow_billable_setting">
-                            Invoice your time and material to customers
-                        </div>
-                    </div>
+            <xpath expr="//page[@name='settings']//field[@name='allow_billable']" position="after">
+                <div invisible="not allow_billable or not allow_timesheets">
+                    <span class="text-muted">Timesheets without a sales order item are reported as </span>
+                    <field name="billing_type" nolabel="1" class="w-auto"/>
                 </div>
             </xpath>
         </field>
     </record>
 
-    <record id="project_project_view_form_salesman" model="ir.ui.view">
-        <field name="name">project.project.form.inherit.salesman</field>
+    <record id="project_project_view_card_inherit_sale_timesheet" model="ir.ui.view">
+        <field name="name">project.project.card.inherit.sale.timesheet</field>
         <field name="model">project.project</field>
-        <field name="inherit_id" ref="sale_timesheet.project_project_view_form"/>
-        <field name="groups_id" eval="[(4, ref('sales_team.group_sale_salesman'))]"/>
-        <field name="arch" type="xml">
-            <field name="sale_line_id" position="attributes">
-                <attribute name="options">{'no_create': True, 'no_edit': True, 'delete': False}</attribute>
-            </field>
-        </field>
-    </record>
-
-    <record id="project_project_view_form_simplified_inherit" model="ir.ui.view">
-        <field name="name">project.project.view.form.simplified.inherit</field>
-        <field name="model">project.project</field>
-        <field name="inherit_id" ref="hr_timesheet.project_project_view_form_simplified_inherit_timesheet"/>
-        <field name="arch" type="xml">
-            <field name="allow_timesheets" position="before">
-                <field name="company_id" invisible="1"/>
-                <field name="allow_billable"/>
-            </field>
-        </field>
-    </record>
-
-    <record id="project_project_view_kanban_inherit_sale_timesheet" model="ir.ui.view">
-        <field name="name">project.project.kanban.inherit.sale.timesheet</field>
-        <field name="model">project.project</field>
-        <field name="inherit_id" ref="hr_timesheet.view_project_kanban_inherited"/>
+        <field name="inherit_id" ref="hr_timesheet.view_project_card_inherited"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='allow_timesheets']" position="after">
                 <field name="allow_billable"/>
@@ -104,31 +131,36 @@
                 <field name="sale_order_id" invisible="1"/>
                 <field name="pricing_type" invisible="1"/>
             </xpath>
-            <xpath expr="//div[hasclass('o_kanban_manage_reporting')]" position="inside">
-                <div role="menuitem" t-if="record.rating_active.raw_value" groups="project.group_project_manager">
-                   <a name="action_view_all_rating" type="object">
-                    Customer Ratings
-                    </a>
-                </div> 
-            </xpath>
-            <xpath expr="//div[hasclass('o_kanban_manage_view')]" position="inside">
+        </field>
+    </record>
+
+    <!-- We do a separate inheritance from the base view for the SO button to give the buttons a deterministic order using priorities -->
+    <record id="project_project_view_card_inherit_sale_timesheet_so_button" model="ir.ui.view">
+        <field name="name">project.project.card.inherit.sale.timesheet.so.button</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project.view_project_card"/>
+        <field name="priority">32</field>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='card_menu_view']" position="inside">
                 <div t-if="record.allow_billable.raw_value and record.sale_order_id.raw_value and record.pricing_type.raw_value != 'task_rate'"
                     role="menuitem"
                     groups="sales_team.group_sale_salesman_all_leads">
-                    <a name="action_view_so" type="object">Sales Order</a>
+                    <a name="action_view_sos" type="object">Sales Orders</a>
                 </div>
             </xpath>
         </field>
     </record>
 
-        <record id="view_sale_service_inherit_form2" model="ir.ui.view">
-            <field name="name">sale.service.form.view.inherit</field>
+        <record id="view_task_tree2_inherited" model="ir.ui.view">
+            <field name="name">project.task.list.inherited</field>
             <field name="model">project.task</field>
-            <field name="groups_id" eval="[(4, ref('base.group_user'))]"/>
-            <field name="inherit_id" ref="project.view_task_form2"/>
+            <field name="inherit_id" ref="hr_timesheet.view_task_tree2_inherited" />
             <field name="arch" type="xml">
-                <xpath expr="//header" position='inside'>
-                    <field name="allow_billable" invisible="1"/>
+                <xpath expr="//field[@name='remaining_hours']" position="after">
+                    <field name="sale_line_id" column_invisible="True"/>
+                    <field name="remaining_hours_available" column_invisible="True"/>
+                    <field name="remaining_hours_so" invisible="not sale_line_id or not remaining_hours_available" widget="timesheet_uom" optional="hide"
+                        groups="hr_timesheet.group_hr_timesheet_user" column_invisible="not (context.get('allow_billable', True) and context.get('allow_timesheets', True)) or context.get('template_project')"/>
                 </xpath>
             </field>
         </record>
@@ -137,75 +169,98 @@
             <field name="name">project.task.form.inherit.timesheet</field>
             <field name="model">project.task</field>
             <field name="inherit_id" ref="project.view_task_form2"/>
-            <field name="groups_id" eval="[(6,0, (ref('hr_timesheet.group_hr_timesheet_user'),))]"/>
             <field name="arch" type="xml">
-                <xpath expr="//field[@name='timesheet_ids']/tree" position="attributes">
-                    <attribute name="decoration-muted">timesheet_invoice_id != False</attribute>
-                </xpath>
                 <xpath expr="//field[@name='user_ids']" position="after">
-                    <field name="is_project_map_empty" invisible="1"/>
-                    <field name="has_multi_sol" invisible="1"/>
+                    <field name="is_project_map_empty" invisible="1" groups="hr_timesheet.group_hr_timesheet_user"/>
+                    <field name="has_multi_sol" invisible="1" groups="hr_timesheet.group_hr_timesheet_user"/>
                 </xpath>
-                 <xpath expr="//field[@name='partner_phone']" position="after">
-                    <field name="pricing_type" invisible="1"/>
+                 <xpath expr="//field[@name='partner_id']" position="after">
+                    <field name="pricing_type" invisible="1" groups="hr_timesheet.group_hr_timesheet_user"/>
                 </xpath>
-                <xpath expr="//field[@name='timesheet_ids']" position="attributes">
-                    <attribute name="widget">so_line_one2many</attribute>
+                <xpath expr="//field[@name='timesheet_ids']/list" position="inside">
+                    <!-- <field name="timesheet_ids"/> is already inside a block groups="hr_timesheet.group_hr_timesheet_user"  -->
+                    <field name="is_so_line_edited" column_invisible="True"/>
                 </xpath>
-                <xpath expr="//field[@name='timesheet_ids']/tree" position="inside">
-                    <field name="is_so_line_edited" invisible="1" />
-                </xpath>
-                <xpath expr="//field[@name='timesheet_ids']/tree/field[@name='unit_amount']" position="before">
-                    <field name="timesheet_invoice_id" invisible="1"/>
-                    <field name="so_line"
-                        attrs="{'column_invisible': [('parent.allow_billable', '=', False)]}"
+                <xpath expr="//field[@name='timesheet_ids']/list/field[@name='unit_amount']" position="before">
+                    <!-- <field name="timesheet_ids"/> is already inside a block groups="hr_timesheet.group_hr_timesheet_user"  -->
+                    <field name="reinvoice_move_id" column_invisible="True"/>
+                    <field name="so_line" widget="so_line_field" groups="!sales_team.group_sale_salesman"
+                        column_invisible="not parent.allow_billable"
+                        readonly="readonly_timesheet"
                         context="{'with_remaining_hours': True, 'with_price_unit': True}" options="{'no_create': True, 'no_open': True}"
-                        domain="[('is_service', '=', True), ('order_partner_id', 'child_of', parent.commercial_partner_id), ('is_expense', '=', False), ('state', 'in', ['sale', 'done'])]"
+                        domain="[('is_service', '=', True), ('order_partner_id.commercial_partner_id.id', 'parent_of', parent.partner_id), ('is_expense', '=', False), ('state', '=', 'sale'), ('is_downpayment', '=', False)]"
+                        optional="hide"/>
+                    <field name="so_line" widget="so_line_field" groups="sales_team.group_sale_salesman"
+                        column_invisible="not parent.allow_billable"
+                        readonly="readonly_timesheet"
+                        context="{'with_remaining_hours': True, 'with_price_unit': True}" options="{'no_create': True, 'no_open': True}"
+                        domain="[('is_service', '=', True), ('order_partner_id.commercial_partner_id.id', 'parent_of', parent.partner_id), ('is_expense', '=', False), ('state', '=', 'sale'), ('is_downpayment', '=', False)]"
                         optional="hide"/>
                 </xpath>
-                <xpath expr="//field[@name='remaining_hours']" position="after">
-                    <field name="remaining_hours_available" invisible="1"/>
-                    <span id="remaining_hours_so_label" attrs="{'invisible': ['|', '|', '|', '|', ('allow_billable', '=', False), ('sale_order_id', '=', False), ('partner_id', '=', False), ('sale_line_id', '=', False), ('remaining_hours_available', '=', False)]}">
-                        <label class="font-weight-bold" for="remaining_hours_so" string="Remaining Hours on SO"
-                               attrs="{'invisible': ['|', ('encode_uom_in_days', '=', True), ('remaining_hours_so', '&lt;', 0)]}"/>
-                        <label class="font-weight-bold" for="remaining_hours_so" string="Remaining Days on SO"
-                               attrs="{'invisible': ['|', ('encode_uom_in_days', '=', False), ('remaining_hours_so', '&lt;', 0)]}"/>
-                        <label class="font-weight-bold text-danger" for="remaining_hours_so" string="Remaining Hours on SO"
-                               attrs="{'invisible': ['|', ('encode_uom_in_days', '=', True), ('remaining_hours_so', '&gt;=', 0)]}"/>
-                        <label class="font-weight-bold text-danger" for="remaining_hours_so" string="Remaining Days on SO"
-                               attrs="{'invisible': ['|', ('encode_uom_in_days', '=', False), ('remaining_hours_so', '&gt;=', 0)]}"/>
-                    </span>
-                    <field name="remaining_hours_so" nolabel="1" widget="timesheet_uom" attrs="{'invisible': ['|', '|', '|', '|', ('allow_billable', '=', False), ('sale_order_id', '=', False), ('partner_id', '=', False), ('sale_line_id', '=', False), ('remaining_hours_available', '=', False)]}"></field>
+                <xpath expr="//field[@name='timesheet_ids']/form//field[@name='unit_amount']" position="after">
+                    <field name="reinvoice_move_id" invisible="1"/>
+                    <field name="so_line" widget="so_line_field" groups="!sales_team.group_sale_salesman"
+                        invisible="not parent.allow_billable"
+                        readonly="readonly_timesheet"
+                        context="{'with_remaining_hours': True, 'with_price_unit': True}" options="{'no_create': True, 'no_open': True}"
+                        domain="[('is_service', '=', True), ('order_partner_id', 'child_of', parent.partner_id), ('is_expense', '=', False), ('state', '=', 'sale')]"
+                        placeholder="Non-billable"
+                        optional="hide"/>
+                    <field
+                        name="so_line" widget="so_line_field" groups="sales_team.group_sale_salesman"
+                        options="{'no_create': True, 'no_open': True}"
+                        context="{'create': False, 'edit': False, 'delete': False, 'with_price_unit': True}"
+                        invisible="not parent.allow_billable"
+                        domain="[('is_service', '=', True), ('order_partner_id', 'child_of', parent.partner_id), ('is_expense', '=', False), ('state', '=', 'sale')]"
+                        readonly="readonly_timesheet"
+                        placeholder="Non-billable"/>
+                </xpath>
+                <xpath expr="//group[@name='project_hours']//div[hasclass('row') and .//field[@name='remaining_hours']]" position="after">
+                    <div class="row align-items-center mb-2" groups="hr_timesheet.group_hr_timesheet_user" invisible="not allow_billable or not sale_order_id or not partner_id or not sale_line_id or not remaining_hours_available">
+                        <field name="sale_order_id" invisible="1"/>
+                        <field name="remaining_hours_available" invisible="1"/>
+                        <div id="remaining_hours_so_label" class="col-6 col-md-8">
+                            <label class="fw-bold" for="remaining_hours_so"
+                                invisible="remaining_hours_so &lt; 0"/>
+                            <label class="fw-bold text-danger" for="remaining_hours_so"
+                                invisible="remaining_hours_so &gt;= 0"/>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <field name="remaining_hours_so" nolabel="1" widget="timesheet_uom" class="text-nowrap" decoration-danger="remaining_hours_so &lt; 0"></field>
+                        </div>
+                    </div>
                 </xpath>
             </field>
-        </record>
-
-        <record id="project_task_view_form_inherit_sale_timesheet_editable" model="ir.ui.view">
-            <field name="name">project.task.form.view.form.inherit.sale.timesheet.editable</field>
-            <field name="model">project.task</field>
-            <field name="inherit_id" ref="project_task_view_form_inherit_sale_timesheet"/>
-            <field name="arch" type="xml">
-                <xpath expr="//field[@name='timesheet_ids']/tree/field[@name='so_line']" position="attributes">
-                    <attribute name="options">{'no_create': True}</attribute>
-                </xpath>
-            </field>
-            <field name="groups_id" eval="[(4, ref('sales_team.group_sale_salesman'))]"/>
         </record>
 
         <record id="view_task_form2_inherit_sale_timesheet" model="ir.ui.view">
             <field name="name">view.task.form2.inherit</field>
             <field name="model">project.task</field>
-            <field name="inherit_id" ref="project.view_task_form2"/>
+            <field name="inherit_id" ref="sale_project.view_sale_project_inherit_form"/>
             <field name="arch" type="xml">
-                <xpath expr="//field[@name='sale_line_id']" position="attributes">
-                    <attribute name="context">{'with_remaining_hours': True, 'with_price_unit': True}</attribute>
-                    <attribute name="attrs">
-                        {'invisible': ['|', ('allow_billable', '=', False), ('partner_id', '=', False)]}
-                    </attribute>
+                <xpath expr="//field[@name='sale_line_id'][2]" position="attributes">
+                    <attribute name="context">{
+                        'so_form_view_ref': 'sale_project.view_order_simple_form',
+                        'create_for_task_id': id,
+                        'default_partner_id': partner_id,
+                        'default_company_id': company_id,
+                        'default_project_id': project_id,
+                        'with_price_unit': True,
+                        'dialog_size': 'large',
+                        'with_remaining_hours': True,
+                    }</attribute>
                 </xpath>
-                <xpath expr="//field[@name='sale_order_id']" position="attributes">
-                    <attribute name="invisible">1</attribute>
-                </xpath>
+            </field>
+        </record>
+
+        <record id="project_task_view_search_inherit_sale_timesheet" model="ir.ui.view">
+            <field name="name">project.task.view.search.inherit</field>
+            <field name="model">project.task</field>
+            <field name="inherit_id" ref="hr_timesheet.project_task_view_search"/>
+            <field name="arch" type="xml">
+                <filter name="timesheet_exceeded" position="attributes">
+                    <attribute name="domain">['|', ('overtime', '&gt;', 0), ('remaining_hours_so', '&lt;', 0)]</attribute>
+                </filter>
             </field>
         </record>
 </odoo>

@@ -20,7 +20,8 @@
             <field name="description" type="html"><p>Test your vendor skills!</p></field>
             <field name="certification_give_badge">True</field>
             <field name="certification_badge_id" ref="vendor_certification_badge"/>
-            <field name="background_image" type="base64" file="survey/static/src/img/survey_background_2.jpg"/>
+            <field name="background_image" type="bytes" file="survey/static/src/img/survey_background_2.webp"/>
+            <field name="lang_ids" eval="False"/>
         </record>
         <!-- Page 1 -->
         <record model="survey.question" id="vendor_certification_page_1">
@@ -57,7 +58,6 @@
             <field name="sequence">3</field>
             <field name="title">Select all the existing products</field>
             <field name="question_type">multiple_choice</field>
-            <field name="column_nb">4</field>
         </record>
         <record model="survey.question.answer" id="vendor_certification_page_1_question_2_choice_1">
             <field name="question_id" ref="vendor_certification_page_1_question_2"/>
@@ -98,7 +98,6 @@
             <field name="sequence">4</field>
             <field name="title">Select all the available customizations for our Customizable Desk</field>
             <field name="question_type">multiple_choice</field>
-            <field name="column_nb">4</field>
         </record>
         <record model="survey.question.answer" id="vendor_certification_page_1_question_3_choice_1">
             <field name="question_id" ref="vendor_certification_page_1_question_3"/>
@@ -169,6 +168,7 @@
             <field name="sequence">6</field>
             <field name="title">Do you think we have missing products in our catalog? (not rated)</field>
             <field name="question_type">text_box</field>
+            <field name="question_placeholder">If yes, explain what you think is missing, give examples.</field>
         </record>
         <!-- Page 2 -->
         <record model="survey.question" id="vendor_certification_page_2">
@@ -225,7 +225,6 @@
             <field name="sequence">9</field>
             <field name="title">Select all the products that sell for $100 or more</field>
             <field name="question_type">multiple_choice</field>
-            <field name="column_nb">2</field>
         </record>
         <record model="survey.question.answer" id="vendor_certification_page_2_question_2_choice_1">
             <field name="question_id" ref="vendor_certification_page_2_question_2"/>
@@ -338,6 +337,7 @@
             <field name="is_scored_question" eval="True" />
             <field name="answer_datetime">2021-01-07 00:00:01</field>
             <field name="answer_score">1.0</field>
+            <field name="question_placeholder">Beware of leap years!</field>
         </record>
         <!-- Question and predefined answer 12 -->
         <record model="survey.question" id="vendor_certification_page_3_question_4">

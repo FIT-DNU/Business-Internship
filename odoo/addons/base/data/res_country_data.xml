@@ -11,8 +11,11 @@
         <record id="ae" model="res.country">
             <field name="name">United Arab Emirates</field>
             <field name="code">ae</field>
+            <field name='state_required'>1</field>
             <field name="currency_id" ref="AED" />
             <field eval="971" name="phone_code" />
+            <field name="vat_label">TRN</field>
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="af" model="res.country">
             <field name="name">Afghanistan</field>
@@ -25,6 +28,7 @@
             <field name="code">ag</field>
             <field name="currency_id" ref="XCD" />
             <field eval="1268" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ai" model="res.country">
             <field name="name">Anguilla</field>
@@ -43,13 +47,15 @@
             <field name="code">am</field>
             <field name="currency_id" ref="AMD" />
             <field eval="374" name="phone_code" />
+            <field name='state_required'>1</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s\n%(state_name)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="ao" model="res.country">
             <field name="name">Angola</field>
             <field name="code">ao</field>
-            <field name='zip_required'>0</field>
             <field name="currency_id" ref="AOA" />
             <field eval="244" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="aq" model="res.country">
             <field name="name">Antarctica</field>
@@ -87,12 +93,14 @@
             <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_code)s %(zip)s\n%(country_name)s'" name="address_format" />
             <field name="currency_id" ref="AUD" />
             <field eval="61" name="phone_code" />
+            <field name="vat_label">ABN</field>
         </record>
         <record id="aw" model="res.country">
             <field name="name">Aruba</field>
             <field name="code">aw</field>
             <field name="currency_id" ref="AWG" />
             <field eval="297" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ax" model="res.country">
             <field name="name">Åland Islands</field>
@@ -103,6 +111,7 @@
         <record id="az" model="res.country">
             <field name="name">Azerbaijan</field>
             <field name="code">az</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" name="address_format"/>
             <field name="currency_id" ref="AZN" />
             <field eval="994" name="phone_code" />
         </record>
@@ -137,11 +146,12 @@
             <field name="code">bf</field>
             <field name="currency_id" ref="XOF" />
             <field eval="226" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="bg" model="res.country">
             <field name="name">Bulgaria</field>
             <field name="code">bg</field>
-            <field name="currency_id" ref="BGN" />
+            <field name="currency_id" ref="EUR" />
             <field eval="359" name="phone_code" />
             <field name="vat_label">VAT</field>
         </record>
@@ -150,19 +160,21 @@
             <field name="code">bh</field>
             <field name="currency_id" ref="BHD" />
             <field eval="973" name="phone_code" />
+            <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="bi" model="res.country">
             <field name="name">Burundi</field>
             <field name="code">bi</field>
             <field name="currency_id" ref="BIF" />
             <field eval="257" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="bj" model="res.country">
             <field name="name">Benin</field>
             <field name="code">bj</field>
-            <field name='zip_required'>0</field>
             <field name="currency_id" ref="XOF" />
             <field eval="229" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="bl" model="res.country">
             <field name="name">Saint Barthélémy</field>
@@ -179,6 +191,7 @@
         <record id="bn" model="res.country">
             <field name="name">Brunei Darussalam</field>
             <field name="code">bn</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s %(zip)s\n%(country_name)s'"  name="address_format" />
             <field name="currency_id" ref="BND" />
             <field eval="673" name="phone_code" />
         </record>
@@ -200,12 +213,14 @@
             <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_code)s\n%(zip)s\n%(country_name)s'" name="address_format" />
             <field name="currency_id" ref="BRL" />
             <field eval="55" name="phone_code" />
+            <field name="vat_label">CNPJ</field>
         </record>
         <record id="bs" model="res.country">
             <field name="name">Bahamas</field>
             <field name="code">bs</field>
             <field name="currency_id" ref="BSD" />
             <field eval="1242" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="bt" model="res.country">
             <field name="name">Bhutan</field>
@@ -224,6 +239,7 @@
             <field name="code">bw</field>
             <field name="currency_id" ref="BWP" />
             <field eval="267" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="by" model="res.country">
             <field name="name">Belarus</field>
@@ -234,9 +250,9 @@
         <record id="bz" model="res.country">
             <field name="name">Belize</field>
             <field name="code">bz</field>
-            <field name='zip_required'>0</field>
             <field name="currency_id" ref="BZD" />
             <field eval="501" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ca" model="res.country">
             <field name="name">Canada</field>
@@ -245,7 +261,7 @@
             <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_code)s %(zip)s\n%(country_name)s'" name="address_format" />
             <field name="currency_id" ref="CAD" />
             <field eval="1" name="phone_code" />
-            <field name="vat_label">HST</field>
+            <field name="vat_label">GST/HST number</field>
         </record>
         <record id="cc" model="res.country">
             <field name="name">Cocos (Keeling) Islands</field>
@@ -258,18 +274,21 @@
             <field name="code">cf</field>
             <field name="currency_id" ref="XAF" />
             <field eval="236" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="cd" model="res.country">
-            <field name="name">Democratic Republic of the Congo</field>
+            <field name="name">Congo (DRC)</field>
             <field name="code">cd</field>
             <field name="currency_id" ref="CDF" />
             <field eval="243" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="cg" model="res.country">
-            <field name="name">Congo</field>
+            <field name="name">Congo (Republic)</field>
             <field name="code">cg</field>
             <field name="currency_id" ref="XAF" />
             <field eval="242" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ch" model="res.country">
             <field name="name">Switzerland</field>
@@ -282,25 +301,31 @@
             <field name="name">Côte d'Ivoire</field>
             <field name="code">ci</field>
             <field name="currency_id" ref="XOF" />
+            <field name="vat_label">NCC</field>
             <field eval="225" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ck" model="res.country">
             <field name="name">Cook Islands</field>
             <field name="code">ck</field>
             <field name="currency_id" ref="NZD" />
             <field eval="682" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="cl" model="res.country">
             <field name="name">Chile</field>
             <field name="code">cl</field>
             <field name="currency_id" ref="CLP" />
             <field eval="56" name="phone_code" />
+            <field name="vat_label">RUT</field>
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="cm" model="res.country">
             <field name="name">Cameroon</field>
             <field name="code">cm</field>
             <field name="currency_id" ref="XAF" />
             <field eval="237" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="cn" model="res.country">
             <field name="name">China</field>
@@ -316,6 +341,7 @@
             <field name="currency_id" ref="COP" />
             <field eval="57" name="phone_code" />
             <field name="address_format" eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="cr" model="res.country">
             <field name="name">Costa Rica</field>
@@ -338,8 +364,9 @@
         <record id="cw" model="res.country">
             <field name="name">Curaçao</field>
             <field name="code">cw</field>
-            <field name="currency_id" ref="ANG" />
+            <field name="currency_id" ref="XCG" />
             <field eval="599" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="cx" model="res.country">
             <field name="name">Christmas Island</field>
@@ -374,6 +401,7 @@
             <field name="code">dj</field>
             <field name="currency_id" ref="DJF" />
             <field eval="253" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="dk" model="res.country">
             <field name="name">Denmark</field>
@@ -388,6 +416,7 @@
             <field name="code">dm</field>
             <field name="currency_id" ref="XCD" />
             <field eval="1767" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="do" model="res.country">
             <field name="name">Dominican Republic</field>
@@ -409,6 +438,8 @@
             <field name="currency_id" ref="USD" />
             <field eval="593" name="phone_code" />
             <field name="vat_label">RUC</field>
+            <field name="address_format" eval="'%(street)s\n%(street2)s\n%(city)s\n%(country_name)s'" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="ee" model="res.country">
             <field name="name">Estonia</field>
@@ -422,6 +453,8 @@
             <field name="code">eg</field>
             <field name="currency_id" ref="EGP" />
             <field eval="20" name="phone_code" />
+            <field name="zip_applicability">optional</field>
+
         </record>
         <record id="eh" model="res.country">
             <field name="name">Western Sahara</field>
@@ -434,11 +467,12 @@
             <field name="code">er</field>
             <field name="currency_id" ref="ERN" />
             <field eval="291" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="es" model="res.country">
             <field name="name">Spain</field>
             <field name="code">es</field>
-            <field eval="'%(street)s\n%(street2)s\n%(zip)s %(city)s (%(state_name)s)\n%(country_name)s'" name="address_format"/>
+            <field eval="'%(street)s\n%(street2)s\n%(zip)s %(city)s\n%(state_name)s\n%(country_name)s'" name="address_format"/>
             <field name="currency_id" ref="EUR" />
             <field eval="34" name="phone_code" />
             <field name="vat_label">VAT</field>
@@ -462,6 +496,7 @@
             <field name="code">fj</field>
             <field name="currency_id" ref="FJD" />
             <field eval="679" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="fk" model="res.country">
             <field name="name">Falkland Islands</field>
@@ -494,18 +529,21 @@
             <field name="code">ga</field>
             <field name="currency_id" ref="XAF" />
             <field eval="241" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="gd" model="res.country">
             <field name="name">Grenada</field>
             <field name="code">gd</field>
             <field name="currency_id" ref="XCD" />
             <field eval="1473" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ge" model="res.country">
             <field name="name">Georgia</field>
             <field name="code">ge</field>
             <field name="currency_id" ref="GEL" />
             <field eval="995" name="phone_code" />
+            <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="gf" model="res.country">
             <field name="name">French Guiana</field>
@@ -518,6 +556,7 @@
             <field name="code">gh</field>
             <field name="currency_id" ref="GHS" />
             <field eval="233" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="gi" model="res.country">
             <field name="name">Gibraltar</field>
@@ -542,12 +581,14 @@
             <field name="code">gm</field>
             <field name="currency_id" ref="GMD" />
             <field eval="220" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="gn" model="res.country">
             <field name="name">Guinea</field>
             <field name="code">gn</field>
             <field name="currency_id" ref="GNF" />
             <field eval="224" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="gp" model="res.country">
             <field name="name">Guadeloupe</field>
@@ -560,6 +601,7 @@
             <field name="code">gq</field>
             <field name="currency_id" ref="XAF" />
             <field eval="240" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="gr" model="res.country">
             <field name="name">Greece</field>
@@ -598,13 +640,15 @@
             <field name="code">gy</field>
             <field name="currency_id" ref="GYD" />
             <field eval="592" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="hk" model="res.country">
             <field name="name">Hong Kong</field>
             <field name="code">hk</field>
-            <field name='zip_required'>0</field>
             <field name="currency_id" ref="HKD" />
             <field eval="852" name="phone_code" />
+            <field name="vat_label">BRN</field>
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="hm" model="res.country">
             <field name="name">Heard Island and McDonald Islands</field>
@@ -622,7 +666,7 @@
         <record id="hr" model="res.country">
             <field name="name">Croatia</field>
             <field name="code">hr</field>
-            <field name="currency_id" ref="HRK" />
+            <field name="currency_id" ref="EUR" />
             <field eval="'%(street)s\n%(street2)s\n%(zip)s %(city)s \n%(country_name)s'" name="address_format" />
             <field eval="385" name="phone_code" />
             <field name="vat_label">VAT</field>
@@ -646,15 +690,15 @@
             <field name='state_required'>1</field>
             <field name="currency_id" ref="IDR" />
             <field eval="62" name="phone_code" />
-            <field name="vat_label">NPWP</field>
+            <field name="vat_label">NPWP/NIK</field>
         </record>
         <record id="ie" model="res.country">
             <field name="name">Ireland</field>
             <field name="code">ie</field>
-            <field name='zip_required'>0</field>
             <field name="currency_id" ref="EUR" />
             <field eval="353" name="phone_code" />
             <field name="vat_label">VAT</field>
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="il" model="res.country">
             <field name="name">Israel</field>
@@ -704,6 +748,7 @@
         <record id="it" model="res.country">
             <field name="name">Italy</field>
             <field name="code">it</field>
+            <field eval="'%(street)s\n%(street2)s\n%(zip)s %(city)s %(state_code)s\n%(country_name)s'" name="address_format" />
             <field name='state_required'>1</field>
             <field name="currency_id" ref="EUR" />
             <field eval="39" name="phone_code" />
@@ -720,6 +765,7 @@
             <field name="code">jm</field>
             <field name="currency_id" ref="JMD" />
             <field eval="1876" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="jo" model="res.country">
             <field name="name">Jordan</field>
@@ -741,12 +787,15 @@
             <field name="code">ke</field>
             <field name="currency_id" ref="KES" />
             <field eval="254" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="kg" model="res.country">
             <field name="name">Kyrgyzstan</field>
             <field name="code">kg</field>
             <field name="currency_id" ref="KGS" />
             <field eval="996" name="phone_code" />
+            <field name='state_required'>1</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s\n%(state_name)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="kh" model="res.country">
             <field name="name">Cambodia</field>
@@ -759,36 +808,42 @@
             <field name="code">ki</field>
             <field name="currency_id" ref="AUD" />
             <field eval="686" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="km" model="res.country">
             <field name="name">Comoros</field>
             <field name="code">km</field>
             <field name="currency_id" ref="KMF" />
             <field eval="269" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="kn" model="res.country">
             <field name="name">Saint Kitts and Nevis</field>
             <field name="code">kn</field>
             <field name="currency_id" ref="XCD" />
             <field eval="1869" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="kp" model="res.country">
             <field name="name">North Korea</field>
             <field name="code">kp</field>
             <field name="currency_id" ref="KPW" />
             <field eval="850" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="kr" model="res.country">
             <field name="name">South Korea</field>
             <field name="code">kr</field>
             <field name="currency_id" ref="KRW" />
             <field eval="82" name="phone_code" />
+            <field name="vat_label">BRN</field>
         </record>
         <record id="kw" model="res.country">
             <field name="name">Kuwait</field>
             <field name="code">kw</field>
             <field name="currency_id" ref="KWD" />
             <field eval="965" name="phone_code" />
+            <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="ky" model="res.country">
             <field name="name">Cayman Islands</field>
@@ -801,6 +856,8 @@
             <field name="code">kz</field>
             <field name="currency_id" ref="KZT" />
             <field eval="7" name="phone_code" />
+            <field name='state_required'>1</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s\n%(state_name)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="la" model="res.country">
             <field name="name">Laos</field>
@@ -819,6 +876,7 @@
             <field name="code">lc</field>
             <field name="currency_id" ref="XCD" />
             <field eval="1758" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="li" model="res.country">
             <field name="name">Liechtenstein</field>
@@ -926,6 +984,7 @@
             <field name="code">ml</field>
             <field name="currency_id" ref="XOF" />
             <field eval="223" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="mm" model="res.country">
             <field name="name">Myanmar</field>
@@ -942,9 +1001,9 @@
         <record id="mo" model="res.country">
             <field name="name">Macau</field>
             <field name="code">mo</field>
-            <field name='zip_required'>0</field>
             <field name="currency_id" ref="MOP" />
             <field eval="853" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="mp" model="res.country">
             <field name="name">Northern Mariana Islands</field>
@@ -963,12 +1022,14 @@
             <field name="code">mr</field>
             <field name="currency_id" ref="MRU" />
             <field eval="222" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ms" model="res.country">
             <field name="name">Montserrat</field>
             <field name="code">ms</field>
             <field name="currency_id" ref="XCD" />
             <field eval="1664" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="mt" model="res.country">
             <field name="name">Malta</field>
@@ -983,6 +1044,7 @@
             <field name="currency_id" ref="MUR" />
             <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_code)s %(zip)s\n%(country_name)s'" name="address_format" />
             <field eval="230" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="mv" model="res.country">
             <field name="name">Maldives</field>
@@ -995,6 +1057,7 @@
             <field name="code">mw</field>
             <field name="currency_id" ref="MWK" />
             <field eval="265" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="mx" model="res.country">
             <field name="name">Mexico</field>
@@ -1003,25 +1066,28 @@
             <field name="currency_id" ref="MXN" />
             <field eval="52" name="phone_code" />
             <field name="vat_label">RFC</field>
-            <field eval="'%(street)s %(street2)s\n%(zip)s %(city)s, %(state_code)s\n%(country_name)s'"  name="address_format" />
+            <field eval="'%(street)s\n%(street2)s\n%(zip)s %(city)s, %(state_code)s\n%(country_name)s'"  name="address_format" />
         </record>
         <record id="my" model="res.country">
             <field name="name">Malaysia</field>
             <field name="code">my</field>
             <field name="currency_id" ref="MYR" />
             <field eval="60" name="phone_code" />
+            <field eval="'%(street)s\n%(street2)s\n%(zip)s %(city)s\n%(state_name)s\n%(country_name)s'"  name="address_format" />
         </record>
         <record id="mz" model="res.country">
             <field name="name">Mozambique</field>
             <field name="code">mz</field>
             <field name="currency_id" ref="MZN" />
             <field eval="258" name="phone_code" />
+            <field name="vat_label">NUIT</field>
         </record>
         <record id="na" model="res.country">
             <field name="name">Namibia</field>
             <field name="code">na</field>
             <field name="currency_id" ref="NAD" />
             <field eval="264" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="nc" model="res.country">
             <field name="name">New Caledonia</field>
@@ -1079,24 +1145,28 @@
             <field name="code">nr</field>
             <field name="currency_id" ref="AUD" />
             <field eval="674" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="nu" model="res.country">
             <field name="name">Niue</field>
             <field name="code">nu</field>
             <field name="currency_id" ref="NZD" />
             <field eval="683" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="nz" model="res.country">
             <field name="name">New Zealand</field>
             <field name="code">nz</field>
             <field name="currency_id" ref="NZD" />
             <field eval="64" name="phone_code" />
+            <field name="vat_label">GST</field>
         </record>
         <record id="om" model="res.country">
             <field name="name">Oman</field>
             <field name="code">om</field>
             <field name="currency_id" ref="OMR" />
             <field eval="968" name="phone_code" />
+            <field name="address_format" eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" />
         </record>
         <record id="pa" model="res.country">
             <field name="name">Panama</field>
@@ -1104,19 +1174,23 @@
             <field name="currency_id" ref="PAB" />
             <field eval="507" name="phone_code" />
             <field name="address_format" eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" />
+            <field name="vat_label">RUC</field>
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="pe" model="res.country">
             <field name="name">Peru</field>
             <field name="code">pe</field>
             <field name="currency_id" ref="PEN" />
             <field eval="51" name="phone_code" />
+            <field name="vat_label">RUC</field>
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="pf" model="res.country">
             <field name="name">French Polynesia</field>
             <field name="code">pf</field>
             <field name="currency_id" ref="XPF" />
             <field eval="689" name="phone_code" />
-            <field name="vat_label">N° Tahiti</field>
+            <field name="vat_label">VAT</field>
         </record>
         <record id="pg" model="res.country">
             <field name="name">Papua New Guinea</field>
@@ -1129,12 +1203,15 @@
             <field name="code">ph</field>
             <field name="currency_id" ref="PHP" />
             <field eval="63" name="phone_code" />
+            <field name="vat_label">TIN</field>
         </record>
         <record id="pk" model="res.country">
             <field name="name">Pakistan</field>
             <field name="code">pk</field>
             <field name="currency_id" ref="PKR" />
             <field eval="92" name="phone_code" />
+            <field name="vat_label">NTN</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="pl" model="res.country">
             <field name="name">Poland</field>
@@ -1192,6 +1269,8 @@
             <field name="code">qa</field>
             <field name="currency_id" ref="QAR" />
             <field eval="974" name="phone_code" />
+            <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" name="address_format"/>
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="re" model="res.country">
             <field name="name">Réunion</field>
@@ -1223,24 +1302,28 @@
             <field name="code">rw</field>
             <field name="currency_id" ref="RWF" />
             <field eval="250" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sa" model="res.country">
             <field name="name">Saudi Arabia</field>
             <field name="code">sa</field>
             <field name="currency_id" ref="SAR" />
             <field eval="966" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="sb" model="res.country">
             <field name="name">Solomon Islands</field>
             <field name="code">sb</field>
             <field name="currency_id" ref="SBD" />
             <field eval="677" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sc" model="res.country">
             <field name="name">Seychelles</field>
             <field name="code">sc</field>
             <field name="currency_id" ref="SCR" />
             <field eval="248" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sd" model="res.country">
             <field name="name">Sudan</field>
@@ -1292,8 +1375,9 @@
         <record id="sl" model="res.country">
             <field name="name">Sierra Leone</field>
             <field name="code">sl</field>
-            <field name="currency_id" ref="SLL" />
+            <field name="currency_id" ref="SLE" />
             <field eval="232" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sm" model="res.country">
             <field name="name">San Marino</field>
@@ -1312,24 +1396,28 @@
             <field name="code">so</field>
             <field name="currency_id" ref="SOS" />
             <field eval="252" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sr" model="res.country">
             <field name="name">Suriname</field>
             <field name="code">sr</field>
             <field name="currency_id" ref="SRD" />
             <field eval="597" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ss" model="res.country">
             <field name="name">South Sudan</field>
             <field name="code">ss</field>
             <field name="currency_id" ref="SSP" />
             <field eval="211" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="st" model="res.country">
             <field name="name">São Tomé and Príncipe</field>
             <field name="code">st</field>
             <field name="currency_id" ref="STD" />
             <field eval="239" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sv" model="res.country">
             <field name="name">El Salvador</field>
@@ -1340,17 +1428,19 @@
         <record id="sx" model="res.country">
             <field name="name">Sint Maarten (Dutch part)</field>
             <field name="code">sx</field>
-            <field name="currency_id" ref="ANG" />
+            <field name="currency_id" ref="XCG" />
             <field eval="1721" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sy" model="res.country">
             <field name="name">Syria</field>
             <field name="code">sy</field>
             <field name="currency_id" ref="SYP" />
             <field eval="963" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="sz" model="res.country">
-            <field name="name">Swaziland</field>
+            <field name="name">Eswatini</field>
             <field name="code">sz</field>
             <field name="currency_id" ref="SZL" />
             <field eval="268" name="phone_code" />
@@ -1366,6 +1456,7 @@
             <field name="code">td</field>
             <field name="currency_id" ref="XAF" />
             <field eval="235" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="tf" model="res.country">
             <field name="name">French Southern Territories</field>
@@ -1378,6 +1469,7 @@
             <field name="code">tg</field>
             <field name="currency_id" ref="XOF" />
             <field eval="228" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="th" model="res.country">
             <field name="name">Thailand</field>
@@ -1391,18 +1483,23 @@
             <field name="code">tj</field>
             <field name="currency_id" ref="TJS" />
             <field eval="992" name="phone_code" />
+            <field name='state_required'>1</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s\n%(state_name)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="tk" model="res.country">
             <field name="name">Tokelau</field>
             <field name="code">tk</field>
             <field name="currency_id" ref="NZD" />
             <field eval="690" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="tm" model="res.country">
             <field name="name">Turkmenistan</field>
             <field name="code">tm</field>
             <field name="currency_id" ref="TMT" />
             <field eval="993" name="phone_code" />
+            <field name='state_required'>1</field>
+            <field eval="'%(street)s\n%(street2)s\n%(city)s\n%(state_name)s\n%(country_name)s'" name="address_format"/>
         </record>
         <record id="tn" model="res.country">
             <field name="name">Tunisia</field>
@@ -1415,15 +1512,17 @@
             <field name="code">to</field>
             <field name="currency_id" ref="TOP" />
             <field eval="676" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="tl" model="res.country">
             <field name="name">Timor-Leste</field>
             <field name="code">tl</field>
             <field name="currency_id" ref="USD" />
             <field eval="670" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="tr" model="res.country">
-            <field name="name">Turkey</field>
+            <field name="name">Türkiye</field>
             <field name="code">tr</field>
             <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_name)s %(zip)s\n%(country_name)s'" name="address_format" />
             <field name="currency_id" ref="TRY" />
@@ -1434,12 +1533,14 @@
             <field name="code">tt</field>
             <field name="currency_id" ref="TTD" />
             <field eval="1868" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="tv" model="res.country">
             <field name="name">Tuvalu</field>
             <field name="code">tv</field>
             <field name="currency_id" ref="AUD" />
             <field eval="688" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="tw" model="res.country">
             <field name="name">Taiwan</field>
@@ -1452,6 +1553,7 @@
             <field name="code">tz</field>
             <field name="currency_id" ref="TZS" />
             <field eval="255" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="ua" model="res.country">
             <field name="name">Ukraine</field>
@@ -1464,6 +1566,8 @@
             <field name="code">ug</field>
             <field name="currency_id" ref="UGX" />
             <field eval="256" name="phone_code" />
+            <field name="vat_label">TIN</field>
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="uk" model="res.country">
             <field name="name">United Kingdom</field>
@@ -1486,19 +1590,21 @@
             <field eval="'%(street)s\n%(street2)s\n%(city)s %(state_code)s %(zip)s\n%(country_name)s'" name="address_format" />
             <field name="currency_id" ref="USD" />
             <field eval="1" name="phone_code" />
-            <field name="vat_label">EIN</field>
+            <field name="vat_label">TIN</field>
         </record>
         <record id="uy" model="res.country">
             <field name="name">Uruguay</field>
             <field name="code">uy</field>
             <field name="currency_id" ref="UYU" />
             <field eval="598" name="phone_code" />
+            <field name="vat_label">RUT</field>
         </record>
         <record id="uz" model="res.country">
             <field name="name">Uzbekistan</field>
             <field name="code">uz</field>
             <field name="currency_id" ref="UZS" />
             <field eval="998" name="phone_code" />
+            <field name="vat_label">TIN</field>
         </record>
         <record id="va" model="res.country">
             <field name="name">Holy See (Vatican City State)</field>
@@ -1511,6 +1617,7 @@
             <field name="code">vc</field>
             <field name="currency_id" ref="XCD" />
             <field eval="1784" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="ve" model="res.country">
             <field name="name">Venezuela</field>
@@ -1535,14 +1642,15 @@
             <field name="code">vn</field>
             <field name="currency_id" ref="VND" />
             <field eval="84" name="phone_code" />
-            <field name='zip_required'>0</field>
             <field eval="'%(street)s\n%(street2)s\n%(city)s\n%(state_name)s %(country_name)s'" name="address_format" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="vu" model="res.country">
             <field name="name">Vanuatu</field>
             <field name="code">vu</field>
             <field name="currency_id" ref="VUV" />
             <field eval="678" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="wf" model="res.country">
             <field name="name">Wallis and Futuna</field>
@@ -1561,6 +1669,7 @@
             <field name="code">ye</field>
             <field name="currency_id" ref="YER" />
             <field eval="967" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
         </record>
         <record id="yt" model="res.country">
             <field name="name">Mayotte</field>
@@ -1573,18 +1682,27 @@
             <field name="code">za</field>
             <field name="currency_id" ref="ZAR" />
             <field eval="27" name="phone_code" />
+            <field name="zip_applicability">optional</field>
         </record>
         <record id="zm" model="res.country">
             <field name="name">Zambia</field>
             <field name="code">zm</field>
             <field name="currency_id" ref="ZMW" />
             <field eval="260" name="phone_code" />
+            <field name="vat_label">TPIN</field>
         </record>
         <record id="zw" model="res.country">
             <field name="name">Zimbabwe</field>
             <field name="code">zw</field>
             <field name="currency_id" ref="ZIG" />
             <field eval="263" name="phone_code" />
+            <field name="zip_applicability">not_applicable</field>
+        </record>
+        <record id="xi" model="res.country">
+            <field name="name">Northern Ireland</field>
+            <field name="code">xi</field>
+            <field name="currency_id" ref="GBP"/>
+            <field eval="44" name="phone_code"/>
         </record>
         <record id="xk" model="res.country">
             <field name="name">Kosovo</field>
@@ -1594,7 +1712,8 @@
         </record>
 
         <record id="europe" model="res.country.group">
-            <field name="name">Europe</field>
+            <field name="name">European Union</field>
+            <field name="code">EU</field>
             <field name="country_ids" eval="[Command.set([
                 ref('at'),ref('be'),ref('bg'),ref('hr'),ref('cy'),
                 ref('cz'),ref('dk'),ref('ee'),ref('fi'),ref('fr'),
@@ -1604,8 +1723,21 @@
                 ref('es'),ref('se')])]"/>
         </record>
 
+        <record id="europe_prefix" model="res.country.group">
+            <field name="name">European Union Prefixed Countries</field>
+            <field name="code">EU_PREFIX</field>
+            <field name="country_ids" eval="[Command.set([
+                ref('at'),ref('be'),ref('bg'),ref('hr'),ref('cy'),
+                ref('cz'),ref('dk'),ref('ee'),ref('fi'),ref('fr'),
+                ref('de'),ref('gr'),ref('hu'),ref('ie'),ref('it'),
+                ref('lv'),ref('lt'),ref('lu'),ref('mt'),ref('nl'),
+                ref('pl'),ref('pt'),ref('ro'),ref('sk'),ref('si'),
+                ref('es'),ref('se'),
+                ref('ch'),ref('no'),ref('uk'),ref('sm')])]"/>
+        </record>
         <record id="south_america" model="res.country.group">
             <field name="name">South America</field>
+            <field name="code">SA</field>
             <field name="country_ids" eval="[Command.set([
                 ref('ar'),ref('bo'),ref('br'),ref('cl'),ref('co'),
                 ref('ec'),ref('fk'),ref('gs'),ref('gf'),ref('gy'),
@@ -1614,6 +1746,7 @@
 
         <record id="sepa_zone" model="res.country.group">
             <field name="name">SEPA Countries</field>
+            <field name="code">SEPA</field>
             <field name="country_ids" eval="[Command.set([
                 ref('ad'),ref('at'),ref('ax'),ref('be'),ref('bg'),
                 ref('bl'),ref('ch'),ref('cy'),ref('cz'),ref('de'),
@@ -1629,7 +1762,29 @@
 
         <record id="gulf_cooperation_council" model="res.country.group">
             <field name="name">Gulf Cooperation Council (GCC)</field>
+            <field name="code">GCC</field>
             <field name="country_ids" eval="[(6,0, [ref('base.sa'), ref('base.ae'), ref('base.bh'), ref('base.om'), ref('base.qa'), ref('base.kw')])]"/>
+        </record>
+
+        <record id="eurasian_economic_union" model="res.country.group">
+            <field name="name">Eurasian Economic Union</field>
+            <field name="code">EEU</field>
+            <field name="country_ids" eval="[(6, 0, [ref('ru'),ref('by'),ref('am'),ref('kg'),ref('kz')])]"/>
+        </record>
+
+        <record id="ch_and_li" model="res.country.group">
+            <field name="name">Switzerland and Liechtenstein</field>
+            <field name="code">CH-LI</field>
+            <field name="country_ids" eval="[Command.set([ref('ch'), ref('li')])]"/>
+        </record>
+
+        <record id="dom-tom" model="res.country.group">
+            <field name="name">DOM-TOM</field>
+            <field name="code">DOM-TOM</field>
+            <field name="country_ids" eval="[Command.set([
+                ref('yt'),ref('gp'),ref('mq'),ref('gf'),ref('re'),
+                ref('pf'),ref('pm'),ref('mf'),ref('bl'),ref('nc'),
+            ])]"/>
         </record>
     </data>
 </odoo>

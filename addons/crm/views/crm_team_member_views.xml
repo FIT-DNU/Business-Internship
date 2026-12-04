@@ -2,15 +2,14 @@
 <odoo><data>
 
     <record id="crm_team_member_view_tree" model="ir.ui.view">
-        <field name="name">crm.team.member.view.tree</field>
+        <field name="name">crm.team.member.view.list</field>
         <field name="model">crm.team.member</field>
         <field name="inherit_id" ref="sales_team.crm_team_member_view_tree"/>
         <field name="arch" type="xml">
             <field name="user_id" position="after">
-                <field name="assignment_enabled" invisible="1"/>
-                <field name="assignment_optout"/>
-                <field name="assignment_max"/>
-                <field name="lead_month_count"/>
+                <field name="assignment_enabled" column_invisible="True"/>
+                <field name="assignment_max" width="250px"/>
+                <field name="lead_month_count" width="150px"/>
             </field>
         </field>
     </record>
@@ -20,15 +19,14 @@
         <field name="model">crm.team.member</field>
         <field name="inherit_id" ref="sales_team.crm_team_member_view_kanban"/>
         <field name="arch" type="xml">
-            <xpath expr="//div[hasclass('oe_kanban_details')]" position="after">
-                <field name="assignment_enabled" invisible="1"/>
-                <field name="assignment_optout" invisible="1"/>
-                <div class="o_member_assignment"
-                        attrs="{'invisible': ['|', ('assignment_enabled', '=', False), ('assignment_optout', '=', True)]}">
-                    <field name="assignment_max" invisible="1"/>
-                    <field name="lead_month_count" widget="gauge"
-                        options="{'max_field': 'assignment_max'}"
-                        attrs="{'invisible': [('assignment_max', '=', 0)]}"/>
+            <field name="active" position="after">
+                <field name="assignment_enabled"/>
+                <field name="assignment_max"/>
+            </field>
+            <xpath expr="//main" position="after">
+                <div class="o_member_assignment" invisible="assignment_rules == 'opt-out'">
+                    <field name="lead_month_count" widget="gauge" options="{'max_field': 'assignment_max'}" invisible="assignment_rules != 'limited'"/>
+                    <field name="lead_month_count" widget="gauge" options="{'max_tooltip': 'Unlimited'}" invisible="assignment_rules != 'unlimited'"/>
                 </div>
             </xpath>
         </field>
@@ -39,21 +37,31 @@
         <field name="model">crm.team.member</field>
         <field name="inherit_id" ref="sales_team.crm_team_member_view_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//group[@name='member_partner_info']" position="after">
-                <group name="group_assign" attrs="{'invisible': [('assignment_enabled', '=', False)]}">
-                    <field name="assignment_enabled" invisible="1"/>
-                    <field name="assignment_optout"/>
-                    <label for="lead_month_count" attrs="{'invisible': [('assignment_optout', '=', True)]}"/>
-                    <div attrs="{'invisible': [('assignment_optout', '=', True)]}">
-                        <field name="lead_month_count" class="oe_inline"/>
-                        <span class="oe_inline"> / </span>
-                        <field name="assignment_max" class="oe_inline"/>
-                        <span class="oe_inline"> (max) </span>
-                    </div>
-                    <field name="assignment_domain" string="Domain" widget="domain"
-                        options="{'model': 'crm.lead'}"
-                        attrs="{'invisible': ['|', ('assignment_max', '=', 0), ('assignment_optout', '=', True)]}"/>
-                </group>
+            <xpath expr="//sheet" position="inside">
+                <notebook>
+                    <page string="Lead Assignment" name="lead_assign">
+                        <group>
+                            <label for="assignment_rules" class="o_form_label text-nowrap text-900"/>
+                            <span>
+                                <field name="assignment_rules" class="oe_inline o_field_highlight" nolabel="1"/>
+                                <span invisible="assignment_rules != 'limited'" class="ms-1">
+                                    <span class="me-1"> of </span>
+                                    <field name="assignment_max" class="oe_inline o_field_highlight o_input_4ch"/>
+                                    <span> leads per 30 days </span>
+                                    <span invisible="lead_month_count == 0">
+                                        (<field name="lead_month_count" class="oe_inline"/> assigned)
+                                    </span>
+                                </span>
+                            </span>
+                            <field name="assignment_domain_preferred" string="Give priority if" widget="domain"
+                                options="{'model': 'crm.lead', 'foldable': True}"
+                                invisible="assignment_rules == 'opt-out'"/>
+                            <field name="assignment_domain" string="Only assign if" widget="domain"
+                                options="{'model': 'crm.lead', 'foldable': True}"
+                                invisible="assignment_rules == 'opt-out'"/>
+                        </group>
+                    </page>
+                </notebook>
             </xpath>
         </field>
     </record>
@@ -61,10 +69,9 @@
     <record id="sales_team.crm_team_member_action" model="ir.actions.act_window">
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Create a new salesman
+                Add a Team Member
             </p><p>
-                Link salespersons to sales teams. Set their monthly lead capacity
-                and configure automatic lead assignment.
+                Team Members are salespersons assigned to specific teams.
             </p>
         </field>
     </record>

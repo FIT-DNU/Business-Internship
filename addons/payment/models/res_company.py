@@ -4,82 +4,98 @@ from odoo import api, fields, models
 
 
 class ResCompany(models.Model):
-    _inherit = 'res.company'
+    _inherit = "res.company"
 
-    payment_acquirer_onboarding_state = fields.Selection(
-        string="State of the onboarding payment acquirer step",
-        selection=[('not_done', "Not done"), ('just_done', "Just done"), ('done', "Done")],
-        default='not_done')
-    payment_onboarding_payment_method = fields.Selection(
-        string="Selected onboarding payment method",
+    onboarding_payment_module = fields.Selection(
+        string="Onboarding Payment Module",
         selection=[
-            ('paypal', "PayPal"),
-            ('stripe', "Stripe"),
-            ('manual', "Manual"),
-            ('other', "Other"),
-        ])
+            ("mercado_pago", "Mercado Pago"),
+            ("razorpay", "Razorpay"),
+            ("stripe", "Stripe"),
+        ],
+        compute="_compute_onboarding_payment_module",
+    )
+    # Labels to be displayed on the payment buttons
+    pay_now_label = fields.Char(
+        string="Pay Now Label",
+        help="The label to be displayed on the payment buttons for 'Pay Now' payment methods.",
+        default="Pay now",
+        translate=True,
+    )
+    pay_later_label = fields.Char(
+        string="Pay Later Label",
+        help="The label to be displayed on the payment buttons for 'Pay Later' payment methods.",
+        default="Confirm",
+        translate=True,
+    )
 
-    @api.model
-    def action_open_payment_onboarding_payment_acquirer(self):
-        """ Called by onboarding panel above the customer invoice list. """
-        # TODO remove me in master.
-        #  This action is never used anywhere because the onboarding step's method is overridden in
-        #  website_sale to call action_open_website_sale_onboarding_payment_acquirer instead.
-        # Fail if there are no existing accounts
-        self.env.company.get_chart_of_accounts_or_fail()
+    @api.depends("currency_id", "country_id")
+    def _compute_onboarding_payment_module(self):
+        for company in self:
+            if company.currency_id.name == "INR":
+                company.onboarding_payment_module = "razorpay"
+            elif company.country_id.is_stripe_supported_country:
+                company.onboarding_payment_module = "stripe"
+            elif company.country_id.is_mercado_pago_supported_country:
+                company.onboarding_payment_module = "mercado_pago"
+            else:
+                company.onboarding_payment_module = None
 
-        action = self.env['ir.actions.actions']._for_xml_id(
-            'payment.action_open_payment_onboarding_payment_acquirer_wizard'
+    @api.model_create_multi
+    def create(self, vals_list):
+        companies = super().create(vals_list)
+
+        # Duplicate installed providers in the new companies.
+        providers_sudo = (
+            self
+            .env["payment.provider"]
+            .sudo()
+            .search([
+                ("company_id", "=", self.env.user.company_id.id),
+                ("module_state", "=", "installed"),
+            ])
         )
-        return action
+        for company in companies:
+            for provider_sudo in providers_sudo:
+                provider_sudo.copy({"company_id": company.id})
 
-    def _run_payment_onboarding_step(self, menu_id):
-        """ Install the suggested payment modules and configure the acquirers.
+        return companies
 
-        It's checked that the current company has a Chart of Account.
+    def _start_payment_onboarding(self, menu_id=None):
+        """Install the onboarding module, configure the provider and run the onboarding action.
 
-        :param int menu_id: The menu from which the user started the onboarding step, as an
-                            `ir.ui.menu` id
-        :return: The action returned by `action_stripe_connect_account`
+        Note: `self.ensure_one()`
+
+        :param int menu_id: The menu from which the onboarding is started, as an `ir.ui.menu` id.
+        :return: The action returned by `action_start_onboarding`.
         :rtype: dict
         """
-        self.env.company.get_chart_of_accounts_or_fail()
+        self.ensure_one()
+        if not self.onboarding_payment_module:
+            return False
 
-        self._install_modules(['payment_stripe', 'account_payment'])
+        # Install the onboarding module if needed.
+        onboarding_module = (
+            self
+            .env["ir.module.module"]
+            .sudo()  # In sudo mode to search the onboarding module.
+            .search([("name", "=", f"payment_{self.onboarding_payment_module}")])
+        )
+        onboarding_module.filtered(lambda m: m.state == "uninstalled").button_immediate_install()
 
-        # Create a new env including the freshly installed module(s)
+        # Create a new env including the freshly installed module.
         new_env = api.Environment(self.env.cr, self.env.uid, self.env.context)
 
-        # Configure Stripe
-        default_journal = new_env['account.journal'].search(
-            [('type', '=', 'bank'), ('company_id', '=', new_env.company.id)], limit=1
+        # Configure the provider.
+        provider_code = self.onboarding_payment_module
+        provider = new_env["payment.provider"].search(
+            [
+                ("code", "=", provider_code),
+                *self.env["payment.provider"]._check_company_domain(self),
+            ],
+            limit=1,
         )
+        if not provider:
+            return False
 
-        stripe_acquirer = new_env['payment.acquirer'].search(
-            [('company_id', '=', self.env.company.id), ('name', '=', 'Stripe')], limit=1
-        )
-        if not stripe_acquirer:
-            base_acquirer = self.env.ref('payment.payment_acquirer_stripe')
-            # Use sudo to access payment acquirer record that can be in different company.
-            stripe_acquirer = base_acquirer.sudo().copy(default={'company_id': self.env.company.id})
-            stripe_acquirer.company_id = self.env.company.id
-        stripe_acquirer.journal_id = stripe_acquirer.journal_id or default_journal
-
-        return stripe_acquirer.action_stripe_connect_account(menu_id=menu_id)
-
-    def _install_modules(self, module_names):
-        modules_sudo = self.env['ir.module.module'].sudo().search([('name', 'in', module_names)])
-        STATES = ['installed', 'to install', 'to upgrade']
-        modules_sudo.filtered(lambda m: m.state not in STATES).button_immediate_install()
-
-    def _mark_payment_onboarding_step_as_done(self):
-        """ Mark the payment onboarding step as done.
-
-        :return: None
-        """
-        self.set_onboarding_step_done('payment_acquirer_onboarding_state')
-
-    def get_account_invoice_onboarding_steps_states_names(self):
-        """ Override of account. """
-        steps = super().get_account_invoice_onboarding_steps_states_names()
-        return steps + ['payment_acquirer_onboarding_state']
+        return provider.action_start_onboarding(menu_id=menu_id)

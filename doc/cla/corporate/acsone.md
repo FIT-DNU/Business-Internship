@@ -31,6 +31,11 @@ Benoit Aimont benoit.aimont@acsone.eu https://github.com/baimont
 Bejaoui Souheil souheil.bejaoui@acsone.eu https://github.com/sbejaoui
 Nans Lefebvre nans.lefebvre@acsone.eu https://github.com/len-foss
 Régis Pirard regis.pirard@acsone.eu https://github.com/regispirard
-Doutreloux Justine justine.doutreloux@acsone.eu https://github.com/jdoutreloux
+Xavier Bouquiaux xavier.bouquiaux@acsone.eu https://github.com/xavier-bouquiaux
 Maxime Franco maxime.franco@acsone.eu https://github.com/FrancoMaxime
+Marie Lejeune marie.lejeune@acsone.eu https://github.com/marielejeune
+Justine Doutreloux justine.doutreloux@acsone.eu https://github.com/jdoutreloux
 Laurent Stukkens laurent.stukkens@acsone.eu https://github.com/it-ideas
+Tobias Zehntner tobias.zehntner@acsone.eu https://github.com/tobiaszehntner
+Yannick Payot yannick.payot@acsone.eu https://github.com/yvaucher
+Camille Spiritus camille.spiritus@acsone.eu https://github.com/camille-spiritus-acs

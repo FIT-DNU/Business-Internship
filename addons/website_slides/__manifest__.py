@@ -1,7 +1,6 @@
-# -*- coding: utf-8 -*-
 {
     'name': 'eLearning',
-    'version': '2.4',
+    'version': '2.7',
     'sequence': 125,
     'summary': 'Manage and publish an eLearning platform',
     'website': 'https://www.odoo.com/app/elearning',
@@ -14,7 +13,7 @@ Featuring
 
  * Integrated course and lesson management
  * Fullscreen navigation
- * Support Youtube videos, Google documents, PDF, images, web pages
+ * Support Youtube videos, Google documents, PDF, images, articles
  * Test knowledge with quizzes
  * Filter and Tag
  * Statistics
@@ -24,19 +23,23 @@ Featuring
         'website',
         'website_mail',
         'website_profile',
+        'digest'
     ],
     'data': [
         'security/website_slides_security.xml',
-        'security/ir.model.access.csv',
+        'views/digest_views.xml',
+        'views/gamification_karma_tracking_views.xml',
+        'views/mail_activity_views.xml',
         'views/res_config_settings_views.xml',
         'views/res_partner_views.xml',
         'views/rating_rating_views.xml',
+        'views/slide_embed_views.xml',
         'views/slide_question_views.xml',
+        'views/slide_slide_partner_views.xml',
         'views/slide_slide_views.xml',
         'views/slide_channel_partner_views.xml',
         'views/slide_channel_views.xml',
         'views/slide_channel_tag_views.xml',
-        'views/slide_snippets.xml',
         'views/website_slides_menu_views.xml',
         'views/website_slides_templates_homepage.xml',
         'views/website_slides_templates_course.xml',
@@ -45,13 +48,21 @@ Featuring
         'views/website_slides_templates_lesson_embed.xml',
         'views/website_slides_templates_profile.xml',
         'views/website_slides_templates_utils.xml',
+        'views/website_slides_visitor_views.xml',
+        'views/website_pages_views.xml',
+        'views/slide_channel_add.xml',
+        'views/website_slides_snippet_templates.xml',
         'wizard/slide_channel_invite_views.xml',
+        'data/digest_data.xml',
         'data/gamification_data.xml',
-        'data/mail_data.xml',
+        'data/mail_message_subtype_data.xml',
         'data/mail_template_data.xml',
-        'data/mail_templates.xml',
+        'data/portal_entry_data.xml',
         'data/slide_data.xml',
         'data/website_data.xml',
+        'data/slides_tour.xml',
+        'data/website_snippet_filter_data.xml',
+        'security/ir.access.csv',
     ],
     'demo': [
         'data/res_users_demo.xml',
@@ -59,62 +70,101 @@ Featuring
         'data/slide_channel_demo.xml',
         'data/slide_slide_demo.xml',
         'data/slide_user_demo.xml',
+        'data/slide_user_gamification_demo.xml',
     ],
-    'installable': True,
     'application': True,
     'assets': {
         'web.assets_backend': [
-            'website_slides/static/src/scss/rating_rating_views.scss',
+            'website_slides/static/src/core/**/*',
+            'website_slides/static/src/slide_category_one2many_field.js',
+            'website_slides/static/src/slide_category_list_renderer.js',
             'website_slides/static/src/scss/slide_views.scss',
-            'website_slides/static/src/components/activity/activity.js',
-            'website_slides/static/src/js/slide_category_one2many.js',
-            'website_slides/static/src/js/rating_field_backend.js',
+            'website_slides/static/src/js/tours/slides_tour.js',
+            'website_slides/static/src/js/components/**/*.js',
+            'website_slides/static/src/views/**/*.js',
+            'website_slides/static/src/views/**/*.xml',
         ],
         'web.assets_frontend': [
+            'website_slides/static/src/interactions/**/*',
+            'website_slides/static/src/js/slides_course_service.js',
+            'website_slides/static/src/js/utils.js',
             'website_slides/static/src/scss/website_slides.scss',
             'website_slides/static/src/scss/website_slides_profile.scss',
             'website_slides/static/src/scss/slides_slide_fullscreen.scss',
-            'website_slides/static/src/js/slides.js',
-            'website_slides/static/src/js/slides_share.js',
-            'website_slides/static/src/js/slides_upload.js',
-            'website_slides/static/src/js/slides_category_add.js',
-            'website_slides/static/src/js/slides_category_delete.js',
-            'website_slides/static/src/js/slides_slide_archive.js',
-            'website_slides/static/src/js/slides_slide_toggle_is_preview.js',
-            'website_slides/static/src/js/slides_slide_like.js',
-            'website_slides/static/src/js/slides_course_slides_list.js',
-            'website_slides/static/src/js/slides_course_fullscreen_player.js',
-            'website_slides/static/src/js/slides_course_join.js',
-            'website_slides/static/src/js/slides_course_enroll_email.js',
-            'website_slides/static/src/js/slides_course_quiz.js',
-            'website_slides/static/src/js/slides_course_quiz_question_form.js',
-            'website_slides/static/src/js/slides_course_quiz_finish.js',
-            'website_slides/static/src/js/slides_course_tag_add.js',
-            'website_slides/static/src/js/slides_course_unsubscribe.js',
-            'website_slides/static/src/js/tours/slides_tour.js',
-            'website_slides/static/src/js/portal_chatter.js',
-        ],
-        'web.assets_tests': [
-            'website_slides/static/src/tests/**/*',
+            'website_slides/static/src/xml/website_slides_sidebar.xml',
+            'website_slides/static/src/xml/website_slides_fullscreen.xml',
+            'website_slides/static/src/xml/slide_management.xml',
+            'website_slides/static/src/xml/slide_course_join.xml',
+            'website_slides/static/src/xml/slide_course_prerequisite.xml',
+            'website_slides/static/src/xml/slide_quiz.xml',
+            'website_slides/static/src/js/public/**/*',
         ],
         'website.assets_editor': [
-            'website_slides/static/src/js/website_slides.editor.js',
+            'website_slides/static/src/js/systray_items/*.js',
+        ],
+        'web.assets_tests': [
+            'website_slides/static/tests/tours/*.js',
         ],
         'website_slides.slide_embed_assets': [
             ('include', 'web._assets_helpers'),
+            ('include', 'web._assets_frontend_helpers'),
+
+            'web/static/src/scss/pre_variables.scss',
             'web/static/lib/bootstrap/scss/_variables.scss',
-            ('include', 'web._assets_bootstrap'),
+            'web/static/lib/bootstrap/scss/_variables-dark.scss',
+            'web/static/lib/bootstrap/scss/_maps.scss',
+
+            ('include', 'web._assets_bootstrap_frontend'),
+
+            ('include', 'web.icons_fonts'),
+            'web/static/src/module_loader.js',
+            'web/static/src/session.js',
+
+            'web/static/lib/luxon/luxon.js',
+            'web/static/src/libs/luxon.js',
+            'web/static/lib/owl/owl.js',
+            'web/static/src/owl2/owl3_compatibility_layer.js',
+            'web/static/src/owl2/utils.js',
+            'web/static/lib/owl/odoo_module.js',
+
+            'web/static/src/core/utils/transitions.scss',  # included early because used by other files
+            'web/static/src/core/**/*',
+            'web/static/src/env.js',
+            ('remove', 'web/static/src/core/emoji_picker/emoji_data.js'),
+
             'website_slides/static/src/scss/website_slides.scss',
-            ('include', 'web.pdf_js_lib'),
-            'website_slides/static/lib/pdfslidesviewer/PDFSlidesViewer.js',
             'website_slides/static/src/js/slides_embed.js',
+            'website_slides/static/src/js/public/components/slide_share_dialog/*',
+            'web/static/src/public/**/*.js',
+            'web/static/src/public/**/*.xml',
+            ('remove', 'web/static/src/public/database_manager.js'),
         ],
-        'web.qunit_suite_tests': [
-            'website_slides/static/src/components/activity/activity_tests.js',
+        'web.assets_unit_tests': [
+            'website_slides/static/tests/**/*',
+            ('remove', 'website_slides/static/tests/tours/**/*'),
         ],
-        'web.assets_qweb': [
-            'website_slides/static/src/components/activity/activity.xml',
+        'web.assets_unit_tests_setup': [
+            'website_slides/static/src/interactions/**/*',
+            'website_slides/static/src/js/public/**/*',
+            'website_slides/static/src/js/slides_course_service.js',
+            'website_slides/static/src/js/utils.js',
+        ],
+        'website.website_builder_assets': [
+            'website_slides/static/src/website_builder/**/*',
+        ],
+        "im_livechat.assets_embed_core": [
+            "website_slides/static/src/core/common/**/*",
+        ],
+        "mail.assets_public": [
+            "website_slides/static/src/core/common/**/*",
+        ],
+        'portal.assets_chatter': [
+            'website_slides/static/src/chatter/portal/**/*',
+        ],
+        "portal.assets_chatter_helpers": [
+            "website_slides/static/src/core/common/**/*",
         ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

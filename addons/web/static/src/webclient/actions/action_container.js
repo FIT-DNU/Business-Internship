@@ -1,30 +1,25 @@
-/** @odoo-module **/
-
-import { ActionDialog } from "./action_dialog";
-
-const { Component, tags } = owl;
+import { render } from "@web/owl2/utils";
+import { Component, xml, useListener } from "@odoo/owl";
 
 // -----------------------------------------------------------------------------
 // ActionContainer (Component)
 // -----------------------------------------------------------------------------
+export const actionContainerProps = {};
+
 export class ActionContainer extends Component {
+    static template = xml`
+        <t t-name="web.ActionContainer">
+          <div class="o_action_manager">
+            <t t-if="this.info.Component" t-component="this.info.Component" className="'o_action'" t-props="this.info.componentProps" t-key="this.info.id"/>
+          </div>
+        </t>`;
+
     setup() {
         this.info = {};
-        this.env.bus.on("ACTION_MANAGER:UPDATE", this, (info) => {
+        this.onActionManagerUpdate = ({ detail: info }) => {
             this.info = info;
-            this.render();
-        });
-    }
-
-    __destroy() {
-        this.env.bus.off("ACTION_MANAGER:UPDATE", this);
-        super.__destroy();
+            render(this);
+        };
+        useListener(this.env.bus, "ACTION_MANAGER:UPDATE", this.onActionManagerUpdate);
     }
 }
-ActionContainer.components = { ActionDialog };
-ActionContainer.template = tags.xml`
-    <t t-name="web.ActionContainer">
-      <div class="o_action_manager">
-        <t t-if="info.Component" t-component="info.Component" t-props="info.componentProps" t-key="info.id"/>
-      </div>
-    </t>`;

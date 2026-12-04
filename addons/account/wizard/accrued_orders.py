@@ -1,45 +1,49 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-from dateutil.relativedelta import relativedelta
 import json
-from odoo import models, fields, api, _, Command
-from odoo.tools import format_date
-from odoo.exceptions import UserError
-from odoo.tools import date_utils
-from odoo.tools.misc import formatLang
+from dateutil.relativedelta import relativedelta
 
-class AccruedExpenseRevenue(models.TransientModel):
+from odoo import Command, _, api, fields, models
+from odoo.exceptions import UserError
+from odoo.tools import date_utils, format_date
+
+
+def ellipsis(string, size):
+    if len(string) > size:
+        return string[0:size - 3] + '...'
+    return string
+
+
+class AccountAccruedOrdersWizard(models.TransientModel):
     _name = 'account.accrued.orders.wizard'
     _description = 'Accrued Orders Wizard'
-
-    def _get_account_domain(self):
-        if self.env.context.get('active_model') == 'purchase.order':
-            return [('user_type_id', '=', self.env.ref('account.data_account_type_current_liabilities').id), ('company_id', '=', self._get_default_company())]
-        else:
-            return [('user_type_id', '=', self.env.ref('account.data_account_type_current_assets').id), ('company_id', '=', self._get_default_company())]
+    _check_company_auto = True
 
     def _get_default_company(self):
-        if not self._context.get('active_model'):
+        if not self.env.context.get('active_model'):
             return
-        orders = self.env[self._context['active_model']].browse(self._context['active_ids'])
+        orders = self.env[self.env.context['active_model']].browse(self.env.context['active_ids'])
         return orders and orders[0].company_id.id
-
-    def _get_default_journal(self):
-        return self.env['account.journal'].search([('company_id', '=', self.env.company.id), ('type', '=', 'general')], limit=1)
 
     def _get_default_date(self):
         return date_utils.get_month(fields.Date.context_today(self))[0] - relativedelta(days=1)
 
+    accrual_type = fields.Selection(
+        string="Accrual Type",
+        selection=[
+            ('bill_to_receive', "Bills to receive"),
+            ('billed_not_received', "Billed not received"),
+            ('invoice_to_be_issued', "Invoices to be issued"),
+            ('invoiced_not_delivered', "Invoiced not delivered"),
+        ],
+        required=True,
+    )
     company_id = fields.Many2one('res.company', default=_get_default_company)
     journal_id = fields.Many2one(
         comodel_name='account.journal',
-        compute='_compute_journal_id',
-        domain="[('type', '=', 'general'), ('company_id', '=', company_id)]",
-        readonly=False,
+        compute='_compute_journal_id', store=True, readonly=False, precompute=True,
+        domain="[('type', '=', 'general')]",
         required=True,
-        default=_get_default_journal,
         check_company=True,
-        company_dependent=True,
         string='Journal',
     )
     date = fields.Date(default=_get_default_date, required=True)
@@ -47,6 +51,8 @@ class AccruedExpenseRevenue(models.TransientModel):
         compute="_compute_reversal_date",
         required=True,
         readonly=False,
+        store=True,
+        precompute=True,
     )
     amount = fields.Monetary(string='Amount', help="Specify an arbitrary value that will be accrued on a \
         default account for the entire order, regardless of the products on the different lines.")
@@ -55,17 +61,18 @@ class AccruedExpenseRevenue(models.TransientModel):
         help='Utility field to express amount currency')
     account_id = fields.Many2one(
         comodel_name='account.account',
-        required=True,
         string='Accrual Account',
         check_company=True,
-        domain=_get_account_domain,
+        domain="[('account_type', '=', 'liability_current')] if accrual_type in ('bill_to_receive', 'invoiced_not_delivered') else [('account_type', 'in', ('asset_current', 'asset_prepayments'))]",
     )
     preview_data = fields.Text(compute='_compute_preview_data')
     display_amount = fields.Boolean(compute='_compute_display_amount')
+    duplicate_entry_id = fields.Many2one(comodel_name='account.move', compute='_compute_duplicate_entry')
+    duplicate_price_total = fields.Monetary(related='duplicate_entry_id.amount_total')
 
-    @api.depends('date', 'amount')
+    @api.depends('date', 'amount', 'account_id')
     def _compute_display_amount(self):
-        single_order = len(self._context['active_ids']) == 1
+        single_order = len(self.env.context['active_ids']) == 1
         for record in self:
             preview_data = json.loads(self.preview_data)
             lines = preview_data.get('groups_vals', [])[0].get('items_vals', [])
@@ -74,20 +81,20 @@ class AccruedExpenseRevenue(models.TransientModel):
     @api.depends('date')
     def _compute_reversal_date(self):
         for record in self:
-            if not record.reversal_date or record.reversal_date <= record.date:
+            if record.date and (not record.reversal_date or record.reversal_date <= record.date):
                 record.reversal_date = record.date + relativedelta(days=1)
             else:
                 record.reversal_date = record.reversal_date
 
     @api.depends('company_id')
     def _compute_journal_id(self):
-        journal = self.env['account.journal'].search(
-            [('type', '=', 'general'), ('company_id', '=', self.company_id.id)], limit=1
-        )
         for record in self:
-            record.journal_id = journal
+            record.journal_id = self.env['account.journal'].search([
+                *self.env['account.journal']._check_company_domain(record.company_id),
+                ('type', '=', 'general')
+            ], limit=1)
 
-    @api.depends('date', 'journal_id', 'account_id', 'amount')
+    @api.depends('date', 'journal_id', 'account_id', 'amount', 'accrual_type')
     def _compute_preview_data(self):
         for record in self:
             preview_vals = [self.env['account.move']._move_dict_to_preview_vals(
@@ -97,8 +104,8 @@ class AccruedExpenseRevenue(models.TransientModel):
             preview_columns = [
                 {'field': 'account_id', 'label': _('Account')},
                 {'field': 'name', 'label': _('Label')},
-                {'field': 'debit', 'label': _('Debit'), 'class': 'text-right text-nowrap'},
-                {'field': 'credit', 'label': _('Credit'), 'class': 'text-right text-nowrap'},
+                {'field': 'debit', 'label': _('Debit'), 'class': 'text-end text-nowrap'},
+                {'field': 'credit', 'label': _('Credit'), 'class': 'text-end text-nowrap'},
             ]
             record.preview_data = json.dumps({
                 'groups_vals': preview_vals,
@@ -106,136 +113,223 @@ class AccruedExpenseRevenue(models.TransientModel):
                     'columns': preview_columns,
                 },
             })
-    def _get_computed_account(self, order, product, is_purchase):
-        accounts = product.with_company(order.company_id).product_tmpl_id.get_product_accounts(fiscal_pos=order.fiscal_position_id)
-        if is_purchase:
-            return accounts['expense']
-        else:
-            return accounts['income']
+
+    def _compute_duplicate_entry(self):
+        # TODO: remove the field in master
+        self.duplicate_entry_id = False
+
+    def _get_aml_vals(self, is_purchase, order, balance, amount_currency, account_id, label="", analytic_distribution=None):
+        # `balance`/`amount_currency` use the expense/income account's sign
+        # convention (debit positive); flip for sale, whose entries mirror
+        # the purchase ones.
+        if not is_purchase:
+            balance *= -1
+            amount_currency *= -1
+        values = {
+            'name': label,
+            'debit': balance if balance > 0 else 0.0,
+            'credit': balance * -1 if balance < 0 else 0.0,
+            'account_id': account_id,
+        }
+        if analytic_distribution:
+            values.update({
+                'analytic_distribution': analytic_distribution,
+            })
+        if len(order) == 1 and self.company_id.currency_id != order.currency_id:
+            values.update({
+                'amount_currency': amount_currency,
+                'currency_id': order.currency_id.id,
+            })
+        return values
+
+    def _merge_aml_vals(self, vals_list):
+        """ Merge account.move.line vals (as built by `_get_aml_vals`) that share the same
+        account and currency into one line each, summing their balance and blending their
+        analytic distributions (weighted by each line's own balance). A merged line's
+        `amount_currency` is zeroed out, like the wizard's other consolidated lines: a
+        combined foreign-currency total across heterogeneous source lines isn't a
+        meaningful figure. Lines posted to a distinct account, or the only line on their
+        account, are left untouched.
+        """
+        groups = {}
+        for vals in vals_list:
+            groups.setdefault((vals['account_id'], vals.get('currency_id')), []).append(vals)
+
+        merged_list = []
+        for group in groups.values():
+            if len(group) == 1:
+                merged_list.append(group[0])
+                continue
+
+            balances = [vals['debit'] - vals['credit'] for vals in group]
+            total_balance = sum(balances)
+            total_weight = sum(abs(balance) for balance in balances)
+            analytic_distribution = {}
+            for vals, balance in zip(group, balances):
+                weight = abs(balance) / total_weight if total_weight else 0.0
+                for account_id, percentage in (vals.get('analytic_distribution') or {}).items():
+                    analytic_distribution[account_id] = analytic_distribution.get(account_id, 0.0) + percentage * weight
+
+            merged_vals = dict(group[0])
+            merged_vals['debit'] = total_balance if total_balance > 0 else 0.0
+            merged_vals['credit'] = -total_balance if total_balance < 0 else 0.0
+            if 'amount_currency' in merged_vals:
+                merged_vals['amount_currency'] = 0.0
+            if analytic_distribution:
+                merged_vals['analytic_distribution'] = analytic_distribution
+            else:
+                merged_vals.pop('analytic_distribution', None)
+            merged_list.append(merged_vals)
+        return merged_list
+
+    def _get_accrual_lines(self, order, lines, accrual_entry_date):
+        """ Of `lines` (candidates from a single order), the ones that still
+        need an accrual as of `accrual_entry_date`. The amount check can't be
+        a domain since it depends on the `accrual_entry_date` context.
+        """
+        candidate_lines = (lines & order.order_line).filtered_domain(lines._get_accrual_domain())
+        dated_lines = candidate_lines.with_context(accrual_entry_date=accrual_entry_date)
+        precision_digits = self.env['decimal.precision'].precision_get('Product Unit')
+        return dated_lines.filtered(
+            lambda l: fields.Float.compare(l.amount_to_invoice_at_date, 0, precision_digits=precision_digits) != 0
+        )
 
     def _compute_move_vals(self):
-        def _get_aml_vals(order, balance, amount_currency, account_id, label=""):
-            if not is_purchase:
-                balance *= -1
-                amount_currency *= -1
-            values = {
-                'name': label,
-                'debit': balance if balance > 0 else 0.0,
-                'credit': balance * -1 if balance < 0 else 0.0,
-                'account_id': account_id,
-            }
-            if len(order) == 1 and self.company_id.currency_id != order.currency_id:
-                values.update({
-                    'amount_currency': amount_currency,
-                    'currency_id': order.currency_id.id,
-                })
-            return values
-
-        def _ellipsis(string, size):
-            if len(string) > size:
-                return string[0:size - 3] + '...'
-            return string
-
         self.ensure_one()
         move_lines = []
-        is_purchase = self.env.context.get('active_model') == 'purchase.order'
-        orders = self.env[self._context['active_model']].with_company(self.company_id).browse(self._context['active_ids'])
+        active_model = self.env.context.get('active_model')
+        if active_model in ['purchase.order.line', 'sale.order.line']:
+            lines = self.env[active_model].with_company(self.company_id).browse(self.env.context['active_ids'])
+            orders = lines.order_id
+        else:
+            orders = self.env[active_model].with_company(self.company_id).browse(self.env.context['active_ids'])
+            lines = orders.order_line.filtered(lambda x: x.product_id)
+        is_purchase = orders._name == 'purchase.order'
 
         if orders.filtered(lambda o: o.company_id != self.company_id):
             raise UserError(_('Entries can only be created for a single company at a time.'))
-
+        mixed_currencies = len(orders.currency_id) > 1
+        if mixed_currencies and not self.env.context.get('accrual_allow_mixed_currencies'):
+            raise UserError(_('Cannot create an accrual entry with orders in different currencies.'))
         orders_with_entries = []
-        fnames = []
+        order_lines_with_entries = lines.browse()
         total_balance = 0.0
-        for order in orders:
-            if len(orders) == 1 and self.amount and order.order_line:
+        for order, product_lines in lines.grouped('order_id').items():
+            if len(orders) == 1 and product_lines and self.amount and order.order_line:
                 total_balance = self.amount
-                order_line = order.order_line[0]
-                account = self._get_computed_account(order, order_line.product_id, is_purchase)
-                values = _get_aml_vals(order, self.amount, 0, account.id, label=_('Manual entry'))
+                order_line = product_lines[0]
+                product = order_line.product_id
+                accounts = product.with_company(order.company_id).product_tmpl_id.get_product_accounts(fiscal_pos=order.fiscal_position_id)
+                if is_purchase and product.valuation == 'real_time':
+                    account = accounts['stock_valuation']
+                else:
+                    account = accounts['expense'] if is_purchase else accounts['income']
+                distribution = order_line.analytic_distribution if order_line.analytic_distribution else {}
+                values = self._get_aml_vals(is_purchase, order, self.amount, 0, account.id, label=_('Manual entry'), analytic_distribution=distribution)
                 move_lines.append(Command.create(values))
             else:
-                other_currency = self.company_id.currency_id != order.currency_id
-                rate = order.currency_id._get_rates(self.company_id, self.date).get(order.currency_id.id) if other_currency else 1.0
-                # create a virtual order that will allow to recompute the qty delivered/received (and dependancies)
-                # without actually writing anything on the real record (field is computed and stored)
-                o = order.new(origin=order)
-                if is_purchase:
-                    o.order_line.with_context(accrual_entry_date=self.date)._compute_qty_received()
-                    o.order_line.with_context(accrual_entry_date=self.date)._compute_qty_invoiced()
-                else:
-                    o.order_line.with_context(accrual_entry_date=self.date)._compute_qty_delivered()
-                    o.order_line.with_context(accrual_entry_date=self.date)._compute_qty_invoiced()
-                    o.order_line.with_context(accrual_entry_date=self.date)._compute_untaxed_amount_invoiced()
-                    o.order_line.with_context(accrual_entry_date=self.date)._get_to_invoice_qty()
-                lines = o.order_line.filtered(
-                    lambda l: l.display_type not in ['line_section', 'line_note'] and
-                    fields.Float.compare(
-                        l.qty_to_invoice,
-                        0,
-                        precision_rounding=l.product_uom.rounding,
-                    ) == 1
-                )
-                for order_line in lines:
-                    if is_purchase:
-                        account = self._get_computed_account(order, order_line.product_id, is_purchase)
-                        amount = self.company_id.currency_id.round(order_line.qty_to_invoice * order_line.price_unit / rate)
-                        amount_currency = order_line.currency_id.round(order_line.qty_to_invoice * order_line.price_unit)
-                        fnames = ['qty_to_invoice', 'qty_received', 'qty_invoiced', 'invoice_lines']
-                        label = _('%s - %s; %s Billed, %s Received at %s each', order.name, _ellipsis(order_line.name, 20), order_line.qty_invoiced, order_line.qty_received, formatLang(self.env, order_line.price_unit, currency_obj=order.currency_id))
-                    else:
-                        account = self._get_computed_account(order, order_line.product_id, is_purchase)
-                        amount = self.company_id.currency_id.round(order_line.untaxed_amount_to_invoice / rate)
-                        amount_currency = order_line.untaxed_amount_to_invoice
-                        fnames = ['qty_to_invoice', 'untaxed_amount_to_invoice', 'qty_invoiced', 'qty_delivered', 'invoice_lines']
-                        label = _('%s - %s; %s Invoiced, %s Delivered at %s each', order.name, _ellipsis(order_line.name, 20), order_line.qty_invoiced, order_line.qty_delivered, formatLang(self.env, order_line.price_unit, currency_obj=order.currency_id))
-                    values = _get_aml_vals(order, amount, amount_currency, account.id, label=label)
-                    move_lines.append(Command.create(values))
-                    total_balance += amount
-                # must invalidate cache or o can mess when _create_invoices().action_post() of original order after this
-                order.order_line.invalidate_cache(fnames=fnames)
+                accrual_entry_date = self.env.context.get('accrual_entry_date')
+                accrual_entry_date = fields.Date.from_string(accrual_entry_date) if accrual_entry_date else self.date
+                order_lines = self._get_accrual_lines(order, lines, accrual_entry_date)
+                order_lines_with_entries |= order_lines
+                main_vals_list, main_counterpart_vals_list = self._get_accrual_main_line_vals(order_lines, accrual_entry_date)
+                cogs_vals_list, cogs_counterpart_vals_list = self._get_accrual_pending_cogs_vals(order_lines, accrual_entry_date)
+                for vals in main_vals_list + cogs_vals_list + main_counterpart_vals_list + cogs_counterpart_vals_list:
+                    move_lines.append(Command.create(vals))
 
+        # Manual amount case: a single globalized counterpart on the manually chosen account.
         if not self.company_id.currency_id.is_zero(total_balance):
-            # globalized counterpart for the whole orders selection
-            values = _get_aml_vals(orders, -total_balance, 0.0, self.account_id.id, label=_('Accrued total'))
+            analytic_distribution = {}
+            total = sum(order.amount_total for order in orders)
+            for line in orders.order_line:
+                ratio = line.price_total / total if total else 0.0
+                if not line.analytic_distribution:
+                    continue
+                for account_id, distribution in line.analytic_distribution.items():
+                    analytic_distribution.update({account_id : analytic_distribution.get(account_id, 0) + distribution*ratio})
+            values = self._get_aml_vals(is_purchase, orders, -total_balance, 0.0, self.account_id.id, label=_('Accrued total'), analytic_distribution=analytic_distribution)
             move_lines.append(Command.create(values))
 
-        move_type = _('Expense') if is_purchase else _('Revenue')
+        ref = None
+        if accrual_type_string := dict(self._fields['accrual_type']._description_selection(self.env)).get(self.accrual_type):
+            date = format_date(self.env, self.date)
+            ref = _("%(accrual_type)s entry as of %(date)s", accrual_type=accrual_type_string, date=date)
+
+        currency_id = self.company_id.currency_id.id if mixed_currencies else (orders.currency_id.id or self.company_id.currency_id.id)
         move_vals = {
-            'ref': _('Accrued %s entry as of %s', move_type, format_date(self.env, self.date)),
+            'ref': ref,
+            'name': '/',
             'journal_id': self.journal_id.id,
             'date': self.date,
             'line_ids': move_lines,
+            'currency_id': currency_id,
         }
-        return move_vals, orders_with_entries
+        return move_vals, orders_with_entries, order_lines_with_entries
 
-    def create_entries(self):
+    def _get_accrual_message_body(self, move, reverse_move):
         self.ensure_one()
+        return _(
+            'Accrual entry created on %(date)s: %(accrual_entry)s.\
+                And its reverse entry: %(reverse_entry)s.',
+            date=self.date,
+            accrual_entry=move._get_html_link(),
+            reverse_entry=reverse_move._get_html_link(),
+        )
 
+    def create_entries(self, auto_post=True):
+        self.ensure_one()
         if self.reversal_date <= self.date:
             raise UserError(_('Reversal date must be posterior to date.'))
 
-        move_vals, orders_with_entries = self._compute_move_vals()
-        move = self.env['account.move'].create(move_vals)
-        move._post()
-        reverse_move = move._reverse_moves(default_values_list=[{
-            'ref': _('Reversal of: %s', move.ref),
+        move_vals, orders_with_entries, order_lines_with_entries = self._compute_move_vals()
+        moves = self.env['account.move'].create([move_vals])
+        move = moves[0]
+        order_lines_with_entries.accrual_move_ids = [Command.link(move.id)]
+        reverse_moves = moves._reverse_moves(default_values_list=[{
+            'ref': _('Reversal of: %s', entry.ref),
+            'name': '/',
             'date': self.reversal_date,
-        }])
-        reverse_move._post()
+            # Posted on its own date by the daily auto-post cron, not right away: it must stay
+            # draft until then, or its reversing effect (accounting and quantity alike) would
+            # apply immediately and cancel the accrual out before it's ever seen.
+            'auto_post': 'at_date',
+        } for entry in moves])
+        reverse_move = reverse_moves[0]
+        if auto_post:
+            moves._post()
         for order in orders_with_entries:
-            body = _('Accrual entry created on %s: <a href=# data-oe-model=account.move data-oe-id=%d>%s</a>.\
-                    And its <a href=# data-oe-model=account.move data-oe-id=%d>reverse entry</a>.') % (
-                self.date,
-                move.id,
-                move.name,
-                reverse_move.id,
-            )
-            order.message_post(body=body)
+            order.message_post(body=self._get_accrual_message_body(move, reverse_move))
         return {
             'name': _('Accrual Moves'),
             'type': 'ir.actions.act_window',
             'res_model': 'account.move',
-            'view_mode': 'tree,form',
-            'domain': [('id', 'in', (move.id, reverse_move.id))],
+            'view_mode': 'list,form',
+            'domain': [('id', 'in', (moves | reverse_moves).ids)],
         }
+
+    # TODO: remove in master
+    def open_duplicate(self):
+        self.ensure_one()
+        if self.duplicate_entry_id:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': 'Duplicate Entry',
+                'res_model': 'account.move',
+                'res_id': self.duplicate_entry_id.id,
+                'view_mode': 'form',
+                'target': 'current',
+            }
+
+    def _get_accrual_main_line_vals(self, order_lines, accrual_entry_date):
+        """ Hook overridden by purchase/sale.
+
+        :return: (main_vals_list, counterpart_vals_list) of account.move.line vals.
+        """
+        raise NotImplementedError
+
+    def _get_accrual_pending_cogs_vals(self, order_lines, accrual_entry_date):
+        """ Hook overridden by purchase/sale, for real-time-valued storable products.
+
+        :return: (vals_list, counterpart_vals_list) of account.move.line vals.
+        """
+        return [], []

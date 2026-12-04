@@ -1,149 +1,60 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
+import ast
 import logging
 import uuid
-from collections import defaultdict
 
+from collections import defaultdict
 from dateutil.relativedelta import relativedelta
-import ast
+from markupsafe import Markup
 
 from odoo import api, fields, models, tools, _
-from odoo.addons.http_routing.models.ir_http import slug, unslug
-from odoo.exceptions import AccessError
-from odoo.osv import expression
-from odoo.tools import is_html_empty
+from odoo.addons.website.tools import text_from_html
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.fields import Domain
+from odoo.tools import SQL, is_html_empty
+from odoo.tools.misc import format_duration
 
 _logger = logging.getLogger(__name__)
 
 
-class ChannelUsersRelation(models.Model):
-    _name = 'slide.channel.partner'
-    _description = 'Channel / Partners (Members)'
-    _table = 'slide_channel_partner'
-
-    channel_id = fields.Many2one('slide.channel', index=True, required=True, ondelete='cascade')
-    completed = fields.Boolean('Is Completed', help='Channel validated, even if slides / lessons are added once done.')
-    completion = fields.Integer('% Completed Slides')
-    completed_slides_count = fields.Integer('# Completed Slides')
-    partner_id = fields.Many2one('res.partner', index=True, required=True, ondelete='cascade')
-    partner_email = fields.Char(related='partner_id.email', readonly=True)
-    # channel-related information (for UX purpose)
-    channel_user_id = fields.Many2one('res.users', string='Responsible', related='channel_id.user_id')
-    channel_type = fields.Selection(related='channel_id.channel_type')
-    channel_visibility = fields.Selection(related='channel_id.visibility')
-    channel_enroll = fields.Selection(related='channel_id.enroll')
-    channel_website_id = fields.Many2one('website', string='Website', related='channel_id.website_id')
-
-    def _recompute_completion(self):
-        read_group_res = self.env['slide.slide.partner'].sudo().read_group(
-            ['&', '&', ('channel_id', 'in', self.mapped('channel_id').ids),
-             ('partner_id', 'in', self.mapped('partner_id').ids),
-             ('completed', '=', True),
-             ('slide_id.is_published', '=', True),
-             ('slide_id.active', '=', True)],
-            ['channel_id', 'partner_id'],
-            groupby=['channel_id', 'partner_id'], lazy=False)
-        mapped_data = dict()
-        for item in read_group_res:
-            mapped_data.setdefault(item['channel_id'][0], dict())
-            mapped_data[item['channel_id'][0]][item['partner_id'][0]] = item['__count']
-
-        completed_records = self.env['slide.channel.partner']
-        for record in self:
-            record.completed_slides_count = mapped_data.get(record.channel_id.id, dict()).get(record.partner_id.id, 0)
-            record.completion = 100.0 if record.completed else round(100.0 * record.completed_slides_count / (record.channel_id.total_slides or 1))
-            if not record.completed and record.channel_id.active and record.completed_slides_count >= record.channel_id.total_slides:
-                completed_records += record
-
-        if completed_records:
-            completed_records._set_as_completed()
-            completed_records._send_completed_mail()
-
-    def unlink(self):
-        """
-        Override unlink method :
-        Remove attendee from a channel, then also remove slide.slide.partner related to.
-        """
-        removed_slide_partner_domain = []
-        for channel_partner in self:
-            # find all slide link to the channel and the partner
-            removed_slide_partner_domain = expression.OR([
-                removed_slide_partner_domain,
-                [('partner_id', '=', channel_partner.partner_id.id),
-                 ('slide_id', 'in', channel_partner.channel_id.slide_ids.ids)]
-            ])
-        if removed_slide_partner_domain:
-            self.env['slide.slide.partner'].search(removed_slide_partner_domain).unlink()
-        return super(ChannelUsersRelation, self).unlink()
-
-    def _set_as_completed(self):
-        """ Set record as completed and compute karma gains """
-        partner_karma = dict.fromkeys(self.mapped('partner_id').ids, 0)
-        for record in self:
-            record.completed = True
-            partner_karma[record.partner_id.id] += record.channel_id.karma_gen_channel_finish
-
-        partner_karma = {
-            partner_id: karma_to_add
-            for partner_id, karma_to_add in partner_karma.items() if karma_to_add > 0
-        }
-
-        if partner_karma:
-            users = self.env['res.users'].sudo().search([('partner_id', 'in', list(partner_karma.keys()))])
-            for user in users:
-                users.add_karma(partner_karma[user.partner_id.id])
-
-    def _send_completed_mail(self):
-        """ Send an email to the attendee when he has successfully completed a course. """
-        template_to_records = dict()
-        for record in self:
-            template = record.channel_id.completed_template_id
-            if template:
-                template_to_records.setdefault(template, self.env['slide.channel.partner'])
-                template_to_records[template] += record
-
-        record_email_values = dict()
-        for template, records in template_to_records.items():
-            record_email_values.update(template.generate_email(records.ids, ['subject', 'body_html', 'email_from', 'partner_to']))
-
-        mail_mail_values = []
-        for record in self:
-            email_values = record_email_values.get(record.id)
-            if not email_values or not email_values.get('partner_ids'):
-                continue
-
-            email_values.update(
-                author_id=record.channel_id.user_id.partner_id.id or self.env.company.partner_id.id,
-                auto_delete=True,
-                recipient_ids=[(4, pid) for pid in email_values['partner_ids']],
-            )
-            email_values['body_html'] = template._render_encapsulate(
-                'mail.mail_notification_light', email_values['body_html'],
-                add_context={
-                    'message': self.env['mail.message'].sudo().new(dict(body=email_values['body_html'], record_name=record.channel_id.name)),
-                    'model_description': _('Completed Course')  # tde fixme: translate into partner lang
-                }
-            )
-            mail_mail_values.append(email_values)
-
-        if mail_mail_values:
-            self.env['mail.mail'].sudo().create(mail_mail_values)
-
-
-class Channel(models.Model):
+class SlideChannel(models.Model):
     """ A channel is a container of slides. """
     _name = 'slide.channel'
     _description = 'Course'
     _inherit = [
-        'mail.thread', 'rating.mixin',
+        'rating.mixin',
         'mail.activity.mixin',
         'image.mixin',
+        'website.cover_properties.mixin',
         'website.seo.metadata',
         'website.published.multi.mixin',
         'website.searchable.mixin',
+        'website.structured_data.mixin',
+        'website.trackable.mixin',
     ]
+    _website_track_field = 'slide_channel_id'
     _order = 'sequence, id'
+    _partner_unfollow_enabled = True
+
+    _CUSTOMER_HEADERS_LIMIT_COUNT = 0  # never use X-Msg-To headers
+
+    def _default_cover_properties(self):
+        """ Cover properties defaults are overridden to keep a consistent look for the slides
+        channels headers across Odoo versions (pre-customization, with purple gradient fitting the
+        homepage images, etc). Furthermore, as adding padding to the cover would not look great,
+        its height is set to fit to content (snippet option to change this also disabled on the view)."""
+        res = super()._default_cover_properties()
+        res.update({
+            "background_color_class": "o_cc4",
+            'background_color_style': (
+                'background-color: rgba(0, 0, 0, 0); '
+                'background-image: linear-gradient(120deg, #875A7B, #78516F);'
+            ),
+            'opacity': '0',
+            'resize_class': 'cover_auto'
+        })
+        return res
 
     def _default_access_token(self):
         return str(uuid.uuid4())
@@ -159,94 +70,121 @@ class Channel(models.Model):
     description_html = fields.Html('Detailed Description', translate=tools.html_translate, sanitize_attributes=False, sanitize_form=False)
     channel_type = fields.Selection([
         ('training', 'Training'), ('documentation', 'Documentation')],
-        string="Course type", default="training", required=True)
-    sequence = fields.Integer(default=10, help='Display order')
+        string="Course type", default="training", required=True,
+        help='Defines the course type (e.g., "Training" for interactive learning, or "Documentation" for resources and guides).')
+    sequence = fields.Integer(default=10)
     user_id = fields.Many2one('res.users', string='Responsible', default=lambda self: self.env.uid)
     color = fields.Integer('Color Index', default=0, help='Used to decorate kanban view')
     tag_ids = fields.Many2many(
         'slide.channel.tag', 'slide_channel_tag_rel', 'channel_id', 'tag_id',
         string='Tags', help='Used to categorize and filter displayed channels/courses')
     # slides: promote, statistics
-    slide_ids = fields.One2many('slide.slide', 'channel_id', string="Slides and categories")
-    slide_content_ids = fields.One2many('slide.slide', string='Slides', compute="_compute_category_and_slide_ids")
+    slide_ids = fields.One2many('slide.slide', 'channel_id', string="Slides and categories", copy=True)
+    slide_content_ids = fields.One2many('slide.slide', string='Content', compute="_compute_category_and_slide_ids")
     slide_category_ids = fields.One2many('slide.slide', string='Categories', compute="_compute_category_and_slide_ids")
     slide_last_update = fields.Date('Last Update', compute='_compute_slide_last_update', store=True)
     slide_partner_ids = fields.One2many(
         'slide.slide.partner', 'channel_id', string="Slide User Data",
         copy=False, groups='website_slides.group_website_slides_officer')
     promote_strategy = fields.Selection([
-        ('latest', 'Latest Published'),
+        ('latest', 'Latest Created'),
         ('most_voted', 'Most Voted'),
         ('most_viewed', 'Most Viewed'),
-        ('specific', 'Specific'),
+        ('specific', 'Select Manually'),
         ('none', 'None')],
-        string="Promoted Content", default='latest', required=False,
-        help='Depending the promote strategy, a slide will appear on the top of the course\'s page :\n'
-             ' * Latest Published : the slide created last.\n'
-             ' * Most Voted : the slide which has to most votes.\n'
-             ' * Most Viewed ; the slide which has been viewed the most.\n'
-             ' * Specific : You choose the slide to appear.\n'
-             ' * None : No slides will be shown.\n')
-    promoted_slide_id = fields.Many2one('slide.slide', string='Promoted Slide')
-    access_token = fields.Char("Security Token", copy=False, default=_default_access_token)
-    nbr_presentation = fields.Integer('Presentations', compute='_compute_slides_statistics', store=True)
+        string="Featured Content", default='latest', required=False,
+        help='Defines the content that will be promoted on the course home page',
+        copy=False,
+    )
+    promoted_slide_id = fields.Many2one('slide.slide', string='Promoted Slide', copy=False)
+    access_token = fields.Char("Security Token", copy=False, default=_default_access_token, init_storage='_init_access_token')
     nbr_document = fields.Integer('Documents', compute='_compute_slides_statistics', store=True)
     nbr_video = fields.Integer('Videos', compute='_compute_slides_statistics', store=True)
     nbr_infographic = fields.Integer('Infographics', compute='_compute_slides_statistics', store=True)
-    nbr_webpage = fields.Integer("Webpages", compute='_compute_slides_statistics', store=True)
+    nbr_article = fields.Integer("Articles", compute='_compute_slides_statistics', store=True)
     nbr_quiz = fields.Integer("Number of Quizs", compute='_compute_slides_statistics', store=True)
-    total_slides = fields.Integer('Content', compute='_compute_slides_statistics', store=True)
+    total_slides = fields.Integer('Number of Contents', compute='_compute_slides_statistics', store=True)
     total_views = fields.Integer('Visits', compute='_compute_slides_statistics', store=True)
     total_votes = fields.Integer('Votes', compute='_compute_slides_statistics', store=True)
     total_time = fields.Float('Duration', compute='_compute_slides_statistics', digits=(10, 2), store=True)
     rating_avg_stars = fields.Float("Rating Average (Stars)", compute='_compute_rating_stats', digits=(16, 1), compute_sudo=True)
     # configuration
     allow_comment = fields.Boolean(
-        "Allow rating on Course", default=True,
-        help="If checked it allows members to either:\n"
-             " * like content and post comments on documentation course;\n"
-             " * post comment and review on training course;")
+        "Allow rating on Course", compute="_compute_allow_comment", store=True, readonly=False, precompute=True,
+        help="Allow Attendees to like and comment your content and to submit reviews on your course.")
     publish_template_id = fields.Many2one(
-        'mail.template', string='New Content Email',
-        help="Email attendees once a new content is published",
-        default=lambda self: self.env['ir.model.data']._xmlid_to_res_id('website_slides.slide_template_published'))
-    share_template_id = fields.Many2one(
+        'mail.template', string='New Content Notification',
+        help="Defines the email your Attendees will receive each time you upload new content.",
+        default=lambda self: self.env['ir.model.data']._xmlid_to_res_id('website_slides.slide_template_published'),
+        domain=[('model', '=', 'slide.slide')])
+    share_channel_template_id = fields.Many2one(
+        'mail.template', string='Channel Share Template',
+        help='Email template used when sharing a channel',
+        default=lambda self: self.env['ir.model.data']._xmlid_to_res_id('website_slides.mail_template_channel_shared'))
+    share_slide_template_id = fields.Many2one(
         'mail.template', string='Share Template',
         help="Email template used when sharing a slide",
         default=lambda self: self.env['ir.model.data']._xmlid_to_res_id('website_slides.slide_template_shared'))
     completed_template_id = fields.Many2one(
-        'mail.template', string='Completion Email', help="Email attendees once they've finished the course",
-        default=lambda self: self.env['ir.model.data']._xmlid_to_res_id('website_slides.mail_template_channel_completed'))
+        'mail.template', string='Completion Notification', help="Defines the email your Attendees will receive once they reach the end of your course.",
+        default=lambda self: self.env['ir.model.data']._xmlid_to_res_id('website_slides.mail_template_channel_completed'),
+        domain=[('model', '=', 'slide.channel.partner')])
     enroll = fields.Selection([
-        ('public', 'Public'), ('invite', 'On Invitation')],
+        ('public', 'Open'), ('invite', 'On Invitation')],
+        compute='_compute_enroll', store=True, readonly=False,
         default='public', string='Enroll Policy', required=True,
-        help='Condition to enroll: everyone, on invite, on payment (sale bridge).')
+        help='Defines how people can enroll to your Course.', copy=False)
     enroll_msg = fields.Html(
         'Enroll Message', help="Message explaining the enroll process",
         default=_get_default_enroll_msg, translate=tools.html_translate, sanitize_attributes=False)
     enroll_group_ids = fields.Many2many('res.groups', string='Auto Enroll Groups', help="Members of those groups are automatically added as members of the channel.")
     visibility = fields.Selection([
-        ('public', 'Public'), ('members', 'Members Only')],
-        default='public', string='Visibility', required=True,
-        help='Applied directly as ACLs. Allow to hide channels and their content for non members.')
-    partner_ids = fields.Many2many(
-        'res.partner', 'slide_channel_partner', 'channel_id', 'partner_id',
-        string='Members', help="All members of the channel.", context={'active_test': False}, copy=False, depends=['channel_partner_ids'])
-    members_count = fields.Integer('Attendees count', compute='_compute_members_count')
-    members_done_count = fields.Integer('Attendees Done Count', compute='_compute_members_done_count')
-    has_requested_access = fields.Boolean(string='Access Requested', compute='_compute_has_requested_access', compute_sudo=False)
-    is_member = fields.Boolean(string='Is Member', compute='_compute_is_member', compute_sudo=False)
-    channel_partner_ids = fields.One2many('slide.channel.partner', 'channel_id', string='Members Information', groups='website_slides.group_website_slides_officer', depends=['partner_ids'])
+        ('public', 'Everyone'),
+        ('connected', 'Signed In'),
+        ('members', 'Course Attendees'),
+        ('link', 'Anyone with the link'),
+    ], default='public', string='Show Course To', required=True,
+        help='Defines who can access your courses and their content.')
     upload_group_ids = fields.Many2many(
         'res.groups', 'rel_upload_groups', 'channel_id', 'group_id', string='Upload Groups',
+        groups='base.group_user',
         help="Group of users allowed to publish contents on a documentation course.")
+    website_default_background_image_url = fields.Char('Background image URL', compute='_compute_website_default_background_image_url')
+    # membership
+    channel_partner_ids = fields.One2many(
+        'slide.channel.partner', 'channel_id', string='Enrolled Attendees Information',
+        groups='website_slides.group_website_slides_officer', domain=[('member_status', '!=', 'invited')])
+    channel_partner_all_ids = fields.One2many(
+        'slide.channel.partner', 'channel_id', string='All Attendees Information',
+        groups='website_slides.group_website_slides_officer')
+    members_count = fields.Integer('# Enrolled Attendees', compute='_compute_members_counts')
+    members_all_count = fields.Integer('# Enrolled or Invited Attendees', compute='_compute_members_counts')
+    members_engaged_count = fields.Integer(
+        '# Active Attendees', help="Active attendees include both 'joined' and 'ongoing' attendees.",
+        compute='_compute_members_counts')
+    members_completed_count = fields.Integer('# Completed Attendees', compute='_compute_members_counts')
+    members_invited_count = fields.Integer('# Invited Attendees', compute='_compute_members_counts')
+    # partner_ids is implemented as compute/search instead of specifying the relation table
+    # directly because we want to exclude active=False records on the joining table
+    partner_ids = fields.Many2many(
+        'res.partner', string='Attendees', help="Enrolled partners in the course",
+        compute="_compute_partners", search="_search_partner_ids")
     # not stored access fields, depending on each user
     completed = fields.Boolean('Done', compute='_compute_user_statistics', compute_sudo=False)
     completion = fields.Integer('Completion', compute='_compute_user_statistics', compute_sudo=False)
     can_upload = fields.Boolean('Can Upload', compute='_compute_can_upload', compute_sudo=False)
+    has_requested_access = fields.Boolean(string='Access Requested', compute='_compute_has_requested_access', compute_sudo=False)
+    is_member = fields.Boolean(
+        string='Is Enrolled Attendee', help='Is the attendee actively enrolled.',
+        compute='_compute_membership_values', search="_search_is_member")
+    is_member_invited = fields.Boolean(
+        string='Is Invited Attendee', help='Is the invitation for this attendee pending.',
+        compute='_compute_membership_values', search="_search_is_member_invited")
+    is_visible = fields.Boolean(
+        string='Is Visible On Website', compute='_compute_is_visible',
+        search='_search_is_visible')
     partner_has_new_content = fields.Boolean(compute='_compute_partner_has_new_content', compute_sudo=False)
     # karma generation
-    karma_gen_slide_vote = fields.Integer(string='Lesson voted', default=1)
     karma_gen_channel_rank = fields.Integer(string='Course ranked', default=5)
     karma_gen_channel_finish = fields.Integer(string='Course finished', default=10)
     # Karma based actions
@@ -256,49 +194,133 @@ class Channel(models.Model):
     can_review = fields.Boolean('Can Review', compute='_compute_action_rights', compute_sudo=False)
     can_comment = fields.Boolean('Can Comment', compute='_compute_action_rights', compute_sudo=False)
     can_vote = fields.Boolean('Can Vote', compute='_compute_action_rights', compute_sudo=False)
+    # prerequisite settings
+    prerequisite_channel_ids = fields.Many2many(
+        'slide.channel', 'slide_channel_prerequisite_slide_channel_rel', 'channel_id', 'prerequisite_channel_id',
+        string='Prerequisites', help='Prerequisite courses to complete before accessing this one.',
+        domain="[('id', '!=', id), ('visibility', '=', visibility), ('website_published', '=', website_published)]")
+    prerequisite_of_channel_ids = fields.Many2many(
+        'slide.channel', 'slide_channel_prerequisite_slide_channel_rel', 'prerequisite_channel_id', 'channel_id',
+        string='Prerequisite Of', help='Courses that have this course as prerequisite.')
+    prerequisite_user_has_completed = fields.Boolean(
+        'Has Completed Prerequisite', compute='_compute_prerequisite_user_has_completed')
+
+    _check_enroll = models.Constraint(
+        "CHECK(visibility != 'members' OR enroll = 'invite')",
+        "The Enroll Policy should be set to 'On Invitation' when visibility is set to 'Course Attendees'",
+    )
+
+    @api.depends('visibility')
+    def _compute_enroll(self):
+        self.filtered(lambda channel: channel.visibility == 'members').enroll = 'invite'
+
+    @api.depends('visibility', 'is_member')
+    @api.depends_context('uid')
+    def _compute_is_visible(self):
+        for channel in self:
+            channel.is_visible = (
+                channel.visibility == 'public'
+                or channel.is_member
+                or (not self.env.user._is_public() and channel.visibility == 'connected')
+            )
+
+    @api.model
+    def _search_is_visible(self, operator, value):
+        if operator != 'in':
+            return NotImplemented
+        return [
+            '|', ('is_member', '=', True),
+            ('visibility', 'in', ['public'] if self.env.user._is_public() else ['public', 'connected']),
+        ]
+
+    @api.depends('channel_partner_all_ids', 'channel_partner_all_ids.member_status', 'channel_partner_all_ids.active')
+    def _compute_partners(self):
+        data = {
+            slide_channel: partner_ids
+            for slide_channel, partner_ids in self.env['slide.channel.partner'].sudo()._read_group(
+                [('channel_id', 'in', self.ids), ('member_status', '!=', 'invited')],
+                ['channel_id'],
+                aggregates=['partner_id:array_agg']
+            )
+        }
+        for slide_channel in self:
+            slide_channel.partner_ids = data.get(slide_channel, [])
+
+    def _search_partner_ids(self, operator, value):
+        return [(
+            'channel_partner_ids', 'in', self.env['slide.channel.partner'].sudo()._search(
+                [('partner_id', operator, value),
+                 ('active', '=', True),
+                 ('member_status', '!=', 'invited')],
+            )
+        )]
 
     @api.depends('slide_ids.is_published')
     def _compute_slide_last_update(self):
-        for record in self:
-            record.slide_last_update = fields.Date.today()
+        self.slide_last_update = fields.Date.context_today(self)
 
-    @api.depends('channel_partner_ids.channel_id')
-    def _compute_members_count(self):
-        read_group_res = self.env['slide.channel.partner'].sudo().read_group([('channel_id', 'in', self.ids)], ['channel_id'], 'channel_id')
-        data = dict((res['channel_id'][0], res['channel_id_count']) for res in read_group_res)
+    @api.depends('channel_partner_all_ids.channel_id', 'channel_partner_all_ids.member_status')
+    def _compute_members_counts(self):
+        read_group_res = self.env['slide.channel.partner'].sudo()._read_group(
+            domain=[('channel_id', 'in', self.ids)],
+            groupby=['channel_id', 'member_status'],
+            aggregates=['__count']
+        )
+        data = {(channel.id, member_status): count for channel, member_status, count in read_group_res}
         for channel in self:
-            channel.members_count = data.get(channel.id, 0)
-
-    @api.depends('channel_partner_ids.channel_id', 'channel_partner_ids.completed')
-    def _compute_members_done_count(self):
-        read_group_res = self.env['slide.channel.partner'].sudo().read_group(['&', ('channel_id', 'in', self.ids), ('completed', '=', True)], ['channel_id'], 'channel_id')
-        data = dict((res['channel_id'][0], res['channel_id_count']) for res in read_group_res)
-        for channel in self:
-            channel.members_done_count = data.get(channel.id, 0)
+            channel.members_invited_count = data.get((channel.id, 'invited'), 0)
+            channel.members_engaged_count = data.get((channel.id, 'joined'), 0) + data.get((channel.id, 'ongoing'), 0)
+            channel.members_completed_count = data.get((channel.id, 'completed'), 0)
+            channel.members_all_count = channel.members_invited_count + channel.members_engaged_count + channel.members_completed_count
+            channel.members_count = channel.members_engaged_count + channel.members_completed_count
 
     @api.depends('activity_ids.request_partner_id')
     @api.depends_context('uid')
     @api.model
     def _compute_has_requested_access(self):
         requested_cids = self.sudo().activity_search(
-            ['website_slides.mail_activity_data_access_request'],
-            additional_domain=[('request_partner_id', '=', self.env.user.partner_id.id)]
+            ['mail.mail_activity_data_todo'],
+            additional_domain=[('request_partner_id', '=', self.env.user.partner_id.id)],
+            only_automated=False,
         ).mapped('res_id')
         for channel in self:
             channel.has_requested_access = channel.id in requested_cids
 
-    @api.depends('channel_partner_ids.partner_id')
+    @api.depends('channel_partner_all_ids.partner_id', 'channel_partner_all_ids.member_status', 'channel_partner_all_ids.active')
     @api.depends_context('uid')
-    @api.model
-    def _compute_is_member(self):
-        channel_partners = self.env['slide.channel.partner'].sudo().search([
-            ('channel_id', 'in', self.ids),
-        ])
-        result = dict()
-        for cp in channel_partners:
-            result.setdefault(cp.channel_id.id, []).append(cp.partner_id.id)
+    def _compute_membership_values(self):
+        if self.env.user._is_public():
+            self.is_member = False
+            self.is_member_invited = False
+            return
+        data = {
+            member_status: channel_ids
+            for member_status, channel_ids in self.env['slide.channel.partner'].sudo()._read_group(
+                [('partner_id', '=', self.env.user.partner_id.id), ('channel_id', 'in', self.ids), ('active', '=', True)],
+                ['member_status'], ['channel_id:array_agg']
+            )
+        }
+        active_channels_ids = data.get('joined', []) + data.get('ongoing', []) + data.get('completed', [])
+        invitation_pending_channels_ids = data.get('invited', [])
         for channel in self:
-            channel.is_member = channel.is_member = self.env.user.partner_id.id in result.get(channel.id, [])
+            channel.is_member = channel.id in active_channels_ids
+            channel.is_member_invited = channel.id in invitation_pending_channels_ids
+
+    def _search_is_member(self, operator, value):
+        if operator != 'in':
+            return NotImplemented
+        return [('id', 'in', self._search_is_member_channel_ids())]
+
+    def _search_is_member_invited(self, operator, value):
+        if operator != 'in':
+            return NotImplemented
+        return [('id', 'in', self._search_is_member_channel_ids(invited=True))]
+
+    def _search_is_member_channel_ids(self, invited=False):
+        return self.env['slide.channel.partner'].sudo()._read_group(
+            [('partner_id', '=', self.env.user.partner_id.id), ('member_status', '=' if invited else '!=', 'invited'), ('active', '=', True)],
+            aggregates=['channel_id:array_agg']
+        )[0][0]
 
     @api.depends('slide_ids.is_category')
     def _compute_category_and_slide_ids(self):
@@ -306,59 +328,49 @@ class Channel(models.Model):
             channel.slide_category_ids = channel.slide_ids.filtered(lambda slide: slide.is_category)
             channel.slide_content_ids = channel.slide_ids - channel.slide_category_ids
 
-    @api.depends('slide_ids.slide_type', 'slide_ids.is_published', 'slide_ids.completion_time',
+    @api.depends('slide_ids.slide_category', 'slide_ids.is_published', 'slide_ids.completion_time',
                  'slide_ids.likes', 'slide_ids.dislikes', 'slide_ids.total_views', 'slide_ids.is_category', 'slide_ids.active')
     def _compute_slides_statistics(self):
         default_vals = dict(total_views=0, total_votes=0, total_time=0, total_slides=0)
-        keys = ['nbr_%s' % slide_type for slide_type in self.env['slide.slide']._fields['slide_type'].get_values(self.env)]
+        keys = ['nbr_%s' % slide_category for slide_category in self.env['slide.slide']._fields['slide_category'].get_values(self.env)]
         default_vals.update(dict((key, 0) for key in keys))
 
         result = dict((cid, dict(default_vals)) for cid in self.ids)
-        read_group_res = self.env['slide.slide'].read_group(
+        read_group_res = self.env['slide.slide']._read_group(
             [('active', '=', True), ('is_published', '=', True), ('channel_id', 'in', self.ids), ('is_category', '=', False)],
-            ['channel_id', 'slide_type', 'likes', 'dislikes', 'total_views', 'completion_time'],
-            groupby=['channel_id', 'slide_type'],
-            lazy=False)
-        for res_group in read_group_res:
-            cid = res_group['channel_id'][0]
-            result[cid]['total_views'] += res_group.get('total_views', 0)
-            result[cid]['total_votes'] += res_group.get('likes', 0)
-            result[cid]['total_votes'] -= res_group.get('dislikes', 0)
-            result[cid]['total_time'] += res_group.get('completion_time', 0)
-
-        type_stats = self._compute_slides_statistics_type(read_group_res)
-        for cid, cdata in type_stats.items():
-            result[cid].update(cdata)
+            ['channel_id', 'slide_category'],
+            aggregates=['__count', 'likes:sum', 'dislikes:sum', 'total_views:sum', 'completion_time:sum'])
+        for channel, slide_category, count, likes_sum, dislikes_sum, total_views_sum, completion_time_sum in read_group_res:
+            channel_dict = result[channel.id]
+            channel_dict['total_votes'] += likes_sum
+            channel_dict['total_votes'] -= dislikes_sum
+            channel_dict['total_views'] += total_views_sum
+            channel_dict['total_time'] += completion_time_sum
+            if slide_category:
+                channel_dict[f'nbr_{slide_category}'] = count
+                channel_dict['total_slides'] += count
 
         for record in self:
             record.update(result.get(record.id, default_vals))
 
-    def _compute_slides_statistics_type(self, read_group_res):
-        """ Compute statistics based on all existing slide types """
-        slide_types = self.env['slide.slide']._fields['slide_type'].get_values(self.env)
-        keys = ['nbr_%s' % slide_type for slide_type in slide_types]
-        result = dict((cid, dict((key, 0) for key in keys + ['total_slides'])) for cid in self.ids)
-        for res_group in read_group_res:
-            cid = res_group['channel_id'][0]
-            slide_type = res_group.get('slide_type')
-            if slide_type:
-                slide_type_count = res_group.get('__count', 0)
-                result[cid]['nbr_%s' % slide_type] = slide_type_count
-                result[cid]['total_slides'] += slide_type_count
-        return result
-
     def _compute_rating_stats(self):
-        super(Channel, self)._compute_rating_stats()
+        super()._compute_rating_stats()
         for record in self:
             record.rating_avg_stars = record.rating_avg
 
-    @api.depends('slide_partner_ids', 'total_slides')
+    @api.depends('channel_type')
+    def _compute_allow_comment(self):
+        """Comment allowed by default except for documentation channels."""
+        for record in self:
+            record.allow_comment = record.channel_type != 'documentation'
+
+    @api.depends('slide_partner_ids', 'slide_partner_ids.completed', 'total_slides')
     @api.depends_context('uid')
     def _compute_user_statistics(self):
         current_user_info = self.env['slide.channel.partner'].sudo().search(
             [('channel_id', 'in', self.ids), ('partner_id', '=', self.env.user.partner_id.id)]
         )
-        mapped_data = dict((info.channel_id.id, (info.completed, info.completed_slides_count)) for info in current_user_info)
+        mapped_data = dict((info.channel_id.id, (info.member_status == 'completed', info.completed_slides_count)) for info in current_user_info)
         for record in self:
             completed, completed_slides_count = mapped_data.get(record.id, (False, 0))
             record.completed = completed
@@ -368,10 +380,10 @@ class Channel(models.Model):
     @api.depends_context('uid')
     def _compute_can_upload(self):
         for record in self:
-            if record.user_id == self.env.user or self.env.is_superuser():
+            if record.user_id == self.env.user:
                 record.can_upload = True
-            elif record.upload_group_ids:
-                record.can_upload = bool(record.upload_group_ids & self.env.user.groups_id)
+            elif record.sudo().upload_group_ids:
+                record.can_upload = bool(record.sudo().upload_group_ids & self.env.user.group_ids)
             else:
                 record.can_upload = self.env.user.has_group('website_slides.group_website_slides_manager')
 
@@ -379,12 +391,13 @@ class Channel(models.Model):
     @api.depends_context('uid')
     def _compute_can_publish(self):
         """ For channels of type 'training', only the responsible (see user_id field) can publish slides.
-        The 'sudo' user needs to be handled because he's the one used for uploads done on the front-end when the
-        logged in user is not publisher but fulfills the upload_group_ids condition. """
+        The 'sudo' user needs to be handled because they are the one used for uploads done on the front-end when the
+        logged in user is not publisher but fulfills the upload_group_ids condition. Invited attendees can
+        preview the course as public and sudo. Prevent them from uploading."""
         for record in self:
             if not record.can_upload:
                 record.can_publish = False
-            elif record.user_id == self.env.user or self.env.is_superuser():
+            elif record.user_id == self.env.user:
                 record.can_publish = True
             else:
                 record.can_publish = self.env.user.has_group('website_slides.group_website_slides_manager')
@@ -398,7 +411,7 @@ class Channel(models.Model):
     def _compute_partner_has_new_content(self):
         new_published_slides = self.env['slide.slide'].sudo().search([
             ('is_published', '=', True),
-            ('date_published', '>', fields.Datetime.now() - relativedelta(days=7)),
+            ('published_date', '>', fields.Datetime.now() - relativedelta(days=7)),
             ('channel_id', 'in', self.ids),
             ('is_category', '=', False)
         ])
@@ -412,13 +425,21 @@ class Channel(models.Model):
             new_slides = new_published_slides.filtered(lambda slide: slide.channel_id == channel)
             channel.partner_has_new_content = any(slide not in slide_partner_completed for slide in new_slides)
 
-    @api.depends('name', 'website_id.domain')
+    @api.depends('channel_type')
+    def _compute_website_default_background_image_url(self):
+        for channel in self:
+            channel.website_default_background_image_url = f'website_slides/static/src/img/channel-{channel.channel_type}-default.jpg'
+
+    @api.depends('name')
     def _compute_website_url(self):
-        super(Channel, self)._compute_website_url()
+        super()._compute_website_url()
         for channel in self:
             if channel.id:  # avoid to perform a slug on a not yet saved record in case of an onchange.
-                base_url = channel.get_base_url()
-                channel.website_url = '%s/slides/%s' % (base_url, slug(channel))
+                channel.website_url = f"/slides/{self.env['ir.http']._slug(channel)}"
+
+    @api.depends('website_id.domain')
+    def _compute_website_absolute_url(self):
+        super()._compute_website_absolute_url()
 
     @api.depends('can_publish', 'is_member', 'karma_review', 'karma_slide_comment', 'karma_slide_vote')
     @api.depends_context('uid')
@@ -434,88 +455,150 @@ class Channel(models.Model):
                 channel.can_comment = user_karma >= channel.karma_slide_comment
                 channel.can_vote = user_karma >= channel.karma_slide_vote
 
+    ######################
+    # Prerequisite Compute
+    ######################
+
+    @api.depends('prerequisite_channel_ids', 'channel_partner_ids.member_status')
+    @api.depends_context('uid')
+    def _compute_prerequisite_user_has_completed(self):
+        completed_prerequisite_channels = self.env['slide.channel.partner'].sudo().search([
+            ('partner_id', '=', self.env.user.partner_id.id),
+            ('channel_id', 'in', self.prerequisite_channel_ids.ids),
+            ('member_status', '=', 'completed'),
+        ]).mapped('channel_id')
+        for channel in self:
+            channel.prerequisite_user_has_completed = all(
+                channel in completed_prerequisite_channels for channel in channel.prerequisite_channel_ids)
+
     # ---------------------------------------------------------
     # ORM Overrides
     # ---------------------------------------------------------
 
-    def _init_column(self, column_name):
-        """ Initialize the value of the given column for existing rows.
-            Overridden here because we need to generate different access tokens
-            and by default _init_column calls the default method once and applies
-            it for every record.
+    def _init_access_token(self):
+        """ Generate different access tokens for all records. """
+        self.env.execute_query(SQL("""
+            UPDATE %(table_name)s
+            SET access_token = md5(md5(random()::varchar || id::varchar) || clock_timestamp()::varchar)::uuid::varchar
+            WHERE access_token IS NULL
+        """, table_name=SQL.identifier(self._table)))
+
+    def _populate_description_short(self, vals):
+        """ Populate the empty ``vals['description_short']`` with the non-empty ``vals['description']`` for the ``self``
+            record if the field `description_short` was not explicitly modified before.
         """
-        if column_name != 'access_token':
-            super(Channel, self)._init_column(column_name)
-        else:
-            query = """
-                UPDATE %(table_name)s
-                SET access_token = md5(md5(random()::varchar || id::varchar) || clock_timestamp()::varchar)::uuid::varchar
-                WHERE access_token IS NULL
-            """ % {'table_name': self._table}
-            self.env.cr.execute(query)
+        if self:
+            self.ensure_one()
+        if not vals.get('description'):
+            return
+        description_dict = v if isinstance((v := vals.get('description')), dict) else {self.env.lang or 'en_US': v}
+        description_short_dict = v if isinstance((v := vals.get('description_short', {})), dict) else {self.env.lang or 'en_US': v or ''}
+        for lang, description in description_dict.items():
+            if (
+                is_html_empty(description_short_dict.get(lang)) and not is_html_empty(description)
+                and (self.with_context(lang=lang).description == self.with_context(lang=lang).description_short)
+            ):
+                description_short_dict[lang] = description
+        vals['description_short'] = (
+            description_short_dict[lang]
+            if len(description_short_dict) == 1 and lang in description_short_dict
+            else description_short_dict
+        )
 
-    @api.model
-    def create(self, vals):
-        # Ensure creator is member of its channel it is easier for him to manage it (unless it is odoobot)
-        if not vals.get('channel_partner_ids') and not self.env.is_superuser():
-            vals['channel_partner_ids'] = [(0, 0, {
-                'partner_id': self.env.user.partner_id.id
-            })]
-        if not is_html_empty(vals.get('description')) and  is_html_empty(vals.get('description_short')):
-            vals['description_short'] = vals['description']
-        channel = super(Channel, self.with_context(mail_create_nosubscribe=True)).create(vals)
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            # Ensure creator is member of its channel it is easier for them to manage it (unless it is odoobot)
+            if not vals.get('channel_partner_ids') and not self.env.is_superuser():
+                vals['channel_partner_ids'] = [(0, 0, {
+                    'partner_id': self.env.user.partner_id.id
+                })]
+            self.browse()._populate_description_short(vals)
 
-        if channel.user_id:
-            channel._action_add_members(channel.user_id.partner_id)
-        if 'enroll_group_ids' in vals:
-            channel._add_groups_members()
+        channels = super(SlideChannel, self.with_context(mail_create_nosubscribe=True)).create(vals_list)
 
-        return channel
+        for channel in channels:
+            if channel.user_id:
+                channel._action_add_members(channel.user_id.partner_id)
+            if channel.enroll_group_ids:
+                channel._add_groups_members()
+
+        return channels
+
+    def copy_data(self, default=None):
+        default = dict(default or {})
+        vals_list = super().copy_data(default=default)
+        for channel, vals in zip(self, vals_list):
+            if 'enroll' not in default and channel.visibility == "members":
+                vals['enroll'] = 'invite'
+        return vals_list
 
     def write(self, vals):
-        # If description_short wasn't manually modified, there is an implicit link between this field and description.
-        if not is_html_empty(vals.get('description')) and is_html_empty(vals.get('description_short')) and self.description == self.description_short:
-            vals['description_short'] = vals.get('description')
+        if vals.get('description'):
+            self._populate_description_short(vals)
 
-        res = super(Channel, self).write(vals)
+        res = super().write(vals)
 
         if vals.get('user_id'):
             self._action_add_members(self.env['res.users'].sudo().browse(vals['user_id']).partner_id)
-            self.activity_reschedule(['website_slides.mail_activity_data_access_request'], new_user_id=vals.get('user_id'))
+            self.activity_reschedule(
+                ['mail_activity_data_todo'],
+                new_user_id=vals.get('user_id'),
+            )
         if 'enroll_group_ids' in vals:
             self._add_groups_members()
 
         return res
 
-    def toggle_active(self):
-        """ Archiving/unarchiving a channel does it on its slides, too.
-        1. When archiving
+    def unlink(self):
+        """" Necessary override to avoid cache issues in the ORM.
+        This signals the ORM to remove slides first to avoid having the SQL cascade the deletion,
+        which attempts to recompute slide statistics of removed slides and creates a cache failure.
+
+        Indeed, slides statistics are computed using a read_group which will try to flush the records
+        first and fail with a "Could not find all values of slide.slide.category_id to flush them".
+        (Fix suggested by the ORM team).
+
+        (See '_compute_slides_statistics' and '_compute_category_completion_time'). """
+
+        self.slide_ids.unlink()
+        return super().unlink()
+
+    def action_archive(self):
+        """ Archiving a channel does it on its slides, too.
+
         We want to be archiving the channel FIRST.
         So that when slides are archived and the recompute is triggered,
         it does not try to mark the channel as "completed".
         That happens because it counts slide_done / slide_total, but slide_total
         will be 0 since all the slides for the course have been archived as well.
+        """
+        archived = self.filtered(self._active_name)
+        res = super().action_archive()
+        archived.is_published = False
+        archived.slide_ids.action_archive()
+        return res
 
-        2. When un-archiving
+    def action_unarchive(self):
+        """ Unarchiving a channel does it on its slides, too.
+
         We want to archive the channel LAST.
         So that when it recomputes stats for the channel and completion, it correctly
-        counts the slides_total by counting slides that are already un-archived. """
-
-        to_archive = self.filtered(lambda channel: channel.active)
+        counts the slides_total by counting slides that are already un-archived.
+        """
         to_activate = self.filtered(lambda channel: not channel.active)
-        if to_archive:
-            super(Channel, to_archive).toggle_active()
-            to_archive.is_published = False
-            to_archive.mapped('slide_ids').action_archive()
-        if to_activate:
-            to_activate.with_context(active_test=False).mapped('slide_ids').action_unarchive()
-            super(Channel, to_activate).toggle_active()
+        to_activate.with_context(active_test=False).slide_ids.action_unarchive()
+        return super(SlideChannel, to_activate).action_unarchive()
 
-    @api.returns('mail.message', lambda value: value.id)
+    # ---------------------------------------------------------
+    # Mail Thread
+    # ---------------------------------------------------------
+
     def message_post(self, *, parent_id=False, subtype_id=False, **kwargs):
         """ Temporary workaround to avoid spam. If someone replies on a channel
         through the 'Presentation Published' email, it should be considered as a
-        note as we don't want all channel followers to be notified of this answer. """
+        note as we don't want all channel followers to be notified of this answer.
+        Also make sure that only one review can be posted per course."""
         self.ensure_one()
         if kwargs.get('message_type') == 'comment' and not self.can_review:
             raise AccessError(_('Not enough karma to review'))
@@ -523,104 +606,203 @@ class Channel(models.Model):
             parent_message = self.env['mail.message'].sudo().browse(parent_id)
             if parent_message.subtype_id and parent_message.subtype_id == self.env.ref('website_slides.mt_channel_slide_published'):
                 subtype_id = self.env.ref('mail.mt_note').id
-        return super(Channel, self).message_post(parent_id=parent_id, subtype_id=subtype_id, **kwargs)
+        message = super().message_post(parent_id=parent_id, subtype_id=subtype_id, **kwargs)
+        if self.env.user._is_internal() and not message.rating_value:
+            return message
+        if message.subtype_id == self.env.ref("mail.mt_comment"):
+            domain = [
+                ("res_id", "=", self.id),
+                ("author_id", "=", message.author_id.id),
+                ("model", "=", "slide.channel"),
+                ("subtype_id", "=", self.env.ref("mail.mt_comment").id),
+                ("rating_ids", "!=", False),
+            ]
+            if self.env["mail.message"].search_count(domain, limit=2) > 1:
+                raise ValidationError(_("Only a single review can be posted per course."))
+        if message.rating_value and message.is_current_user_or_guest_author:
+            self.env.user._add_karma(self.karma_gen_channel_rank, self, _("Course Ranked"))
+        return message
+
+    def _get_customer_portal_message_types(self):
+        return ["comment", "email"]
+
+    def _mail_get_partner_fields(self, introspect_fields=False):
+        return []
+
+    def _mail_get_operation_for_mail_message_operation(self, message_operation):
+        # posting messages on channels user is a member requires only read access
+        operations = super()._mail_get_operation_for_mail_message_operation(message_operation)
+        if message_operation == 'create':
+            return (
+                (Domain('is_member', '=', True), 'read'),
+                *operations,
+            )
+        return operations
 
     # ---------------------------------------------------------
     # Business / Actions
     # ---------------------------------------------------------
 
-    def action_redirect_to_members(self, completed=False):
-        """ Redirects to attendees of the course. If completed is True, a filter
-        will be added in action that will display only attendees who have completed
-        the course. """
+    def action_redirect_to_members(self, status_filter=''):
+        """ Redirects to attendees of the course. If status_filter is set to 'invited' /
+        'engaged' ('joined' + 'ongoing') / 'completed', attendees are filtered accordingly."""
+        action_ctx = {}
         action = self.env["ir.actions.actions"]._for_xml_id("website_slides.slide_channel_partner_action")
-        action_ctx = {'active_test': False}
-        if completed:
-            action_ctx['search_default_filter_completed'] = 1
+        if status_filter == 'engaged':
+            action_ctx['search_default_filter_joined'] = 1
+            action_ctx['search_default_filter_ongoing'] = 1
+        elif status_filter:
+            action_ctx[f'search_default_filter_{status_filter}'] = 1
+        action['domain'] = [('channel_id', 'in', self.ids)]
+        action['sample'] = 1
+        if status_filter == 'completed':
+            help_message = {
+                'header_message': _("No Attendee has completed this course yet!"),
+                'body_message': ""
+            }
+        else:
+            help_message = {
+                'header_message': _("No Attendees Yet!"),
+                'body_message': _("From here you'll be able to monitor attendees and to track their progress.")
+            }
+        action['help'] = Markup("""<p class="o_view_nocontent_smiling_face">%(header_message)s</p><p>%(body_message)s</p>""") % help_message
         if len(self) == 1:
             action['display_name'] = _('Attendees of %s', self.name)
-            action_ctx['search_default_channel_id'] = self.id
+            action_ctx['default_channel_id'] = self.id
         action['context'] = action_ctx
         return action
 
-    def action_redirect_to_done_members(self):
-        return self.action_redirect_to_members(completed=True)
+    def action_redirect_to_engaged_members(self):
+        return self.action_redirect_to_members('engaged')
+
+    def action_redirect_to_completed_members(self):
+        return self.action_redirect_to_members('completed')
+
+    def action_redirect_to_invited_members(self):
+        return self.action_redirect_to_members('invited')
+
+    def action_channel_enroll(self):
+        template = self.env.ref('website_slides.mail_template_slide_channel_enroll', raise_if_not_found=False)
+        return self._action_channel_open_invite_wizard(template, enroll_mode=True)
 
     def action_channel_invite(self):
-        self.ensure_one()
         template = self.env.ref('website_slides.mail_template_slide_channel_invite', raise_if_not_found=False)
+        return self._action_channel_open_invite_wizard(template)
 
+    def _action_channel_open_invite_wizard(self, mail_template, enroll_mode=False):
+        """ Open the invitation wizard to invite and add attendees to the course(s) in self.
+
+        :param mail_template: mail.template used in the invite wizard.
+        :param enroll_mode: true if we want to enroll the attendees invited through the wizard.
+            False otherwise, adding them as 'invited', e.g. when using "Invite" action."""
+        course_name = self.name if len(self) == 1 else ''
         local_context = dict(
             self.env.context,
-            default_channel_id=self.id,
-            default_use_template=bool(template),
-            default_template_id=template and template.id or False,
-            notif_layout='website_slides.mail_notification_channel_invite',
+            default_channel_id=self.id if len(self) == 1 else False,
+            default_email_layout_xmlid='mail.mail_notification_layout',
+            default_enroll_mode=enroll_mode,
+            default_template_id=mail_template and mail_template.id or False,
+            default_use_template=bool(mail_template),
         )
+        if enroll_mode:
+            name = _('Enroll Attendees to %(course_name)s', course_name=course_name or _('a course'))
+        else:
+            name = _('Invite Attendees to %(course_name)s', course_name=course_name or _('a course'))
+
         return {
             'type': 'ir.actions.act_window',
-            'view_mode': 'form',
+            'views': [[False, 'form']],
             'res_model': 'slide.channel.invite',
             'target': 'new',
             'context': local_context,
+            'name': name,
         }
 
-    def action_add_member(self, **member_values):
-        """ Adds the logged in user in the channel members.
-        (see '_action_add_members' for more info)
-
-        Returns True if added successfully, False otherwise."""
-        return bool(self._action_add_members(self.env.user.partner_id, **member_values))
-
-    def _action_add_members(self, target_partners, **member_values):
-        """ Add the target_partner as a member of the channel (to its slide.channel.partner).
-        This will make the content (slides) of the channel available to that partner.
-
-        Returns the added 'slide.channel.partner's (! as sudo !)
+    def _action_add_members(self, target_partners, member_status='joined', raise_on_access=False):
+        """ Adds the target_partners as attendees of the channel(s).
+            Partners are added as follows, depending on the value of member_status:
+            1) (Default) 'joined'. The partners will be added as enrolled attendees. This will make the content
+                (slides) of the channel available to that partner. This can also happen when an invited attendee
+                enrolls themself. The attendees are also subscribed to the chatter of the channel.
+                :return: the union of previous partners re-enrolling, new attendees and invited ones enrolling.
+            2) 'invited' : This is used when inviting partners. The partners are added as invited attendees
+                This will make the channel accessible but not the slides until they enroll themselves.
+                :return: returns the union of new records and the ones unarchived.
         """
-        to_join = self._filter_add_members(target_partners, **member_values)
-        if to_join:
-            existing = self.env['slide.channel.partner'].sudo().search([
-                ('channel_id', 'in', self.ids),
-                ('partner_id', 'in', target_partners.ids)
-            ])
-            existing_map = dict((cid, list()) for cid in self.ids)
-            for item in existing:
-                existing_map[item.channel_id.id].append(item.partner_id.id)
+        SlideChannelPartnerSudo = self.env['slide.channel.partner'].sudo()
+        allowed_channels = self._filter_add_members(raise_on_access=raise_on_access)
+        if not allowed_channels or not target_partners:
+            return SlideChannelPartnerSudo
 
-            to_create_values = [
-                dict(channel_id=channel.id, partner_id=partner.id, **member_values)
-                for channel in to_join
-                for partner in target_partners if partner.id not in existing_map[channel.id]
-            ]
-            slide_partners_sudo = self.env['slide.channel.partner'].sudo().create(to_create_values)
-            to_join.message_subscribe(partner_ids=target_partners.ids, subtype_ids=[self.env.ref('website_slides.mt_channel_slide_published').id])
-            return slide_partners_sudo
-        return self.env['slide.channel.partner'].sudo()
+        existing_channel_partners = self.env['slide.channel.partner'].with_context(active_test=False).sudo().search([
+            ('channel_id', 'in', allowed_channels.ids),
+            ('partner_id', 'in', target_partners.ids)
+        ])
 
-    def _filter_add_members(self, target_partners, **member_values):
+        # Unarchive existing channel partners, recomputing their completion and updating member_status
+        archived_channel_partners = existing_channel_partners.filtered(lambda channel_partner: not channel_partner.active)
+        to_unarchived = SlideChannelPartnerSudo
+        if archived_channel_partners:
+            archived_channel_partners.action_unarchive()
+            to_unarchived = archived_channel_partners
+            # Update member_status (and completion if enrolling)
+            to_unarchived.member_status = member_status
+            if member_status == 'joined':
+                to_unarchived._recompute_completion()
+
+        existing_channel_partners_map = defaultdict(lambda: self.env['slide.channel.partner'])
+        for channel_partner in existing_channel_partners:
+            existing_channel_partners_map[channel_partner.channel_id] += channel_partner
+
+        # Invited partners confirming their invitation by enrolling, or upgraded to 'joined'.
+        to_update_as_joined = SlideChannelPartnerSudo
+        to_create_channel_partners_values = []
+
+        for channel in allowed_channels:
+            channel_partners = existing_channel_partners_map[channel]
+            if member_status == 'joined':
+                to_update_as_joined += channel_partners.filtered(lambda cp: cp.member_status == 'invited')
+            for partner in target_partners - channel_partners.partner_id:
+                to_create_channel_partners_values.append(dict(channel_id=channel.id, partner_id=partner.id, member_status=member_status))
+
+        new_slide_channel_partners = SlideChannelPartnerSudo.create(to_create_channel_partners_values)
+        to_update_as_joined.member_status = 'joined'
+        to_update_as_joined._recompute_completion()
+
+        # All fragments are in sudo.
+        result_channel_partners = to_unarchived + to_update_as_joined + new_slide_channel_partners
+
+        # Subscribe partners joining the course to the chatter.
+        if member_status == 'joined':
+            result_channel_partners_map = defaultdict(list)
+            for channel_partner in result_channel_partners:
+                result_channel_partners_map[channel_partner.channel_id].append(channel_partner.partner_id.id)
+            for channel, partner_ids in result_channel_partners_map.items():
+                channel.message_subscribe(
+                    partner_ids=partner_ids,
+                    subtype_ids=[self.env.ref('website_slides.mt_channel_slide_published').id]
+                )
+        return result_channel_partners
+
+    def _filter_add_members(self, raise_on_access=False):
         allowed = self.filtered(lambda channel: channel.enroll == 'public')
-        on_invite = self.filtered(lambda channel: channel.enroll == 'invite')
-        if on_invite:
-            try:
-                on_invite.check_access_rights('write')
-                on_invite.check_access_rule('write')
-            except:
-                pass
-            else:
-                allowed |= on_invite
+        if controlled_access := (self - allowed):
+            allowed += controlled_access._filtered_access('write')
+            if raise_on_access and allowed != self:
+                raise AccessError(_('You are not allowed to add members to this course. '
+                                    'Please contact the course responsible or an administrator.'))
         return allowed
 
     def _add_groups_members(self):
         for channel in self:
-            channel._action_add_members(channel.mapped('enroll_group_ids.users.partner_id'))
+            channel._action_add_members(channel.mapped('enroll_group_ids.all_user_ids.partner_id'))
 
     def _get_earned_karma(self, partner_ids):
         """ Compute the number of karma earned by partners on a channel
         Warning: this count will not be accurate if the configuration has been
         modified after the completion of a course!
         """
-        total_karma = defaultdict(int)
+        total_karma = defaultdict(list)
 
         slide_completed = self.env['slide.slide.partner'].sudo().search([
             ('partner_id', 'in', partner_ids),
@@ -632,50 +814,71 @@ class Channel(models.Model):
             slide = partner_slide.slide_id
             if not slide.question_ids:
                 continue
-            gains = [slide.quiz_first_attempt_reward,
-                     slide.quiz_second_attempt_reward,
-                     slide.quiz_third_attempt_reward,
-                     slide.quiz_fourth_attempt_reward]
-            attempts = min(partner_slide.quiz_attempts_count - 1, 3)
-            total_karma[partner_slide.partner_id.id] += gains[attempts]
+            gains = [
+                slide.quiz_first_attempt_reward,
+                slide.quiz_second_attempt_reward,
+                slide.quiz_third_attempt_reward,
+                slide.quiz_fourth_attempt_reward,
+            ]
+            attempts = min(partner_slide.quiz_attempts_count, len(gains))
+            total_karma[partner_slide.partner_id.id].append({
+                'karma': gains[attempts - 1],
+                'channel_id': slide.channel_id,
+            })
 
         channel_completed = self.env['slide.channel.partner'].sudo().search([
             ('partner_id', 'in', partner_ids),
             ('channel_id', 'in', self.ids),
-            ('completed', '=', True)
+            ('member_status', '=', 'completed')
         ])
         for partner_channel in channel_completed:
             channel = partner_channel.channel_id
-            total_karma[partner_channel.partner_id.id] += channel.karma_gen_channel_finish
+            total_karma[partner_channel.partner_id.id].append({
+                'karma': channel.karma_gen_channel_finish,
+                'channel_id': channel,
+            })
 
         return total_karma
 
     def _remove_membership(self, partner_ids):
-        """ Unlink (!!!) the relationships between the passed partner_ids
-        and the channels and their slides (done in the unlink of slide.channel.partner model).
-        Remove earned karma when completed quizz """
+        """ Karma earned during course progress is kept upon membership removal.
+        This is done because re-joining the course will not allow you to gain the karma again,
+        as we keep your progress """
         if not partner_ids:
             raise ValueError("Do not use this method with an empty partner_id recordset")
 
-        earned_karma = self._get_earned_karma(partner_ids)
-        users = self.env['res.users'].sudo().search([
-            ('partner_id', 'in', list(earned_karma)),
-        ])
-        for user in users:
-            if earned_karma[user.partner_id.id]:
-                user.add_karma(-1 * earned_karma[user.partner_id.id])
+        removed_channel_partner_domain = Domain.OR(
+            Domain('partner_id', 'in', partner_ids)
+            & Domain('channel_id', '=', channel.id)
+            for channel in self
+        )
 
-        removed_channel_partner_domain = []
-        for channel in self:
-            removed_channel_partner_domain = expression.OR([
-                removed_channel_partner_domain,
-                [('partner_id', 'in', partner_ids),
-                 ('channel_id', '=', channel.id)]
-            ])
         self.message_unsubscribe(partner_ids=partner_ids)
+        if self:
+            removed_channel_partner = self.env['slide.channel.partner'].sudo().search(removed_channel_partner_domain)
+            if removed_channel_partner:
+                removed_channel_partner.action_archive()
 
-        if removed_channel_partner_domain:
-            self.env['slide.channel.partner'].sudo().search(removed_channel_partner_domain).unlink()
+    def _send_share_email(self, emails):
+        """ Share channel through emails."""
+        courses_without_templates = self.filtered(lambda channel: not channel.share_channel_template_id)
+        if courses_without_templates:
+            raise UserError(_('Impossible to send emails. Select a "Channel Share Template" for courses %(course_names)s first',
+                                 course_names=', '.join(courses_without_templates.mapped('name'))))
+        mail_ids = []
+        for record in self:
+            template = record.share_channel_template_id.with_context(
+                user=self.env.user,
+                email=emails,
+                base_url=record.get_base_url(),
+            )
+            email_values = {'email_to': emails}
+            if self.env.user._is_portal():
+                template = template.sudo()
+                email_values['email_from'] = self.env.company.catchall_formatted or self.env.company.email_formatted
+
+            mail_ids.append(template.send_mail(record.id, email_layout_xmlid='mail.mail_notification_light', email_values=email_values))
+        return mail_ids
 
     def action_view_slides(self):
         action = self.env["ir.actions.actions"]._for_xml_id("website_slides.slide_slide_action")
@@ -688,14 +891,14 @@ class Channel(models.Model):
 
     def action_view_ratings(self):
         action = self.env["ir.actions.actions"]._for_xml_id("website_slides.rating_rating_action_slide_channel")
-        action['name'] = _('Rating of %s') % (self.name)
-        action['domain'] = expression.AND([ast.literal_eval(action.get('domain', '[]')), [('res_id', 'in', self.ids)]])
+        action['name'] = _('Rating of %s', self.name)
+        action['domain'] = Domain.AND([ast.literal_eval(action.get('domain', '[]')), Domain('res_id', 'in', self.ids)])
         return action
 
     def action_request_access(self):
         """ Request access to the channel. Returns a dict with keys being either 'error'
         (specific error raised) or 'done' (request done or not). """
-        if self.env.user.has_group('base.group_public'):
+        if self.env.user._is_public():
             return {'error': _('You have to sign in before')}
         if not self.is_published:
             return {'error': _('Course not published yet')}
@@ -713,16 +916,18 @@ class Channel(models.Model):
         if partner:
             if self._action_add_members(partner):
                 self.activity_search(
-                    ['website_slides.mail_activity_data_access_request'],
-                    user_id=self.user_id.id, additional_domain=[('request_partner_id', '=', partner.id)]
+                    ['mail.mail_activity_data_todo'],
+                    user_id=self.user_id.id, additional_domain=[('request_partner_id', '=', partner.id)],
+                    only_automated=False,
                 ).action_feedback(feedback=_('Access Granted'))
 
     def action_refuse_access(self, partner_id):
         partner = self.env['res.partner'].browse(partner_id).exists()
         if partner:
             self.activity_search(
-                ['website_slides.mail_activity_data_access_request'],
-                user_id=self.user_id.id, additional_domain=[('request_partner_id', '=', partner.id)]
+                ['mail.mail_activity_data_todo'],
+                user_id=self.user_id.id, additional_domain=[('request_partner_id', '=', partner.id)],
+                only_automated=False,
             ).action_feedback(feedback=_('Access Refused'))
 
     # ---------------------------------------------------------
@@ -731,24 +936,37 @@ class Channel(models.Model):
 
     def _rating_domain(self):
         """ Only take the published rating into account to compute avg and count """
-        domain = super(Channel, self)._rating_domain()
-        return expression.AND([domain, [('is_internal', '=', False)]])
+        return super()._rating_domain() & Domain('is_internal', '=', False)
 
     def _action_request_access(self, partner):
         activities = self.env['mail.activity']
         requested_cids = self.sudo().activity_search(
-            ['website_slides.mail_activity_data_access_request'],
-            additional_domain=[('request_partner_id', '=', partner.id)]
+            ['mail.mail_activity_data_todo'],
+            additional_domain=[('request_partner_id', '=', partner.id)],
         ).mapped('res_id')
         for channel in self:
             if channel.id not in requested_cids and channel.user_id:
                 activities += channel.activity_schedule(
-                    'website_slides.mail_activity_data_access_request',
-                    note=_('<b>%s</b> is requesting access to this course.') % partner.name,
+                    'mail.mail_activity_data_todo',
+                    note=_('<b>%s</b> is requesting access to this course.', partner.name),
+                    summary=_('Access Request'),
                     user_id=channel.user_id.id,
                     request_partner_id=partner.id
                 )
         return activities
+
+    def _get_access_action(self, access_uid=None, force_website=False):
+        """ Instead of the classic form view, redirect non-internal users to website
+        if it is published. """
+        self.ensure_one()
+        if force_website or (self.website_published and self.env.user.share):
+            return {
+                "type": "ir.actions.act_url",
+                "url": self.website_url,
+                "target": "self",
+                "target_type": "public",
+            }
+        return super()._get_access_action(access_uid=access_uid, force_website=force_website)
 
     # ---------------------------------------------------------
     # Data / Misc
@@ -782,7 +1000,7 @@ class Channel(models.Model):
                 continue
             category_data.append({
                 'category': category, 'id': category.id,
-                'name': category.name, 'slug_name': slug(category),
+                'name': category.name, 'slug_name': self.env['ir.http']._slug(category),
                 'total_slides': len(category_slides),
                 'slides': category_slides[(offset or 0):(limit + offset or len(category_slides))],
             })
@@ -839,48 +1057,122 @@ class Channel(models.Model):
 
     @api.model
     def _search_get_detail(self, website, order, options):
-        with_description = options['displayDescription']
-        with_date = options['displayDetail']
         my = options.get('my')
         search_tags = options.get('tag')
-        slide_type = options.get('slide_type')
-        domain = [website.website_domain()]
+        slide_category = options.get('slide_category')
+        domain = [website.website_domain(), [('is_visible', '=', True)]]
         if my:
-            domain.append([('partner_ids', '=', self.env.user.partner_id.id)])
+            domain.append([('is_member', '=', True)])
         if search_tags:
             ChannelTag = self.env['slide.channel.tag']
             try:
-                tag_ids = list(filter(None, [unslug(tag)[1] for tag in search_tags.split(',')]))
+                tag_ids = list(filter(None, [self.env['ir.http']._unslug(tag)[1] for tag in search_tags.split(',')]))
                 tags = ChannelTag.search([('id', 'in', tag_ids)]) if tag_ids else ChannelTag
             except Exception:
                 tags = ChannelTag
             # Group by group_id
-            grouped_tags = defaultdict(list)
-            for tag in tags:
-                grouped_tags[tag.group_id].append(tag)
             # OR inside a group, AND between groups.
-            for group in grouped_tags:
-                domain.append([('tag_ids', 'in', [tag.id for tag in grouped_tags[group]])])
-        if slide_type and 'nbr_%s' % slide_type in self:
-            domain.append([('nbr_%s' % slide_type, '>', 0)])
-        search_fields = ['name']
-        fetch_fields = ['name', 'website_url']
+            for tags_ in tags.grouped('group_id').values():
+                domain.append([('tag_ids', 'in', tags_.ids)])
+        if slide_category and 'nbr_%s' % slide_category in self:
+            domain.append([('nbr_%s' % slide_category, '>', 0)])
+        search_fields = ['name', 'tag_ids.name', 'description_short']
+        fetch_fields = ['name', 'website_url', 'total_time', 'description_short']
         mapping = {
             'name': {'name': 'name', 'type': 'text', 'match': True},
             'website_url': {'name': 'website_url', 'type': 'text', 'truncate': False},
+            'search_item_metadata': {'name': 'total_time', 'type': 'text'},
+            'image_url': {'name': 'image_url', 'type': 'html'},
+            'tags': {'name': 'tag_ids', 'type': 'tags', 'match': True},
+            'description': {'name': 'description_short', 'type': 'text', 'html': True, 'match': True},
         }
-        if with_description:
-            search_fields.append('description_short')
-            fetch_fields.append('description_short')
-            mapping['description'] = {'name': 'description_short', 'type': 'text', 'html': True, 'match': True}
-        if with_date:
-            fetch_fields.append('slide_last_update')
-            mapping['detail'] = {'name': 'slide_last_update', 'type': 'date'}
         return {
             'model': 'slide.channel',
             'base_domain': domain,
             'search_fields': search_fields,
             'fetch_fields': fetch_fields,
             'mapping': mapping,
-            'icon': 'fa-graduation-cap',
+            'icon': 'school',
+            'group_name': self.env._("Courses"),
+            'sequence': 80,
         }
+
+    def _search_render_results(self, fetch_fields, mapping, icon, limit):
+        results_data = super()._search_render_results(fetch_fields, mapping, icon, limit)
+        for channel, data in zip(self, results_data):
+            data['tag_ids'] = channel.tag_ids.read(['name'])
+            data['image_url'] = '/web/image/slide.channel/%s/image_128' % data['id']
+            if data['total_time']:
+                data['total_time'] = format_duration(data['total_time'])
+        return results_data
+
+    def _get_placeholder_filename(self, field):
+        image_fields = ['image_%s' % size for size in [1920, 1024, 512, 256, 128]]
+        if field in image_fields:
+            return self.website_default_background_image_url
+        return super()._get_placeholder_filename(field)
+
+    @api.model
+    def _allow_publish_rating_stats(self):
+        return True
+
+    def _prepare_jsonld_vals(self):
+        self.ensure_one()
+        website = self.env.website or self.env['website'].browse(self.env.context.get('host_id'))
+        base_url = website.get_base_url()
+        description = self.description_short and text_from_html(self.description_short, True)
+        if not description and self.description:
+            description = text_from_html(self.description, True)
+        course_url = self._get_localized_absolute_url()
+        vals = {
+            '@type': 'Course',
+            '@id': f'{course_url}/#course',
+            'name': self.name,
+            'provider': {'@id': f'{base_url}/#organization'},
+            'url': course_url,
+        }
+        if description:
+            vals['description'] = description
+        if image_url := self.env['website'].image_url(self, 'image_1024'):
+            vals['image'] = f'{base_url}{image_url}'
+        return vals
+
+    def _build_course_detail_jsonld_vals(self):
+        self.ensure_one()
+        vals = self._prepare_jsonld_vals()
+        vals['offers'] = {
+            '@type': 'Offer',
+            'price': 0,
+            'priceCurrency': self.env.company.currency_id.name,
+        }
+        if self.slide_last_update:
+            vals['dateModified'] = self._to_iso_datetime(self.slide_last_update)
+        if self.rating_count:
+            vals['aggregateRating'] = {
+                '@type': 'AggregateRating',
+                'ratingValue': self.rating_avg_stars,
+                'ratingCount': self.rating_count,
+            }
+        if self.user_id:
+            vals['editor'] = {'@type': 'Person', 'name': self.user_id.name}
+        if lessons := self.slide_content_ids.filtered('is_published'):
+            vals['hasPart'] = [lesson._prepare_jsonld_vals() for lesson in lessons]
+        return vals
+
+    def _get_breadcrumb_items(self, is_detail_page=False):
+        items = super()._get_breadcrumb_items(is_detail_page)
+        items.append((self.env._("Courses"), '/slides'))
+        if is_detail_page:
+            items.append((self.name, self.website_url))
+        return items
+
+    def _get_jsonld_dict(self, is_detail_page=False):
+        schemas = super()._get_jsonld_dict(is_detail_page)
+        if is_detail_page:
+            schemas.append(self._build_course_detail_jsonld_vals())
+            return schemas
+        if self:
+            schemas.append(self._build_collectionpage_jsonld_vals(
+                self.env._("Courses"), '/slides', self, embed_items=True,
+            ))
+        return schemas

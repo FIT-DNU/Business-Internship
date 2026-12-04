@@ -1,308 +1,438 @@
-odoo.define('auth_totp.tours', function(require) {
-"use strict";
+import { WORKER_STATE } from "@bus/workers/websocket_worker";
+import { rpc } from "@web/core/network/rpc";
+import { registry } from "@web/core/registry";
+import { stepUtils } from "@web_tour/tour_utils";
+import { whenReady } from "@odoo/owl";
 
-const tour = require('web_tour.tour');
-const ajax = require('web.ajax');
-
-function openRoot() {
+function loginIfNeeded() {
     return [{
-        content: "return to client root to avoid race condition",
-        trigger: 'body',
-        run() {
-            $('body').addClass('wait');
-            window.location = '/web';
-        }
+        isActive: ["body:has(input#login)"],
+        trigger: "input#login",
+        run: "edit test_user",
     }, {
-        content: "wait for client reload",
-        trigger: 'body:not(.wait)',
-        run() {}
+        isActive: ["body:has(input#login)"],
+        trigger: "input#password",
+        run: "edit test_user",
+    }, {
+        isActive: ["body:has(input#login)"],
+        trigger: 'button:contains("Log in")',
+        run: "click",
+        expectUnloadPage: true,
     }];
 }
-function openUserProfileAtSecurityTab() {
+
+function openUserPreferencesAtSecurityTab() {
     return [{
         content: 'Open user account menu',
-        trigger: '.o_user_menu .oe_topbar_name',
+        trigger: '.o_user_menu',
         run: 'click',
     }, {
-        content: "Open preferences / profile screen",
-        trigger: '[data-menu=settings]',
+        content: "Open My Preferences",
+        trigger: '[data-menu=preferences]',
         run: 'click',
     }, {
         content: "Switch to security tab",
-        trigger: 'a[role=tab]:contains("Account Security")',
+        trigger: 'button[role=tab]:contains("Security")',
         run: 'click',
     }];
 }
 
-tour.register('totp_tour_setup', {
-    test: true,
-    url: '/web'
-}, [...openUserProfileAtSecurityTab(), {
+/**
+ * Checks that the TOTP button is in the specified state (true = enabled =
+ * can disable, false = disabled = can enable), then closes the preferences dialog
+ * if it's one (= hr not installed).
+ *
+ * If no totp state is provided, just checks that the toggle exists.
+ */
+function closePreferencesDialog({content, totp_state}) {
+    let trigger;
+    switch (totp_state) {
+    case true: trigger = 'button[name=action_totp_disable]'; break;
+    case false: trigger = 'button[name=action_totp_enable_wizard]'; break;
+    case undefined: trigger = 'div:contains("Two-factor Authentication") + button'; break;
+    default: throw new Error(`Invalid totp state ${totp_state}`)
+    }
+
+    return [{
+        content,
+        trigger: 'button[role=tab]:contains("Security").active',
+    }, 
+    {
+        trigger,
+        async run({ click, waitUntil, queryFirst }) {
+            const button = await waitUntil(
+                () => queryFirst(".o_dialog button[name=preference_cancel]"),
+                {
+                    timeout: 5000,
+                }
+            ).catch(() => false);
+            if (button) {
+                await click(button);
+            }
+        },
+    },
+    {
+        trigger: 'body:not(:has(.o_dialog))',
+    }];
+}
+
+registry.category("web_tour.tours").add('totp_tour_setup', {
+    steps: () => [
+...openUserPreferencesAtSecurityTab(),
+{
     content: "Open totp wizard",
-    trigger: 'button[name=action_totp_enable_wizard]',
-}, {
-    content: "Check that we have to enter enhanced security mode",
-    trigger: 'div:contains("enter your password")',
-    run: () => {},
-}, {
-    content: "Input password",
-    trigger: '[name=password]',
-    run: 'text demo', // FIXME: better way to do this?
+    trigger: 'button[role=tab]:contains("Security").active',
+},
+{
+    trigger: "button[name=action_totp_enable_wizard]",
+    run: "click",
+},
+{
+    trigger: ".modal div:contains(Enter your own password)",
+},
+{
+    content: "Check that we have to enter enhanced security mode and input password",
+    trigger: '[name=password] input',
+    run: 'edit test_user',
 }, {
     content: "Confirm",
     trigger: "button:contains(Confirm Password)",
+    run: "click",
 }, {
     content: "Check the wizard has opened",
-    trigger: 'li:contains("When requested to do so")',
-    run: () => {}
+    trigger: '.modal:contains("Two-Factor Authentication Activation")',
 }, {
     content: "Get secret from collapsed div",
-    trigger: 'a:contains("Cannot scan it?")',
-    run(helpers) {
-        const $secret = this.$anchor.closest('div').find('span[name=secret]');
-        const $copyBtn = $secret.find('button');
-        $copyBtn.remove();
-        const secret = $secret.text();
-        ajax.jsonRpc('/totphook', 'call', {
-            secret
-        }).then((token) => {
-            helpers._text(helpers._get_action_values('input[name=code]'), token);
-            helpers._click(helpers._get_action_values('button.btn-primary:contains(Activate)'));
-            $('body').addClass('got-token')
+    trigger: `.modal a:contains("Cannot scan it?")`,
+    async run({ edit }) {
+        const secret = this.anchor
+            .closest("div")
+            .querySelector("[name=secret] span:first-child");
+        const copyBtn = secret.querySelector("button");
+        if (copyBtn) {
+            copyBtn.remove();
+        }
+        const token = await rpc('/totphook', {
+            secret: secret.textContent,
+            offset: 0,
         });
+        await edit(token, '[name=code] input');
     }
-}, {
-    content: 'wait for rpc',
-    trigger: 'body.got-token',
-    run() {}
 },
-...openRoot(),
-...openUserProfileAtSecurityTab(),
 {
+    trigger: ".modal button.btn-primary:contains(Enable Two-Factor Authentication)",
+    run: "click",
+},
+{
+    trigger: ".o_notification_content:contains(2-Factor authentication is now enabled)",
+    run: "goToUrl /odoo",
+    expectUnloadPage: true,
+},
+...loginIfNeeded(),
+{
+    isActive: ["body:has(input[name=totp_token])"],
+    trigger: "input[name=totp_token]",
+    async run({ edit, click }) {
+        const token = await rpc('/totphook', { offset: 3 });
+        await edit(token);
+        await click("button[type=submit]");
+    },
+    expectUnloadPage: true,
+},
+...loginIfNeeded(),
+{
+    isActive: ["body:has(input[name=totp_token])"],
+    trigger: "input[name=totp_token]",
+    async run({ edit, click }) {
+        const token = await rpc('/totphook', { offset: 3 });
+        await edit(token);
+        await click("button[type=submit]");
+    },
+    expectUnloadPage: true,
+},
+...openUserPreferencesAtSecurityTab(),
+...closePreferencesDialog({
     content: "Check that the button has changed",
-    trigger: 'button[name=action_totp_disable]',
-    run: () => {}
-}]);
+    totp_state: true,
+}),
+]});
 
-tour.register('totp_login_enabled', {
-    test: true,
-    url: '/'
-}, [{
+registry.category("web_tour.tours").add('totp_login_enabled', {
+    steps: () => [{
     content: "check that we're on the login page or go to it",
-    trigger: 'input#login, a:contains(Sign in)'
+    isActive: ["body:not(:has(input#login))"],
+    trigger: "a:contains(Sign in)",
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: "input login",
     trigger: 'input#login',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: 'input password',
     trigger: 'input#password',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: "click da button",
     trigger: 'button:contains("Log in")',
+    run: "click",
+    expectUnloadPage: true,
 }, {
-    content: "expect totp screen",
-    trigger: 'label:contains(Authentication Code)',
+    content: "input incorrect code",
+    trigger: 'input[name=totp_token]',
+    async run({ edit }) {
+        // set the offset in the past, so the token will be always wrong
+        await rpc("/totphook", { offset: -2 });
+        await edit("123456");
+    }
+}, {
+    trigger: `button:contains("Log in")`,
+    run: "click",
+    expectUnloadPage: true,
+}, {
+    content: "using an incorrect token should fail",
+    trigger: "p.alert.alert-danger:contains(Verification failed, please double-check the 6-digit code)",
+}, {
+    content: "reuse same code",
+    trigger: 'input[name=totp_token]',
+    async run({ edit }) {
+        // send the same token as the one last one from the setup tour
+        const token = await rpc("/totphook", { offset: 0 });
+        await edit(token);
+    }
+}, {
+    trigger: `button:contains("Log in")`,
+    run: "click",
+    expectUnloadPage: true,
+}, {
+    content: "reusing the same token should fail",
+    trigger: "p.alert.alert-danger:contains(Verification failed, please use the latest 6-digit code)",
 }, {
     content: "input code",
     trigger: 'input[name=totp_token]',
-    run(helpers) {
-        ajax.jsonRpc('/totphook', 'call', {}).then((token) => {
-            helpers._text(helpers._get_action_values(), token);
-            // FIXME: is there a way to put the button as its own step trigger without
-            //        the tour straight blowing through and not waiting for this?
-            helpers._click(helpers._get_action_values('button:contains("Login")'));
-        });
+    async run({ edit }) {
+        const token = await rpc('/totphook', { offset: 4 });
+        await edit(token);
     }
+},
+{
+    trigger: `button:contains("Log in")`,
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: "check we're logged in",
-    trigger: ".o_user_menu .oe_topbar_name",
-    run: () => {}
-}]);
+    trigger: ".o_user_menu",
+}]});
 
-tour.register('totp_login_device', {
-    test: true,
-    url: '/'
-}, [{
+registry.category("web_tour.tours").add('totp_login_device', {
+    steps: () => [{
     content: "check that we're on the login page or go to it",
-    trigger: 'input#login, a:contains(Sign in)'
+    isActive: ["body:not(:has(input#login))"],
+    trigger: "a:contains(Sign in)",
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: "input login",
     trigger: 'input#login',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: 'input password',
     trigger: 'input#password',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: "click da button",
     trigger: 'button:contains("Log in")',
-}, {
-    content: "expect totp screen",
-    trigger: 'label:contains(Authentication Code)',
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: "check remember device box",
     trigger: 'label[for=switch-remember]',
+    run: "click",
 }, {
     content: "input code",
     trigger: 'input[name=totp_token]',
-    run(helpers) {
-        ajax.jsonRpc('/totphook', 'call', {}).then((token) => {
-            helpers._text(helpers._get_action_values(), token);
-            // FIXME: is there a way to put the button as its own step trigger without
-            //        the tour straight blowing through and not waiting for this?
-            helpers._click(helpers._get_action_values('button:contains("Login")'));
-        });
+    async run({ edit }) {
+        const token = await rpc('/totphook', { offset: 5 });
+        await edit(token);
     }
-}, {
+},
+{
+    trigger: "button:contains(Log in)",
+    run: "click",
+    expectUnloadPage: true,
+},
+{
+    trigger: ".o_web_client .o_navbar",
+    async run() {
+        await whenReady();
+    }
+},
+{
+    trigger: ".o_web_client .o_navbar",
+    async run() {
+        await new Promise((resolve) => {
+            const bus = odoo.__WOWL_DEBUG__.root.env.services.bus_service;
+            bus.addEventListener("BUS:CONNECT", resolve, { once: true });
+            if (bus.workerState === WORKER_STATE.CONNECTED) {
+                resolve();
+            }
+        });
+    },
+},
+{
     content: "check we're logged in",
-    trigger: ".o_user_menu .oe_topbar_name",
+    trigger: ".o_user_menu",
     run: 'click',
 }, {
     content: "click the Log out button",
     trigger: '.dropdown-item[data-menu=logout]',
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: "check that we're back on the login page or go to it",
-    trigger: 'input#login, a:contains(Log in)'
+    trigger: 'input#login, a:contains(Log in)',
+    run: "edit Test",
 }, {
     content: "input login again",
     trigger: 'input#login',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: 'input password again',
     trigger: 'input#password',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: "click da button again",
     trigger: 'button:contains("Log in")',
-},  {
-    content: "check we're logged in without 2FA",
-    trigger: ".o_user_menu .oe_topbar_name",
-    run: () => {}
+    run: "click",
+    expectUnloadPage: true,
 },
 // now go and disable two-factor authentication would be annoying to do in a separate tour
 // because we'd need to login & totp again as HttpCase.authenticate can't
 // succeed w/ totp enabled
-...openUserProfileAtSecurityTab(),
+...openUserPreferencesAtSecurityTab(),
 {
     content: "Open totp wizard",
-    trigger: 'button[name=action_totp_disable]',
-}, {
-    content: "Check that we have to enter enhanced security mode",
-    trigger: 'div:contains("enter your password")',
-    run: () => {},
-}, {
-    content: "Input password",
-    trigger: '[name=password]',
-    run: 'text demo', // FIXME: better way to do this?
+    trigger: 'button[role=tab]:contains("Security").active',
+},
+{
+    trigger: "button[name=action_totp_disable]",
+    run: "click",
+},
+{
+    trigger: ".modal div:contains(Enter your own password)",
+},
+{
+    content: "Check that we have to enter enhanced security mode and input password",
+    trigger: '.modal [name=password] input',
+    run: "edit test_user",
 }, {
     content: "Confirm",
-    trigger: "button:contains(Confirm Password)",
+    trigger: ".modal button:contains(Confirm Password)",
+    run: "click",
 },
-...openRoot(),
-...openUserProfileAtSecurityTab(),
 {
+    trigger:".o_notification_content:contains(Two-factor authentication disabled)",
+    run: `goToUrl /odoo`,
+    expectUnloadPage: true,
+},
+...loginIfNeeded(),
+...openUserPreferencesAtSecurityTab(),
+...closePreferencesDialog({
     content: "Check that the button has changed",
-    trigger: 'button[name=action_totp_enable_wizard]',
-    run: () => {}
-}]);
+    totp_state: false
+}),
+]});
 
-tour.register('totp_login_disabled', {
-    test: true,
-    url: '/'
-}, [{
+registry.category("web_tour.tours").add('totp_login_disabled', {
+    steps: () => [{
     content: "check that we're on the login page or go to it",
-    trigger: 'input#login, a:contains(Sign in)'
+    isActive: ["body:not(:has(input#login))"],
+    trigger: "a:contains(Sign in)",
+    run: "click",
+    expectUnloadPage: true,
 }, {
     content: "input login",
     trigger: 'input#login',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: 'input password',
     trigger: 'input#password',
-    run: 'text demo',
+    run: "edit test_user",
 }, {
     content: "click da button",
     trigger: 'button:contains("Log in")',
+    run: "click",
+    expectUnloadPage: true,
 },
 // normally we'd end the tour here as it's all we care about but there are a
 // bunch of ongoing queries from the loading of the web client which cause
-// issues, so go and open the preferences / profile screen to make sure
+// issues, so go and open the preferences screen to make sure
 // everything settles down
-...openUserProfileAtSecurityTab(),
-]);
+...openUserPreferencesAtSecurityTab(),
+// close the dialog if that makes sense
+...closePreferencesDialog({})
+]});
 
-const columns = {};
-tour.register('totp_admin_disables', {
-    test: true,
-    url: '/web'
-}, [tour.stepUtils.showAppsMenuItem(), {
+registry.category("web_tour.tours").add('totp_admin_disables', {
+    steps: () => [stepUtils.showAppsMenuItem(), {
     content: 'Go to settings',
-    trigger: '[data-menu-xmlid="base.menu_administration"]'
+    trigger: '[data-menu-xmlid="base.menu_administration"]',
+    run: "click",
 }, {
     content: 'Wait for page',
     trigger: '.o_menu_brand:contains("Settings")',
-    run: () => {}
 }, {
     content: "Open Users menu",
-    trigger: '[data-menu-xmlid="base.menu_users"]'
+    trigger: '[data-menu-xmlid="base.menu_users"]',
+    run: "click",
 }, {
     content: "Open Users view",
     trigger: '[data-menu-xmlid="base.menu_action_res_users"]',
-    run: function (helpers) {
-        // funny story: the users view we're trying to reach, sometimes we're
-        // already there, but if we re-click the next step executes before the
-        // action has the time to re-load, the one after that doesn't, and our
-        // selection get discarded by the action reloading, so here try to
-        // see if we're already on the users action through the breadcrumb and
-        // just close the menu if so
-        const $crumb = $('.breadcrumb');
-        if ($crumb.text().indexOf('Users') === -1) {
-            // on general settings page, click menu
-            helpers.click();
-        } else {
-            // else close menu
-            helpers.click($('[data-menu-xmlid="base.menu_users"]'));
-        }
-    }
+    run: "click",
 }, {
-    content: "Find Demo User",
-    trigger: 'td.o_data_cell:contains("demo")',
-    run: function (helpers) {
-        const $titles = this.$anchor.closest('table').find('tr:first th');
-        for (let i=0; i<$titles.length; ++i) {
-            columns[$titles[i].getAttribute('data-name')] = i;
-        }
-        const $row = this.$anchor.closest('tr');
-        const sel = $row.find('.o_list_record_selector input[type=checkbox]');
-        helpers.click(sel);
-    }
+    content: "Find test_user User",
+    trigger: 'tr:has(td.o_data_cell:contains("test_user")) ' +
+                '.o_list_record_selector input[type=checkbox]',
+    run: "click",
 }, {
     content: "Open Actions menu",
-    trigger: 'button.dropdown-toggle:contains("Action")'
+    trigger: 'button.dropdown-toggle:contains("Action")',
+    run: "click",
 }, {
     content: "Select totp remover",
-    trigger: 'a.dropdown-item:contains(Disable two-factor authentication)'
-}, { // enhanced security yo
-    content: "Check that we have to enter enhanced security mode",
-trigger: 'div:contains("enter your password")',
-    run: () => {},
-}, {
-    content: "Input password",
-    trigger: '[name=password]',
-    run: 'text admin', // FIXME: better way to do this?
+    trigger: 'span.dropdown-item:contains(Disable two-factor authentication)',
+    run: "click",
+},
+{
+    trigger: ".modal div:contains(Enter your own password)",
+},
+{ // enhanced security yo
+    content: "Check that we have to enter enhanced security mode & input password",
+    trigger: '.modal [name=password] input',
+    run: "edit admin",
 }, {
     content: "Confirm",
-    trigger: "button:contains(Confirm Password)",
-}, {
+    trigger: ".modal button:contains(Confirm Password)",
+    run: "click",
+},
+{
+    content: "Wait for user to be unchecked (~ action done)",
+    trigger: 'tr:has(td.o_data_cell:contains(test_user)) ' +
+                '.o_list_record_selector input[type=checkbox]:not(:checked)',
+},
+{
     content: "open the user's form",
-    trigger: "td.o_data_cell:contains(demo)",
+    trigger: "td.o_data_cell:contains(test_user)",
+    run: "click",
 }, {
-    content: "go to Account security Tab",
-    trigger: "a.nav-link:contains(Account Security)",
+    content: "wait for Security Tab to appear",
+    trigger: "button.nav-link:contains(Security)",
+},{
+    content: "go to Security Tab",
+    trigger: "button.nav-link:contains(Security)",
+    run: "click",
 }, {
-    content: "check that demo user has been de-totp'd",
-    trigger: "button[name=action_totp_enable_wizard]",
-}])
-});
+    content: "check 2FA button: should be disabled",
+    trigger: 'body:not(:has(button[name=action_totp_enable_wizard]))',
+}
+]})

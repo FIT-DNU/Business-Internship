@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
 from odoo.exceptions import ValidationError
-from odoo.tests import common
+from odoo.tests import tagged, common
 
 
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestBarcodeNomenclature(common.TransactionCase):
     @classmethod
     def setUpClass(cls):
@@ -63,21 +63,27 @@ class TestBarcodeNomenclature(common.TransactionCase):
             'encoding': 'ean8',
         })
 
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(ValidationError):
             # Must fail because empty braces.
             barcode_rule.pattern = '......{}..'
 
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(ValidationError):
             # Must fail because decimal can't be before integer.
             barcode_rule.pattern = '......{DN}'
 
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(ValidationError):
             # Must fail because a pattern can't have multiple braces group.
             barcode_rule.pattern = '....{NN}{DD}'
 
-        with self.assertRaises(ValidationError), self.cr.savepoint():
+        with self.assertRaises(ValidationError):
             # Must fail because '*' isn't accepted (should be '.*' instead).
             barcode_rule.pattern = '*'
+
+        with self.assertRaises(ValidationError):
+            # Must fail because '**' isn't even a valid regular expression.
+            barcode_rule.pattern = '**>>>{ND}'
+        # Allowed since it leads to a valid regular expression.
+        barcode_rule.pattern = '..>>>{ND}'
 
     def test_barcode_nomenclature_parse_barcode_ean8_03_value(self):
         """ Parses some barcodes with a EAN-8 barcode rule who convert the
@@ -218,7 +224,7 @@ class TestBarcodeNomenclature(common.TransactionCase):
         })
 
         # Invalids the cache to reset the nomenclature barcode rules' order.
-        self.env['barcode.nomenclature'].invalidate_cache()
+        self.nomenclature.invalidate_recordset(['rule_ids'])
 
         # Only fits the second barcode rule.
         res = self.nomenclature.parse_barcode('2012345610255')
@@ -236,9 +242,9 @@ class TestBarcodeNomenclature(common.TransactionCase):
         self.assertEqual(res['base_code'], '2212345600007')
         self.assertEqual(res['value'], 10.25)
 
-        # Invalids the cache to reset the nomenclature barcode rules' order.
         first_created_rule.sequence = 1
-        self.env['barcode.nomenclature'].invalidate_cache()
+        # Invalids the cache to reset the nomenclature barcode rules' order.
+        self.nomenclature.invalidate_recordset(['rule_ids'])
 
         # Should take the first one now (lower sequence).
         res = self.nomenclature.parse_barcode('2212345610259')
@@ -247,3 +253,39 @@ class TestBarcodeNomenclature(common.TransactionCase):
         self.assertEqual(res['encoding'], 'ean13')
         self.assertEqual(res['base_code'], '2212300000002')
         self.assertEqual(res['value'], 456.1025)
+
+    def test_barcode_uri_conversion(self):
+        """ This test ensures URIs are correctly converted into barcode data."""
+
+        uri = 'urn:epc:class:lgtin : 4012345.012345.998877'
+        barcode_data = self.nomenclature.parse_barcode(uri)
+        self.assertEqual(len(barcode_data), 2)
+        product_part, lot_part = barcode_data
+        self.assertEqual(product_part['type'], 'product')
+        self.assertEqual(product_part['value'], '04012345123456')
+        self.assertEqual(lot_part['type'], 'lot')
+        self.assertEqual(lot_part['value'], '998877')
+
+        uri = 'urn:epc:id:sgtin:9521141.012345.4711'
+        barcode_data = self.nomenclature.parse_barcode(uri)
+        self.assertEqual(len(barcode_data), 2)
+        product_part, serial_part = barcode_data
+        self.assertEqual(product_part['type'], 'product')
+        self.assertEqual(product_part['value'], '09521141123454')
+        self.assertEqual(serial_part['type'], 'lot')
+        self.assertEqual(serial_part['value'], '4711')
+
+        uri = 'urn:epc:tag:sgtin-96 : 1.358378.0728089.620776'
+        barcode_data = self.nomenclature.parse_barcode(uri)
+        self.assertEqual(len(barcode_data), 2)
+        product_part, serial_part = barcode_data
+        self.assertEqual(product_part['type'], 'product')
+        self.assertEqual(product_part['value'], '03583787280898')
+        self.assertEqual(serial_part['type'], 'lot')
+        self.assertEqual(serial_part['value'], '620776')
+
+        uri = 'urn:epc:id:sscc:952656789012.03456'
+        barcode_data = self.nomenclature.parse_barcode(uri)
+        self.assertEqual(len(barcode_data), 1)
+        self.assertEqual(barcode_data[0]['type'], 'package')
+        self.assertEqual(barcode_data[0]['value'], '095265678901234568')

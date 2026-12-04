@@ -28,17 +28,17 @@
                           <group>
                             <field name="padding"/>
                             <field name="number_increment"/>
-                            <field name="number_next_actual" string="Next Number" attrs="{'invisible': [('use_date_range', '=', True)]}"/>
+                            <field name="number_next_actual" string="Next Number" invisible="use_date_range"/>
                           </group>
                         </group>
-                        <field name="date_range_ids" attrs="{'invisible': [('use_date_range', '=', False)]}">
-                            <tree string="Sequences" editable="top">
+                        <field name="date_range_ids" invisible="not use_date_range">
+                            <list string="Sequences" editable="top">
                                 <field name="date_from"/>
                                 <field name="date_to"/>
                                 <field name="number_next_actual" string="Next Number"/>
-                            </tree>
+                            </list>
                         </field>
-                        <group col="3" string="Legend (for prefix, suffix)">
+                        <group col="4" string="Legend (for prefix, suffix)">
                             <group>
                                 <span colspan="2">Current Year with Century: %%(year)s</span>
                                 <span colspan="2">Current Year without Century: %%(y)s</span>
@@ -56,9 +56,14 @@
                                 <span colspan="2">Minute: %%(min)s</span>
                                 <span colspan="2">Second: %%(sec)s</span>
                             </group>
+                            <group>
+                                <span colspan="2">ISO 8601 Week Year with Century: %%(isoyear)s</span>
+                                <span colspan="2">ISO 8601 Week Year without Century: %%(isoy)s</span>
+                                <span colspan="2">ISO 8601 Week Number: %%(isoweek)s</span>
+                            </group>
                         </group>
-                        <group attrs="{'invisible': [('use_date_range', '=', False)]}">
-                            <div>
+                        <group invisible="not use_date_range">
+                            <div colspan="2">
                                 When subsequences per date range are used, you can prefix variables with 'range_'
                                 to use the beginning of the range instead of the current date, e.g. %%(range_year)s instead of %%(year)s.
                             </div>
@@ -73,7 +78,7 @@
         <record id="sequence_view_tree" model="ir.ui.view">
             <field name="model">ir.sequence</field>
             <field name="arch" type="xml">
-                <tree string="Sequences">
+                <list string="Sequences">
                     <field name="code"/>
                     <field name="name"/>
                     <field name="prefix"/>
@@ -82,7 +87,7 @@
                     <field name="number_next_actual" string="Next Number"/>
                     <field name="number_increment"/>
                     <field name="implementation"/>
-                </tree>
+                </list>
             </field>
         </record>
 
@@ -101,12 +106,9 @@
 
         <record id="ir_sequence_form" model="ir.actions.act_window">
             <field name="name">Sequences</field>
-            <field name="type">ir.actions.act_window</field>
             <field name="res_model">ir.sequence</field>
             <field name="view_id" ref="sequence_view_tree"/>
             <field name="context">{'active_test': False}</field>
         </record>
-
-        <menuitem action="ir_sequence_form" id="menu_ir_sequence_form" parent="next_id_5"/>
 
 </odoo>

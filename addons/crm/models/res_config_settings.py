@@ -5,6 +5,7 @@ from datetime import timedelta
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, exceptions, fields, models, _
+from odoo.tools import format_list
 
 
 class ResConfigSettings(models.TransientModel):
@@ -14,6 +15,8 @@ class ResConfigSettings(models.TransientModel):
     group_use_recurring_revenues = fields.Boolean(string="Recurring Revenues", implied_group='crm.group_use_recurring_revenues')
     # Membership
     is_membership_multi = fields.Boolean(string='Multi Teams', config_parameter='sales_team.membership_multi')
+    module_partnership = fields.Boolean("Membership / Partnership")
+    module_website_partnership = fields.Boolean("Partners Website Page")
     # Lead assignment
     crm_use_auto_assignment = fields.Boolean(
         string='Rule-Based Assignment', config_parameter='crm.lead.auto.assignment')
@@ -42,7 +45,7 @@ class ResConfigSettings(models.TransientModel):
     lead_enrich_auto = fields.Selection([
         ('manual', 'Enrich leads on demand only'),
         ('auto', 'Enrich all leads automatically'),
-    ], string='Enrich lead automatically', default='manual', config_parameter='crm.iap.lead.enrich.setting')
+    ], string='Enrich lead automatically', default='auto', config_parameter='crm.iap.lead.enrich.setting')
     lead_mining_in_pipeline = fields.Boolean("Create a lead mining request directly from the opportunity pipeline.", config_parameter='crm.lead_mining_in_pipeline')
     predictive_lead_scoring_start_date = fields.Date(string='Lead Scoring Starting Date', compute="_compute_pls_start_date", inverse="_inverse_pls_start_date_str")
     predictive_lead_scoring_start_date_str = fields.Char(string='Lead Scoring Starting Date in String', config_parameter='crm.pls_start_date')
@@ -61,7 +64,8 @@ class ResConfigSettings(models.TransientModel):
                 setting.crm_auto_assignment_run_datetime = assign_cron.nextcall
             else:
                 setting.crm_auto_assignment_action = 'manual'
-                setting.crm_auto_assignment_interval_type = setting.crm_auto_assignment_run_datetime = False
+                setting.crm_auto_assignment_interval_type = 'days'
+                setting.crm_auto_assignment_run_datetime = False
                 setting.crm_auto_assignment_interval_number = 1
 
     @api.onchange('crm_auto_assignment_interval_type', 'crm_auto_assignment_interval_number')
@@ -104,14 +108,15 @@ class ResConfigSettings(models.TransientModel):
         for setting in self:
             lead_scoring_start_date = setting.predictive_lead_scoring_start_date_str
             # if config param is deleted / empty, set the date 8 days prior to current date
+            today = fields.Date.context_today(self)
             if not lead_scoring_start_date:
-                setting.predictive_lead_scoring_start_date = fields.Date.to_date(fields.Date.today() - timedelta(days=8))
+                setting.predictive_lead_scoring_start_date = today - timedelta(days=8)
             else:
                 try:
                     setting.predictive_lead_scoring_start_date = fields.Date.to_date(lead_scoring_start_date)
                 except ValueError:
                     # the config parameter is malformed, so set the date 8 days prior to current date
-                    setting.predictive_lead_scoring_start_date = fields.Date.to_date(fields.Date.today() - timedelta(days=8))
+                    setting.predictive_lead_scoring_start_date = today - timedelta(days=8)
 
     def _inverse_pls_start_date_str(self):
         """ As config_parameters does not accept Date field,
@@ -125,28 +130,37 @@ class ResConfigSettings(models.TransientModel):
         for setting in self:
             if setting.predictive_lead_scoring_fields:
                 field_names = [_('Stage')] + [field.name for field in setting.predictive_lead_scoring_fields]
-                setting.predictive_lead_scoring_field_labels = _('%s and %s', ', '.join(field_names[:-1]), field_names[-1])
+                setting.predictive_lead_scoring_field_labels = format_list(self.env, field_names)
             else:
                 setting.predictive_lead_scoring_field_labels = _('Stage')
 
     def set_values(self):
-        group_lead_before = self.env.ref('crm.group_use_lead') in self.env.user.groups_id
+        group_use_lead_id = self.env['ir.model.data']._xmlid_to_res_id('crm.group_use_lead')
+        has_group_lead_before = group_use_lead_id in self.env.user.all_group_ids.ids
         super(ResConfigSettings, self).set_values()
         # update use leads / opportunities setting on all teams according to settings update
-        group_lead_after = self.env.ref('crm.group_use_lead') in self.env.user.groups_id
-        if group_lead_before != group_lead_after:
+        has_group_lead_after = group_use_lead_id in self.env.user.all_group_ids.ids
+        if has_group_lead_before != has_group_lead_after:
             teams = self.env['crm.team'].search([])
-            teams.filtered('use_opportunities').use_leads = group_lead_after
+            teams.filtered('use_opportunities').use_leads = has_group_lead_after
             for team in teams:
                 team.alias_id.write(team._alias_get_creation_values())
         # synchronize cron with settings
         assign_cron = self.sudo().env.ref('crm.ir_cron_crm_lead_assign', raise_if_not_found=False)
         if assign_cron:
-            assign_cron.active = self.crm_use_auto_assignment and self.crm_auto_assignment_action == 'auto'
-            assign_cron.interval_type = self.crm_auto_assignment_interval_type
-            assign_cron.interval_number = self.crm_auto_assignment_interval_number
-            # keep nextcall on cron as it is required whatever the setting
-            assign_cron.nextcall = self.crm_auto_assignment_run_datetime if self.crm_auto_assignment_run_datetime else assign_cron.nextcall
+            # Writing on a cron tries to grab a write-lock on the table. This
+            # could be avoided when saving a res.config without modifying this specific
+            # configuration
+            cron_vals = {
+                'active': self.crm_use_auto_assignment and self.crm_auto_assignment_action == 'auto',
+                'interval_type': self.crm_auto_assignment_interval_type,
+                'interval_number': self.crm_auto_assignment_interval_number,
+                # keep nextcall on cron as it is required whatever the setting
+                'nextcall': self.crm_auto_assignment_run_datetime if self.crm_auto_assignment_run_datetime else assign_cron.nextcall,
+            }
+            cron_vals = {field_name: value for field_name, value in cron_vals.items() if assign_cron[field_name] != value}
+            if cron_vals:
+                assign_cron.write(cron_vals)
         # TDE FIXME: re create cron if not found ?
 
     def _get_crm_auto_assignmment_run_datetime(self, run_datetime, run_interval, run_interval_number):
@@ -158,4 +172,4 @@ class ResConfigSettings(models.TransientModel):
 
     def action_crm_assign_leads(self):
         self.ensure_one()
-        return self.env['crm.team'].search([('assignment_optout', '=', False)]).action_assign_leads(work_days=2, log=False)
+        return self.env['crm.team'].search([('assignment_optout', '=', False)]).action_assign_leads()

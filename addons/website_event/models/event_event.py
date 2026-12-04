@@ -1,23 +1,25 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from ast import literal_eval
-from collections import defaultdict
-from dateutil.relativedelta import relativedelta
 import json
+from datetime import UTC
+from zoneinfo import ZoneInfo
+
+import textwrap
 import werkzeug.urls
+from dateutil.relativedelta import relativedelta
 
-from pytz import utc
-
-from odoo import api, fields, models, _
-from odoo.addons.http_routing.models.ir_http import slug
-from odoo.osv import expression
+from odoo import api, fields, models, tools, _
+from odoo.addons.website.tools import text_from_html
+from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Domain
 from odoo.tools.misc import get_lang, format_date
+from odoo.tools.urls import urljoin as url_join
 
 GOOGLE_CALENDAR_URL = 'https://www.google.com/calendar/render?'
 
 
-class Event(models.Model):
+class EventEvent(models.Model):
     _name = 'event.event'
     _inherit = [
         'event.event',
@@ -25,7 +27,11 @@ class Event(models.Model):
         'website.published.multi.mixin',
         'website.cover_properties.mixin',
         'website.searchable.mixin',
+        'website.page_visibility_options.mixin',
+        'website.structured_data.mixin',
+        'website.trackable.mixin',
     ]
+    _website_track_field = 'event_id'
 
     def _default_cover_properties(self):
         res = super()._default_cover_properties()
@@ -37,19 +43,29 @@ class Event(models.Model):
         return res
 
     # description
-    subtitle = fields.Char('Event Subtitle', translate=True)
+    subtitle = fields.Char(
+        'Event Subtitle', translate=True,
+        help="Displayed on website and used as description when the event is added to a third-party calendar.",
+    )
     # registration
-    is_participating = fields.Boolean("Is Participating", compute="_compute_is_participating")
+    is_participating = fields.Boolean("Is Participating", compute="_compute_is_participating",
+                                      search="_search_is_participating")
     # website
+    is_visible_on_website = fields.Boolean(string="Visible On Website", compute='_compute_is_visible_on_website', search='_search_is_visible_on_website')
+    event_register_url = fields.Char('Event Registration Link', compute='_compute_event_register_url')
+    website_visibility = fields.Selection(
+        [('public', 'Public'), ('link', 'Via a Link'), ('logged_users', 'Logged Users')],
+        string="Website Visibility", required=True, default='public', tracking=True,
+        help="""Defines the Visibility of the Event on the Website and searches.\n
+            Note that the EventEvent is however always available via its link.""")
     website_published = fields.Boolean(tracking=True)
+    is_published = fields.Boolean(tracking=True)
+    publish_on = fields.Datetime(tracking=True)
     website_menu = fields.Boolean(
         string='Website Menu',
-        compute='_compute_website_menu', readonly=False, store=True,
+        compute='_compute_website_menu', precompute=True, readonly=False, store=True,
         help="Allows to display and manage event-specific menus on website.")
     menu_id = fields.Many2one('website.menu', 'Event Menu', copy=False)
-    menu_register_cta = fields.Boolean(
-        'Extra Register Button', compute='_compute_menu_register_cta',
-        readonly=False, store=True)
     # sub-menus management
     introduction_menu = fields.Boolean(
         "Introduction Menu", compute="_compute_website_menu_data",
@@ -57,12 +73,7 @@ class Event(models.Model):
     introduction_menu_ids = fields.One2many(
         "website.event.menu", "event_id", string="Introduction Menus",
         domain=[("menu_type", "=", "introduction")])
-    location_menu = fields.Boolean(
-        "Location Menu", compute="_compute_website_menu_data",
-        readonly=False, store=True)
-    location_menu_ids = fields.One2many(
-        "website.event.menu", "event_id", string="Location Menus",
-        domain=[("menu_type", "=", "location_menu")])
+    address_name = fields.Char(related='address_id.name')
     register_menu = fields.Boolean(
         "Register Menu", compute="_compute_website_menu_data",
         readonly=False, store=True)
@@ -76,13 +87,15 @@ class Event(models.Model):
     community_menu_ids = fields.One2many(
         "website.event.menu", "event_id", string="Event Community Menus",
         domain=[("menu_type", "=", "community")])
+    other_menu_ids = fields.One2many(
+        "website.event.menu", "event_id", string="Other Menus",
+        domain=[("menu_type", "=", "other")])
     # live information
     is_ongoing = fields.Boolean(
         'Is Ongoing', compute='_compute_time_data', search='_search_is_ongoing',
         help="Whether event has begun")
     is_done = fields.Boolean(
-        'Is Done', compute='_compute_time_data',
-        help="Whether event is finished")
+        'Is Done', compute='_compute_time_data')
     start_today = fields.Boolean(
         'Start Today', compute='_compute_time_data',
         help="Whether event is going to start today if still not ongoing")
@@ -90,10 +103,32 @@ class Event(models.Model):
         'Remaining before start', compute='_compute_time_data',
         help="Remaining time before event starts (minutes)")
 
+    @api.depends('website_url')
+    def _compute_event_share_url(self):
+        """Fall back on the website_url to share the event."""
+        for event in self:
+            event.event_share_url = event.event_url or tools.urls.urljoin(event.get_base_url(), event.website_url)
+ 
+    @api.depends('registration_ids')
+    @api.depends_context('uid')
     def _compute_is_participating(self):
+        participating_events = self._fetch_is_participating_events()
+        participating_events.is_participating = True
+        (self - participating_events).is_participating = False
+
+    @api.model
+    def _search_is_participating(self, operator, value):
+        if operator != 'in':
+            return NotImplemented
+        return [('id', 'in', self._fetch_is_participating_events().ids)]
+
+    @api.model
+    def _fetch_is_participating_events(self):
         """Heuristic
 
           * public, no visitor: not participating as we have no information;
+          * check only confirmed and attended registrations, a draft registration
+            does not make the attendee participating;
           * public and visitor: check visitor is linked to a registration. As
             visitors are merged on the top parent, current visitor check is
             sufficient even for successive visits;
@@ -102,33 +137,55 @@ class Event(models.Model):
           * logged as visitor: check partner or visitor are linked to a
             registration;
         """
-        current_visitor = self.env['website.visitor']._get_visitor_from_request(force_create=False)
+        current_visitor = self.env['ir.http']._get_visitor_from_request()
         if self.env.user._is_public() and not current_visitor:
-            events = self.env['event.event']
-        elif self.env.user._is_public():
-            events = self.env['event.registration'].sudo().search([
-                ('event_id', 'in', self.ids),
-                ('state', '!=', 'cancel'),
-                ('visitor_id', '=', current_visitor.id),
-            ]).event_id
-        else:
-            if current_visitor:
-                domain = [
-                    '|',
-                    ('partner_id', '=', self.env.user.partner_id.id),
-                    ('visitor_id', '=', current_visitor.id)
-                ]
-            else:
-                domain = [('partner_id', '=', self.env.user.partner_id.id)]
-            events = self.env['event.registration'].sudo().search(
-                expression.AND([
-                    domain,
-                    ['&', ('event_id', 'in', self.ids), ('state', '!=', 'cancel')]
-                ])
-            ).event_id
+            return self.env['event.event']
 
+        base_domain = Domain('state', 'in', ['open', 'done'])
+        if self:
+            base_domain = Domain('event_id', 'in', self.ids) & base_domain
+
+        visitor_domain = Domain.TRUE
+        partner_id = self.env.user.partner_id
+        if current_visitor:
+            visitor_domain = Domain('visitor_id', '=', current_visitor.id)
+            partner_id = current_visitor.partner_id
+        if partner_id:
+            visitor_domain |= Domain('partner_id', '=', partner_id.id)
+
+        registrations_events = self.env['event.registration'].sudo()._read_group(
+            visitor_domain & base_domain,
+            ['event_id'], ['__count'])
+        return self.env['event.event'].browse([event.id for event, _reg_count in registrations_events])
+
+    @api.depends_context('uid')
+    @api.depends('website_visibility', 'is_participating')
+    def _compute_is_visible_on_website(self):
+        if all(event.website_visibility == 'public' for event in self):
+            self.is_visible_on_website = True
+            return
         for event in self:
-            event.is_participating = event in events
+            if event.website_visibility == 'public' or event.is_participating:
+                event.is_visible_on_website = True
+            elif not self.env.user._is_public() and event.website_visibility == 'logged_users':
+                event.is_visible_on_website = True
+            else:
+                event.is_visible_on_website = False
+
+    @api.model
+    def _search_is_visible_on_website(self, operator, value):
+        if operator != 'in':
+            return NotImplemented
+        user = self.env.user
+        visibility = ['public']
+        if not user._is_public():
+            visibility.append('logged_users')
+        return ['|', ('is_participating', '=', True), ('website_visibility', 'in', visibility)]
+
+    @api.depends('website_url')
+    def _compute_event_register_url(self):
+        for event in self:
+            event.event_register_url = tools.urls.urljoin(event.get_base_url(), f"{event.website_url}/register")
 
     @api.depends('event_type_id')
     def _compute_website_menu(self):
@@ -153,28 +210,16 @@ class Event(models.Model):
         at will afterwards. """
         for event in self:
             event.introduction_menu = event.website_menu
-            event.location_menu = event.website_menu
             event.register_menu = event.website_menu
-
-    @api.depends("event_type_id", "website_menu")
-    def _compute_menu_register_cta(self):
-        """ At type onchange: synchronize. At website_menu update: synchronize. """
-        for event in self:
-            if event.event_type_id and event.event_type_id != event._origin.event_type_id:
-                event.menu_register_cta = event.event_type_id.menu_register_cta
-            elif event.website_menu and (event.website_menu != event._origin.website_menu or not event.menu_register_cta):
-                event.menu_register_cta = True
-            elif not event.website_menu:
-                event.menu_register_cta = False
 
     @api.depends('date_begin', 'date_end')
     def _compute_time_data(self):
         """ Compute start and remaining time. Do everything in UTC as we compute only
         time deltas here. """
-        now_utc = utc.localize(fields.Datetime.now().replace(microsecond=0))
+        now_utc = fields.Datetime.now().replace(microsecond=0, tzinfo=UTC)
         for event in self:
-            date_begin_utc = utc.localize(event.date_begin, is_dst=False)
-            date_end_utc = utc.localize(event.date_end, is_dst=False)
+            date_begin_utc = event.date_begin.replace(tzinfo=UTC)
+            date_end_utc = event.date_end.replace(tzinfo=UTC)
             event.is_ongoing = date_begin_utc <= now_utc <= date_end_utc
             event.is_done = now_utc > date_end_utc
             event.start_today = date_begin_utc.date() == now_utc.date()
@@ -186,14 +231,37 @@ class Event(models.Model):
 
     @api.depends('name')
     def _compute_website_url(self):
-        super(Event, self)._compute_website_url()
+        super()._compute_website_url()
         for event in self:
             if event.id:  # avoid to perform a slug on a not yet saved record in case of an onchange.
-                event.website_url = '/event/%s' % slug(event)
+                event.website_url = '/event/%s' % self.env['ir.http']._slug(event)
+
+    # -------------------------------------------------------------------------
+    # CONSTRAINT METHODS
+    # -------------------------------------------------------------------------
+
+    @api.constrains('website_id')
+    def _check_website_id(self):
+        for event in self:
+            if event.website_id and event.website_id.company_id != event.company_id:
+                raise ValidationError(_("The website must be from the same company as the event."))
 
     # ------------------------------------------------------------
     # CRUD
     # ------------------------------------------------------------
+
+    def copy(self, default=None):
+        res = super().copy(default=default)
+        res.copy_event_menus(self)
+        return res
+
+    def copy_event_menus(self, old_events):
+        for new_event, old_event in zip(self, old_events):
+            default_menu_values = {'event_id': new_event.id}
+            new_event.menu_id = old_event.menu_id.copy({'name': new_event.name, 'website_id': new_event.website_id.id})
+            new_event.introduction_menu_ids = old_event.introduction_menu_ids.copy(default_menu_values)
+            new_event.other_menu_ids = old_event.other_menu_ids.copy(default_menu_values)
+            (new_event.introduction_menu_ids + new_event.other_menu_ids + new_event.community_menu_ids + new_event.register_menu_ids).menu_id.parent_id = new_event.menu_id
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -203,7 +271,7 @@ class Event(models.Model):
 
     def write(self, vals):
         menus_state_by_field = self._split_menus_state_by_field()
-        res = super(Event, self).write(vals)
+        res = super().write(vals)
         menus_update_by_field = self._get_menus_update_by_field(menus_state_by_field, force_update=vals.keys())
         self._update_website_menus(menus_update_by_field=menus_update_by_field)
         return res
@@ -220,15 +288,15 @@ class Event(models.Model):
         menu to de-activate. Due to saas-13.3 improvement of menu management
         this is done using side-methods to ease inheritance.
 
-        :return list: list of fields, each of which triggering a menu update
-          like website_menu, website_track, ... """
-        return ['community_menu', 'introduction_menu', 'location_menu', 'register_menu']
+        :returns: list of fields, each of which triggering a menu update
+          like website_menu, website_track, ...
+        :rtype: list"""
+        return ['community_menu', 'introduction_menu', 'register_menu']
 
     def _get_menu_type_field_matching(self):
         return {
             'community': 'community_menu',
             'introduction': 'introduction_menu',
-            'location': 'location_menu',
             'register': 'register_menu',
         }
 
@@ -237,7 +305,7 @@ class Event(models.Model):
         menu activated and de-activated. Purpose is to find those whose value
         changed and update the underlying menus.
 
-        :return dict: key = name of field triggering a website menu update, get {
+        :returns: key = name of field triggering a website menu update, get {
           'activated': subset of self having its menu currently set to True
           'deactivated': subset of self having its menu currently set to False
         } """
@@ -260,7 +328,7 @@ class Event(models.Model):
           is used notably when a direct write to a stored editable field messes with
           its pre-computed value, notably in a transient mode (aka demo for example);
 
-        :return dict: key = name of field triggering a website menu update, get {
+        :returns: key = name of field triggering a website menu update, get {
           'activated': subset of self having its menu toggled to True
           'deactivated': subset of self having its menu toggled to False
         } """
@@ -286,13 +354,14 @@ class Event(models.Model):
           * menu_type: type of menu entry (used in inheriting modules to ease
             menu management; not used in this module in 13.3 due to technical
             limitations);
+          * parent_menu_type: menu_type of already created menu entry (used for
+            making submenu of existing menu entry)
         """
         self.ensure_one()
         return [
-            (_('Introduction'), False, 'website_event.template_intro', 1, 'introduction'),
-            (_('Location'), False, 'website_event.template_location', 50, 'location'),
-            (_('Register'), '/event/%s/register' % slug(self), False, 100, 'register'),
-            (_('Community'), '/event/%s/community' % slug(self), False, 80, 'community'),
+            (_('Home'), False, 'website_event.template_intro', 1, 'introduction', False),
+            (_('Practical'), '/event/%s/register' % self.env['ir.http']._slug(self), False, 100, 'register', False),
+            (_('Rooms'), '/event/%s/community' % self.env['ir.http']._slug(self), False, 80, 'community', False),
         ]
 
     def _update_website_menus(self, menus_update_by_field=None):
@@ -311,8 +380,6 @@ class Event(models.Model):
                 event._update_website_menu_entry('community_menu', 'community_menu_ids', 'community')
             if event.menu_id and (not menus_update_by_field or event in menus_update_by_field.get('introduction_menu')):
                 event._update_website_menu_entry('introduction_menu', 'introduction_menu_ids', 'introduction')
-            if event.menu_id and (not menus_update_by_field or event in menus_update_by_field.get('location_menu')):
-                event._update_website_menu_entry('location_menu', 'location_menu_ids', 'location')
             if event.menu_id and (not menus_update_by_field or event in menus_update_by_field.get('register_menu')):
                 event._update_website_menu_entry('register_menu', 'register_menu_ids', 'register')
 
@@ -324,9 +391,9 @@ class Event(models.Model):
 
         :param fname_bool: field name (e.g. website_track)
         :param fname_o2m: o2m linking towards website.event.menu matching the
-          boolean fields (normally an entry ot website.event.menu with type matching
+          boolean fields (normally an entry of website.event.menu with type matching
           the boolean field name)
-        :param method_name: method returning menu entries information: url, sequence, ...
+        :param fmenu_type:
         """
         self.ensure_one()
         new_menu = None
@@ -335,15 +402,15 @@ class Event(models.Model):
                      if menu_info[4] == fmenu_type]
         if self[fname_bool] and not self[fname_o2m]:
             # menus not found but boolean True: get menus to create
-            for name, url, xml_id, menu_sequence, menu_type in menu_data:
-                new_menu = self._create_menu(menu_sequence, name, url, xml_id, menu_type)
+            for name, url, xml_id, menu_sequence, menu_type, parent_menu_type in menu_data:
+                new_menu = self._create_menu(menu_sequence, name, url, xml_id, menu_type, parent_menu_type)
         elif not self[fname_bool]:
             # will cascade delete to the website.event.menu
             self[fname_o2m].mapped('menu_id').sudo().unlink()
 
         return new_menu
 
-    def _create_menu(self, sequence, name, url, xml_id, menu_type):
+    def _create_menu(self, sequence, name, url, xml_id, menu_type, parent_menu_type=False):
         """ Create a new menu for the current event.
 
         If url: create a website menu. Menu leads directly to the URL that
@@ -353,26 +420,37 @@ class Event(models.Model):
         xml_id. Take its url back thanks to new_page of website, then link
         it to a menu. Template is duplicated and linked to a new url, meaning
         each menu will have its own copy of the template. This is currently
-        limited to two menus: introduction and location.
+        limited to one menu: introduction(Home).
 
         :param menu_type: type of menu. Mainly used for inheritance purpose
           allowing more fine-grain tuning of menus.
+        :param parent_menu_type: The type of the parent menu. If specified, the
+          menu will be created as a child of the parent menu with the given type.
         """
-        self.check_access_rights('write')
+        self.browse().check_access('write')
         view_id = False
         if not url:
             # add_menu=False, ispage=False -> simply create a new ir.ui.view with name
             # and template
             page_result = self.env['website'].sudo().new_page(
-                name=name + ' ' + self.name, template=xml_id,
+                name=f'{name} {self.name}', template=xml_id,
                 add_menu=False, ispage=False)
-            url = "/event/" + slug(self) + "/page" + page_result['url']  # url contains starting "/"
             view_id = page_result['view_id']
+            view = self.env["ir.ui.view"].browse(view_id)
+            url = f"/event/{self.env['ir.http']._slug(self)}/page/{view.key.split('.')[-1]}"  # url contains starting "/"
 
+        parent_id = self.menu_id.id
+        if parent_menu_type:
+            parent_menu = self.env['website.event.menu'].search([
+                ('event_id', '=', self.id),
+                ('menu_type', '=', parent_menu_type)
+            ], limit=1)
+            if parent_menu:
+                parent_id = parent_menu.menu_id.id
         website_menu = self.env['website.menu'].sudo().create({
             'name': name,
             'url': url,
-            'parent_id': self.menu_id.id,
+            'parent_id': parent_id,
             'sequence': sequence,
             'website_id': self.website_id.id,
         })
@@ -398,37 +476,64 @@ class Event(models.Model):
             return self.sudo().address_id.google_map_link(zoom=zoom)
         return None
 
-    def _track_subtype(self, init_values):
+    def _track_log_get_default_subtype(self, track_init_values):
         self.ensure_one()
-        if init_values.keys() & {'is_published', 'website_published'}:
+        if track_init_values.keys() & {'publish_on'}:
+            if self.publish_on:
+                return self.env.ref('website_event.mt_event_scheduled', raise_if_not_found=False) or super()._track_log_get_default_subtype(track_init_values)
+            return self.env.ref('website_event.mt_event_unscheduled', raise_if_not_found=False) or super()._track_log_get_default_subtype(track_init_values)
+        if track_init_values.keys() & {'is_published', 'website_published'}:
             if self.is_published:
-                return self.env.ref('website_event.mt_event_published', raise_if_not_found=False)
-            return self.env.ref('website_event.mt_event_unpublished', raise_if_not_found=False)
-        return super(Event, self)._track_subtype(init_values)
+                return self.env.ref('website_event.mt_event_published', raise_if_not_found=False) or super()._track_log_get_default_subtype(track_init_values)
+            return self.env.ref('website_event.mt_event_unpublished', raise_if_not_found=False) or super()._track_log_get_default_subtype(track_init_values)
+        return super()._track_log_get_default_subtype(track_init_values)
 
-    def _get_event_resource_urls(self):
-        url_date_start = self.date_begin.strftime('%Y%m%dT%H%M%SZ')
-        url_date_stop = self.date_end.strftime('%Y%m%dT%H%M%SZ')
+    def _get_event_resource_urls(self, slot=False):
+        """ Prepare the Google and iCal urls for the event.
+        :param slot: If a slot is given, prepare the urls for the given slot.
+        Returns:
+            The google and iCal url in a dictionnary
+        """
+        start = slot.start_datetime if slot else self.date_begin
+        end = slot.end_datetime if slot else self.date_end
+        url_date_start = start.astimezone(ZoneInfo(self.date_tz)).strftime('%Y%m%dT%H%M%S')
+        url_date_stop = end.astimezone(ZoneInfo(self.date_tz)).strftime('%Y%m%dT%H%M%S')
         params = {
             'action': 'TEMPLATE',
             'text': self.name,
-            'dates': url_date_start + '/' + url_date_stop,
-            'details': self.name,
+            'dates': f'{url_date_start}/{url_date_stop}',
+            'ctz': self.date_tz,
+            'details': self._get_ics_description(),
         }
         if self.address_id:
-            params.update(location=self.sudo().address_id.contact_address.replace('\n', ' '))
+            params.update(location=self.contact_address_inline)
         encoded_params = werkzeug.urls.url_encode(params)
         google_url = GOOGLE_CALENDAR_URL + encoded_params
-        iCal_url = '/event/%d/ics?%s' % (self.id, encoded_params)
+        iCal_url = f'/event/{self.id:d}/ics'
+        if slot:
+            iCal_url += '?' + werkzeug.urls.url_encode({'slot_id': slot.id})
         return {'google_url': google_url, 'iCal_url': iCal_url}
 
+    def _get_ics_description(self):
+        """Use subtitle as description is more front-end oriented when website is installed.
+
+        :return: a plain string, crucially not markup nor html-safe (expected sanitized by calendar clients)
+        """
+        self.ensure_one()
+        description = ''
+        if self.event_share_url:
+            description = f'<a href="{self.event_share_url}">{self.name}</a>\n'
+        if self.subtitle:
+            description += textwrap.shorten(self.subtitle, 1900)
+        return description
+
     def _default_website_meta(self):
-        res = super(Event, self)._default_website_meta()
+        res = super()._default_website_meta()
         event_cover_properties = json.loads(self.cover_properties)
         # background-image might contain single quotes eg `url('/my/url')`
-        res['default_opengraph']['og:image'] = res['default_twitter']['twitter:image'] = event_cover_properties.get('background-image', 'none')[4:-1].strip("'")
-        res['default_opengraph']['og:title'] = res['default_twitter']['twitter:title'] = self.name
-        res['default_opengraph']['og:description'] = res['default_twitter']['twitter:description'] = self.subtitle
+        res['default_opengraph']['og:image'] = event_cover_properties.get('background-image', 'none')[4:-1].strip("\"'")
+        res['default_opengraph']['og:title'] = self.name
+        res['default_opengraph']['og:description'] = self.subtitle
         res['default_twitter']['twitter:card'] = 'summary'
         res['default_meta_description'] = self.subtitle
         return res
@@ -438,52 +543,57 @@ class Event(models.Model):
 
     @api.model
     def _search_build_dates(self):
-        today = fields.Datetime.today()
-
-        def sdn(date):
-            return fields.Datetime.to_string(date.replace(hour=23, minute=59, second=59))
+        now = fields.Datetime.now()
+        # To fetch the remaining events of the user's current day, the end of the user's day must
+        # be localized and then converted in UTC, as it is the timezone used to record dates and
+        # times in db.
+        tz = self.env.tz
+        localized_today_begin = fields.Datetime.today().replace(tzinfo=tz)
+        utc_today_end = localized_today_begin.replace(hour=23, minute=59, second=59).astimezone(UTC)
 
         def sd(date):
             return fields.Datetime.to_string(date)
 
         def get_month_filter_domain(filter_name, months_delta):
-            first_day_of_the_month = today.replace(day=1)
+            localized_month_begin = localized_today_begin.replace(day=1)
+            utc_months_delta_end = (localized_month_begin + relativedelta(months=months_delta + 1)).astimezone(UTC)
             filter_string = _('This month') if months_delta == 0 \
-                else format_date(self.env, value=today + relativedelta(months=months_delta),
+                else format_date(self.env, value=localized_today_begin + relativedelta(months=months_delta),
                     date_format='LLLL', lang_code=get_lang(self.env).code).capitalize()
             return [filter_name, filter_string, [
-                ("date_end", ">=", sd(first_day_of_the_month + relativedelta(months=months_delta))),
-                ("date_begin", "<", sd(first_day_of_the_month + relativedelta(months=months_delta+1)))],
+                ("date_end", ">=", sd(now)),
+                ("date_begin", "<", sd(utc_months_delta_end))],
                 0]
 
         return [
-            ['all', _('Upcoming Events'), [("date_end", ">", sd(today))], 0],
+            ['scheduled', _('Scheduled Events'), [("date_end", ">=", sd(now))], 0],
             ['today', _('Today'), [
-                ("date_end", ">", sd(today)),
-                ("date_begin", "<", sdn(today))],
+                ("date_end", ">", sd(now)),
+                ("date_begin", "<", sd(utc_today_end))],
                 0],
             get_month_filter_domain('month', 0),
             ['old', _('Past Events'), [
-                ("date_end", "<", sd(today))],
+                ("date_end", "<", sd(now))],
                 0],
+            ['all', _('All Events'), [], 0]
         ]
 
     @api.model
     def _search_get_detail(self, website, order, options):
-        with_description = options['displayDescription']
-        with_date = options['displayDetail']
         date = options.get('date', 'all')
         country = options.get('country')
         tags = options.get('tags')
         event_type = options.get('type', 'all')
 
         domain = [website.website_domain()]
+        domain.append([('is_visible_on_website', '=', True)])
+
         if event_type != 'all':
             domain.append([("event_type_id", "=", int(event_type))])
         search_tags = self.env['event.tag']
         if tags:
             try:
-                tag_ids = literal_eval(tags)
+                tag_ids = list(filter(None, [self.env['ir.http']._unslug(tag)[1] for tag in tags.split(',')])) or literal_eval(tags)
             except SyntaxError:
                 pass
             else:
@@ -494,18 +604,20 @@ class Event(models.Model):
             # Doing it this way allows to only get events who are tagged "age: 10-12" AND "activity: football".
             # Add another tag "age: 12-15" to the search and it would fetch the ones who are tagged:
             # ("age: 10-12" OR "age: 12-15") AND "activity: football
-            grouped_tags = defaultdict(list)
-            for tag in search_tags:
-                grouped_tags[tag.category_id].append(tag)
-            for group in grouped_tags:
-                domain.append([('tag_ids', 'in', [tag.id for tag in grouped_tags[group]])])
+            for tags in search_tags.grouped('category_id').values():
+                domain.append([('tag_ids', 'in', tags.ids)])
 
         no_country_domain = domain.copy()
+        include_online_events = (
+            website.is_view_active('website_event.event_location') and
+            website.is_view_active('website_event.event_location_include_online')
+        )
+
         if country:
             if country == 'online':
                 domain.append([("country_id", "=", False)])
             elif country != 'all':
-                domain.append(['|', ("country_id", "=", int(country)), ("country_id", "=", False)])
+                domain.append([("country_id", "in", [int(country), False] if include_online_events else [int(country)])])
 
         no_date_domain = domain.copy()
         dates = self._search_build_dates()
@@ -514,42 +626,163 @@ class Event(models.Model):
             if date == date_details[0]:
                 domain.append(date_details[2])
                 no_country_domain.append(date_details[2])
-                if date_details[0] != 'all':
+                if date_details[0] != 'scheduled':
                     current_date = date_details[1]
 
-        search_fields = ['name']
-        fetch_fields = ['name', 'website_url']
+        search_fields = ['name', 'tag_ids.name', 'subtitle']
+        fetch_fields = ['name', 'website_url', 'date_begin', 'subtitle']
         mapping = {
             'name': {'name': 'name', 'type': 'text', 'match': True},
             'website_url': {'name': 'website_url', 'type': 'text', 'truncate': False},
+            'search_item_metadata': {'name': 'date_begin', 'type': 'date'},
+            'image_url': {'name': 'image_url', 'type': 'html'},
+            'tags': {'name': 'tag_ids', 'type': 'tags', 'match': True},
+            'description': {'name': 'subtitle', 'type': 'text', 'html': True, 'match': True},
         }
-        if with_description:
-            search_fields.append('subtitle')
-            fetch_fields.append('subtitle')
-            mapping['description'] = {'name': 'subtitle', 'type': 'text', 'match': True}
-        if with_date:
-            mapping['detail'] = {'name': 'range', 'type': 'html'}
+
+        # Bypassing the access rigths of partner to search the address.
+        def search_in_address(env, search_term):
+            ret = env['event.event'].sudo()._search([
+               ('address_search', 'ilike', search_term),
+            ])
+            return [('id', 'in', ret)]
+
         return {
             'model': 'event.event',
             'base_domain': domain,
             'search_fields': search_fields,
+            'search_extra': search_in_address,
             'fetch_fields': fetch_fields,
             'mapping': mapping,
-            'icon': 'fa-ticket',
+            'icon': 'confirmation_number',
             # for website_event main controller:
             'dates': dates,
             'current_date': current_date,
             'search_tags': search_tags,
             'no_date_domain': no_date_domain,
             'no_country_domain': no_country_domain,
+            'group_name': self.env._("Events"),
+            'sequence': 40,
         }
 
     def _search_render_results(self, fetch_fields, mapping, icon, limit):
-        with_date = 'detail' in mapping
         results_data = super()._search_render_results(fetch_fields, mapping, icon, limit)
-        if with_date:
-            for event, data in zip(self, results_data):
-                begin = self.env['ir.qweb.field.date'].record_to_html(event, 'date_begin', {})
-                end = self.env['ir.qweb.field.date'].record_to_html(event, 'date_end', {})
-                data['range'] = '%s🠖%s' % (begin, end) if begin != end else begin
+        for event, data in zip(self, results_data):
+            data['tag_ids'] = event.tag_ids.read(['name'])
+            data['image_url'] = event._get_image_url()
         return results_data
+
+    def _prepare_jsonld_vals(self):
+        self.ensure_one()
+        # An event is either physical (address_id) or online (event_share_url);
+        # the two are mutually exclusive. Skip events that are either past, or
+        # non-public.
+        if self.is_done or self.website_visibility != 'public':
+            return {}
+        base_url = self.get_base_url()
+        if self.address_id:
+            address = self.address_id.sudo()
+            location = {'@type': 'Place'}
+            if place_name := self.address_name or address.city:
+                location['name'] = place_name
+            if postal := self._build_postaladdress_jsonld_vals(address):
+                # Fall back to the company country when the venue has none set.
+                if 'addressCountry' not in postal and self.company_id.country_id.code:
+                    postal['addressCountry'] = self.company_id.country_id.code
+                location['address'] = postal
+            attendance_mode = 'OfflineEventAttendanceMode'
+        else:
+            location = {'@type': 'VirtualLocation', 'url': self.event_share_url}
+            attendance_mode = 'OnlineEventAttendanceMode'
+        description = self.subtitle or (
+            self.description and text_from_html(self.description, True)
+        )
+        event_status = (
+            'EventCancelled' if self.kanban_state == 'cancel' else 'EventScheduled'
+        )
+        event_url = self._get_localized_absolute_url()
+        vals = {
+            '@type': 'Event',
+            '@id': f'{event_url}/#event',
+            'name': self.name,
+            'url': event_url,
+            'startDate': self._to_iso_datetime(self.date_begin),
+            'endDate': self._to_iso_datetime(self.date_end),
+            'eventStatus': f'https://schema.org/{event_status}',
+            'eventAttendanceMode': f'https://schema.org/{attendance_mode}',
+            'location': location,
+        }
+        if offers := self._get_ticket_offer_jsonlds():
+            vals['offers'] = offers
+        if description:
+            vals['description'] = description
+        if image_url := self._get_image_url():
+            vals['image'] = f'{base_url}{image_url}'
+        if self.organizer_id:
+            organizer_sudo = self.organizer_id.sudo()
+            if organizer_sudo == self.env.company.partner_id:
+                vals['organizer'] = {
+                    '@id': f'{base_url}/#organization',
+                }
+            else:
+                organizer = {'@type': 'Organization', 'name': organizer_sudo.name}
+                if organizer_sudo.website:
+                    organizer['url'] = organizer_sudo.website
+                vals['organizer'] = organizer
+        return vals
+
+    def _get_ticket_offer_jsonlds(self):
+        self.ensure_one()
+        return [
+            self._build_offer_jsonld_vals(ticket)
+            for ticket in self.event_ticket_ids.filtered(lambda ticket: not ticket.is_expired)
+        ]
+
+    def _build_offer_jsonld_vals(self, ticket):
+        is_available = not (ticket.is_sold_out or ticket.is_expired)
+        offer = {
+            '@type': 'Offer',
+            'name': ticket.name,
+            'price': 0,
+            'priceCurrency': self.company_id.currency_id.name,
+            'availability': (
+                'https://schema.org/InStock' if is_available else 'https://schema.org/SoldOut'
+            ),
+        }
+        if ticket.seats_limited:
+            offer['inventoryLevel'] = {
+                '@type': 'QuantitativeValue',
+                'value': ticket.seats_available,
+            }
+        if ticket.start_sale_datetime:
+            offer['validFrom'] = self._to_iso_datetime(ticket.start_sale_datetime)
+        if ticket.end_sale_datetime:
+            offer['validThrough'] = self._to_iso_datetime(ticket.end_sale_datetime)
+        if is_available:
+            # Localize the full path: an event page rewrite doesn't cover /register
+            register_path = f'{self.website_url}/register'
+            base_url = self.get_base_url()
+            website = self.env.website
+            if website:
+                register_path = self.env['ir.http']._url_for(register_path)
+                base_url = website.get_base_url()
+            offer['url'] = url_join(base_url, register_path)
+        return offer
+
+    def _get_breadcrumb_items(self, is_detail_page=False):
+        items = super()._get_breadcrumb_items(is_detail_page)
+        items.append((self.env._("Events"), '/event'))
+        if is_detail_page:
+            items.append((self.name, self.website_url))
+        return items
+
+    def _get_jsonld_dict(self, is_detail_page=False):
+        schemas = super()._get_jsonld_dict(is_detail_page)
+        if is_detail_page:
+            if event_vals := self._prepare_jsonld_vals():
+                schemas.append(event_vals)
+        elif self:
+            schemas.append(self._build_collectionpage_jsonld_vals(
+                self.env._("Events"), '/event', self,
+            ))
+        return schemas

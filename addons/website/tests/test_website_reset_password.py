@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from unittest.mock import patch
 
 import odoo
+from odoo import Command
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 
@@ -47,37 +47,46 @@ class TestWebsiteResetPassword(HttpCase):
             website_2.domain = "https://domain-not-used.fr"
 
             user.partner_id.website_id = website_2.id
-            user.invalidate_cache()  # invalidate get_base_url
+            self.env.invalidate_all()  # invalidate get_base_url
 
             user.action_reset_password()
-            self.assertIn(website_2.domain, user.signup_url)
+            self.assertIn(website_2.domain, user.partner_id._get_signup_url())
 
-            user.invalidate_cache()
+            self.env.invalidate_all()
 
             user.partner_id.website_id = website_1.id
-            user.action_reset_password()
-            self.assertIn(website_1.domain, user.signup_url)
+            user.partner_id.signup_prepare(signup_type="reset")
+            self.assertIn(website_1.domain, user.partner_id._get_signup_url())
 
-            (website_1 + website_2).domain = ""
+            (website_1 + website_2).domain = False
 
-            user.action_reset_password()
-            user.invalidate_cache()
+            user.partner_id.signup_prepare(signup_type="reset")
+            self.env.invalidate_all()
 
-            self.start_tour(user.signup_url, 'website_reset_password', login=None)
+            self.start_tour(user.partner_id._get_signup_url(), 'website_reset_password', login=None)
 
     def test_02_multi_user_login(self):
         # In case Specific User Account is activated on a website, the same login can be used for
         # several users. Make sure we can still log in if 2 users exist.
-        website = self.env["website"].get_current_website()
-        website.ensure_one()
+        self.env.ref('base.default_website').ensure_one()
+        internal_group = self.env.ref('base.group_user')
+        portal_group = self.env.ref('base.group_portal')
 
         # Use AAA and ZZZ as names since res.users are ordered by 'login, name'
-        user1 = self.env["res.users"].create(
-            {"website_id": False, "login": "bobo@mail.com", "name": "AAA", "password": "bobo@mail.com"}
-        )
-        user2 = self.env["res.users"].create(
-            {"website_id": website.id, "login": "bobo@mail.com", "name": "ZZZ", "password": "bobo@mail.com"}
-        )
+        self.env["res.users"].create({
+            "website_id": False, "login": "bobo@mail.com", "name": "AAA",
+            "password": "bobo@mail.com", "group_ids": [
+                Command.link(portal_group.id),
+                Command.unlink(internal_group.id),
+            ],
+        })
+        user2 = self.env["res.users"].create({
+            "website_id": self.env.ref('base.default_website').id, "login": "bobo@mail.com", "name": "ZZZ",
+            "password": "bobo@mail.com", "group_ids": [
+                Command.link(portal_group.id),
+                Command.unlink(internal_group.id),
+            ],
+        })
 
         # The most specific user should be selected
         self.authenticate("bobo@mail.com", "bobo@mail.com")
@@ -92,16 +101,18 @@ class TestWebsiteResetPassword(HttpCase):
             {'name': 'Website 2', 'specific_user_account': True},
         ])
 
+        internal_group = self.env.ref('base.group_user')
+        portal_group = self.env.ref('base.group_portal')
         login = 'user@example.com'  # same login for both users
         user_website_1, user_website_2 = self.env['res.users'].with_context(no_reset_password=True).create([
-            {'website_id': website_1.id, 'login': login, 'email': login, 'name': login},
-            {'website_id': website_2.id, 'login': login, 'email': login, 'name': login},
+            {'website_id': website_1.id, 'login': login, 'email': login, 'name': login, "group_ids": [Command.link(portal_group.id), Command.unlink(internal_group.id)]},
+            {'website_id': website_2.id, 'login': login, 'email': login, 'name': login, "group_ids": [Command.link(portal_group.id), Command.unlink(internal_group.id)]},
         ])
 
-        self.assertFalse(user_website_1.signup_valid)
-        self.assertFalse(user_website_2.signup_valid)
+        self.assertFalse(user_website_1.signup_type)
+        self.assertFalse(user_website_2.signup_type)
 
         self.env['res.users'].with_context(website_id=website_1.id).reset_password(login)
 
-        self.assertTrue(user_website_1.signup_valid)
-        self.assertFalse(user_website_2.signup_valid)
+        self.assertTrue(user_website_1.signup_type)
+        self.assertFalse(user_website_2.signup_type)

@@ -1,31 +1,176 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* l10n_eg_edi_eta
-# 
+# * l10n_eg_edi_eta
+#
 # Translators:
+# Malaz Abuidris <msea@odoo.com>, 2022
 # Martin Trigaux, 2022
-# Malaz Abuidris <msea@odoo.com>, 2023
-# 
+# Weblate <noreply-mt-weblate@weblate.org>, 2025.
+# "Malaz Siddig Elsayed Abuidris (msea)" <msea@odoo.com>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 15.0+e\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-05-17 10:23+0000\n"
-"PO-Revision-Date: 2022-05-17 12:39+0000\n"
-"Last-Translator: Malaz Abuidris <msea@odoo.com>, 2023\n"
-"Language-Team: Arabic (https://app.transifex.com/odoo/teams/41243/ar/)\n"
+"POT-Creation-Date: 2026-11-27 18:55+0000\n"
+"PO-Revision-Date: 2026-11-05 10:17+0000\n"
+"Last-Translator: \"Malaz Siddig Elsayed Abuidris (msea)\" <msea@odoo.com>\n"
+"Language-Team: Arabic <https://translate.odoo.com/projects/odoo-20/"
+"l10n_eg_edi_eta/ar/>\n"
+"Language: ar\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: ar\n"
-"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
+"&& n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+"X-Generator: Weblate 2026.8.1\n"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid ""
+"\n"
+"                        The product description exceeds the ETA limit of 500 "
+"characters (including spaces) for some\n"
+"                        invoice lines. Please shorten the description and "
+"try again.\n"
+"                    "
+msgstr ""
+"\n"
+"                        يتجاوز وصف المنتج الحد الأقصى المسموح به في أنظمة "
+"ETA البالغ 500 حرف (بما في ذلك المسافات) لبعض\n"
+"                        بنود الفاتورة. يرجى تقصير الوصف والمحاولة مرة أخرى.\n"
+"                    "
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid ""
+"\n"
+"                    Error: Invoice rejected by ETA\n"
+"\n"
+"                    [%(code)s] %(message)s %(details)s\n"
+"                "
+msgstr ""
+"\n"
+"                    خطأ: تم رفض الفاتورة من قِبل ETA\n"
+"\n"
+"                    [%(code)s] %(message)s %(details)s\n"
+"                "
+
+#. module: l10n_eg_edi_eta
+#: model:ir.module.module,description:base.module_l10n_eg_edi_eta
+msgid ""
+"\n"
+"Egypt Tax Authority Invoice Integration\n"
+"==============================================================================\n"
+"Integrates with the ETA portal to automatically send and sign the Invoices "
+"to the Tax Authority.\n"
+msgstr ""
+"\n"
+"تكامل فواتير مصلحة الضرائب المصرية\n"
+"==============================================================================\n"
+"تتكامل مع بوابة مصلحة الضرائب المصرية لإرسال الفواتير وتوقيعها تلقائياً إلى "
+"مصلحة الضرائب.\n"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid ""
+" Make sure to enable the use of Units of Measure in the accounting settings "
+"in order to display the weight on products."
+msgstr ""
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid "1. There are three modes available:"
+msgstr "1. هناك ثلاثة أوضاع متاحة:"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
 msgid ""
-"<span class=\"o_form_label\">ETA API Integration</span>\n"
-"                            <span class=\"fa fa-lg fa-building-o\" title=\"Values set here are company-specific.\" aria-label=\"Values set here are company-specific.\" groups=\"base.group_multi_company\" role=\"img\"/>"
+"2. After selecting the mode, please go to <span "
+"class=\"o_form_label\">Accounting &gt; Configuration &gt; Journals &gt; "
+"Type=Sales </span>\n"
+"                                set your ETA Branch, ETA Branch ID, and ETA "
+"Activity Code."
 msgstr ""
+"2. بمجرد اختيار الوضع المناسب، توجه إلى قسم <span "
+"class=\"o_form_label\">المحاسبة > التهيئات > دفاتر اليومية > النوع=المبيعات "
+"</span>\n"
+"                                وقم بتعيين فرع مصلحة الضرائب المصرية (ETA)، "
+"معرّف الفرع، ورقم كود النشاط الخاص بك."
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_normal_form_view_inherit_l10n_eg_eta_edi
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_template_only_form_view_inherit_l10n_eg_eta_edi
+msgid ""
+"<i class=\"oi text-muted me-1\" data-icon=\"arrow_forward\"/>\n"
+"                                    Check on the ETA portal"
+msgstr ""
+"<i class=\"oi text-muted me-1\" data-icon=\"arrow_forward\"/>\n"
+"                                    تحقق من بوابة ETA"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid ""
+"<span class=\"o_form_label\">Demo</span> - Internal Odoo validations only "
+"(No credentials or ETA connection required)"
+msgstr ""
+"<span class=\"o_form_label\">عرض توضيحي</span> - عمليات التحقق الداخلية في "
+"أودو فقط (لا يلزم إدخال بيانات اعتماد أو اتصال ETA)"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid ""
+"<span class=\"o_form_label\">Pre-production (Testing)</span> - Pre-"
+"production credentials needed to connect to ETA testing environment"
+msgstr ""
+"<span class=\"o_form_label\">مرحلة ما قبل الإنتاج (الاختبار)</span> - بيانات "
+"اعتماد مرحلة ما قبل الإنتاج اللازمة للاتصال ببيئة ETA التجريبية"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid ""
+"<span class=\"o_form_label\">Production (Live)</span> - Production "
+"credentials needed to connect to the live ETA environment"
+msgstr ""
+"<span class=\"o_form_label\">بيئة التشغيل الفعلي (الإنتاج المباشر)</span> - "
+"يلزم توفير بيانات الاعتماد الخاصة ببيئة التشغيل المباشر لإتمام الربط "
+"والتكامل مع بيئة منظومة الفاتورة الإلكترونية لمصلحة الضرائب المصرية (ETA)"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.egyptian_invoice
+msgid "<strong class=\"text-center\">ETA QR Code</strong>"
+msgstr ""
+"<strong class=\"text-center\">رمز الاستجابة السريعة (QR) لـ ETA</strong>"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_normal_form_view_inherit_l10n_eg_eta_edi
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_template_only_form_view_inherit_l10n_eg_eta_edi
+msgid "<strong>WARNING - This code must match the ETA portal</strong>"
+msgstr "<strong>تحذير - يجب أن يتطابق هذا الرمز مع بوابة ETA</strong>"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid "API Mode"
+msgstr "وضع الواجهة البرمجية للتطلبيق"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid "API Modes"
+msgstr "أوضاع الواجهة البرمجية للتطلبيق"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__account_move__l10n_eg_edi_submission_state__accepted
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__l10n_eg_edi_eta_submission__state__accepted
+msgid "Accepted"
+msgstr "تم القبول"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__account_move__l10n_eg_edi_submission_state__test
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__l10n_eg_edi_eta_submission__state__test
+msgid "Accepted (Test)"
+msgstr "تم القبول (البيئة التجريبية)"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__access_token
@@ -33,97 +178,14 @@ msgid "Access Token"
 msgstr "رمز الوصول "
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6920
-msgid "Accounting, auditing, bookkeeping and tax advice activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0162
-msgid "Activities in support of animal production"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8550
-msgid "Activities in support of education"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8291
-msgid "Activities of collection agencies and lending offices"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6420
-msgid "Activities of holding companies"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6622
-msgid "Activities of insurance and brokerage agents"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9900
-msgid "Activities of non-regional organizations and bodies"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9499
-msgid "Activities of other membership organizations not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9492
-msgid "Activities of political organizations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6391
-msgid "Activities of press agencies"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9810
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9820
-msgid ""
-"Activities of producing unearthed products and services for home appliances "
-"for personal use"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9412
-msgid "Activities of professional membership organizations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7810
-msgid "Activities of recruitment and appointment agencies"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9491
-msgid "Activities of religious organizations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7820
-msgid "Activities of temporary employment agencies"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7912
-msgid "Activities of tour guides"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8620
-msgid "Activities related to medicine and dentistry"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_journal__l10n_eg_activity_type_id
+msgid "Activity Code"
+msgstr "رمز النشاط"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_C62
 msgid "Activity unit ( AU )"
-msgstr ""
+msgstr "وحدة النشاط (AU)"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,help:l10n_eg_edi_eta.field_account_journal__l10n_eg_branch_id
@@ -131,233 +193,203 @@ msgid ""
 "Address of the subdivision of the company.  You can just put the company "
 "partner if this is used for the main branch."
 msgstr ""
+"عنوان الفرع التابع للشركة.  يمكنك الاكتفاء بذكر الشريك في الشركة إذا كان هذا "
+"العنوان مخصصًا للفرع الرئيسي."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7310
-msgid "Advertising"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2821
-msgid "Agricultural and forestry equipment industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3030
-msgid "Air and spacecraft industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5120
-msgid "Air freight transport"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5110
-msgid "Air transport of passengers"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "An error occured in created the ETA invoice, please retry signing"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
-msgid "An unexpected error has occurred"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7110
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
 msgid ""
-"Architectural and engineering activities and related technical consulting"
+"All product weights must be greater than 0 for export invoices, as required "
+"by the Egyptian Tax Authority (ETA). Please update the weight on the product "
+"form to proceed."
 msgstr ""
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2520
-msgid "Arms and ammunition industry"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_AMP
+msgid "Ampere ( A )"
+msgstr "أمبير ( A )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0230
-msgid "Assembling non-wood forest products"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_AE
+msgid "Ampere per metre"
+msgstr "أمبير لكل متر"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6619
-msgid "Auxiliary activities for financial services"
-msgstr ""
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
+msgid "An unexpected error has occurred"
+msgstr "حدث خطأ غير متوقع"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model,name:l10n_eg_edi_eta.model_ir_attachment
+msgid "Attachment"
+msgstr "المرفق"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BG
 msgid "Bag ( Bag )"
-msgstr ""
+msgstr "حقيبة (حقيبة)"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BL
+msgid "Bale"
+msgstr "بيل"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BBL
 msgid "Barrel (oil 42 gal.)"
-msgstr ""
+msgstr "برميل (نفط 42 غالونًا)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2011
-msgid "Basic chemicals"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_B4
+msgid "Barrel, Imperial"
+msgstr "برميل، إمبراطوري"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9200
-msgid "Betting activities and gambling"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BB
+msgid "Base box"
+msgstr "المربع الأساسي"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9103
-msgid "Botanical and zoological gardens and natural wildlife activities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BK
+msgid "Basket"
+msgstr "سلة"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BD
+msgid "Board"
+msgstr "لوح"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BO
 msgid "Bottle ( Bt. )"
-msgstr ""
+msgstr "زجاجة ( Bt. )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BOX
 msgid "Box"
-msgstr "صندوق "
+msgstr "صندوق"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_journal__l10n_eg_branch_id
 msgid "Branch"
-msgstr ""
+msgstr "الفرع"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0145
-msgid "Breeding of Pig"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_journal__l10n_eg_branch_identifier
+msgid "Branch ID"
+msgstr "معرف الفرع"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0143
-msgid "Breeding of camels"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0141
-msgid "Breeding of cattle and buffalo"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0142
-msgid "Breeding of horses and mare"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0149
-msgid "Breeding other animals"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0144
-msgid "Breeding sheep and goats"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6010
-msgid "Broadcasting over radio stations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__l10n_eg_building_no
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_partner__l10n_eg_building_no
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_users__l10n_eg_building_no
 msgid "Building No."
-msgstr ""
+msgstr "رقم المبنى"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_company_form_inherit_l10n_eg_edi
+msgid "Building No..."
+msgstr "رقم المبنى..."
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.eg_partner_address_form
 msgid "Building Number..."
-msgstr ""
+msgstr "رقم المبنى..."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8129
-msgid "Building cleaning activities and other industrial facilities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_VQ
+msgid "Bulk"
+msgstr "بالجملة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4100
-msgid "Building constructions"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BE
+msgid "Bundle"
+msgstr "حزمة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3011
-msgid "Building ship hulls and rafts"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.l10n_eg_edi_view_out_credit_note_tree_inherit
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.l10n_eg_edi_view_out_invoice_tree_inherit
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
+msgid "Cancel (ETA)"
+msgstr "إلغاء (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5520
-msgid "Campgrounds, parking lots, and locomotives"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.l10n_eg_edi_cancel_wizard_form
+msgid "Cancel Invoice"
+msgstr "إلغاء الفاتورة"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__account_move__l10n_eg_edi_submission_state__cancel
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__l10n_eg_edi_eta_submission__state__cancel
+msgid "Cancelled"
+msgstr "ملغى"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CA
 msgid "Canister ( Can )"
-msgstr ""
+msgstr "علبة معدنية ( Can )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5224
-msgid "Cargo handling"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Cannot cancel an invoice which is already cancelled !"
+msgstr "لا يمكن إلغاء فاتورة تم إلغاؤها بالفعل!"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1393
-msgid "Carpet and blanket industry"
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Cannot fetch PDF if the invoice company's ETA API mode is in Demo."
 msgstr ""
+"تعذر استرداد أو تنزيل ملف PDF الخاص بالفاتورة عندما يكون وضع الاتصال "
+"بالواجهة البرمجية لمصلحة الضرائب المصرية (ETA) المسجل لشركة الفاتورة محدداً "
+"على البيئة التجريبية (Demo)."
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_NC
+msgid "Car"
+msgstr "كارتون"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CT
 msgid "Carton ( Car )"
-msgstr ""
+msgstr "كارتون ( Car )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CS
 msgid "Case ( Case )"
-msgstr ""
+msgstr "صندوق ( Case )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2394
-msgid "Cement, lime and plaster industry"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_Z3
+msgid "Cask"
+msgstr "برميل خشب"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CTL
 msgid "Centiliter ( Cl )"
-msgstr ""
+msgstr "سنتيلتر (Cl)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CMT
 msgid "Centimeter ( cm )"
-msgstr ""
+msgstr "سنتيمتر ( cm )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6411
-msgid "Central banks"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.eg_partner_address_form
+msgid "City"
+msgstr "المدينة"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
-msgid ""
-"Check to start sending invoices to your e-invoicing production environment"
-msgstr ""
+msgid "Client ID"
+msgstr "معرف العميل"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0891
-msgid "Chemical minerals and fertilizer extraction"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1820
-msgid "Clone recorded media"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.l10n_eg_edi_cancel_wizard_form
+msgid "Close"
+msgstr "إغلاق"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__code
@@ -366,71 +398,10 @@ msgid "Code"
 msgstr "رمز "
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1910
-msgid "Coke oven products industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3812
-msgid "Collection of hazardous waste"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3811
-msgid "Collection of non-hazardous waste"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9512
-msgid "Communication equipment repair"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2630
-msgid "Communications equipment industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_res_company
-msgid "Companies"
-msgstr "الشركات "
-
-#. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__company_id
 msgid "Company"
 msgstr "الشركة "
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4330
-msgid "Completion and finishing of buildings"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8430
-msgid "Compulsory social insurance activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5820
-msgid "Computer Software Publishing"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6202
-msgid ""
-"Computer consultancy experience and facilities management activities related"
-" to computer fields"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6201
-msgid "Computer program preparation activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9511
-msgid "Computer repair and accessories"
-msgstr ""
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_res_config_settings
@@ -438,19 +409,14 @@ msgid "Config Settings"
 msgstr "تهيئة الإعدادات "
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4290
-msgid "Construction for other civil engineering projects"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4220
-msgid "Construction for projects of public benefit"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_res_partner
 msgid "Contact"
 msgstr "جهة اتصال "
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CH
+msgid "Container"
+msgstr "حاوية"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.eg_partner_address_form
@@ -458,7 +424,19 @@ msgid "Country"
 msgstr "الدولة"
 
 #. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CR
+msgid "Crate"
+msgstr "صندوق خشبي"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model,website_form_label:l10n_eg_edi_eta.model_res_partner
+msgid "Create a Customer"
+msgstr "Create a Customer"
+
+#. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__create_uid
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__create_uid
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__create_uid
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__create_uid
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_uom_code__create_uid
 msgid "Created by"
@@ -466,103 +444,42 @@ msgstr "أنشئ بواسطة"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__create_date
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__create_date
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__create_date
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__create_date
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_uom_code__create_date
 msgid "Created on"
 msgstr "أنشئ في"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9000
-msgid "Creative and recreational art activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6430
-msgid ""
-"Credit activities, provision of credits, and similar financial entities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0130
-msgid "Crop breeding"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CMQ
 msgid "Cubic centimeter ( cm3 )"
-msgstr ""
+msgstr "سنتيمتر مكعب ( cm³ )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_FTQ
 msgid "Cubic foot ( ft3 )"
-msgstr ""
+msgstr "قدم مكعب (ft³)"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_INQ
+msgid "Cubic inch"
+msgstr "إنش مكعب"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MTQ
 msgid "Cubic meter ( m3 )"
-msgstr ""
+msgstr "متر مكعب ( m3 )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MMQ
 msgid "Cubic millimeter ( mm3 )"
-msgstr ""
+msgstr "ملليمتر مكعب (مم3)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_YDQ
 msgid "Cubic yard ( yd3 )"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0123
-msgid "Cultivation of citrus fruits"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0124
-msgid "Cultivation of fruit with Date kernel and from palm trees"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0111
-msgid ""
-"Cultivation of grains and crops (except for rice), legumes and oilseeds"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0119
-msgid "Cultivation of other non-perennial crops"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0129
-msgid "Cultivation of other perennial crops"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0112
-msgid "Cultivation of rice"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0128
-msgid ""
-"Cultivation of spice crops, aromatics, medicine and pharmaceutical drugs"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0114
-msgid "Cultivation of sugar cane"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0127
-msgid "Cultivation of the crops from which drinks are extracted"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8542
-msgid "Cultural education"
-msgstr ""
+msgstr "يارد مكعب ( yd3 )"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_res_currency_rate
@@ -570,100 +487,124 @@ msgid "Currency Rate"
 msgstr "سعر صرف العملة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2396
-msgid "Cutting, forming and completing the stone processing"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1050
-msgid "Dairy products manufacturing"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6311
-msgid "Data processing, hosting and related activities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_DRM
+msgid "DRUM"
+msgstr "برميل"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_DAY
 msgid "Days ( d )"
-msgstr ""
+msgstr "أيام ( d )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_DAA
+msgid "Decare"
+msgstr "دونم (ديكار)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_DMT
 msgid "Decimeter ( dm )"
-msgstr ""
+msgstr "ديسيمتر ( dm )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8422
-msgid "Defense activities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_DTN
+msgid "Decitonne"
+msgstr "ديسيتون"
 
 #. module: l10n_eg_edi_eta
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__res_company__l10n_eg_edi_api_mode__demo
+msgid "Demo"
+msgstr "تجريبي"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_journal__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move_send__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_ir_attachment__display_name
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__display_name
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__display_name
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_uom_code__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_product_product__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_product_template__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_currency_rate__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_partner__display_name
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_uom_uom__display_name
 msgid "Display Name"
 msgstr "اسم العرض "
 
 #. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Document Canceled"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__eta_document_longid
+msgid "Document Long ID"
+msgstr "معرف المستند الطويل"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_uuid
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_uuid
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_payment__l10n_eg_uuid
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__eta_document_uuid
 msgid "Document UUID"
-msgstr ""
+msgstr "معرف المستند الفريد (UUID)"
 
 #. module: l10n_eg_edi_eta
-#: model:ir.model,name:l10n_eg_edi_eta.model_account_edi_format
-msgid "EDI format"
-msgstr "صيغة EDI "
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Document is cancelled."
+msgstr "تم إلغاء المستند."
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Document is rejected. Please check it and try again."
+msgstr "تم رفض المستند. يرجى التحقق منه والمحاولة مجدداً."
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Document successfully accepted!"
+msgstr "تم قبول المستند بنجاح!"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_DZN
+msgid "Dozen"
+msgstr "دزينة"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.ui.menu,name:l10n_eg_edi_eta.account_eta_menu
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_account_journal_form_inherit_l10n_eg_edi
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
 msgid "ETA"
-msgstr ""
+msgstr "مصلحة الضرائب المصرية (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_journal__l10n_eg_activity_type_id
-msgid "ETA Activity Code"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_journal__l10n_eg_branch_identifier
-msgid "ETA Branch ID"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "ETA Cancel"
+msgstr "إلغاء الفاتورة بمصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__certificate
 msgid "ETA Certificate"
-msgstr ""
+msgstr "شهادة مصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__l10n_eg_client_identifier
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__l10n_eg_client_identifier
 msgid "ETA Client ID"
-msgstr ""
+msgstr "معرف عميل مصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__l10n_eg_client_secret
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__l10n_eg_client_secret
+msgid "ETA Client Secret"
+msgstr "سر عميل مصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_product_product__l10n_eg_eta_code
 msgid "ETA Code"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
-msgid "ETA E-Invoice"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
-msgid "ETA E-Invoicing Settings"
-msgstr ""
+msgstr "رمز مصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_normal_form_view_inherit_l10n_eg_eta_edi
@@ -672,526 +613,332 @@ msgid ""
 "ETA Field for GS1/EGS product codes. Please use the barcode field to store "
 "GS1/EGS ETA code if possible"
 msgstr ""
+"حقل مصلحة الضرائب المصرية لأكواد منتجات GS1/EGS. يرجى استخدام حقل الباركود "
+"لتخزين كود مصلحة الضرائب المصرية GS1/EGS إذا كان ذلك ممكناً"
 
 #. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_product_template__l10n_eg_eta_code
-msgid "ETA Item code"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__l10n_eg_edi_api_mode
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__l10n_eg_edi_api_mode
+msgid "ETA Invoice Sending Mode"
+msgstr "وضع إرسال فاتورة مصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__l10n_eg_client_secret
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__l10n_eg_client_secret
-msgid "ETA Secret"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_eta_json_doc_file
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_eta_json_doc_file
+msgid "ETA JSON Document"
+msgstr "مستند JSON لمصلحة الضرائب المصرية (ETA)"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_long_id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_long_id
+msgid "ETA Long ID"
+msgstr "المعرّف الطويل لمصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_edi_api_mode
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_edi_api_mode
+msgid "ETA Mode"
+msgstr "وضع مصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_qr_code
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_qr_code
+msgid "ETA QR Code"
+msgstr "رمز الاستجابة السريعة (QR Code) لمصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__l10n_eg_eta_cancellation_reason
+msgid "ETA Reason"
+msgstr "السبب المقدم من مصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_edi_submission_state
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_edi_submission_state
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.l10n_eg_edi_view_account_invoice_filter
+msgid "ETA State"
+msgstr "حالة مصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model,name:l10n_eg_edi_eta.model_l10n_eg_edi_eta_submission
+msgid "ETA Submission Details"
+msgstr "تفاصيل التقديم في مصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_eta_submission_ids
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_eta_submission_ids
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
+msgid "ETA Submissions"
+msgstr "المستندات المرسلة لمصلحة الضرائب المصرية (ETA Submissions)"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.l10n_eg_edi_view_account_invoice_filter
+msgid "ETA Test"
+msgstr "اختبار الاتصال بـ ETA"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__pin
 msgid "ETA USB Pin"
-msgstr ""
+msgstr "رمز PIN لوحدة التوقيع الإلكتروني (ETA USB Pin)"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_uom_uom__l10n_eg_unit_code_id
 msgid "ETA Unit Code"
-msgstr ""
+msgstr "رمز وحدة القياس لمصلحة الضرائب المصرية (ETA Unit Code)"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_l10n_eg_edi_activity_type
 msgid "ETA code for activity type"
-msgstr ""
+msgstr "كود النشاط الاقتصادي المعتمد لدى مصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_l10n_eg_edi_uom_code
 msgid "ETA code for the unit of measures"
-msgstr ""
+msgstr "كود مصلحة الضرائب المصرية لوحدات القياس"
 
 #. module: l10n_eg_edi_eta
+#. odoo-python
 #: code:addons/l10n_eg_edi_eta/models/account_move.py:0
-#, python-format
-msgid "ETA invoice has been received"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
-#, python-format
 msgid "ETA_INVOICE_DOC_%s"
-msgstr ""
+msgstr "ETA_INVOICE_DOC_%s"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0411
-msgid "Earn a job"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "ETA_INVOICE_PDF_%s"
+msgstr "ETA_INVOICE_PDF_%s"
 
 #. module: l10n_eg_edi_eta
-#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_account_journal_form_inherit_l10n_eg_edi
-msgid "Egyptian ETA settings"
-msgstr ""
+#: model:ir.module.module,shortdesc:base.module_l10n_eg_edi_eta
+msgid "Egypt E-Invoicing"
+msgstr "الفوترة الإلكترونية في مصر"
+
+#. module: l10n_eg_edi_eta
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid "Egypt E-Invoicing (ETA)"
+msgstr "الفوترة الإلكترونية في مصر (ETA)"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_normal_form_view_inherit_l10n_eg_eta_edi
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_template_only_form_view_inherit_l10n_eg_eta_edi
-msgid "Egyptian Electronic Invoicing"
-msgstr ""
+msgid "Egypt Electronic Invoicing"
+msgstr "الفوترة الإلكترونية في مصر"
 
 #. module: l10n_eg_edi_eta
+#: model:ir.module.module,summary:base.module_l10n_eg_edi_eta
+msgid "Egypt Tax Authority Invoice Integration"
+msgstr "دمج فواتير مصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
 #: code:addons/l10n_eg_edi_eta/models/account_move.py:0
-#, python-format
-msgid "Egyptian Tax authority JSON invoice generated for %s."
-msgstr ""
+msgid "Egyptian Tax authority PDF invoice generated for %s."
+msgstr "تم إنشاء فاتورة مصلحة الضرائب المصرية بصيغة PDF لـ %s."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3510
-msgid "Electric generators, transformers and power distributors"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Error occured when trying to cancel invoice: [%(code)s] %(message)s"
+msgstr "حدث خطأ أثناء محاولة إلغاء الفاتورة: [%(code)s] %(message)s"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4321
-msgid "Electrical installations"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/eta_submission.py:0
+msgid "Error occured while trying to retry sending invoice: %s"
+msgstr "حدث خطأ أثناء محاولة إعادة إرسال الفاتورة: %s"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2740
-msgid "Electrical lighting devices industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2610
-msgid "Electronic components and panels industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2640
-msgid "Electronic devices industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3314
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9521
-msgid "Electronic devices repair"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6312
-msgid "Electronic portals"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5223
-msgid "Emergency service activities related to air transport"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5222
-msgid "Emergency service activities related to maritime transport"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
-msgid "Enter your API credentials to enable ETA E-Invoicing."
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0451
-msgid "Errand stamp"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid "Error trying to connect to Odoo. Check your internet connection"
-msgstr ""
+msgstr "حدث خطأ أثناء محاولة الاتصال بأودو. يرجى التحقق من اتصالك بالإنترنت"
 
 #. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid "Error trying to connect to the middleware. Is the middleware running?"
 msgstr ""
+"تعذّر إنشاء الاتصال بالخدمة الوسيطة (Middleware). يُرجى التحقق من تشغيل الخدمة "
+"وجاهزيتها لاستقبال الطلبات."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5621
-msgid "Event catering"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7220
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
 msgid ""
-"Experimental research and development in the field of social and human "
-"sciences"
+"Error: Invoice could not be signed.\n"
+"Cannot connect to the middleware"
 msgstr ""
+"خطأ: تعذر التوقيع على الفاتورة.\n"
+"لا يمكن الاتصال بالوسيط (middleware)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0620
-msgid "Extract natural gas"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/lib/eta_client.py:0
+msgid "Failed to connect to ETA. Please try again later."
+msgstr "تعذر الاتصال بمصلحة الضرائب المصرية. يرجى المحاولة مجدداً لاحقاً."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0610
-msgid "Extract the crude oil"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Failed to fetch PDFs for some invoice(s)"
+msgstr "فشل جلب ملفات PDF لبعض الفواتير"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_FAR
 msgid "Farad ( F )"
-msgstr ""
+msgstr "فاراد (F)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5914
-msgid "Film screening activities"
-msgstr ""
+#: model:ir.actions.server,name:l10n_eg_edi_eta.action_l10n_eg_get_invoice_pdf
+msgid "Fetch PDF (ETA)"
+msgstr "جلب ملف PDF (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5911
-msgid "Film, video and television program production activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6630
-msgid "Financial credit management activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6491
-msgid "Financial leasing"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6611
-msgid "Financial markets management"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0311
-msgid "Fishing"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__eta_json_filename
+msgid "File"
+msgstr "ملف"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_FOT
 msgid "Foot ( Foot )"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8421
-msgid "Foreign affairs"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0210
-msgid "Forest care and forest-related activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0240
-msgid "Forest support services"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2591
-msgid ""
-"Forming metals by hammering, pressing, casting, rolling, and treatment of "
-"metal powders"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0472
-msgid "Free Zones revenue"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0471
-msgid "Free market revenue"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9603
-msgid "Funeral and related activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1420
-msgid "Fur accessories industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3100
-msgid "Furniture Industry"
-msgstr ""
+msgstr "قدم ( Foot )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_GPT
 msgid "Gallon per thousand"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8130
-msgid "Gardening services and maintenance activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2814
-msgid "Gears, carriers and driving devices industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8121
-msgid "General cleaning of buildings"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8521
-msgid "General secondary education"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
-msgid "Get ETA Invoice PDF"
-msgstr ""
+msgstr "جالون/ألف (gal/1000)"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_l10n_eg_edi_thumb_drive_tree
 msgid "Get certificate"
-msgstr ""
+msgstr "الحصول على الشهادة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2310
-msgid "Glass and its products industry"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_A87
+msgid "Gigaohm ( GOhm )"
+msgstr "جيجا أوم (GOhm)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_GRM
 msgid "Gram ( g )"
-msgstr ""
+msgstr "جرام ( g )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_A93
 msgid "Gram/Cubic meter ( g/m3 )"
-msgstr ""
+msgstr "جرام/متر مكعب (g/m3)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_A94
 msgid "Gram/cubic centimeter ( g/cm3 )"
-msgstr ""
+msgstr "جرام/سنتيمتر مكعب (g/cm3)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_GL
 msgid "Gram/liter ( g/l )"
-msgstr ""
+msgstr "جرام/لتر (g/l)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_GM
 msgid "Gram/square meter ( g/m2 )"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0116
-msgid "Growing fiber crops"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0126
-msgid "Growing oil fruits"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0122
-msgid "Growing tropical and subtropical fruits"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0113
-msgid "Growing vegetables, melons, roots and tubers"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9602
-msgid "Hair styling and other cosmetics"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0510
-msgid "Hard coal mining"
-msgstr ""
+msgstr "جرام/متر مربع (g/m2)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_HLT
 msgid "Hectoliter ( hl )"
-msgstr ""
+msgstr "هكتولتر ( hl )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8530
-msgid "Higher Education"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_HMT
+msgid "Hectometre"
+msgstr "هكتومتر"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2750
-msgid "Home appliances industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9700
-msgid "Home employment activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8610
-msgid "Hospital activities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_HTZ
+msgid "Hertz (1/second) ( Hz )"
+msgstr "هيرتز (1/ثانية) (Hz)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_HUR
 msgid "Hours ( hrs )"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0170
-msgid "Hunting, erection, and related service activities"
-msgstr ""
+msgstr "ساعات ( hrs )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_HHP
 msgid "Hydraulic Horse Power"
-msgstr ""
+msgstr "قدرة حصانية هيدروليكية"
 
 #. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_journal__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move_send__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_ir_attachment__id
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__id
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__id
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_uom_code__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_product_product__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_product_template__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_currency_rate__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_partner__id
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_uom_uom__id
 msgid "ID"
 msgstr "المُعرف"
 
 #. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__l10n_eg_production_env
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__l10n_eg_production_env
-msgid "In Production Environment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_INH
 msgid "Inch ( “” )"
+msgstr "بوصة ( “” )"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/lib/eta_client.py:0
+msgid "Invalid URL schema. Please check the URL and try again."
+msgstr "مخطط رابط (URL) غير صالح. يرجى التحقق من الرابط والمحاولة مجدداً."
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__move_id
+msgid "Invoice"
+msgstr "الفاتورة"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid ""
+"Invoice cancelled on ETA: \n"
+"%s"
+msgstr ""
+"تم إلغاء الفاتورة في نظام مصلحة الضرائب المصرية (ETA): \n"
+"%s"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Invoice needs to be signed before ETA submission."
+msgstr "يجب توقيع الفاتورة قبل إرسالها إلى مصلحة الضرائب المصرية (ETA)."
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__is_latest
+msgid "Is Latest"
 msgstr ""
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0414
-msgid "Income and salaries from the private sector"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_is_signed
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_is_signed
+msgid "Is Signed"
+msgstr "موقّع عليه"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0413
-msgid "Income and salaries from the public business sector"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0415
-msgid "Income and salary from non-subject entities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0463
-msgid "Income earned from abroad"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0412
-msgid "Income from government agencies salaries"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0441
-msgid "Income of agricultural lands"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0444
-msgid "Income of real estate activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2731
-msgid "Industrial fiber cable industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2030
-msgid "Industrial fiber industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3091
-msgid "Industry"
-msgstr "مجال العمل"
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2512
-msgid "Industry of tanks and metal containers"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8220
-msgid "Information center services"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4911
-msgid "Inland passenger transportation"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5021
-msgid "Inland passenger water transport"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5022
-msgid "Inland water transport of goods"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0416
-msgid "Inspection and sting"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3320
-msgid "Installation of industrial equipment and devices"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_IVL
-msgid "Interval"
-msgstr "الفترة"
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8030
-msgid "Investigation activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_company__l10n_eg_invoicing_threshold
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_res_config_settings__l10n_eg_invoicing_threshold
-msgid "Invoicing Threshold"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2431
-msgid "Iron and steel casting"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0710
-msgid "Iron ore mining"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_product_template__l10n_eg_eta_code
+msgid "Item code"
+msgstr "رمز العنصر"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_JOB
 msgid "JOB"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8211
-msgid "Joint office support services activities"
-msgstr ""
+msgstr "وظيفة"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_account_journal
@@ -1204,78 +951,69 @@ msgid "Journal Entry"
 msgstr "قيد اليومية"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5210
-msgid "Keep and store"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KG
+msgid "Keg"
+msgstr "برميل معدني"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_B22
+msgid "Kiloampere ( kA )"
+msgstr "كيلو أمبير ( kA )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KGM
 msgid "Kilogram ( KG )"
-msgstr ""
+msgstr "كيلوغرام ( KG )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KSM
 msgid "Kilogram/Square meter ( kg/m2 )"
-msgstr ""
+msgstr "كيلوجرام/متر مربع (kg/m2)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KMQ
 msgid "Kilogram/cubic meter ( kg/m3 )"
-msgstr ""
+msgstr "كيلوجرام/متر مكعب (kg/m3)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KHZ
 msgid "Kilohertz ( kHz )"
-msgstr ""
+msgstr "كيلوهرتز ( kHz )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KMT
 msgid "Kilometer ( km )"
-msgstr ""
+msgstr "كيلومتر ( km )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KMH
 msgid "Kilometer/hour ( km/h )"
-msgstr ""
+msgstr "كيلومتر/ساعة ( km/h )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KTM
+msgid "Kilometre"
+msgstr "كيلومتر"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_B49
+msgid "Kiloohm ( kOhm )"
+msgstr "كيلو أوم ( kOhm )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KVT
 msgid "Kilovolt ( kV )"
-msgstr ""
+msgstr "كيلوفولت ( kV )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KWT
 msgid "Kilowatt ( KW )"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_eta_json_doc_id
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_eta_json_doc_id
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_payment__l10n_eg_eta_json_doc_id
-msgid "L10N Eg Eta Json Doc"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_is_signed
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_is_signed
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_payment__l10n_eg_is_signed
-msgid "L10N Eg Is Signed"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4923
-msgid "Land transportation of goods by bus"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type____last_update
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive____last_update
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_uom_code____last_update
-msgid "Last Modified on"
-msgstr "آخر تعديل في"
+msgstr "كيلوواط ( KW )"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__write_uid
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__write_uid
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__write_uid
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__write_uid
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_uom_code__write_uid
 msgid "Last Updated by"
@@ -1283,528 +1021,188 @@ msgstr "آخر تحديث بواسطة"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__write_date
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__write_date
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__write_date
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__write_date
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_uom_code__write_date
 msgid "Last Updated on"
 msgstr "آخر تحديث في"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6910
-msgid "Legal activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_LVL
 msgid "Level"
-msgstr "المستوى "
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9101
-msgid "Library and archive activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5630
-msgid "Light beverage service activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0520
-msgid "Lignite mining"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2812
-msgid "Liquid power devices industry"
-msgstr ""
+msgstr "المستوى"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_LTR
 msgid "Liter ( l )"
-msgstr ""
+msgstr "لتر ( l )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1512
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid ""
-"Luggage, handbags and similar industries, along with saddles and horse sets"
+"Local Network Access permission is denied. Some hardware devices might not "
+"work properly. Please allow Local Network Access in your browser settings."
 msgstr ""
+"تم رفض إذن الوصول إلى الشبكة المحلية. قد لا تعمل بعض الأجهزة بشكل صحيح. يرجى "
+"السماح بالوصول إلى الشبكة المحلية في إعدادات المتصفح."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3312
-msgid "Machinery repair"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5310
-msgid "Mail activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4520
-msgid "Maintenance and repair of motor vehicles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3240
-msgid "Make games and play"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_LO
+msgid "Lot [unit of procurement]"
+msgstr "مجموعة [وحدة الشراء]"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MAN
 msgid "Man"
-msgstr ""
+msgstr "رجل"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7020
-msgid "Management consultancy activities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MT
+msgid "Mat"
+msgstr "بساط"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1020
-msgid "Manufacture and preservation of fish, crustaceans and mollusks"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MHZ
+msgid "Megahertz ( MHz )"
+msgstr "ميغاهرتز ( MHz )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2392
-msgid "Manufacture of Shale products for Building"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_B78
+msgid "Megavolt ( MV )"
+msgstr "ميجافولت ( MV )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2930
-msgid "Manufacture of accessories and spare parts for motor vehicles"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MAW
+msgid "Megawatt ( VA )"
+msgstr "ميجاوات ( VA )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1622
-msgid ""
-"Manufacture of carpentry accessories intended for buildings and "
-"installations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1073
-msgid "Manufacture of cocoa, chocolate and sugar confectionery"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2395
-msgid "Manufacture of concrete products, cement and plaster"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1702
-msgid ""
-"Manufacture of corrugated paper and paperboard and boxes made of paper and "
-"paperboard"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2593
-msgid "Manufacture of cutting tools, hand tools and general metal tools"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2720
-msgid "Manufacture of dry and stored batteries"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2822
-msgid "Manufacture of equipment and machinery for forming metals"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2012
-msgid "Manufacture of fertilizers and nitrogen compounds"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2825
-msgid "Manufacture of food, beverage and tobacco industries equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2815
-msgid "Manufacture of furnaces, furnaces and their incinerators"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2391
-msgid "Manufacture of fusion products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1410
-msgid "Manufacture of garment with the exception of fur"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2811
-msgid ""
-"Manufacture of generators and engines, with the exception of aircraft, "
-"vehicles and motorcycles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1061
-msgid "Manufacture of grain mill products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3212
-msgid "Manufacture of imitation jewelry and related items"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3211
-msgid "Manufacture of jewelry and related items"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1391
-msgid "Manufacture of knitted and crocheted fabrics"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2818
-msgid "Manufacture of manual power steering equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3040
-msgid "Manufacture of military military vehicles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2920
-msgid ""
-"Manufacture of motor vehicle bodies and the manufacture of trailers and "
-"semi-trailers"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2910
-msgid "Manufacture of motor vehicles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2710
-msgid ""
-"Manufacture of motors, generators, electrical transformers, devices and "
-"control panels for electricity distribution"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2399
-msgid "Manufacture of non-metallic minerals products not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2817
-msgid ""
-"Manufacture of office equipment and equipment (excluding electronic "
-"computers and their accessories)"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3092
-msgid "Manufacture of ordinary bicycles and infirm vehicles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2393
-msgid "Manufacture of other Porcelain and ceramic products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1709
-msgid "Manufacture of other articles of paper and paperboard"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2029
-msgid "Manufacture of other chemical products not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2599
-msgid ""
-"Manufacture of other fabricated metal products not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1079
-msgid "Manufacture of other products not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2219
-msgid "Manufacture of other rubber products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2829
-msgid "Manufacture of other special-purpose equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2022
-msgid ""
-"Manufacture of paints, varnishes, and similar coatings, printing inks and "
-"molds"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2100
-msgid "Manufacture of pharmaceutical, chemical, and plant products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3012
-msgid "Manufacture of pleasure boats and sport boats"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2420
-msgid "Manufacture of precious and non-ferrous basic metals"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2813
-msgid "Manufacture of pumps, compressors, tapes and other valves"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2826
-msgid "Manufacture of ready-made clothes, accessories, and leather production"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1392
-msgid "Manufacture of ready-made textile accessories, except garment wear"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1394
-msgid "Manufacture of ropes, thick and double ropes and nets"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2211
-msgid ""
-"Manufacture of rubber tires and tubes, renewing and rebuilding the outer "
-"surfaces of rubber tires"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2023
-msgid ""
-"Manufacture of soap, disinfectants, cleaning and polishing preparations, "
-"perfumes and cosmetics"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1062
-msgid "Manufacture of starch and starch products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3520
-msgid ""
-"Manufacture of sulfur gas and distribution of gaseous fuels by means of main"
-" pipes"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1200
-msgid "Manufacture of tobacco products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1040
-msgid "Manufacture of vegetable and animal oils and fats"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1629
-msgid ""
-"Manufacture of wood, wood products and cork, except furniture, and "
-"manufacture of articles produced from straw and sheets"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1030
-msgid "Manufacturing and preserving fruits and vegetables"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1071
-msgid "Manufacturing bakery products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2651
-msgid "Manufacturing measuring, testing, navigation and control devices"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3250
-msgid "Manufacturing of dental and medical equipment and tools"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1074
-msgid "Manufacturing pasta, strips, couscous and similar starchy products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1104
-msgid "Manufacturing soft drinks and producing mineral water"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5012
-msgid "Marine and coastal cargo transportation"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0321
-msgid "Marine farms"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7320
-msgid "Market studies and public opinion polls"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3830
-msgid "Material handling"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1075
-msgid "Meals and ready-made food industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1010
-msgid "Meat processing and preservation"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2823
-msgid "Metal equipment industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2592
-msgid "Metal processing and coating"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_B75
+msgid "Megohm ( MOhm )"
+msgstr "ميغا أوم ( MOhm )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_M
 msgid "Meter ( m )"
-msgstr ""
+msgstr "متر ( m )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_X03
 msgid "Meter/Hour ( m/h )"
-msgstr ""
+msgstr "متر/ساعة ( m/h )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_B84
+msgid "Microampere ( microA )"
+msgstr "ميكروأمبير ( microA )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_4O
+msgid "Microfarad ( microF )"
+msgstr "ميكروفاراد ( microF )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_G42
 msgid "Microsiemens per centimeter ( microS/cm )"
 msgstr ""
+"ميكروسيمنز لكل سنتيمتر (وحدة قياس الموصلية الكهربائية للسوائل والمحاليل "
+"microS/cm)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_SMI
 msgid "Mile ( mile )"
-msgstr ""
+msgstr "ميل ( mile )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_4K
+msgid "Milliampere ( mA )"
+msgstr "مللي أمبير ( mA )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_C10
+msgid "Millifarad ( mF )"
+msgstr "مللي فاراد ( mF )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MGM
 msgid "Milligram ( mg )"
-msgstr ""
+msgstr "مللي غرام ( mg )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_NA
+msgid "Milligram per kilogram"
+msgstr "مللي غرام لكل كيلوغرام"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_H63
 msgid "Milligram/Square centimeter ( mg/cm2 )"
-msgstr ""
+msgstr "مليجرام/سنتيمتر مربع (mg/cm2)"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MLT
+msgid "Millilitre"
+msgstr "ملليلتر"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MMT
 msgid "Millimeter ( mm )"
-msgstr ""
+msgstr "ملم ( mm )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2824
-msgid "Mining and quarrying and building equipment industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0729
-msgid "Mining other non-ferrous metals"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_2Z
+msgid "Millivolt ( mV )"
+msgstr "ميلليفولت (mV)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MIN
 msgid "Minute ( min )"
-msgstr ""
+msgstr "دقيقة ( min )"
 
 #. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid ""
-"Missing Dependency - If you are using Windows, make sure eps2003csp11.dll is"
-" correctly installed. You can download it here: "
-"https://www.egypttrust.com/en/downloads/other-drivers. If you are using "
-"Linux or macOS, please install OpenSC"
+"Missing Dependency - If you are using Windows, make sure eps2003csp11.dll is "
+"correctly installed. You can download it here: https://www.egypttrust.com/en/"
+"downloads/other-drivers. If you are using Linux or macOS, please install "
+"OpenSC"
 msgstr ""
+"تعذّر العثور على التبعية البرمجية المطلوبة - لمستخدمي نظام تشغيل Windows، "
+"يُرجى التحقق من التثبيت السليم لملف eps2003csp11.dll. يمكن تنزيل الملف عبر "
+"الرابط التالي: https://www.egypttrust.com/en/downloads/other-drivers. أما "
+"لمستخدمي أنظمة Linux أو macOS، فيُرجى تثبيت أداة OpenSC"
 
 #. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid ""
 "Missing library - Please make sure that PyKCS11 is correctly installed on "
 "the local proxy server"
 msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0150
-msgid "Mixed education"
-msgstr ""
+"المكتبة مفقودة - يُرجى التأكد من تثبيت PyKCS11 بشكل صحيح على خادم الوكيل "
+"المحلي"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MON
 msgid "Months ( Months )"
-msgstr ""
+msgstr "شهور ( Months )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5913
-msgid "Motion picture, video and television program distribution activities"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_cancel_wizard__move_ids
+msgid "Move"
+msgstr "نقل"
 
 #. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid ""
-"Multiple drive detected - Only one secure thumb drive can be inserted at the"
-" same time"
+"Multiple drive detected - Only one secure thumb drive can be inserted at the "
+"same time"
 msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9102
-msgid "Museum activities and restoration of historic sites and buildings"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3220
-msgid "Musical instrument industry"
-msgstr ""
+"تم اكتشاف محركات أقراص متعددة - يمكن إدراج محرك أقراص آمن واحد فقط في نفس "
+"الوقت"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_activity_type__name
@@ -1813,485 +1211,247 @@ msgid "Name"
 msgstr "الاسم"
 
 #. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_C39
+msgid "Nanoampere ( nA )"
+msgstr "نانوأمبير (nA)"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_C41
+msgid "Nanofarad ( nF )"
+msgstr "نانوفاراد (nF)"
+
+#. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_C45
 msgid "Nanometer ( nm )"
-msgstr ""
+msgstr "نانومتر ( nm )"
 
 #. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_NE
+msgid "Net litre"
+msgstr "لتر صافي"
+
+#. module: l10n_eg_edi_eta
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid "No drive found - Make sure the thumb drive is correctly inserted"
 msgstr ""
+"لم يتم العثور على أي محرك أقراص - تأكد من إدخال محرك أقراص USB بشكل صحيح"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2432
-msgid "Non-ferrous metal casting"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "No valid Egyptian invoices found for cancellation."
+msgstr "لم يتم العثور على فواتير ضريبية مصرية صالحة لإلغائها."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6512
-msgid "Non-life insurance"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4690
-msgid "Non-specialized wholesale trade"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "No valid Egyptian invoices found for fetching PDFs."
+msgstr "لم يتم العثور على فواتير ضريبية مصرية صالحة لجلب ملفات PDF الخاصة بها."
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_IE
 msgid "Number of Persons ( PRS )"
-msgstr ""
+msgstr "عدد الأشخاص ( PRS )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8720
-msgid ""
-"Nursing care facilities for special needs clinics, mental illnesses and "
-"physical abuse"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_NAR
+msgid "Number of articles"
+msgstr "عدد المقالات"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8710
-msgid "Nursing facilities for sanatoriums"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_NMP
+msgid "Number of packs"
+msgstr "عدد الحزم"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2680
-msgid "Optical and magnetic conveyor industry"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_NPL
+msgid "Number of parcels"
+msgstr "عدد الطرود"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2670
-msgid "Optical equipment and imaging equipment industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8413
-msgid "Organize and contribute to effective business operations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8412
-msgid ""
-"Organizing activities to provide health care, education, educational "
-"services and other social services, with the exception of social security"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8230
-msgid "Organizing trade conferences and exhibitions"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6629
-msgid "Other activities auxiliary to insurance and provision for pensions"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6399
-msgid ""
-"Other activities for information services that are not classified in other "
-"locations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5229
-msgid "Other activities in support of the transfer"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8690
-msgid "Other activities related to human health"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6209
-msgid ""
-"Other activities related to information technology and computer services"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0464
-msgid "Other categories / miscellaneous other income"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5629
-msgid "Other catering services activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2732
-msgid "Other electrical and electronic wires and cables"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2790
-msgid "Other electrical appliances industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2819
-msgid "Other equipment industry of various purposes"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6419
-msgid "Other financial intermediaries"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6499
-msgid ""
-"Other financial services activities, with the exception of insurance and "
-"credit provision activities for pensions not classified in other locations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6492
-msgid "Other forms of loans granted"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3290
-msgid "Other industries not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9329
-msgid "Other leisure and entertainment activities not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0899
-msgid "Other mining and quarrying activities are not elsewhere classified"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9609
-msgid "Other personal services activities not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5819
-msgid "Other publishing activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4719
-msgid "Other retail types in non-specialized stores"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8890
-msgid "Other social business activities that take place without residence"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8790
-msgid "Other spa care facilities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4390
-msgid "Other specialized construction activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7490
-msgid ""
-"Other specialized, scientific and artistic activities not classified "
-"elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9319
-msgid "Other sports activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4329
-msgid "Other structural installations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8299
-msgid ""
-"Other support services activities that are not classified in other locations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6190
-msgid "Other telecommunications activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1399
-msgid "Other textile industry not elsewhere classified"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3099
-msgid "Other transportation equipment industry not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8549
-msgid "Other types of education not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4922
-msgid "Other types of passenger transport by land"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5590
-msgid "Other types of placement"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7990
-msgid "Other types of reservations and related activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4799
-msgid ""
-"Other types of retail sales that do not take place in stores, kiosks or "
-"markets"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_OHM
+msgid "Ohm ( Ohm )"
+msgstr "أوم ( Ohm )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_ONZ
 msgid "Ounce ( oz )"
-msgstr ""
+msgstr "أونصة ( oz )"
 
 #. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "PDF Document is not available"
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "PDF Invoice fetched successfully from ETA."
 msgstr ""
+"تم استرداد النسخة الرسمية للفاتورة بصيغة PDF بنجاح من منظومة الفاتورة "
+"الإلكترونية التابعة لمصلحة الضرائب المصرية (ETA)."
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "PDFs fetched successfully from ETA."
+msgstr "تم جلب ملفات PDF بنجاح من مصلحة الضرائب المصرية (ETA)."
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "PDFs not fetched"
+msgstr "لم يتم جلب ملفات PDF"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PK
 msgid "Pack ( PAK )"
-msgstr ""
+msgstr "حزمة ( PAK )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8292
-msgid "Packaging activities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PA
+msgid "Packet"
+msgstr "باكيت"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PL
+msgid "Pail"
+msgstr "دلو"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PR
+msgid "Pair"
+msgstr "زوج"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PF
 msgid "Pallet ( PAL )"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1701
-msgid "Paper and carvatard pulp industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5320
-msgid "Parcel delivery activities"
-msgstr ""
+msgstr "منصة تحميل / بالتة (PAL)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PAL
 msgid "Pascal ( Pa )"
+msgstr "باسكال ( Pa )"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PT
+msgid "Pint (US)"
+msgstr "باينت (أمريكي)"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PG
+msgid "Plate"
+msgstr "لوح / صفيحة معدنية"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please configure Client ID and Secret Key for the Company(s)."
 msgstr ""
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0892
-msgid "Peat extraction"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please configure Egyptian ETA Settings on the Journal(s)."
+msgstr "يُرجى ضبط إعدادات مصلحة الضرائب المصرية (ETA) في دفتر (دفاتر) اليومية."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2021
-msgid "Pesticide industry and other agricultural chemical products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8219
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
 msgid ""
-"Photocopying, document processing and other specialized office support "
-"services activities"
+"Please create this export credit/debit note from the original export invoice."
 msgstr ""
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7420
-msgid "Photographic activities"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please fill in the address details for the following Journal Branches"
+msgstr "يرجى تعبئة تفاصيل العنوان لفروع اليومية التالية"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4930
-msgid "Pipeline transportation"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please fill in the address details for the following partners."
+msgstr "يرجى ملء تفاصيل العنوان للشركاء التاليين."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0125
-msgid "Plant fruit trees and shrubs and other nuts"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please make sure that following invoice lines have a product in them."
+msgstr "يُرجى التأكد من أن بنود الفاتورة التالية تتضمن منتجاً."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2220
-msgid "Plastics industry"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid ""
+"Please make sure that following products have barcode or ETA Item code set "
+"on them."
+msgstr "يرجى التأكد من أن المنتجات التالية تحتوي على باركود أو رمز عنصر ETA."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2013
-msgid "Plastics industry in its primary forms and synthetic rubber"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please add all the required fields in the branch details"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please add all the required fields in the customer details"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please configure the API domain from the system parameters"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please configure the token domain from the system parameters"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/eta_thumb_drive.py:0
-#, python-format
-msgid "Please define the host of sign tool."
-msgstr ""
-
-#. module: l10n_eg_edi_eta
+#. odoo-python
 #: code:addons/l10n_eg_edi_eta/models/res_currency_rate.py:0
-#, python-format
 msgid ""
 "Please make sure that the EGP per unit is within 5 decimal accuracy.\n"
-"Higher decimal accuracy might lead to inconsistency with the ETA invoicing portal!"
+"Higher decimal accuracy might lead to inconsistency with the ETA invoicing "
+"portal!"
 msgstr ""
+"يرجى التأكد من أن سعر الوحدة بالجنيه المصري لا يتجاوز دقة 5 خانات عشرية.\n"
+"قد تؤدي الدقة العشرية الأعلى إلى عدم التطابق مع منظومة الفاتورة الإلكترونية "
+"التابعة لمصلحة الضرائب المصرية!"
 
 #. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please make sure the EGS/GS1 Barcode is set correctly on all products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please make sure the invoice is signed"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please make sure the invoice lines UoM codes are all set up correctly"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid ""
-"Please make sure the invoice lines taxes all have the correct ETA tax code"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
+#. odoo-python
 #: code:addons/l10n_eg_edi_eta/models/account_move.py:0
-#, python-format
-msgid "Please only sign invoices from one company at a time"
-msgstr ""
+msgid "Please make sure that there is tax in each invoice lines."
+msgstr "يرجى التأكد من وجود ضريبة في كل بند من بنود الفاتورة."
 
 #. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Please set the all the ETA information on the invoice's journal"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
+#. odoo-python
 #: code:addons/l10n_eg_edi_eta/models/account_move.py:0
-#, python-format
+msgid "Please only sign invoices from one company at a time."
+msgstr "يُرجى التوقيع على فواتير كل شركة على حدة."
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please send the original export invoices to the ETA first."
+msgstr ""
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please set the delivery date."
+msgstr ""
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Please set the invoice date to be either less than or equal to today."
+msgstr "يرجى تعيين تاريخ الفاتورة بحيث يكون قبل أو في نفس اليوم."
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
 msgid "Please setup a personal drive for company %s"
-msgstr ""
+msgstr "يرجى إعداد محرك أقراص شخصي للشركة %s"
 
 #. module: l10n_eg_edi_eta
+#. odoo-python
 #: code:addons/l10n_eg_edi_eta/models/account_move.py:0
-#, python-format
 msgid "Please setup the certificate on the thumb drive menu"
-msgstr ""
+msgstr "يرجى إعداد الشهادة في قائمة وحدة تخزين USB"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4322
-msgid "Plumbing, heating and air-conditioning installations"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_FP
+msgid "Pound per square foot"
+msgstr "رطل لكل قدم مربع"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0163
-msgid "Post-harvest activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0146
-msgid "Poultry farming"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1080
-msgid "Prepared animal food industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0164
-msgid "Preparing grains for reproduction"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4312
-msgid "Preparing sites"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8510
-msgid "Primary and pre-primary education"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1812
-msgid "Printing service activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8010
-msgid "Private security activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1311
-msgid "Processing and spinning of textile fibers"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:ir.model,name:l10n_eg_edi_eta.model_product_product
-msgid "Product"
-msgstr "المنتج"
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__res_company__l10n_eg_edi_api_mode__preproduction
+msgid "Pre-production (Testing)"
+msgstr "ما قبل الإنتاج (تجريبي)"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_product_template
-msgid "Product Template"
-msgstr "قالب المنتج"
+msgid "Product"
+msgstr "المنتج"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_uom_uom
@@ -2299,661 +1459,270 @@ msgid "Product Unit of Measure"
 msgstr "وحدة قياس المنتج"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5920
-msgid "Production and publishing of sound and music recordings"
-msgstr ""
+#: model:ir.model,name:l10n_eg_edi_eta.model_product_product
+msgid "Product Variant"
+msgstr "متغير المنتج"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6530
-msgid "Providing credits for pensions"
-msgstr ""
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__res_company__l10n_eg_edi_api_mode__production
+msgid "Production (Live)"
+msgstr "الإنتاج (مباشر)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7830
-msgid "Providing other human resources"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
+msgid "Re-Sign"
+msgstr "إعادة التوقيع"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9311
-msgid "Providing sports facilities"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_RL
+msgid "Reel"
+msgstr "بكرة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8411
-msgid "Public administration activities"
-msgstr ""
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__account_move__l10n_eg_edi_submission_state__rejected
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__l10n_eg_edi_eta_submission__state__rejected
+msgid "Rejected"
+msgstr "تم الرفض"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5812
-msgid "Publish the directory and address lists"
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/lib/eta_client.py:0
+msgid "Request to ETA timed out. Please try again later"
 msgstr ""
+"تجاوز الطلب المرسل إلى منظومة الفاتورة الإلكترونية (ETA) المهلة الزمنية "
+"المحددة للاستجابة. يُرجى التحقق من الاتصال وإعادة المحاولة في وقت لاحق"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5811
-msgid "Publishing books"
-msgstr ""
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__message
+msgid "Response Message"
+msgstr "رسالة الاستجابة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5813
-msgid "Publishing newspapers, magazines and periodicals"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
+msgid "Retry"
+msgstr "إعادة المحاولة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0810
-msgid "Quarrying to extract stones, sand and shale"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2660
-msgid "Radiation, medical and therapeutic electronic devices industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3020
-msgid "Railroad locomotives and rolling stock industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6820
-msgid "Real estate activities on the basis of a contract or a fee"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6810
-msgid "Real estate activities with own or leased property"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9321
-msgid "Recreational activities and performances in parks"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3900
-msgid "Recycling activities and services and the disposal of other waste"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1920
-msgid "Refined petroleum products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4311
-msgid "Remove the installations"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7740
-msgid ""
-"Rent forms of intellectual property and similar products, except for "
-"copyright works"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7722
-msgid "Rental of video tapes and CDs"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7730
-msgid "Renting and leasing of other physical devices and equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7729
-msgid "Renting and renting other personal and household products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7721
-msgid "Renting and renting sports and leisure products and tools"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7710
-msgid "Renting motor vehicles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3313
-msgid "Repair of electronic and optical devices"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9524
-msgid "Repair of furniture and household items"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3311
-msgid "Repair of manufactured metal products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9529
-msgid "Repair of other household and personal products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9522
-msgid "Repair of tools, household appliances, and garden care equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3315
-msgid "Repair of transport devices, except for motor vehicles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3319
-msgid "Repair other devices"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7210
-msgid ""
-"Research and experimental development in the field of natural and "
-"engineering sciences"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5610
-msgid "Restaurant service and food delivery activities by mobile means"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4751
-msgid "Retail sale in clothing stores"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4711
-msgid "Retail sale in non-specialized stores of food, beverages or tobacco"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4721
-msgid "Retail sale in specialized food stores"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4764
-msgid "Retail sale in specialized games and toys stores"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4722
-msgid "Retail sale in specialized stores for drinks"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4761
-msgid "Retail sale in specialized stores of books, newspapers, and stationery"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4753
-msgid ""
-"Retail sale in specialized stores of carpets, blankets, wall and floor "
-"coverings"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4752
-msgid "Retail sale in specialized stores of hardware, paint and glass"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4759
-msgid ""
-"Retail sale in specialized stores of household electrical appliances, "
-"furniture, lighting equipment and other household appliances"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4762
-msgid "Retail sale in specialized stores of music and video recordings"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4773
-msgid "Retail sale in specialized stores of other new products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4772
-msgid ""
-"Retail sale in specialized stores of pharmaceutical, medical and "
-"pharmaceutical products, ornamental and cosmetic products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4771
-msgid ""
-"Retail sale in specialized stores of shoes, clothing and leather products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4763
-msgid "Retail sale in specialized stores of sports equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4723
-msgid "Retail sale in specialized stores of tobacco products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4742
-msgid "Retail sale in stores specialized in audio-visual equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4741
-msgid ""
-"Retail sale in stores specialized in computer hardware, accessories, "
-"computer software, and communications equipment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4730
-msgid "Retail sale of specialized vehicles for fuel"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4774
-msgid "Retail sale of used products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4782
-msgid "Retail sale through kiosks and markets of clothes, fabrics and shoes"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4781
-msgid ""
-"Retail sale through kiosks and markets of food, soft drinks and tobacco "
-"products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4791
-msgid "Retail sale via mail requests or through the Internet"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4789
-msgid "Retail sale via stalls of other products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0442
-msgid "Revenue from constructed real estate"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0461
-msgid "Revenue from non-funders"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0462
-msgid "Revenue of transferred capital"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6621
-msgid "Risk and damage assessment"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0322
-msgid "River farms"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0312
-msgid "River fishing"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4210
-msgid "Road and railway constructions"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_RO
+msgid "Roll"
+msgstr "لفة"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_SK
 msgid "Sack"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4530
-msgid "Sale of motor vehicle parts and accessories"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4510
-msgid "Sale of motor vehicles"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4540
-msgid ""
-"Sale, maintenance and repair of motorcycles, parts and accessories thereof"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0893
-msgid "Salt extraction"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6130
-msgid "Satellite communication activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1610
-msgid "Sawing wood and abrasion"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6612
-msgid "Security and commodity contracts brokerage"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8423
-msgid "Security and public order activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8020
-msgid "Security systems services activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0910
-msgid "Service activities in support of oil and natural gas extraction"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0990
-msgid "Service activities in support of other mining and quarrying activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5221
-msgid "Service activities related to road transport"
-msgstr ""
+msgstr "كيس"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
-msgid ""
-"Set the threshold amount for invoices that won't require the VAT ID of "
-"individuals when invoicing"
-msgstr ""
+msgid "Secret Key"
+msgstr "المفتاح السري"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3700
-msgid "Sewer"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
+msgid "Select the ETA Invoice sending mode"
+msgstr "حدد وضع إرسال فواتير مصلحة الضرائب المصرية (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1621
-msgid "Sheets made of wood veneer and wood-based panels"
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move_send.py:0
+msgid "Send the e-invoice to Egyptian EDI (ETA) Pre-production environment"
 msgstr ""
+"أرسل الفاتورة الإلكترونية عبر آلية التبادل الإلكتروني للبيانات (EDI) إلى "
+"بيئة الاختبار والتأهيل المسبق التابعة لمصلحة الضرائب المصرية (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4912
-msgid "Shipping by rail"
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move_send.py:0
+msgid "Send the e-invoice to Egyptian EDI (ETA) Production environment"
 msgstr ""
+"أرسل الفاتورة الإلكترونية إلى بيئة التشغيل الفعلي لمنظومة مصلحة الضرائب "
+"المصرية (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9523
-msgid "Shoe and leather products repair"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_SET
+msgid "Set"
+msgstr "طقم"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1520
-msgid "Shoe manufacturing"
-msgstr ""
+#: model:ir.model,name:l10n_eg_edi_eta.model_account_move_send
+msgid "Shared Send Invoice Wizard Functions"
+msgstr "وظائف معالج إرسال الفواتير المشتركة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5510
-msgid "Short-term placement activities (rental - housing"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_SH
-msgid "Shrink ( Shrink )"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_ST
+msgid "Sheet"
+msgstr "فرخ / لوح (Sheet)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_D10
 msgid "Siemens per meter ( S/m )"
-msgstr ""
+msgstr "سيمنز لكل متر ( S/m )"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
-msgid "Sign Invoice"
-msgstr ""
+msgid "Sign (ETA)"
+msgstr "توقيع (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:ir.actions.server,name:l10n_eg_edi_eta.action_sign_invoices
-msgid "Sign invoices"
-msgstr ""
+#: model:ir.actions.server,name:l10n_eg_edi_eta.action_l10n_eg_sign_invoices
+msgid "Sign Invoice (ETA)"
+msgstr "التوقيع على الفاتورة (ETA)"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_signing_time
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_signing_time
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_payment__l10n_eg_signing_time
 msgid "Signing Time"
-msgstr ""
+msgstr "وقت التوقيع"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8810
-msgid ""
-"Social work activities for the infirm and disabled that take place without "
-"accommodation"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8730
-msgid "Spa facilities for the elderly and disabled"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7410
-msgid "Specialized design activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1101
-msgid "Spirits distilled, refined and mixed"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8541
-msgid "Sports and rehabilitation education"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9312
-msgid "Sports club activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3230
-msgid "Sports products industry"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move_send.py:0
+msgid "Simulate sending e-invoice to ETA."
+msgstr "محاكاة إرسال فاتورة إلكترونية إلى مصلحة الضرائب المصرية (ETA)."
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_CMK
 msgid "Square centimeter ( cm2 )"
-msgstr ""
+msgstr "سنتيمتر مربع (cm2)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_FTK
 msgid "Square foot ( ft2 )"
-msgstr ""
+msgstr "قدم مربع (ft2)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_INK
 msgid "Square inch ( Inch2 )"
-msgstr ""
+msgstr "بوصة مربعة (Inch2)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_KMK
 msgid "Square kilometer ( km2 )"
-msgstr ""
+msgstr "كيلومتر مربع (km2)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MTK
 msgid "Square meter ( m2 )"
-msgstr ""
+msgstr "متر مربع (m2)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_MMK
 msgid "Square millimeter ( mm2 )"
-msgstr ""
+msgstr "ملم مربع (mm2)"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_YDK
+msgid "Square yard"
+msgstr "ياردة مربعة"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_5I
+msgid "Standard cubic foot"
+msgstr "قدم مكعب قياسي"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__state
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.eg_partner_address_form
+msgid "State"
+msgstr "المحافظة "
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_STK
+msgid "Stick, Cigarette"
+msgstr "سيجارة"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.eg_partner_address_form
-msgid "State..."
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3530
-msgid "Steam supply and air conditioning"
-msgstr ""
+msgid "Street 2..."
+msgstr "الشارع 2..."
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.eg_partner_address_form
-msgid "Street"
-msgstr "الشارع"
+msgid "Street..."
+msgstr "الشارع..."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2511
-msgid "Structural metal products industry"
-msgstr ""
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.view_move_form_inherit
+msgid "Submission Date"
+msgstr "تاريخ التسليم"
 
 #. module: l10n_eg_edi_eta
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_bank_statement_line__l10n_eg_submission_number
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_move__l10n_eg_submission_number
-#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_account_payment__l10n_eg_submission_number
+#: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_eta_submission__eta_submission_id
 msgid "Submission ID"
-msgstr ""
+msgstr "معرف التسليم"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5912
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_normal_form_view_inherit_l10n_eg_eta_edi
+#: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.product_template_only_form_view_inherit_l10n_eg_eta_edi
 msgid ""
-"Subsequent activities for the production of movies, videos and television "
-"programs"
+"Submissions to the Egyptian Tax Authority will be silently rejected if this "
+"code does not match the one registered for this item on the ETA portal."
 msgstr ""
+"سيتم رفض الطلبات المقدمة إلى مصلحة الضرائب المصرية تلقائياً دون إشعار إذا لم "
+"يتطابق هذا الكود مع الكود المسجل لهذا الصنف في بوابة مصلحة الضرائب المصرية."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1072
-msgid "Sugar industry"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "Success: Invoice accepted by ETA."
+msgstr "نجاح: تم قبول الفاتورة من قبل مصلحة الضرائب المصرية (ETA)."
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0161
-msgid "Support activities for crop production"
-msgstr ""
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+#: code:addons/l10n_eg_edi_eta/models/eta_thumb_drive.py:0
+msgid "Success: Invoice signed for ETA"
+msgstr "نجاح: تم توقيع الفاتورة إلكترونياً لمنظومة مصلحة الضرائب المصرية (ETA)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8110
-msgid "Support activities for joint facilities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid "System not supported"
-msgstr ""
+msgstr "النظام غير مدعوم"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1511
-msgid "Tanning and processing of leather, fillings and dyeing of fur"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_TK
+msgid "Tank, rectangular"
+msgstr "خزان، مستطيل"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_8522
-msgid "Technical and vocational secondary education"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_UC
+msgid "Telecommunication port"
+msgstr "منفذ الاتصالات"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7120
-msgid "Technical tests and analyzes"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_TTS
+msgid "Ten thousand sticks"
+msgstr "عشرة آلاف عصا"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6020
-msgid "Television program preparation and broadcast activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1312
-msgid "Textile weave"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9411
-msgid ""
-"The activities of commercial enterprises, employers and professional "
-"membership organizations"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_D33
+msgid "Tesla ( D )"
+msgstr "تسلا ( D )"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
 msgid "The client ID retrieved from the ETA e-invoicing portal"
 msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2816
-msgid "The elevators and equipment needed for it"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2410
-msgid "The industry of basic iron and steel"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7010
-msgid "The main office activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1103
-msgid ""
-"The manufacture of alcoholic drinks derived from the molten and the "
-"manufacture of molten"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1430
-msgid "The manufacture of clothing, knitted and crocheted"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2620
-msgid "The manufacture of electronic computers and related devices"
-msgstr ""
+"معرّف العميل المستخرج من بوابة منظومة الفاتورة الإلكترونية بمصلحة الضرائب "
+"المصرية (ETA)"
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.res_config_settings_view_form
 msgid "The secret key provided by the ETA. You can input client secret 1 or 2"
 msgstr ""
+"الرمز السري المعتمد من منظومة الفاتورة الإلكترونية بمصلحة الضرائب المصرية. "
+"يتيح لك النظام إدخال المعرّف السري الأول أو الثاني للعميل (Client Secret 1 / "
+"Client Secret 2)"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1313
-msgid "The textile industry"
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "The selected invoices are not yet valid to be cancelled on ETA."
 msgstr ""
+"تعذر تنفيذ طلب الإلغاء؛ نظراً لأن الفواتير المحددة لم تستوفِ بعد الشروط أو "
+"الحالة القانونية اللازمة لإلغائها عبر منظومة الفاتورة الإلكترونية لمصلحة "
+"الضرائب المصرية (ETA)."
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,help:l10n_eg_edi_eta.field_product_template__l10n_eg_eta_code
@@ -2963,6 +1732,9 @@ msgid ""
 "case, you should put it in the Barcode field instead and leave this field "
 "empty."
 msgstr ""
+"يتيح هذا الحقل إدخال كود المنتج بنظام EGS أو GS1، وهو بيان إلزامي لإصدار "
+"الفاتورة الإلكترونية. إلا أن الإجراء الأنسب الموصى به هو اعتماد الكود نفسه "
+"كباركود؛ وعندئذٍ، يُرجى إدخاله في حقل \"الباركود\" مع إبقاء هذا الحقل فارغاً."
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,help:l10n_eg_edi_eta.field_product_product__l10n_eg_eta_code
@@ -2972,136 +1744,104 @@ msgid ""
 "case, you should put it in the Barcode field instead and leave this field "
 "empty. "
 msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid ""
-"This invoice has been marked as invalid by the ETA. Please check the ETA "
-"website for more information"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid ""
-"This invoice has been sent to the ETA, but we are still awaiting validation"
-msgstr ""
+"يتيح هذا الحقل إدخال كود المنتج بنظام EGS أو GS1، وهو بيان إلزامي لإصدار "
+"الفاتورة الإلكترونية. إلا أن الإجراء الأنسب الموصى به هو اعتماد الكود نفسه "
+"كباركود؛ وعندئذٍ، يُرجى إدخاله في حقل \"الباركود\" مع إبقاء هذا الحقل فارغاً. "
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,help:l10n_eg_edi_eta.field_account_journal__l10n_eg_activity_type_id
 msgid ""
 "This is the activity type of the branch according to Egyptian Tax Authority"
-msgstr ""
+msgstr "هذا هو نوع نشاط الفرع وفقاً لمصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,help:l10n_eg_edi_eta.field_uom_uom__l10n_eg_unit_code_id
 msgid "This is the type of unit according to egyptian tax authority"
-msgstr ""
+msgstr "هذا هو نوع الوحدة وفقًا لمصلحة الضرائب المصرية"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,help:l10n_eg_edi_eta.field_account_journal__l10n_eg_branch_identifier
 msgid ""
 "This number can be found on the taxpayer profile on the eInvoicing portal. "
 msgstr ""
+"للحصول على هذا الرقم، تفضل بزيارة بوابة الفوترة الإلكترونية حيث ستجده مسجلاً "
+"ضمن الملف التعريفي الخاص بالمكلف. "
 
 #. module: l10n_eg_edi_eta
-#: model:ir.model.fields,help:l10n_eg_edi_eta.field_res_company__l10n_eg_invoicing_threshold
-#: model:ir.model.fields,help:l10n_eg_edi_eta.field_res_config_settings__l10n_eg_invoicing_threshold
-msgid ""
-"Threshold at which you are required to give the VAT number of the customer. "
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_T3
+msgid "Thousand piece"
+msgstr "ألف قطعة"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.actions.act_window,name:l10n_eg_edi_eta.action_eta_thumb_drive_tree
 #: model:ir.ui.menu,name:l10n_eg_edi_eta.menu_action_eta_thumb_drive_tree
 msgid "Thumb Drive"
-msgstr ""
+msgstr "محرك أقراص محمول"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model,name:l10n_eg_edi_eta.model_l10n_eg_edi_thumb_drive
 msgid "Thumb drive used to sign invoices in Egypt"
-msgstr ""
+msgstr "وحدة تخزين (USB) تُستخدم لتوقيع الفواتير في مصر"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0115
-msgid "Tobacco cultivation"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_TN
+msgid "Tin"
+msgstr "قصدير"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move_send.py:0
+msgid "To ETA"
+msgstr "إلى مصلحة الضرائب المصرية"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move_send.py:0
+msgid "To ETA (Demo)"
+msgstr "إلى مصلحة الضرائب المصرية (تجريبي)"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move_send.py:0
+msgid "To ETA (Pre-production)"
+msgstr "إلى مصلحة الضرائب المصرية (ما قبل الإنتاج)"
+
+#. module: l10n_eg_edi_eta
+#: model:ir.model.fields.selection,name:l10n_eg_edi_eta.selection__account_move__l10n_eg_edi_submission_state__to_send
+msgid "To Send"
+msgstr "بانتظار الإرسال "
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_TON
 msgid "Ton (metric)"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_ST
-msgid "Ton (short,2000 lb)"
-msgstr ""
+msgstr "طن (متري)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_D41
 msgid "Ton/Cubic meter ( t/m3 )"
-msgstr ""
+msgstr "طن/متر مكعب ( t/m3 )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_TNE
 msgid "Tonne ( t )"
-msgstr ""
+msgstr "طن ( t )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7911
-msgid "Tourism agency services"
-msgstr ""
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_TC
+msgid "Truckload"
+msgstr "حمولة شاحنة"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9420
-msgid "Trade union activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_5011
-msgid "Transportation of marine and coastal passengers"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4921
-msgid "Transporting land passengers outside and inside cities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3822
-msgid "Treatment and disposal of hazardous waste"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3821
-msgid "Treatment and disposal of non-hazardous waste"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
 msgid "Unauthorized"
-msgstr ""
+msgstr "غير مصرح به"
 
 #. module: l10n_eg_edi_eta
-#. openerp-web
-#: code:addons/l10n_eg_edi_eta/static/src/js/sign_invoice.js:0
-#, python-format
-msgid "Unexpected error:"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "Unknown error"
-msgstr "خطأ غير معروف"
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0721
-msgid "Uranium and raw thorium mining"
-msgstr ""
+#. odoo-javascript
+#: code:addons/l10n_eg_edi_eta/static/src/client_action/sign_invoice.js:0
+msgid "Unexpected error: “%s”"
+msgstr "خطأ غير متوقع: \"%s\""
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.fields,field_description:l10n_eg_edi_eta.field_l10n_eg_edi_thumb_drive__user_id
@@ -3109,174 +1849,106 @@ msgid "User"
 msgstr "المستخدم"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_7500
-msgid "Veterinary activities"
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_NV
+msgid "Vehicle"
+msgstr "مركبة"
+
+#. module: l10n_eg_edi_eta
+#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_VI
+msgid "Vial"
+msgstr "فيال"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "View Company(s)"
+msgstr ""
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "View Invoices"
+msgstr "عرض الفواتير"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "View Journals"
+msgstr "عرض دفاتر اليومية"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "View Partners"
+msgstr "عرض الشركاء"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "View Products"
+msgstr "عرض المنتجات"
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/account_move.py:0
+msgid "View branches"
 msgstr ""
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_VLT
 msgid "Volt ( V )"
-msgstr ""
+msgstr "فولت ( V )"
 
 #. module: l10n_eg_edi_eta
+#. odoo-python
 #: code:addons/l10n_eg_edi_eta/models/res_currency_rate.py:0
-#, python-format
 msgid "Warning for %s"
 msgstr "تحذير لـ %s"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_9601
-msgid "Wash and clean textile and fur products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2652
-msgid "Watch and alarm clock industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_3600
-msgid "Water collection, treatment and supply"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2513
-msgid "Water vapor generators except for central heating boilers in hot water"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_WTT
 msgid "Watt ( W )"
-msgstr ""
+msgstr "وات ( W )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_WEE
 msgid "Weeks ( Weeks )"
-msgstr ""
+msgstr "أسابيع ( Weeks )"
 
 #. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4653
-msgid "Wholesale trade for agricultural equipment, machinery and supplies"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4649
-msgid "Wholesale trade for other household appliances"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4669
-msgid ""
-"Wholesale trade for waste, waste and other products not classified elsewhere"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4620
-msgid "Wholesale trade in agricultural raw materials and live animals"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4662
-msgid "Wholesale trade in precious metals and minerals"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4641
-msgid "Wholesale trade of clothes, fabrics and shoes"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4651
-msgid ""
-"Wholesale trade of computer hardware, accessories and computer software"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4661
-msgid "Wholesale trade of dry, liquid and gaseous fuels and related products"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4652
-msgid ""
-"Wholesale trade of electronic devices, communications devices and "
-"accessories"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4659
-msgid "Wholesale trade of equipment and other devices"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4630
-msgid "Wholesale trade of food, beverages and tobacco"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4610
-msgid "Wholesale trade on the basis of a contract or a fee"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_4663
-msgid ""
-"Wholesale trade, supplies and equipment for building materials, hardware, "
-"plumbing and heating appliances"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1102
-msgid "Winemaking"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_2733
-msgid "Wire devices industry"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6110
-msgid "Wired telecommunications activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6120
-msgid "Wireless communication activities"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0220
-msgid "Wood cutting"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1623
-msgid "Wooden boxes industry"
-msgstr ""
+#: model:ir.model,name:l10n_eg_edi_eta.model_l10n_eg_edi_cancel_wizard
+msgid "Wizard to cancel an invoice in ETA"
+msgstr "معالج إلغاء الفواتير في نظام مصلحة الضرائب المصرية (ETA)"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_YRD
 msgid "Yards ( yd )"
-msgstr ""
+msgstr "ياردات ( yd )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_ANN
 msgid "Years ( yr )"
-msgstr ""
+msgstr "سنوات ( yr )"
 
 #. module: l10n_eg_edi_eta
 #: model:ir.model.constraint,message:l10n_eg_edi_eta.constraint_l10n_eg_edi_thumb_drive_user_drive_uniq
 msgid "You can only have one thumb drive per user per company!"
 msgstr ""
+"يمكنك تعيين محرك أقراص محمول (فلاشة USB) واحد فقط لكل مستخدم داخل كل شركة!"
 
 #. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid ""
-"You cannot issue an invoice to a partner with the same VAT number as the "
-"branch."
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/ir_attachment.py:0
+msgid "You cannot delete PDF of invoice which is already sent to ETA."
 msgstr ""
+"لا يمكنك حذف ملف PDF الخاص بالفاتورة التي تم إرسالها بالفعل إلى مصلحة "
+"الضرائب المصرية (ETA)."
+
+#. module: l10n_eg_edi_eta
+#. odoo-python
+#: code:addons/l10n_eg_edi_eta/models/ir_attachment.py:0
+msgid "You cannot delete the JSON attachment once invoice is sent to ETA."
+msgstr "لا يمكنك حذف مرفق JSON بمجرد إرسال الفاتورة إلى مصلحة الضرائب المصرية."
 
 #. module: l10n_eg_edi_eta
 #: model_terms:ir.ui.view,arch_db:l10n_eg_edi_eta.eg_partner_address_form
@@ -3284,64 +1956,58 @@ msgid "ZIP"
 msgstr "رمز ZIP "
 
 #. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "an Unknown error has occured"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#: code:addons/l10n_eg_edi_eta/models/account_edi_format.py:0
-#, python-format
-msgid "an Unknown error has occurred"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_BAR
 msgid "bar ( bar )"
-msgstr ""
+msgstr "بار ( bar )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_EA
 msgid "each (ST) ( ST )"
-msgstr ""
+msgstr "كل واحدة (ST) ( ST )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_GLL
 msgid "gallon ( gal )"
-msgstr ""
-
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6511
-msgid "life insurance"
-msgstr ""
+msgstr "غالون ( gal )"
 
 #. module: l10n_eg_edi_eta
 #: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_LB
 msgid "pounds"
-msgstr ""
+msgstr "أرطال"
 
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_1811
-msgid "printing"
-msgstr ""
+#~ msgid "Error occured while fetching access token: [%(code)s] %(message)s"
+#~ msgstr "حدث خطأ أثناء جلب رمز الوصول: [%(code)s] %(message)s"
 
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_PMP
-msgid "pump"
-msgstr "مضخة "
+#~ msgid ""
+#~ "Failed to authenticate with the ETA server. Please verify your ETA "
+#~ "credentials!"
+#~ msgstr ""
+#~ "فشل الاتصال بخادم مصلحة الضرائب المصرية (ETA). يرجى التحقق من بيانات "
+#~ "اعتماد ETA الخاصة بك!"
 
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_6520
-msgid "re Insurance"
-msgstr ""
+#~ msgid ""
+#~ "Only invoices from one company can be signed at a time.\n"
+#~ "                        Please select invoices from a single company to "
+#~ "sign and send to ETA."
+#~ msgstr ""
+#~ "يمكن توقيع فواتير شركة واحدة فقط في المرة الواحدة.\n"
+#~ "                        يرجى تحديد فواتير من شركة واحدة لتوقيعها وإرسالها "
+#~ "إلى مصلحة الضرائب المصرية (ETA)."
 
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.uom.code,name:l10n_eg_edi_eta.l10n_eg_edi_uom_code_RUN
-msgid "run"
-msgstr ""
+#~ msgid "Please configure Client ID and Secret Key for the company %s."
+#~ msgstr "يرجى تهيئة معرف العميل والمفتاح السري للشركة %s."
 
-#. module: l10n_eg_edi_eta
-#: model:l10n_eg_edi.activity.type,name:l10n_eg_edi_eta.l10n_eg_activity_type_0121
-msgid "the cultivation of grapevines."
-msgstr ""
+#~ msgid "view branches"
+#~ msgstr "عرض الفروع"
+
+#~ msgid "EDI format"
+#~ msgstr "صيغة EDI "
+
+#~ msgid "Interval"
+#~ msgstr "الفترة"
+
+#~ msgid "pump"
+#~ msgstr "مضخة"
+
+#~ msgid "run"
+#~ msgstr "تشغيل"

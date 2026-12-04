@@ -1,378 +1,301 @@
-odoo.define('sale_timesheet.tour', function (require) {
-"use strict";
+import { registry } from "@web/core/registry";
+import { stepUtils } from "@web_tour/tour_utils";
+import * as tourUtils from "@sale/js/tours/tour_utils";
 
-const {Markup} = require('web.utils');
-const tour = require('web_tour.tour');
 
-tour.register('sale_timesheet_tour', {
-    test: true,
-    url: '/web',
-}, [...tour.stepUtils.goToAppSteps("sale.sale_menu_root", 'Go to the Sales App'),
+registry.category("web_tour.tours").add('sale_timesheet_tour', {
+    steps: () => [
+        ...stepUtils.goToAppSteps("sale.sale_menu_root", "Go to the Sales App"),
+        ...tourUtils.createNewSalesOrder(),
+        ...tourUtils.selectCustomer("Brandon Freeman"),
+        ...tourUtils.addProduct("Service Product (Prepaid Hours)"),
 {
-    trigger: 'button.o_list_button_add',
-    content: 'Click on CREATE button to create a quotation with service products.',
-    run: 'click',
-}, {
-    trigger: 'div[name="partner_id"]',
-    content: 'Add the customer for this quotation (e.g. Brandon Freeman)',
-    run: function (actions) {
-        actions.text('Brandon Freeman', this.$anchor.find('input'));
-    },
-}, {
-    trigger: 'ul.o_partner_autocomplete_dropdown > li:first-child > a:contains(Freeman)',
-    content: 'Select the first item on the autocomplete dropdown',
-    run: 'click',
-},
-{
-    trigger: 'td.o_field_x2many_list_row_add > a:first-child',
-    content: 'Click on "Add a product" to add a new product. We will add a service product.',
-    run: 'click',
-}, {
-    trigger: '.o_field_widget[name="product_id"], .o_field_widget[name="product_template_id"]',
-    content: Markup('Select a prepaid service product <i>(e.g. Service Product (Prepaid Hours))</i>'),
-    run: function (actions) {
-        actions.text('Service Product (Prepaid Hours)', this.$anchor.find('input'));
-    },
-}, {
-    trigger: 'ul.ui-menu.ui-widget.ui-autocomplete > li:first-child > a:contains(Service Product (Prepaid Hours))',
-    content: 'Select the prepaid service product in the autocomplete dropdown',
-    run: 'click',
-}, {
-    trigger: 'input[name="product_uom_qty"]',
+    trigger: 'div[name="product_uom_qty"] input',
     content: "Add 10 hours as ordered quantity for this product.",
-    run: 'text 10',
+    run: "edit 10 && press Tab",
 }, {
-    trigger: 'button[name="action_confirm"]',
+    trigger: '.o_field_cell[name=price_subtotal]:contains(2,500.00)',
+}, {
+    trigger: "button[name=action_confirm]:enabled",
     content: 'Click on Confirm button to create a sale order with this quotation.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'button.o_form_button_save',
-    extra_trigger: '.o_form_view:not(:has(button[name="action_confirm"]:not(.o_invisible_modifier)))',
-    content: 'Click on Save button to save the Sales Order.',
-    run: 'click',
-}, {
-    trigger: '.o_form_readonly',
-    content: 'Save is done and form is reloaded.',
-    run: 'click',
-}, tour.stepUtils.toggleHomeMenu(),
-...tour.stepUtils.goToAppSteps("project.menu_main_pm", 'Go to the Project app.'),
+    content: 'Wait for the confirmation to finish. State should be "Sales Order"',
+    trigger: '.o_field_widget[name=state] .o_arrow_button_current:contains("Sales Order")',
+},
+...stepUtils.toggleHomeMenu(),
+...stepUtils.goToAppSteps("project.menu_main_pm", 'Go to the Project app.'),
 {
     trigger: 'button.o-kanban-button-new',
     content: 'Add a new project.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'input.o_field_widget.o_project_name',
+    isActive: ['button.o-kanban-button-new.dropdown'], // if the project template dropdown is active
+    trigger: 'button.o-dropdown-item:contains("New Project")',
+    content: 'Let\'s create a regular project.',
+    run: "click",
+}, {
+    trigger: '.o_field_widget.o_project_name input',
     content: 'Select your project name (e.g. Project for Freeman)',
-    run: function (actions) {
-        actions.text('Project for Freeman', this.$anchor);
-    },
+    run: "edit Project for Freeman",
 }, {
     trigger: 'button[name="action_view_tasks"]',
     content: 'Click on Create button to create and enter to this newest project.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'div.o_kanban_header > div:first-child',
+    trigger: ".breadcrumb-item.o_back_button",
+    run: "click",
+}, {
+    trigger: ".o_kanban_record:contains('Project for Freeman')",
+}, {
+    trigger: ".o_switch_view.o_list",
+    run: "click",
+}, {
+    trigger: "tr.o_data_row td[name='name']:contains('Project for Freeman')",
+    run: "click",
+}, {
+    trigger: ".nav-link:contains('Settings')",
+    run: "click",
+}, {
+    trigger: "div[name='allow_billable'] input",
+    run: "click",
+}, {
+    trigger: "div[name='allow_milestones'] input",
+    run: "click",
+}, {
+    trigger: "button[name='action_view_tasks']",
+    run: "click",
+}, {
+    trigger: 'div.o_kanban_header > div:first-child input',
     content: 'Select a name of your kanban column (e.g. To Do)',
-    run: function (actions) {
-        actions.text('To Do', this.$anchor.find('input'));
-    },
+    run: "edit To Do",
 }, {
     trigger: 'button.o_kanban_add',
     content: 'Click on Add button to create the column.',
-    run: 'click',
-}, {
+    run: "click",
+},{
+    content: "wait the new column is created",
+    trigger: ".o_kanban_renderer .o_kanban_group .o_kanban_header_title:contains(to do)",
+},{
     trigger: 'button.o-kanban-button-new',
     content: 'Click on Create button to create a task into your project.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'input[name="name"]',
+    trigger: 'div[name="display_name"] input',
     content: 'Select the name of the task (e.g. Onboarding)',
-    run: function (actions) {
-        actions.text('Onboarding', this.$anchor);
-    }
+    run: "edit Onboarding",
 }, {
     trigger: 'button.o_kanban_edit',
     content: 'Click on Edit button to enter to the form view of the task.',
-    position: 'bottom',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'div[name="partner_id"]',
-    content: Markup('Select the customer of your Sales Order <i>(e.g. Brandon Freeman)</i>. Since we have a Sales Order for this customer with a prepaid service product which the remaining hours to deliver is greater than 0, the Sales Order Item in the task should be contain the Sales Order Item containing this prepaid service product.'),
-    run: function (actions) {
-        actions.text('Brandon Freeman', this.$anchor.find('input'));
-    },
+    trigger: 'div[name="partner_id"] input',
+    content: 'Select the customer of your Sales Order (e.g. Brandon Freeman). Since we have a Sales Order for this customer with a prepaid service product which the remaining hours to deliver is greater than 0, the Sales Order Item in the task should be contain the Sales Order Item containing this prepaid service product.',
+    run: "edit Brandon Freeman",
 }, {
-    trigger: 'ul.o_partner_autocomplete_dropdown > li:first-child > a:contains(Freeman)',
+    trigger: 'div[name="partner_id"] ul > li:first-child > a:contains(Freeman)',
     content: 'Select the customer in the autocomplete dropdown.',
-    run: 'click',
-}, {
-    trigger: 'div.o_notebook_headers',
+    run: "click",
+},
+{
+    trigger: "div.o_notebook_headers",
+},
+{
+    trigger: 'button.nav-link:contains(Timesheets)',
     content: 'Click on Timesheets page to log a timesheet',
-    run: function (actions) {
-        const notebookId = $('div[name="timesheet_ids"]').closest("div.tab-pane").attr('id');
-        actions.click(this.$anchor.find(`a[data-toggle="tab"][href="#${notebookId}"]`));
-    },
+    run: "click",
 }, {
-    trigger: 'div[name="timesheet_ids"] td.o_field_x2many_list_row_add a[role="button"]',
+    trigger: 'div[name="timesheet_ids"] td.o_field_x2many_list_row_add button',
     content: 'Click on Add a line to create a new timesheet into the task.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'input[name="unit_amount"]',
+    trigger: '.o_field_x2many div[name="name"] input',
+    content: 'Enter a description for this timesheet',
+    run: "edit work",
+}, {
+    trigger: 'div[name="unit_amount"] input',
     content: 'Enter one hour for this timesheet',
-    run: function (actions) {
-        actions.text('1', this.$anchor);
-    },
+    run: "edit 1",
 }, {
     trigger: 'i.o_optional_columns_dropdown_toggle',
     content: 'The so_line field should be hidden by default. We check if it is the case by adding this field in the timesheet list view',
-    run: 'click',
+    run: "click",
 }, {
     trigger: 'input[name="so_line"]',
     content: 'Check the so_line field to display the column on the list view.',
     run: function (actions) {
-        if (!this.$anchor.prop('checked')) {
-            actions.click(this.$anchor);
+        if (!this.anchor.checked) {
+            actions.click();
         }
     },
+}, {
+    trigger: 'button.o_form_button_save i',
+    content: 'Manually save the records (sale order should be filled based on the partner picked for this task',
+    run: "click",
 }, {
     trigger: 'button[name="action_view_so"]',
     content: 'Click on this stat button to see the SO linked to the SOL of the task.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'div[name="order_line"]',
+    trigger: 'div[name="order_line"] tbody tr:first-child td[name="qty_delivered"]:contains("1.00")',
     content: 'Check if the quantity delivered is equal to 1 hour.',
-    run: function () {
-        const $header = this.$anchor.find('thead > tr');
-        if (!$header || $header.length === 0)
-            console.error('No Sales Order Item is found in the Sales Order.');
-        const tr = $header[0];
-        let index = -1;
-        for (let i = 0; i < tr.children.length; i++) {
-            const th = tr.children.item(i);
-            if (th.dataset && th.dataset.name === 'qty_delivered')
-                index = i;
-        }
-        const qtyDelivered = this.$anchor.find(`tbody > tr:first-child > td.o_data_cell:eq(${index})`).text();
-        if (qtyDelivered !== "1.00")
-            console.error('The quantity delivered on this Sales Order Item should be equal to 1.00 hour. qtyDelivered = ' + qtyDelivered);
-    },
 }, {
     trigger: 'button[data-menu-xmlid="project.menu_project_config"]',
     content: 'Click on the Configuration menu.',
-    run: 'click',
+    run: "click",
 }, {
     trigger: '.dropdown-item[data-menu-xmlid="project.menu_projects_config"]',
     content: 'Select Configuration > Projects.',
-    run: 'click',
+    run: "click",
 }, {
     trigger: 'button.o_list_button_add',
     content: 'Click on Create button to create a new project and see the different configuration available for the project.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'div.o_notebook_headers',
+    isActive: ['button.o_list_button_add.dropdown'], // if the project template dropdown is active
+    trigger: 'button.o-dropdown-item:contains("New Project")',
+    content: 'Let\'s create a regular project.',
+    run: "click",
+},
+{
+    trigger: "div.o_notebook_headers",
+},
+{
+    trigger: 'button.nav-link[name="settings"]',
     content: 'Click on Settings page to check the allow_billable checkbox',
-    run: function (actions) {
-        const notebookId = $('div[name="allow_billable"]').closest("div.tab-pane").attr('id');
-        actions.click(this.$anchor.find(`a[data-toggle="tab"][href="#${notebookId}"]`));
-    },
+    run: "click",
 }, {
-    trigger: 'div[name="allow_billable"] > input',
+    trigger: 'div[name="allow_billable"] input',
     content: 'Check the allow_billable',
-    run: function (actions) {
-        if (!this.$anchor.prop('checked')) {
-            actions.click(this.$anchor);
+    async run(actions) {
+        if (!this.anchor.checked) {
+            await actions.click();
         }
     }
 }, {
-    trigger: 'div[name="partner_id"]',
-    content: Markup('Add the customer for this project to select an SO and SOL for this customer <i>(e.g. Brandon Freeman)</i>.'),
-    run: function (actions) {
-        actions.text('Azure Interior, Brandon Freeman', this.$anchor.find('input'));
-    },
+    trigger: 'div[name="partner_id"] input',
+    content: 'Add the customer for this project to select an SO and SOL for this customer (e.g. Brandon Freeman).',
+    run: "edit Brandon Freeman",
 }, {
-    trigger: 'ul.o_partner_autocomplete_dropdown > li:first-child > a:contains(Freeman)',
+    trigger: 'div[name="partner_id"] ul > li:first-child > a:contains(Freeman)',
     content: 'Select the customer in the autocomplete dropdown',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'div.o_notebook_headers',
-    content: 'Click on Invoicing tab to configure the invoicing of this project.',
-    run: function (actions) {
-        const notebookId = $('div[name="sale_line_id"]').closest("div.tab-pane").attr('id');
-        actions.click(this.$anchor.find(`a[data-toggle="tab"][href="#${notebookId}"]`));
-    },
-}, {
-    trigger: 'div[name="sale_line_id"]',
+    trigger: 'div[name="sale_line_id"] input',
     content: 'Select a Sales Order Item as Default Sales Order Item for each task in this project.',
-    run: function (actions) {
-        actions.text('S', this.$anchor.find('input'));
-    },
+    run: "edit S",
 }, {
-    trigger: 'ul.ui-autocomplete > li:first-child > a',
+    trigger: '[name="sale_line_id"] ul.ui-autocomplete > li:first-child > a:not(:has(i.oi))',
     content: 'Select the Sales Order Item in the autocomplete dropdown.',
-    run: 'click',
+    run: "click",
+},
+{
+    trigger: "div.o_notebook_headers",
+},
+{
+    trigger: 'button.nav-link[name="billing_employee_rate"]',
+    content: 'Click on Invoicing tab to configure the invoicing of this project.',
+    run: "click",
 }, {
-    trigger: 'div[name="sale_line_employee_ids"] td.o_field_x2many_list_row_add > a[role="button"]',
+    trigger: 'div[name="sale_line_employee_ids"] td.o_field_x2many_list_row_add > button',
     content: 'Click on Add a line on the mapping list view.',
-    run: 'click',
+    run: "click",
 }, {
     trigger: 'div[name="sale_line_employee_ids"] div[name="employee_id"] input',
     content: 'Select an employee to link a Sales Order Item on his timesheets into this project.',
     run: 'click',
 }, {
-    trigger: 'ul.ui-autocomplete > li:first-child > a',
+    trigger: '[name="employee_id"] ul.ui-autocomplete > li:first-child > a:not(:has(i.oi))',
     content: 'Select the first employee in the autocomplete dropdown',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'div[name="sale_line_employee_ids"] div[name="sale_line_id"]',
+    trigger: 'div[name="sale_line_employee_ids"] div[name="sale_line_id"] input',
     content: 'Select the Sales Order Item to link to the timesheets of this employee.',
-    position: 'bottom',
-    run: function (actions) {
-        actions.text('S', this.$anchor.find('input'));
-    },
+    run: "edit S",
 }, {
-    trigger: 'ul.ui-autocomplete > li:first-child > a',
+    trigger: '[name=sale_line_id] ul.ui-autocomplete > li:first-child > a:not(:has(i.oi))',
     content: 'Select the first Sales Order Item in the autocomplete dropdown.',
-    run: 'click',
+    run: "click",
 }, {
-    trigger: 'input[name="name"]',
+    trigger: 'h1 > div[name="name"] > textarea',
     content: 'Set Project name',
-    run: function (actions) {
-        actions.text('Project with employee mapping', this.$anchor);
-    },
+    run: "edit Project with employee mapping",
 }, {
-    trigger: '.o_form_button_save',
-    content: 'Save Project',
+    trigger: '[data-menu-xmlid="project.menu_projects"]',
+    content: 'Select Project main menu',
+    run: "click",
 }, {
-    trigger: '.dropdown-item[data-menu-xmlid="project.menu_projects"]',
-    content: 'Select Projects',
+    trigger: ".o_switch_view.o_list",
+    run: "click",
 }, {
-    // an invisible element cannot be used as a trigger so this small hack is mandatory for the next step
-    trigger: 'div.o_kanban_primary_left :contains("Project for Freeman")',
-    content: 'Open the project dropdown',
-    run: function () {
-        $('.o_kanban_record:contains("Project for Freeman") .o_dropdown_kanban').css('visibility', 'visible');
-    },
+    trigger: "tr.o_data_row td[name='name']:contains('Project for Freeman')",
+    run: "click",
 }, {
-    trigger: '.oe_kanban_global_click :contains("Project for Freeman") .o_dropdown_kanban',
-    content: 'Open the project dropdown',
+    trigger: 'div[name="partner_id"] input',
+    content: 'Add the customer for this project to select an SO and SOL for this customer (e.g. Brandon Freeman).',
+    run: "edit Brandon Freeman",
 }, {
-    trigger: '.o_kanban_record:contains("Project for Freeman") .dropdown-menu a:contains("Edit")',
-    content: 'Start editing the project',
+    trigger: 'div[name="partner_id"] ul > li:first-child > a:contains(Freeman)',
+    content: 'Select the customer in the autocomplete dropdown',
+    run: "click",
+},
+{
+    trigger: "div.o_notebook_headers",
+},
+{
+    trigger: 'button.nav-link[name="settings"]',
+    content: 'Click on Settings tab to configure this project.',
+    run: "click",
 }, {
-    trigger: 'div.o_notebook_headers',
-    content: 'Click on Invoicing tab to configure the invoicing of this project.',
-    run: function (actions) {
-        const notebookId = $('div[name="sale_line_id"]').closest("div.tab-pane").attr('id');
-        actions.click(this.$anchor.find(`a[data-toggle="tab"][href="#${notebookId}"]`));
-    },
-}, {
-    trigger: 'div[name="sale_line_id"]',
+    trigger: 'div[name="sale_line_id"] input',
     content: 'Select the first sale order of the list',
-    run: function (actions) {
-        actions.text('Prepaid', this.$anchor.find('input'));
-    },
+    run: "edit Prepaid",
 }, {
-    trigger: 'ul.ui-autocomplete > li:first-child > a',
+    trigger: 'ul.ui-autocomplete > li:first-child > a:not(:has(i.oi))',
     content: 'Select the first item on the autocomplete dropdown',
+    run: "click",
 }, {
-    trigger: '.o_form_button_save',
-    content: 'Save the modifications',
+    trigger: '[data-menu-xmlid="project.menu_projects"]',
+    content: 'Select Project main menu',
+    run: "click",
 }, {
-    trigger: '.o_back_button',
-    content: 'Go back to the kanban view the project created',
-}, {
-    trigger: '.oe_kanban_global_click :contains("Project for Freeman")',
+    trigger: '.o_kanban_record:contains("Project for Freeman")',
     content: 'Open the project',
+    run: "click",
 }, {
-    trigger: ".o_project_updates_breadcrumb",
-    content: 'Open Updates',
+    trigger: ".o_control_panel_navigation button i[data-icon='tune']",
+    content: 'Open embedded actions',
+    run: "click",
 }, {
-    trigger: ".o_rightpanel_title:eq(0):contains('Sold')",
-    content: 'Check the user sees Sold section',
-    run: function () {},
+    trigger: "span.o-dropdown-item:contains('Top Menu')",
+    run: "click",
 }, {
-    trigger: ".o_rightpanel_left_text:eq(0):contains('Prepaid Hours')",
-    content: 'Check the user sees Sold subsection',
-    run: function () {},
+    trigger: ".o-dropdown-item div span:contains('Updates')",
+    content: "Put Updates in the embedded actions",
+    run: "click",
 }, {
-    trigger: ".o_rightpanel_title:eq(1):contains('Total Sold')",
-    content: 'Check the user sees Total Sold section',
-    run: function () {},
+    trigger: ".o_embedded_actions button span:contains('Updates')",
+    content: "Open Updates",
+    run: "click",
 }, {
-    trigger: ".oe_button_box .o_stat_text:contains('Sales Order')",
-    content: 'Check the user sees Sales Order Stat Button',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_header:eq(1) .o_rightpanel_right_col:contains('Hours')",
-    content: 'Check the user sees Hours title',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_section:eq(2) .o_rightpanel_data_row:contains('Effective')",
-    content: 'Check the user sees Effective subsection row',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_section:eq(2) .o_rightpanel_data_row:contains('Remaining')",
-    content: 'Check the user sees Remaining subsection row',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_title:eq(2):contains('Profitability')",
-    content: 'Check the user sees Profitability section',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_section:eq(3) .o_rightpanel_data_row:contains('Revenues')",
-    content: 'Check the user sees Profitability subsection row',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_section:eq(3) .o_rightpanel_data_row:contains('Costs')",
-    content: 'Check the user sees Profitability subsection row',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_section:eq(3) .o_rightpanel_data_row:contains('Margin')",
-    content: 'Check the user sees Profitability subsection row',
-    run: function () {},
-}, {
-    trigger: ".o_rightpanel_title:eq(3):contains('Milestones')",
-    content: 'Check the user sees Milestones section',
-}, {
-    trigger: ".o_add_milestone a",
-    content: "Add a first milestone",
-}, {
-    trigger: "input.o_field_widget[name=name]",
-    content: "Edit new Milestone",
-    run: 'text New milestone',
-}, {
-    trigger: "input.datetimepicker-input[name=deadline]",
-    content: "Edit new Milestone",
-    run: 'text 12/12/2099',
-}, {
-    trigger: ".modal-footer button",
-    content: "Save new Milestone",
-}, {
-    trigger: ".o-kanban-button-new",
+    trigger: ".o_list_button_add",
     content: "Create new Project Update",
+    run: "click",
 }, {
-    trigger: "input.o_field_widget[name=name]",
+    trigger: "div.o_field_widget[name=name] input",
     content: "Give a name to Project Update",
-    run: 'text New update',
+    run: "edit New update",
+},
+// Those steps are currently needed in order to prevent the following issue:
+// "Form views in edition mode are automatically saved when the page is closed, which leads to stray network requests and inconsistencies."
+{
+    trigger: '.o_back_button',
+    content: 'Go back to the list view and the project update will be added on that view',
+    run: "click",
 }, {
-    trigger: ".o_form_button_save",
-    content: "Save Project Update",
-}, {
-    trigger: ".o_field_widget[name=description] h3:contains('Sold')",
-    content: "Sold title must be in description in description",
-    run: function () {},
-    }, {
-    trigger: ".o_field_widget[name=description] td:contains('Prepaid Hours')",
-    content: "Prepaid Hours title must be in description",
-    run: function () {},
-}, {
-    trigger: ".o_field_widget[name=description] h3:contains('Profitability')",
-    content: "Profitability title must be in description",
-    run: function () {},
-}, {
-    trigger: ".o_field_widget[name=description] h3:contains('Milestones')",
-    content: "Milestones title must be in description",
-    run: function () {},
-}]);
-
-});
+    trigger: '.o_list_view',
+    content: 'Check the list view of project update is rendered to be sure the user leaves the form view and the project update is created',
+},
+...stepUtils.toggleHomeMenu(),
+...stepUtils.goToAppSteps("project.menu_main_pm", 'Go to the Project app.'),
+]});

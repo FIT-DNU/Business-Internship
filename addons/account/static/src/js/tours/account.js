@@ -1,94 +1,157 @@
-odoo.define('account.tour', function(require) {
-"use strict";
+import { _t } from "@web/core/l10n/translation";
+import { registry } from "@web/core/registry";
+import { stepUtils } from "@web_tour/tour_utils";
+import { showProductColumn } from "@account/js/tours/tour_utils";
 
-var core = require('web.core');
-const {Markup} = require('web.utils');
-var tour = require('web_tour.tour');
+import { markup } from "@odoo/owl";
 
-var _t = core._t;
+export const accountTourSteps = {
+    draftInvoiceSelector:
+        ":has(.o_field_widget[name=move_type] span[raw-value=out_invoice]):has(.o_arrow_button_current[data-value=draft])",
+    postedInvoiceSelector:
+        ":has(.o_field_widget[name=move_type] span[raw-value=out_invoice]):has(.o_arrow_button_current[data-value=posted])",
+    goToAccountMenu(description="Open Invoicing Menu") {
+        return stepUtils.goToAppSteps('account.menu_finance', description);
+    },
+    onboarding() {
+        return [];
+    },
+    newInvoice() {
+        return [
+            {
+                trigger: "button.o_list_button_add",
+                content: _t("Now, we'll create your first invoice"),
+                run: "click",
+            },
+        ];
+    },
+    endSteps() {
+        return [{
+            trigger: '.breadcrumb-item',
+            run: "click",
+        }];
+    },
+}
 
-tour.register('account_tour', {
-    url: "/web",
-    sequence: 60,
-}, [
-    ...tour.stepUtils.goToAppSteps('account.menu_finance', _t('Send invoices to your customers in no time with the <b>Invoicing app</b>.')),
+registry.category("web_tour.tours").add('account_tour', {
+    steps: () => [
+    ...accountTourSteps.goToAccountMenu(markup(_t('Send invoices to your customers in no time with the <b>Invoicing app</b>.'))),
+    ...accountTourSteps.onboarding(),
+    ...accountTourSteps.newInvoice(),
     {
-        trigger: "a.o_onboarding_step_action[data-method=action_open_base_onboarding_company]",
-        content: _t("Start by checking your company's data."),
-        position: "bottom",
-    }, {
-        trigger: "button[name=action_save_onboarding_company_step]",
-        extra_trigger: "a.o_onboarding_step_action[data-method=action_open_base_onboarding_company]",
-        content: _t("Looks good. Let's continue."),
-        position: "bottom",
-    }, {
-        trigger: "a.o_onboarding_step_action[data-method=action_open_base_document_layout]",
-        content: _t("Customize your layout."),
-        position: "bottom",
-    }, {
-        trigger: "button[name=document_layout_save]",
-        extra_trigger: "a.o_onboarding_step_action[data-method=action_open_base_document_layout]",
-        content: _t("Once everything is as you want it, validate."),
-        position: "top",
-    }, {
-        trigger: "a.o_onboarding_step_action[data-method=action_open_account_onboarding_create_invoice]",
-        content: _t("Now, we'll create your first invoice."),
-        position: "bottom",
-    }, {
-        trigger: "div[name=partner_id] input",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
-        content: Markup(_t("Write a company name to <b>create one</b> or <b>see suggestions</b>.")),
-        position: "right",
-    }, {
-        trigger: ".o_m2o_dropdown_option a:contains('Create')",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=partner_id] .o_input_dropdown`,
+        content: markup(_t("Write a customer name to <b>create one</b> or <b>see suggestions</b>.")),
+        tooltipPosition: "right",
+        run: "click",
+    },
+    {
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=partner_id] input`,
+        run: "edit Test Customer",
+    },
+    {
+        trigger: `body${accountTourSteps.draftInvoiceSelector} .o_m2o_dropdown_option a:contains('Create')`,
         content: _t("Select first partner"),
-        auto: true,
-    }, {
-        trigger: ".modal-content button.btn-primary",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
-        content: Markup(_t("Once everything is set, you are good to continue. You will be able to edit this later in the <b>Customers</b> menu.")),
-        auto: true,
-    }, {
-        trigger: "div[name=invoice_line_ids] .o_field_x2many_list_row_add a:not([data-context])",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
+        run: "click",
+    },
+    {
+        trigger: `body${accountTourSteps.draftInvoiceSelector} .modal-content button.btn-primary`,
+        content: markup(_t("Once everything is set, you are good to continue. You will be able to edit this later in the <b>Customers</b> menu.")),
+        run: "click",
+    },
+    {
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] .o_field_x2many_list_row_add button`,
         content: _t("Add a line to your invoice"),
-    }, {
-        trigger: "div[name=invoice_line_ids] textarea[name=name]",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
-        content: _t("Fill in the details of the line."),
-        position: "bottom",
-    }, {
-        trigger: "div[name=invoice_line_ids] input[name=price_unit]",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
-        content: _t("Set a price"),
-        position: "bottom",
-        run: 'text 100',
-    }, {
-        trigger: "button[name=action_post]",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
-        content: _t("Once your invoice is ready, press CONFIRM."),
-    }, {
-        trigger: "button[name=action_invoice_sent]",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
-        content: _t("Send the invoice and check what the customer will receive."),
-    }, {
-        trigger: "input[name=email]",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
-        content: Markup(_t("Write here <b>your own email address</b> to test the flow.")),
-        run: 'text customer@example.com',
-        auto: true,
-    }, {
-        trigger: ".modal-content button.btn-primary",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
+        run: "click",
+    },
+    ...showProductColumn(),
+    {
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] div[name=product_id]`,
+        content: _t("Fill in the details of the product or see the suggestion."),
+        tooltipPosition: "bottom",
+        run: "click",
+    },
+    {
+        isActive: ["auto"],
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] div[name=product_id] input`,
+        run: "edit Test Product",
+    },
+    {
+        isActive: ["auto"],
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] div[name=product_id] .o_m2o_dropdown_option_create a:contains(create)`,
+        content: _t("Create the product."),
+        run: "click",
+    },
+    {
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] div[name=name] textarea`,
+        content: _t("Add a description to your item."),
+        tooltipPosition: "bottom",
+        run: "edit A very useful description.",
+    },
+    {
+        isActive: ["auto"],
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] div[name=name] textarea`,
+        run: function () {
+            // Since the t-on-change of the input is not triggered by the run: "edit" action,
+            // we need to dispatch the event manually requiring a function.
+            const input = this.anchor;
+            input.dispatchEvent(new InputEvent("input"));
+            input.dispatchEvent(new Event("change"));
+        },
+    },
+    {
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] td[name=price_unit]`,
+        content: _t("Verify the price and update if necessary."),
+        tooltipPosition: "bottom",
+        run: "click",
+    },
+    {
+        isActive: ["auto"],
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} div[name=invoice_line_ids] div[name=price_unit] input`,
+        content: _t("Set a price."),
+        run: "edit 100",
+    },
+    ...stepUtils.saveForm(),
+    {
+        trigger: `.o_form_view_container${accountTourSteps.draftInvoiceSelector} button[name=action_post]`,
+        content: _t("Once your invoice is ready, confirm it."),
+        run: "click",
+    },
+    {
+        trigger: `.o_form_view_container${accountTourSteps.postedInvoiceSelector} button[name=action_invoice_sent]:contains(send)`,
+        content: _t("Send the invoice to the customer and check what he'll receive."),
+        tooltipPosition: "bottom",
+        run: "click",
+    },
+    {
+        isActive: ["manual"],
+        trigger: "button[name=document_layout_save]",
+        content: _t("Continue with the default document layout."),
+        run: "click",
+    },
+    {
+        // let the send wizard settle before setting the recipient email
+        isActive: ["robot"],
+        content: "Wait for animation frame",
+        trigger: `body${accountTourSteps.postedInvoiceSelector} .o-mail-RecipientsInputTagsListPopover input`,
+        run: "animationFrame",
+    },
+    {
+        // RecipientsInputTagsListPopover will not display if the customer already has an email address
+        // unless it's possible to have optional steps, we will only use it for tests at the moment.
+        trigger: `body${accountTourSteps.postedInvoiceSelector} .o-mail-RecipientsInputTagsListPopover input`,
+        content: markup(_t("Write here <b>your own email address</b> to test the flow.")),
+        run: "edit customer@example.com",
+    },
+    {
+        trigger: `body${accountTourSteps.postedInvoiceSelector} .o-mail-RecipientsInputTagsListPopover .btn-primary`,
         content: _t("Validate."),
-        auto: true,
-    }, {
-        trigger: "button[name=send_and_print_action]",
-        extra_trigger: "[name=move_type][raw-value=out_invoice]",
+        run: "click",
+    },
+    {
+        trigger: `body${accountTourSteps.postedInvoiceSelector} .modal button[name=action_send_and_print]`,
         content: _t("Let's send the invoice."),
-        position: "top"
-    }
-]);
-
-});
+        tooltipPosition: "top",
+        run: "click",
+    },
+    ...accountTourSteps.endSteps(),
+]});

@@ -1,8 +1,7 @@
-# -*- coding: utf-8 -*-
 
 {
     'name': 'Events Sales',
-    'version': '1.2',
+    'version': '1.3',
     'category': 'Marketing/Events',
     'website': 'https://www.odoo.com/app/events',
     'description': """
@@ -18,22 +17,24 @@ that product, you will be able to choose an existing event of that category and
 when you confirm your sales order it will automatically create a registration for
 this event.
 """,
-    'depends': ['event', 'sale_management'],
+    'depends': ['event_product', 'sale_management'],
     'data': [
-        'views/event_ticket_views.xml',
         'views/event_registration_views.xml',
         'views/event_views.xml',
+        'views/product_template_views.xml',
         'views/sale_order_views.xml',
         'data/event_sale_data.xml',
-        'data/mail_data.xml',
-        'report/event_event_templates.xml',
-        'security/ir.model.access.csv',
+        'data/mail_templates.xml',
+        'report/event_sale_report_views.xml',
         'security/event_security.xml',
         'wizard/event_edit_registration.xml',
         'wizard/event_configurator_views.xml',
+        'security/ir.access.csv',
     ],
-    'demo': ['data/event_demo.xml'],
-    'installable': True,
+    'demo': [
+        'data/event_sale_demo.xml',
+        'data/event_registration_demo.xml',  # needs event_sale_demo
+    ],
     'auto_install': True,
     'assets': {
         'web.assets_backend': [
@@ -42,9 +43,7 @@ this event.
         'web.assets_tests': [
             'event_sale/static/tests/tours/**/*',
         ],
-        'web.qunit_suite_tests': [
-            'event_sale/static/tests/event_configurator.test.js',
-        ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

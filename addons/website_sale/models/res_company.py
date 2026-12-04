@@ -1,17 +1,28 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import api, fields, models
+from odoo import fields, models
 
 
 class ResCompany(models.Model):
-    _inherit = 'res.company'
+    _inherit = "res.company"
 
-    website_sale_onboarding_payment_acquirer_state = fields.Selection([('not_done', "Not done"), ('just_done', "Just done"), ('done', "Done")], string="State of the website sale onboarding payment acquirer step", default='not_done')
+    # Labels to be displayed on the payment buttons, see the rest in payment/models/res_company.py
+    free_order_label = fields.Char(
+        string="Free Order Label",
+        help="The label to be displayed on the payment buttons for orders with Total Amount zero",
+        default="Confirm Order",
+        translate=True,
+    )
 
-    @api.model
-    def action_open_website_sale_onboarding_payment_acquirer(self):
-        """ Called by onboarding panel above the quotation list."""
-        self.env.company.payment_onboarding_payment_method = 'stripe'
-        menu_id = self.env.ref('website.menu_website_dashboard').id
-        return self._run_payment_onboarding_step(menu_id)
+    def _get_default_pricelist_vals(self):
+        """Override of product. Called at company creation or activation of the pricelist setting.
+
+        We don't want the default website from the current company to be applied on every company
+
+        Note: self.ensure_one()
+
+        :rtype: dict
+        """
+        values = super()._get_default_pricelist_vals()
+        values["website_id"] = False
+        return values

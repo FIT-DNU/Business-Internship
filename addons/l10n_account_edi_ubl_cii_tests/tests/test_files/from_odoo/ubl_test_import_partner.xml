@@ -2,6 +2,7 @@
 <Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
          xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
          xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+    <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
     <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0
     </cbc:CustomizationID>
     <cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>
@@ -16,7 +17,10 @@
     </cac:OrderReference>
     <cac:AccountingSupplierParty>
         <cac:Party>
-            <cbc:EndpointID schemeID="9925">BE0202239951</cbc:EndpointID>
+            <cbc:EndpointID schemeID="0208">0202239951</cbc:EndpointID>
+            <cac:PartyIdentification>
+                <cbc:ID schemeID="0208">0202239951</cbc:ID>
+            </cac:PartyIdentification>
             <cac:PartyName>
                 <cbc:Name>partner_1</cbc:Name>
             </cac:PartyName>
@@ -36,7 +40,7 @@
             </cac:PartyTaxScheme>
             <cac:PartyLegalEntity>
                 <cbc:RegistrationName>partner_1</cbc:RegistrationName>
-                <cbc:CompanyID>BE0202239951</cbc:CompanyID>
+                <cbc:CompanyID schemeID="0208">0202239951</cbc:CompanyID>
             </cac:PartyLegalEntity>
             <cac:Contact>
                 <cbc:Name>partner_1</cbc:Name>
@@ -74,7 +78,7 @@
         </cac:PayeeFinancialAccount>
     </cac:PaymentMeans>
     <cac:PaymentTerms>
-        <cbc:Note>30% Advance End of Following Month</cbc:Note>
+        <cbc:Note>Payment terms: 30% Advance End of Following Month</cbc:Note>
     </cac:PaymentTerms>
     <cac:TaxTotal>
         <cbc:TaxAmount currencyID="USD">-0.00</cbc:TaxAmount>
@@ -91,7 +95,6 @@
         <cbc:InvoicedQuantity unitCode="C62">1.0</cbc:InvoicedQuantity>
         <cbc:LineExtensionAmount currencyID="USD">0.00</cbc:LineExtensionAmount>
         <cac:Item>
-            <cbc:Description>product_a</cbc:Description>
             <cbc:Name>product_a</cbc:Name>
         </cac:Item>
         <cac:Price>

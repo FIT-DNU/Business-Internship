@@ -21,21 +21,14 @@
     .o_wesponsor_card {
         .card-body {
             padding: 1rem;
+
+            img{
+                max-height: 1rem;
+            }
         }
 
         .card-footer {
             padding: 0.75rem 1rem;
-        }
-
-        .o_wesponsor_card_header_badge {
-            position: absolute;
-            bottom: 0;
-            width: 100%;
-            padding: 0.25rem 1.25rem;
-            text-align: right;
-        }
-        &.o_wesponsor_card_unpublished {
-            opacity: 0.8;
         }
 
         .o_wesponsor_bg_image {
@@ -81,38 +74,39 @@
      */
 
     .o_wevent_online_page_container {
-
-        // Jitsi container
-        #o_wsponsor_jitsi_iframe {
-            height: 85vh;
-        }
-
         .o_wesponsor_exhibitor_aside {
             .o_wesponsor_sponsor_name {
                 line-height: 1rem;
             }
 
             .o_wesponsor_aside_logo {
-                max-width: 40px;
-                object-fit: contain;
+                width: 50px;
+                height: 30px;
+                object-fit: cover;
                 object-position: top;
             }
 
             // Ribbon color (FIXME)
             .ribbon_Gold {
-                background-color: #e3aa24;
-                color:$white;
+                background-color: #e3aa24 !important;
             }
 
             .ribbon_Silver {
-                background-color: #adb5bd;
-                color: $white;
+                background-color: #adb5bd !important;
             }
 
             .ribbon_Bronze {
-                background-color: #c7632a;
-                color: $white;
+                background-color: #c7632a !important;
             }
+        }
+    }
+}
+
+.editor_enable {
+    .o_wesponsor_index {
+        .o_wesponsor_exhibitor_main_empty_website_descr_warning {
+            /** Hide warning in edition mode */
+            display: none;
         }
     }
 }

@@ -1,77 +1,77 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* gamification
-# 
+# * gamification
+#
 # Translators:
-# 敬雲 林 <chingyun@yuanchih-consult.com>, 2021
-# Tony Ng, 2024
-# 
+# Wil Odoo, 2025
+# Tony Ng, 2025
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# Weblate <noreply-mt-weblate@weblate.org>, 2025.
+# "Tony Ng (ngto)" <ngto@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server saas~18.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-10-05 10:55+0000\n"
-"PO-Revision-Date: 2021-09-14 12:22+0000\n"
-"Last-Translator: Tony Ng, 2024\n"
-"Language-Team: Chinese (Taiwan) (https://app.transifex.com/odoo/teams/41243/zh_TW/)\n"
+"POT-Creation-Date: 2026-11-06 17:41+0000\n"
+"PO-Revision-Date: 2026-09-01 04:08+0000\n"
+"Last-Translator: \"Tony Ng (ngto)\" <ngto@odoo.com>\n"
+"Language-Team: Chinese (Traditional Han script) <https://translate.odoo.com/"
+"projects/odoo-s19-4/gamification/zh_Hant/>\n"
+"Language: zh_TW\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: gamification
+#: model:ir.module.module,description:base.module_gamification
+msgid ""
+"\n"
+"Gamification process\n"
+"====================\n"
+"The Gamification module provides ways to evaluate and motivate the users of "
+"Odoo.\n"
+"\n"
+"The users can be evaluated using goals and numerical objectives to reach.\n"
+"**Goals** are assigned through **challenges** to evaluate and compare "
+"members of a team with each others and through time.\n"
+"\n"
+"For non-numerical achievements, **badges** can be granted to users. From a "
+"simple \"thank you\" to an exceptional achievement, a badge is an easy way "
+"to exprimate gratitude to a user for their good work.\n"
+"\n"
+"Both goals and badges are flexibles and can be adapted to a large range of "
+"modules and actions. When installed, this module creates easy goals to help "
+"new users to discover Odoo and configure their user profile.\n"
+msgstr ""
+
+#. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_challenge__user_count
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank__rank_users_count
 msgid "# Users"
 msgstr "# 使用者"
 
 #. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
 msgid "%s has joined the challenge"
 msgstr "%s 已經加入挑戰"
 
 #. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
 msgid "%s has refused the challenge"
 msgstr "%s 已經拒絕挑戰"
 
 #. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
-msgid "<br/> %(rank)d. %(user_name)s - %(reward_name)s"
-msgstr "<br/>%(rank)d. %(user_name)s - %(reward_name)s"
-
-#. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
-msgid ""
-"<br/>Nobody has succeeded to reach every goal, no badge is rewarded for this"
-" challenge."
-msgstr "<br/>沒有人成功的完成每一個目標，那麼這個挑戰不會發放任何獎章。"
-
-#. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
-msgid ""
-"<br/>Reward (badge %(badge_name)s) for every succeeding user was sent to "
-"%(users)s."
-msgstr "<br/>每個成功用戶的獎勵（獎章 %(badge_name)s）已發送至 %(users)s。"
-
-#. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
-msgid ""
-"<br/>Special rewards were sent to the top competing users. The ranking for "
-"this challenge is :"
-msgstr "<br/>特殊的獎勵被發送至頂尖的相互競爭的使用者。這個挑戰的排名是："
-
-#. module: gamification
 #: model:mail.template,body_html:gamification.mail_template_data_new_rank_reached
 msgid ""
-"<div style=\"background:#F0F0F0;color:#515166;padding:10px 0px;font-family:Arial,Helvetica,sans-serif;font-size:14px;\">\n"
-"<table style=\"width:600px;margin:0px auto;background:white;border:1px solid #e1e1e1;\">\n"
+"<div style=\"color:#515166;padding:10px 0px;font-family:Arial,Helvetica,sans-"
+"serif;font-size:14px;\">\n"
+"<table style=\"width:600px;margin:0px auto;background:white;border:1px solid "
+"#e1e1e1;\">\n"
 "    <tbody>\n"
 "        <tr>\n"
 "            <td style=\"padding:15px 20px 10px 20px;\">\n"
@@ -80,29 +80,44 @@ msgid ""
 "                    <span t-out=\"object.name or ''\">Joel Willis</span>!\n"
 "                </p>\n"
 "                <p>\n"
-"                    You just reached a new rank : <strong t-out=\"object.rank_id.name or ''\">Newbie</strong>\n"
+"                    You just reached a new rank: <strong t-"
+"out=\"object.rank_id.name or ''\">Newbie</strong>\n"
 "                </p>\n"
 "                <t t-if=\"object.next_rank_id.name\">\n"
-"                    <p>Continue your work to become a <strong t-out=\"object.next_rank_id.name or ''\">Student</strong> !</p>\n"
+"                    <p>Continue your work to become a <strong t-"
+"out=\"object.next_rank_id.name or ''\">Student</strong>!</p>\n"
 "                </t>\n"
 "                <div style=\"margin: 16px 0px 16px 0px;\">\n"
-"                    <t t-set=\"gamification_redirection_data\" t-value=\"object.get_gamification_redirection_data()\"/>\n"
-"                    <t t-foreach=\"gamification_redirection_data\" t-as=\"data\">\n"
-"                        <t t-set=\"url\" t-value=\"data['url']\"/>\n"
-"                        <t t-set=\"label\" t-value=\"data['label']\"/>\n"
-"                        <a t-att-href=\"url\" style=\"background-color: #875A7B; padding: 8px 16px 8px 16px; text-decoration: none; color: #fff; border-radius: 5px; font-size:13px;\" t-out=\"label or ''\">LABEL</a>\n"
+"                    <t t-set=\"gamification_redirection_data\" t-"
+"value=\"object.get_gamification_redirection_data()\"></t>\n"
+"                    <t t-foreach=\"gamification_redirection_data\" t-"
+"as=\"data\">\n"
+"                        <t t-set=\"url\" t-value=\"data['url']\"></t>\n"
+"                        <t t-set=\"label\" t-value=\"data['label']\"></t>\n"
+"                        <a t-att-href=\"url\" t-attf-style=\"background-"
+"color: {{object.company_id.email_secondary_color or '#875A7B'}}; padding: "
+"8px 16px 8px 16px; text-decoration: none; color: "
+"{{object.company_id.email_primary_color or '#FFFFFF'}}; border-radius: 5px; "
+"font-size:13px; display: flex; max-width: fit-content; margin-bottom: 8px;\" "
+"t-out=\"label or ''\">LABEL</a>\n"
 "                    </t>\n"
 "                </div>\n"
 "            </td>\n"
 "            <td style=\"padding:15px 20px 10px 20px;\">\n"
 "                <p style=\"text-align: center;\">\n"
-"                    <img t-attf-src=\"/web/image/gamification.karma.rank/{{ object.rank_id.id }}/image_128\"/>\n"
+"                    <img t-attf-src=\"/web/image/gamification.karma.rank/"
+"{{ object.rank_id.id }}/image_128\">\n"
 "                </p>\n"
 "            </td>\n"
 "        </tr>\n"
-"        <tr t-if=\"user.signature\">\n"
-"            <td style=\"padding:15px 20px 10px 20px;\">\n"
-"                <t t-out=\"user.signature or ''\">--<br/>Mitchell Admin</t>\n"
+"        <tr>\n"
+"            <td t-if=\"not user.share and user.active\" style=\"padding:15px "
+"20px 10px 20px;\" data-o-mail-quote-container=\"1\">\n"
+"                <div data-o-mail-quote=\"1\">--<br data-o-mail-"
+"quote=\"1\"><t t-out=\"user.signature or ''\">Mitchell Admin</t></div>\n"
+"            </td>\n"
+"            <td t-else=\"\" style=\"padding:15px 20px 10px 20px;\">\n"
+"                <t t-out=\"user.company_id.name or ''\"></t>\n"
 "            </td>\n"
 "        </tr>\n"
 "    </tbody>\n"
@@ -114,13 +129,16 @@ msgstr ""
 #: model:mail.template,body_html:gamification.email_template_goal_reminder
 msgid ""
 "<div>\n"
-"    <strong>Reminder</strong><br/>\n"
-"    You have not updated your progress for the goal <t t-out=\"object.definition_id.name or ''\"/> (currently reached at <t t-out=\"object.completeness or ''\"/>%) for at least <t t-out=\"object.remind_update_delay or ''\"/> days. Do not forget to do it.\n"
-"    <br/><br/>\n"
+"    <strong>Reminder</strong><br>\n"
+"    You have not updated your progress for the goal <t t-"
+"out=\"object.definition_id.name or ''\"></t> (currently reached at <t t-"
+"out=\"object.completeness or ''\"></t>%) for at least <t t-"
+"out=\"object.remind_update_delay or ''\"></t> days. Do not forget to do it.\n"
+"    <br><br>\n"
 "    Thank you,\n"
 "    <t t-if=\"object.challenge_id.manager_id.signature\">\n"
-"        <br/>\n"
-"        <t t-out=\"object.challenge_id.manager_id.signature or ''\"/>\n"
+"        <br>\n"
+"        <t t-out=\"object.challenge_id.manager_id.signature or ''\"></t>\n"
 "    </t>\n"
 "</div>"
 msgstr ""
@@ -128,38 +146,34 @@ msgstr ""
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.goal_kanban_view
 msgid ""
-"<i role=\"img\" class=\"fa fa-clock-o fa-3x\" title=\"Goal in Progress\" "
-"aria-label=\"Goal in Progress\"/>"
+"<i role=\"img\" class=\"text-body oi oi-3x\" data-icon=\"schedule\" "
+"title=\"Goal in Progress\" aria-label=\"Goal in Progress\"/>"
 msgstr ""
-"<i role=\"img\" class=\"fa fa-clock-o fa-3x\" title=\"Goal in Progress\" "
-"aria-label=\"Goal in Progress\"/>"
+"<i role=\"img\" class=\"text-body oi oi-3x\" data-icon=\"schedule\" "
+"title=\"目標正在進行中\" aria-label=\"目標正在進行中\"/>"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.goal_kanban_view
 msgid ""
-"<i role=\"img\" class=\"o_green fa fa-check fa-3x\" title=\"Goal Reached\" "
-"aria-label=\"Goal Reached\"/>"
+"<i role=\"img\" class=\"text-danger oi oi-3x\" data-icon=\"close\" "
+"title=\"Goal Failed\" aria-label=\"Goal Failed\"/>"
 msgstr ""
-"<i role=\"img\" class=\"o_green fa fa-check fa-3x\" title=\"Goal Reached\" "
-"aria-label=\"Goal Reached\"/>"
+"<i role=\"img\" class=\"text-danger oi oi-3x\" data-icon=\"close\" title=\"目"
+"標失敗\" aria-label=\"目標失敗\"/>"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.goal_kanban_view
 msgid ""
-"<i role=\"img\" class=\"o_red fa fa-times fa-3x\" title=\"Goal Failed\" "
-"aria-label=\"Goal Failed\"/>"
+"<i role=\"img\" class=\"text-success oi oi-3x\" data-icon=\"check\" "
+"title=\"Goal Reached\" aria-label=\"Goal Reached\"/>"
 msgstr ""
-"<i role=\"img\" class=\"o_red fa fa-times fa-3x\" title=\"Goal Failed\" "
-"aria-label=\"Goal Failed\"/>"
+"<i role=\"img\" class=\"text-success oi oi-3x\" data-icon=\"check\" "
+"title=\"目標達成\" aria-label=\"目標達成\"/>"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
-msgid ""
-"<span class=\"o_stat_text\">Related</span>\n"
-"                                <span class=\"o_stat_text\">Goals</span>"
-msgstr ""
-"<span class=\"o_stat_text\">相關的</span>\n"
-"<span class=\"o_stat_text\">目標</span>"
+msgid "<span class=\"o_stat_text\">Related Goals</span>"
+msgstr "<span class=\"o_stat_text\">相關目標</span>"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_rank_view_form
@@ -169,314 +183,252 @@ msgstr "<span class=\"o_stat_text\">使用者</span>"
 #. module: gamification
 #: model:mail.template,body_html:gamification.email_template_badge_received
 msgid ""
-"<table border=\"0\" cellpadding=\"0\" style=\"padding-top: 16px; background-color: #F1F1F1; color: #454748; width: 100%; border-collapse:separate;\"><tr><td align=\"center\">\n"
-"<table border=\"0\" width=\"590\" cellpadding=\"0\" style=\"padding: 16px; background-color: white; color: #454748; border-collapse:separate;\" summary=\"o_mail_notification\">\n"
-"<tbody>\n"
-"    <!-- HEADER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\">\n"
-"                    <span style=\"font-size: 10px;\">Your Badge</span><br/>\n"
-"                    <span style=\"font-size: 20px; font-weight: bold;\" t-out=\"object.badge_id.name or ''\"/>\n"
-"                </td><td valign=\"middle\" align=\"right\">\n"
-"                    <img t-attf-src=\"/logo.png?company={{ object.user_id.company_id.id }}\" style=\"padding: 0px; margin: 0px; height: auto; width: 80px;\" t-att-alt=\"object.user_id.company_id.name\"/>\n"
-"                </td></tr>\n"
-"                <tr><td colspan=\"2\" style=\"text-align:center;\">\n"
-"                  <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin: 16px 0px 16px 0px;\"/>\n"
-"                </td></tr>\n"
-"            </table>\n"
+"<t>\n"
+"<div>Hi <strong><t t-out=\"object.user_id.name or ''\"></t></strong>,</"
+"div><br>\n"
+"<div>You've just been awarded the <strong><t t-out=\"object.badge_id.name or "
+"''\"></t></strong> badge\n"
+"    <t t-if=\"object.sender_id\"> by <strong><t t-"
+"out=\"object.sender_id.name or ''\"></t></strong>.</t>\n"
+"</div>\n"
+"<table t-if=\"not is_html_empty(object.badge_id.description)\" "
+"cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"width: 560px; "
+"margin-top: 5px;\">\n"
+"    <tbody><tr>\n"
+"        <td valign=\"center\">\n"
+"            <img t-attf-src=\"/web/image/gamification.badge/"
+"{{ object.badge_id.id }}/image_128/80x80\" style=\"padding: 0px; margin: "
+"0px; height: auto; width: 80px;\" t-att-alt=\"user.company_id.name\">\n"
 "        </td>\n"
-"    </tr>\n"
-"    <!-- CONTENT -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"top\" style=\"font-size: 14px;\">\n"
-"                    <div>\n"
-"                        Congratulations <t t-out=\"object.user_id.name or ''\"/> !<br/>\n"
-"                        You just received badge <strong t-out=\"object.badge_id.name or ''\"/> !<br/>\n"
-"                        <table t-if=\"not is_html_empty(object.badge_id.description)\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"width: 560px; margin-top: 5px;\">\n"
-"                            <tbody><tr>\n"
-"                                <td valign=\"center\">\n"
-"                                    <img t-attf-src=\"/web/image/gamification.badge/{{ object.badge_id.id }}/image_128/80x80\" style=\"padding: 0px; margin: 0px; height: auto; width: 80px;\" t-att-alt=\"user.company_id.name\"/>\n"
-"                                </td>\n"
-"                                <td valign=\"center\">\n"
-"                                    <cite t-out=\"object.badge_id.description or ''\"/>\n"
-"                                </td>\n"
-"                            </tr></tbody>\n"
-"                        </table>\n"
-"                        <br/>\n"
-"                        <t t-if=\"object.sender_id\">\n"
-"                            This badge was granted by <strong t-out=\"object.sender_id.name or ''\"/>.\n"
-"                        </t>\n"
-"                        <br/>\n"
-"                        <t t-if=\"object.comment\" t-out=\"object.comment or ''\"/>\n"
-"                        <br/><br/>\n"
-"                        Thank you,\n"
-"                        <t t-if=\"object.sender_id.signature\">\n"
-"                            <br/>\n"
-"                            <t t-out=\"object.sender_id.signature or ''\"/>\n"
-"                        </t>\n"
-"                    </div>\n"
-"                </td></tr>\n"
-"                <tr><td style=\"text-align:center;\">\n"
-"                  <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin: 16px 0px 16px 0px;\"/>\n"
-"                </td></tr>\n"
-"            </table>\n"
+"        <td valign=\"center\">\n"
+"            <cite t-out=\"object.badge_id.description or ''\"></cite>\n"
 "        </td>\n"
-"    </tr>\n"
-"    <!-- FOOTER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: white; font-size: 12px; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\" align=\"left\">\n"
-"                    <t t-out=\"object.user_id.company_id.name or ''\">YourCompany</t>\n"
-"                </td></tr>\n"
-"                <tr><td valign=\"middle\" align=\"left\" style=\"opacity: 0.7;\">\n"
-"                    <t t-out=\"object.user_id.company_id.phone or ''\">+1 650-123-4567</t>\n"
-"                    <t t-if=\"object.user_id.company_id.email\">\n"
-"                        | <a t-attf-href=\"'mailto:%s' % {{ object.user_id.company_id.email }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"object.user_id.company_id.email or ''\">info@yourcompany.com</a>\n"
-"                    </t>\n"
-"                    <t t-if=\"object.user_id.company_id.website\">\n"
-"                        | <a t-attf-href=\"'%s' % {{ object.user_id.company_id.website }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"object.user_id.company_id.website or ''\">http://www.example.com</a>\n"
-"                    </t>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"</tbody>\n"
+"    </tr></tbody>\n"
 "</table>\n"
-"</td></tr>\n"
-"<!-- POWERED BY -->\n"
-"<tr><td align=\"center\" style=\"min-width: 590px;\">\n"
-"    <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: #F1F1F1; color: #454748; padding: 8px; border-collapse:separate;\">\n"
-"      <tr><td style=\"text-align: center; font-size: 14px;\">\n"
-"        Powered by <a target=\"_blank\" href=\"https://www.odoo.com?utm_source=db&amp;utm_medium=gamification\" style=\"color: #875A7B;\">Odoo</a>\n"
-"      </td></tr>\n"
-"    </table>\n"
-"</td></tr>\n"
-"</table>"
+"<t t-if=\"object.comment\">\n"
+"    <div style=\"margin-top: 20px; margin-bottom: 20px; padding: 15px; "
+"border-radius: 5px; background-color: #fff3cd; border-left: 3px solid "
+"#ffe69c;\">\n"
+"        💬 <strong><t t-out=\"object.sender_id.name or ''\"></t> says:</"
+"strong>\n"
+"        <div style=\"margin-top: 10px;\">\n"
+"            \"<i><t t-out=\"object.comment or ''\"></t></i>\"\n"
+"        </div>\n"
+"    </div>\n"
+"</t>\n"
+"<div>\n"
+"    Thank you for your contributions, and keep shining!\n"
+"</div>\n"
+"            </t>"
 msgstr ""
-"<table border=\"0\" cellpadding=\"0\" style=\"padding-top: 16px; background-color: #F1F1F1; color: #454748; width: 100%; border-collapse:separate;\"><tr><td align=\"center\">\n"
-"<table border=\"0\" width=\"590\" cellpadding=\"0\" style=\"padding: 16px; background-color: white; color: #454748; border-collapse:separate;\" summary=\"o_mail_notification\">\n"
-"<tbody>\n"
-"    <!-- HEADER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\">\n"
-"                    <span style=\"font-size: 10px;\">你的獎章</span><br/>\n"
-"                    <span style=\"font-size: 20px; font-weight: bold;\" t-out=\"object.badge_id.name or ''\"/>\n"
-"                </td><td valign=\"middle\" align=\"right\">\n"
-"                    <img t-attf-src=\"/logo.png?company={{ object.user_id.company_id.id }}\" style=\"padding: 0px; margin: 0px; height: auto; width: 80px;\" t-att-alt=\"object.user_id.company_id.name\"/>\n"
-"                </td></tr>\n"
-"                <tr><td colspan=\"2\" style=\"text-align:center;\">\n"
-"                  <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin: 16px 0px 16px 0px;\"/>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"    <!-- CONTENT -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: white; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"top\" style=\"font-size: 14px;\">\n"
-"                    <div>\n"
-"                        恭喜 <t t-out=\"object.user_id.name or ''\"/>！<br/>\n"
-"                        你剛收到獎章 <strong t-out=\"object.badge_id.name or ''\"/>！<br/>\n"
-"                        <table t-if=\"not is_html_empty(object.badge_id.description)\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"width: 560px; margin-top: 5px;\">\n"
-"                            <tbody><tr>\n"
-"                                <td valign=\"center\">\n"
-"                                    <img t-attf-src=\"/web/image/gamification.badge/{{ object.badge_id.id }}/image_128/80x80\" style=\"padding: 0px; margin: 0px; height: auto; width: 80px;\" t-att-alt=\"user.company_id.name\"/>\n"
-"                                </td>\n"
-"                                <td valign=\"center\">\n"
-"                                    <cite t-out=\"object.badge_id.description or ''\"/>\n"
-"                                </td>\n"
-"                            </tr></tbody>\n"
-"                        </table>\n"
-"                        <br/>\n"
-"                        <t t-if=\"object.sender_id\">\n"
-"                            獎章由 <strong t-out=\"object.sender_id.name or ''\"/> 頒授。\n"
-"                        </t>\n"
-"                        <br/>\n"
-"                        <t t-if=\"object.comment\" t-out=\"object.comment or ''\"/>\n"
-"                        <br/><br/>\n"
-"                        謝謝！\n"
-"                        <t t-if=\"object.sender_id.signature\">\n"
-"                            <br/>\n"
-"                            <t t-out=\"object.sender_id.signature or ''\"/>\n"
-"                        </t>\n"
-"                    </div>\n"
-"                </td></tr>\n"
-"                <tr><td style=\"text-align:center;\">\n"
-"                  <hr width=\"100%\" style=\"background-color:rgb(204,204,204);border:medium none;clear:both;display:block;font-size:0px;min-height:1px;line-height:0; margin: 16px 0px 16px 0px;\"/>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"    <!-- FOOTER -->\n"
-"    <tr>\n"
-"        <td align=\"center\" style=\"min-width: 590px;\">\n"
-"            <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: white; font-size: 12px; padding: 0px 8px 0px 8px; border-collapse:separate;\">\n"
-"                <tr><td valign=\"middle\" align=\"left\">\n"
-"                    <t t-out=\"object.user_id.company_id.name or ''\">YourCompany</t>\n"
-"                </td></tr>\n"
-"                <tr><td valign=\"middle\" align=\"left\" style=\"opacity: 0.7;\">\n"
-"                    <t t-out=\"object.user_id.company_id.phone or ''\">+1 650-123-4567</t>\n"
-"                    <t t-if=\"object.user_id.company_id.email\">\n"
-"                        | <a t-attf-href=\"'mailto:%s' % {{ object.user_id.company_id.email }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"object.user_id.company_id.email or ''\">info@yourcompany.com</a>\n"
-"                    </t>\n"
-"                    <t t-if=\"object.user_id.company_id.website\">\n"
-"                        | <a t-attf-href=\"'%s' % {{ object.user_id.company_id.website }}\" style=\"text-decoration:none; color: #454748;\" t-out=\"object.user_id.company_id.website or ''\">http://www.example.com</a>\n"
-"                    </t>\n"
-"                </td></tr>\n"
-"            </table>\n"
-"        </td>\n"
-"    </tr>\n"
-"</tbody>\n"
-"</table>\n"
-"</td></tr>\n"
-"<!-- POWERED BY -->\n"
-"<tr><td align=\"center\" style=\"min-width: 590px;\">\n"
-"    <table width=\"590\" border=\"0\" cellpadding=\"0\" style=\"min-width: 590px; background-color: #F1F1F1; color: #454748; padding: 8px; border-collapse:separate;\">\n"
-"      <tr><td style=\"text-align: center; font-size: 14px;\">\n"
-"        由 <a target=\"_blank\" href=\"https://www.odoo.com?utm_source=db&amp;utm_medium=gamification\" style=\"color: #875A7B;\">Odoo</a> 驅動\n"
-"      </td></tr>\n"
-"    </table>\n"
-"</td></tr>\n"
-"</table>"
 
 #. module: gamification
 #: model:mail.template,body_html:gamification.simple_report_template
 msgid ""
-"<table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"background-color: #EEE; border-collapse: collapse;\">\n"
+"<table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"background-"
+"color: #EEE; border-collapse: collapse;\">\n"
 "<tr>\n"
 "    <td valign=\"top\" align=\"center\">\n"
-"        <t t-set=\"object_ctx\" t-value=\"ctx.get('object')\"/>\n"
-"        <t t-set=\"company\" t-value=\"object_ctx and object_ctx.company_id or user.company_id\"/>\n"
-"        <t t-set=\"challenge_lines\" t-value=\"ctx.get('challenge_lines', [])\"/>\n"
-"        <table cellspacing=\"0\" cellpadding=\"0\" width=\"600\" style=\"margin: 0 auto; width: 570px;\">\n"
+"        <t t-set=\"object_ctx\" t-value=\"ctx.get('object')\"></t>\n"
+"        <t t-set=\"company\" t-value=\"object_ctx and object_ctx.company_id "
+"or user.company_id\"></t>\n"
+"        <t t-set=\"challenge_lines\" t-value=\"ctx.get('challenge_lines', [])"
+"\"></t>\n"
+"        <table cellspacing=\"0\" cellpadding=\"0\" width=\"600\" "
+"style=\"margin: 0 auto; width: 570px;\">\n"
 "            <tr><td>\n"
 "                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\">\n"
 "                    <tr>\n"
 "                        <div>\n"
-"                            <t t-if=\"object.visibility_mode == 'ranking'\">\n"
+"                            <t t-if=\"object.visibility_mode == "
+"'ranking'\">\n"
 "                                <td style=\"padding:15px;\">\n"
-"                                    <p style=\"font-size:20px;color:#666666;\" align=\"center\">Leaderboard</p>\n"
+"                                    <p style=\"font-"
+"size:20px;color:#666666;\" align=\"center\">Leaderboard</p>\n"
 "                                </td>\n"
 "                            </t>\n"
 "                        </div>\n"
 "                    </tr>\n"
 "                </table>\n"
-"                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" bgcolor=\"#fff\" style=\"background-color:#fff;\">\n"
+"                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" "
+"bgcolor=\"#fff\" style=\"background-color:#fff;\">\n"
 "                    <tr><td style=\"padding: 15px;\">\n"
 "                        <t t-if=\"object.visibility_mode == 'personal'\">\n"
-"                            <span style=\"color:#666666;font-size:13px;\">Here is your current progress in the challenge <strong t-out=\"object.name or ''\"/>.</span>\n"
-"                            <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"margin-top:20px;\">\n"
+"                            <span style=\"color:#666666;font-size:13px;"
+"\">Here is your current progress in the challenge <strong t-"
+"out=\"object.name or ''\"></strong>.</span>\n"
+"                            <table cellspacing=\"0\" cellpadding=\"0\" "
+"width=\"100%\" style=\"margin-top:20px;\">\n"
 "                                <tr>\n"
 "                                    <td align=\"center\">\n"
 "                                        <div>Personal Performance</div>\n"
 "                                    </td>\n"
 "                                </tr>\n"
 "                            </table>\n"
-"                            <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"margin-top:30px;color:#666666;\">\n"
+"                            <table cellspacing=\"0\" cellpadding=\"0\" "
+"width=\"100%\" style=\"margin-top:30px;color:#666666;\">\n"
 "                                <thead>\n"
-"                                    <tr style=\"color:#9A6C8E; font-size:12px;\">\n"
-"                                        <th align=\"left\" style=\"padding-bottom: 0px;width:40%;text-align:left;\">Goals</th>\n"
-"                                        <th style=\"width:20%;text-align:right;\" align=\"left\">Target</th>\n"
-"                                        <th style=\"width:20%;text-align:right;\" align=\"right\">Current</th>\n"
-"                                        <th style=\"width:20%;text-align:right;\" align=\"right\">Completeness</th>\n"
+"                                    <tr style=\"color:#9A6C8E; font-"
+"size:12px;\">\n"
+"                                        <th align=\"left\" style=\"padding-"
+"bottom: 0px;width:40%;text-align:left;\">Goals</th>\n"
+"                                        <th style=\"width:20%;text-"
+"align:right;\" align=\"left\">Target</th>\n"
+"                                        <th style=\"width:20%;text-"
+"align:right;\" align=\"right\">Current</th>\n"
+"                                        <th style=\"width:20%;text-"
+"align:right;\" align=\"right\">Completeness</th>\n"
 "                                    </tr>\n"
 "                                    <tr>\n"
-"                                        <td colspan=\"5\" style=\"height:1px;background-color:#9A6C8E;\"/>\n"
+"                                        <td colspan=\"5\" "
+"style=\"height:1px;background-color:#9A6C8E;\"></td>\n"
 "                                    </tr>\n"
 "                                </thead>\n"
-"                                <tbody t-foreach=\"challenge_lines\" t-as=\"line\">\n"
+"                                <tbody t-foreach=\"challenge_lines\" t-"
+"as=\"line\">\n"
 "                                    <tr style=\"font-weight:bold;\">\n"
-"                                        <td style=\"padding: 20px 0;\" align=\"left\">\n"
-"                                            <t t-out=\"line['name'] or ''\"/>\n"
-"                                            <t t-if=\"line['suffix'] or line['monetary']\">\n"
-"                                                (<t t-out=\"line['full_suffix'] or ''\"/>)\n"
+"                                        <td style=\"padding: 20px 0;\" "
+"align=\"left\">\n"
+"                                            <t t-out=\"line['name'] or "
+"''\"></t>\n"
+"                                            <t t-if=\"line['suffix'] or "
+"line['monetary']\">\n"
+"                                                (<t t-"
+"out=\"line['full_suffix'] or ''\"></t>)\n"
 "                                            </t>\n"
 "                                        </td>\n"
-"                                        <td style=\"padding: 20px 0;\" align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['target'] or ''\"/>\n"
-"                                            <t t-if=\"line['suffix']\" t-out=\"line['suffix'] or ''\"/>\n"
+"                                        <td style=\"padding: 20px 0;\" "
+"align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['target'] or ''\"></t>\n"
+"                                            <t t-if=\"line['suffix']\" t-"
+"out=\"line['suffix'] or ''\"></t>\n"
 "                                        </td>\n"
-"                                        <td style=\"padding: 20px 0;\" align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['current'] or ''\"/>\n"
-"                                            <t t-if=\"line['suffix']\" t-out=\"line['suffix'] or ''\"/>\n"
+"                                        <td style=\"padding: 20px 0;\" "
+"align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['current'] or ''\"></t>\n"
+"                                            <t t-if=\"line['suffix']\" t-"
+"out=\"line['suffix'] or ''\"></t>\n"
 "                                        </td>\n"
-"                                        <td style=\"padding: 20px 0;font-size:25px;color:#9A6C8E;\" align=\"right\"><strong><t t-out=\"int(line['completeness']) or ''\"/>%</strong></td>\n"
+"                                        <td style=\"padding: 20px 0;font-"
+"size:25px;color:#9A6C8E;\" align=\"right\"><strong><t t-"
+"out=\"int(line['completeness']) or ''\"></t>%</strong></td>\n"
 "                                    </tr>\n"
 "                                    <tr>\n"
-"                                        <td colspan=\"5\" style=\"height:1px;background-color:#e3e3e3;\"/>\n"
+"                                        <td colspan=\"5\" "
+"style=\"height:1px;background-color:#e3e3e3;\"></td>\n"
 "                                    </tr>\n"
 "                                </tbody>\n"
 "                            </table>                   \n"
 "                        </t>\n"
 "                        <t t-else=\"\">\n"
 "                            <span style=\"color:#A8A8A8;font-size:13px;\">\n"
-"                                Challenge: <strong t-out=\"object.name or ''\"/>.\n"
+"                                Challenge: <strong t-out=\"object.name or "
+"''\"></strong>.\n"
 "                            </span> \n"
 "                            <t t-foreach=\"challenge_lines\" t-as=\"line\">\n"
 "                                <!-- Header + Button table -->\n"
-"                                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"margin-top:35px;\">\n"
+"                                <table cellspacing=\"0\" cellpadding=\"0\" "
+"width=\"100%\" style=\"margin-top:35px;\">\n"
 "                                    <tr>\n"
 "                                        <td width=\"50%\">\n"
-"                                            <div>Top Achievers for goal <strong t-out=\"line['name'] or ''\"/></div>\n"
+"                                            <div>Top Achievers for goal "
+"<strong t-out=\"line['name'] or ''\"></strong></div>\n"
 "                                        </td>\n"
 "                                    </tr>\n"
 "                                </table>\n"
 "                                <!-- Podium -->\n"
 "                                <t t-if=\"len(line['goals']) == 2\">\n"
-"                                    <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"margin-top:10px;\">\n"
+"                                    <table cellspacing=\"0\" "
+"cellpadding=\"0\" width=\"100%\" style=\"margin-top:10px;\">\n"
 "                                        <tr><td style=\"padding:0 30px;\">\n"
-"                                            <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"table-layout: fixed;\">\n"
+"                                            <table cellspacing=\"0\" "
+"cellpadding=\"0\" width=\"100%\" style=\"table-layout: fixed;\">\n"
 "                                                <tr>\n"
-"                                                    <t t-set=\"top_goals\" t-value=\"line['goals'][:3]\"/>\n"
-"                                                    <t t-foreach=\"top_goals\" t-as=\"goal\">\n"
-"                                                        <td align=\"center\" style=\"width:32%;\">\n"
-"                                                            <t t-if=\"loop.index == 1\">\n"
-"                                                                <t t-set=\"extra_div\" t-value=\"'&lt;div style=&quot;height:40px;&quot;&gt;&lt;/div&gt;'\"/>\n"
-"                                                                <t t-set=\"heightA\" t-value=\"95\"/>\n"
-"                                                                <t t-set=\"heightB\" t-value=\"75\"/>\n"
-"                                                                <t t-set=\"bgColor\" t-value=\"'#b898b0'\"/>\n"
-"                                                                <t t-set=\"fontSize\" t-value=\"50\"/>\n"
-"                                                                <t t-set=\"podiumPosition\" t-value=\"'2'\"/>\n"
+"                                                    <t t-set=\"top_goals\" t-"
+"value=\"line['goals'][:3]\"></t>\n"
+"                                                    <t t-"
+"foreach=\"top_goals\" t-as=\"goal\">\n"
+"                                                        <td align=\"center\" "
+"style=\"width:32%;\">\n"
+"                                                            <t t-"
+"if=\"loop.index == 1\">\n"
+"                                                                <t t-"
+"set=\"extra_div\" t-value=\"'&lt;div style=&quot;height:40px;&quot;&gt;&lt;/"
+"div&gt;'\"></t>\n"
+"                                                                <t t-"
+"set=\"heightA\" t-value=\"95\"></t>\n"
+"                                                                <t t-"
+"set=\"heightB\" t-value=\"75\"></t>\n"
+"                                                                <t t-"
+"set=\"bgColor\" t-value=\"'#b898b0'\"></t>\n"
+"                                                                <t t-"
+"set=\"fontSize\" t-value=\"50\"></t>\n"
+"                                                                <t t-"
+"set=\"podiumPosition\" t-value=\"'2'\"></t>\n"
 "                                                            </t>\n"
-"                                                            <t t-elif=\"loop.index == 2\">\n"
-"                                                                <t t-set=\"extra_div\" t-value=\"''\"/>\n"
-"                                                                <t t-set=\"heightA\" t-value=\"55\"/>\n"
-"                                                                <t t-set=\"heightB\" t-value=\"115\"/>\n"
-"                                                                <t t-set=\"bgColor\" t-value=\"'#9A6C8E'\"/>\n"
-"                                                                <t t-set=\"fontSize\" t-value=\"85\"/>\n"
-"                                                                <t t-set=\"podiumPosition\" t-value=\"'1'\"/>\n"
+"                                                            <t t-"
+"elif=\"loop.index == 2\">\n"
+"                                                                <t t-"
+"set=\"extra_div\" t-value=\"''\"></t>\n"
+"                                                                <t t-"
+"set=\"heightA\" t-value=\"55\"></t>\n"
+"                                                                <t t-"
+"set=\"heightB\" t-value=\"115\"></t>\n"
+"                                                                <t t-"
+"set=\"bgColor\" t-value=\"'#9A6C8E'\"></t>\n"
+"                                                                <t t-"
+"set=\"fontSize\" t-value=\"85\"></t>\n"
+"                                                                <t t-"
+"set=\"podiumPosition\" t-value=\"'1'\"></t>\n"
 "                                                            </t>\n"
-"                                                            <t t-elif=\"loop.index == 3\">\n"
-"                                                                <t t-set=\"extra_div\" t-value=\"'&lt;div style=&quot;height:60px;&quot;&gt;&lt;/div&gt;'\"/>\n"
-"                                                                <t t-set=\"heightA\" t-value=\"115\"/>\n"
-"                                                                <t t-set=\"heightB\" t-value=\"55\"/>\n"
-"                                                                <t t-set=\"bgColor\" t-value=\"'#c8afc1'\"/>\n"
-"                                                                <t t-set=\"fontSize\" t-value=\"35\"/>\n"
-"                                                                <t t-set=\"podiumPosition\" t-value=\"'3'\"/>\n"
+"                                                            <t t-"
+"elif=\"loop.index == 3\">\n"
+"                                                                <t t-"
+"set=\"extra_div\" t-value=\"'&lt;div style=&quot;height:60px;&quot;&gt;&lt;/"
+"div&gt;'\"></t>\n"
+"                                                                <t t-"
+"set=\"heightA\" t-value=\"115\"></t>\n"
+"                                                                <t t-"
+"set=\"heightB\" t-value=\"55\"></t>\n"
+"                                                                <t t-"
+"set=\"bgColor\" t-value=\"'#c8afc1'\"></t>\n"
+"                                                                <t t-"
+"set=\"fontSize\" t-value=\"35\"></t>\n"
+"                                                                <t t-"
+"set=\"podiumPosition\" t-value=\"'3'\"></t>\n"
 "                                                            </t>\n"
-"                                                            <div style=\"margin:0 3px 0 3px;height:220px;\">\n"
-"                                                                <div t-attf-style=\"height:{{ heightA }}px;\">\n"
-"                                                                    <t t-out=\"extra_div or ''\"/>\n"
-"                                                                    <div style=\"height:55px;\">\n"
-"                                                                        <img style=\"margin-bottom:5px;width:50px;height:50px;border-radius:50%;object-fit:cover;\" t-att-src=\"image_data_uri(object.env['res.users'].browse(goal['user_id']).partner_id.image_128)\" t-att-alt=\"goal['name']\"/>\n"
+"                                                            <div "
+"style=\"margin:0 3px 0 3px;height:220px;\">\n"
+"                                                                <div t-attf-"
+"style=\"height:{{ heightA }}px;\">\n"
+"                                                                    <t t-"
+"out=\"extra_div or ''\"></t>\n"
+"                                                                    <div "
+"style=\"height:55px;\">\n"
+"                                                                        <img "
+"style=\"margin-bottom:5px;width:50px;height:50px;border-radius:50%;object-"
+"fit:cover;\" t-att-"
+"src=\"image_data_uri(object.env['res.users'].browse(goal['user_id']).partner_id.image_128)\" "
+"t-att-alt=\"goal['name']\">\n"
 "                                                                    </div>\n"
-"                                                                    <div align=\"center\" t-attf-style=\"color:{{ bgColor }};height:20px\">\n"
-"                                                                        <t t-out=\"goal['name'] or ''\"/>\n"
+"                                                                    <div "
+"align=\"center\" t-attf-style=\"color:{{ bgColor }};height:20px\">\n"
+"                                                                        <t t-"
+"out=\"goal['name'] or ''\"></t>\n"
 "                                                                    </div>\n"
 "                                                                </div>\n"
-"                                                                <div t-attf-style=\"background-color:{{ bgColor }};height:{{ heightB }}px;\">\n"
-"                                                                    <strong><span t-attf-style=\"color:#fff;font-size:{{ fontSize }}px;\" t-out=\"podiumPosition or ''\"/></strong>\n"
+"                                                                <div t-attf-"
+"style=\"background-color:{{ bgColor }};height:{{ heightB }}px;\">\n"
+"                                                                    <strong><span "
+"t-attf-style=\"color:#fff;font-size:{{ fontSize }}px;\" t-"
+"out=\"podiumPosition or ''\"></span></strong>\n"
 "                                                                </div>\n"
-"                                                                <div style=\"height:30px;\">\n"
-"                                                                    <t t-out=\"&quot;%.2f&quot; % goal['current'] or ''\"/>\n"
-"                                                                    <t t-if=\"line['suffix'] or line['monetary']\">\n"
-"                                                                        <t t-out=\"line['full_suffix'] or ''\"/>\n"
+"                                                                <div "
+"style=\"height:30px;\">\n"
+"                                                                    <t t-"
+"out=\"&quot;%.2f&quot; % goal['current'] or ''\"></t>\n"
+"                                                                    <t t-"
+"if=\"line['suffix'] or line['monetary']\">\n"
+"                                                                        <t t-"
+"out=\"line['full_suffix'] or ''\"></t>\n"
 "                                                                    </t>\n"
 "                                                                </div>\n"
 "                                                            </div>\n"
@@ -489,43 +441,76 @@ msgid ""
 "                                    </table>\n"
 "                                </t>\n"
 "                                <!-- data table -->\n"
-"                                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"margin-bottom:5px\">\n"
+"                                <table cellspacing=\"0\" cellpadding=\"0\" "
+"width=\"100%\" style=\"margin-bottom:5px\">\n"
 "                                    <tr>\n"
 "                                        <td>\n"
-"                                            <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" style=\"margin-top:30px;margin-bottom:5px;color:#666666;\">\n"
+"                                            <table cellspacing=\"0\" "
+"cellpadding=\"0\" width=\"100%\" style=\"margin-top:30px;margin-"
+"bottom:5px;color:#666666;\">\n"
 "                                                <thead>\n"
-"                                                    <tr style=\"color:#9A6C8E; font-size:12px;\">\n"
-"                                                        <th style=\"width:15%;text-align:center;\">Rank</th>\n"
-"                                                        <th style=\"width:25%;text-align:left;\">Name</th>\n"
-"                                                        <th style=\"width:30%;text-align:right;\">Performance \n"
-"                                                            <t t-if=\"line['suffix']\">\n"
-"                                                                (<t t-out=\"line['suffix'] or ''\"/>)\n"
+"                                                    <tr "
+"style=\"color:#9A6C8E; font-size:12px;\">\n"
+"                                                        <th "
+"style=\"width:15%;text-align:center;\">Rank</th>\n"
+"                                                        <th "
+"style=\"width:25%;text-align:left;\">Name</th>\n"
+"                                                        <th "
+"style=\"width:30%;text-align:right;\">Performance \n"
+"                                                            <t t-"
+"if=\"line['suffix']\">\n"
+"                                                                (<t t-"
+"out=\"line['suffix'] or ''\"></t>)\n"
 "                                                            </t>\n"
-"                                                            <t t-elif=\"line['monetary']\">\n"
-"                                                                (<t t-out=\"company.currency_id.symbol or ''\"/>)\n"
+"                                                            <t t-"
+"elif=\"line['monetary']\">\n"
+"                                                                (<t t-"
+"out=\"company.currency_id.symbol or ''\"></t>)\n"
 "                                                            </t>\n"
 "                                                        </th>\n"
-"                                                        <th style=\"width:30%;text-align:right;\">Completeness</th>\n"
+"                                                        <th "
+"style=\"width:30%;text-align:right;\">Completeness</th>\n"
 "                                                    </tr>\n"
 "                                                    <tr>\n"
-"                                                        <td colspan=\"5\" style=\"height:1px;background-color:#9A6C8E;\"/>\n"
+"                                                        <td colspan=\"5\" "
+"style=\"height:1px;background-color:#9A6C8E;\"></td>\n"
 "                                                    </tr>\n"
 "                                                </thead>\n"
-"                                                <tbody t-foreach=\"line['goals']\" t-as=\"goal\">\n"
+"                                                <tbody t-"
+"foreach=\"line['goals']\" t-as=\"goal\">\n"
 "                                                    <tr>\n"
-"                                                        <t t-set=\"tdBgColor\" t-value=\"'#fff'\"/>\n"
-"                                                        <t t-set=\"tdColor\" t-value=\"'gray'\"/>\n"
-"                                                        <t t-set=\"mutedColor\" t-value=\"'#AAAAAA'\"/>\n"
-"                                                        <t t-set=\"tdPercentageColor\" t-value=\"'#9A6C8E'\"/>\n"
-"                                                        <td width=\"15%\" align=\"center\" valign=\"middle\" t-attf-style=\"background-color:{{ tdBgColor }};padding :5px 0;font-size:20px;\"><t t-out=\"goal['rank']+1 or ''\"/>\n"
+"                                                        <t t-"
+"set=\"tdBgColor\" t-value=\"'#fff'\"></t>\n"
+"                                                        <t t-set=\"tdColor\" "
+"t-value=\"'gray'\"></t>\n"
+"                                                        <t t-"
+"set=\"mutedColor\" t-value=\"'#AAAAAA'\"></t>\n"
+"                                                        <t t-"
+"set=\"tdPercentageColor\" t-value=\"'#9A6C8E'\"></t>\n"
+"                                                        <td width=\"15%\" "
+"align=\"center\" valign=\"middle\" t-attf-style=\"background-color:"
+"{{ tdBgColor }};padding :5px 0;font-size:20px;\"><t t-out=\"goal['rank']+1 "
+"or ''\"></t>\n"
 "                                                        </td>\n"
-"                                                        <td width=\"25%\" align=\"left\" valign=\"middle\" t-attf-style=\"background-color:{{ tdBgColor }};padding :5px 0;font-size:13px;\"><t t-out=\"goal['name'] or ''\"/></td>\n"
-"                                                        <td width=\"30%\" align=\"right\" t-attf-style=\"background-color:{{ tdBgColor }};padding:5px 0;line-height:1;\"><t t-out=\"&quot;%.2f&quot; % goal['current'] or ''\"/><br/><span t-attf-style=\"font-size:13px;color:{{ mutedColor }};\">on <t t-out=\"&quot;%.2f&quot; % line['target'] or ''\"/></span>\n"
+"                                                        <td width=\"25%\" "
+"align=\"left\" valign=\"middle\" t-attf-style=\"background-color:"
+"{{ tdBgColor }};padding :5px 0;font-size:13px;\"><t t-out=\"goal['name'] or "
+"''\"></t></td>\n"
+"                                                        <td width=\"30%\" "
+"align=\"right\" t-attf-style=\"background-color:{{ tdBgColor }};padding:5px "
+"0;line-height:1;\"><t t-out=\"&quot;%.2f&quot; % goal['current'] or ''\"></"
+"t><br><span t-attf-style=\"font-size:13px;color:{{ mutedColor }};\">on <t t-"
+"out=\"&quot;%.2f&quot; % line['target'] or ''\"></t></span>\n"
 "                                                        </td>\n"
-"                                                        <td width=\"30%\" t-attf-style=\"color:{{ tdPercentageColor }};background-color:{{ tdBgColor }};padding-right:15px;font-size:22px;\" align=\"right\"><strong><t t-out=\"int(goal['completeness']) or ''\"/>%</strong></td>\n"
+"                                                        <td width=\"30%\" t-"
+"attf-style=\"color:{{ tdPercentageColor }};background-color:"
+"{{ tdBgColor }};padding-right:15px;font-size:22px;\" "
+"align=\"right\"><strong><t t-out=\"int(goal['completeness']) or ''\"></t>%</"
+"strong></td>\n"
 "                                                    </tr>\n"
 "                                                    <tr>\n"
-"                                                        <td colspan=\"5\" style=\"height:1px;background-color:#DADADA;\"/>\n"
+"                                                        <td colspan=\"5\" "
+"style=\"height:1px;background-color:#DADADA;\"></td>\n"
 "                                                    </tr>\n"
 "                                                </tbody>\n"
 "                                            </table>\n"
@@ -548,18 +533,27 @@ msgstr ""
 #: model_terms:ir.actions.act_window,help:gamification.badge_list_action
 msgid ""
 "A badge is a symbolic token granted to a user as a sign of reward.\n"
-"                It can be deserved automatically when some conditions are met or manually by users.\n"
-"                Some badges are harder than others to get with specific conditions."
+"                It can be deserved automatically when some conditions are "
+"met or manually by users.\n"
+"                Some badges are harder than others to get with specific "
+"conditions."
 msgstr ""
 "獎章是授予使用者的象徵性獎勵。\n"
 " 獎章在滿足某些條件時將自動得到，或者由使用者手動設定。\n"
 " 根據具體條件的設定，有些獎章會比其他獎章更難得到。"
 
 #. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_goal_definition.py:0
+msgid "A field is required to compute the sum for '%s'."
+msgstr ""
+
+#. module: gamification
 #: model_terms:ir.actions.act_window,help:gamification.goal_definition_list_action
 msgid ""
 "A goal definition is a technical specification of a condition to reach.\n"
-"                The dates, values to reach or users are defined in goal instance."
+"                The dates, values to reach or users are defined in goal "
+"instance."
 msgstr ""
 "目標定義是要達到的條件的技術規範。\n"
 "                目標實例中定義了要達到的日期、價值或用戶。"
@@ -585,11 +579,14 @@ msgstr ""
 #. module: gamification
 #: model_terms:ir.actions.act_window,help:gamification.gamification_karma_ranks_action
 msgid ""
-"A rank correspond to a fixed karma level. The more you have karma, the more your rank is high.\n"
-"                    This is used to quickly know which user is new or old or highly or not active."
+"A rank correspond to a fixed karma level. The more you have karma, the more "
+"your rank is high.\n"
+"                    This is used to quickly know which user is new or old or "
+"highly or not active."
 msgstr ""
 "一個等級對應一個固定的活躍等級。你的活躍度越多，你的等級就越高。\n"
-"                    這用於快速了解哪個用戶是新用戶、舊用戶、活躍度高或不活躍的用戶。"
+"                    這用於快速了解哪個用戶是新用戶、舊用戶、活躍度高或不活躍"
+"的用戶。"
 
 #. module: gamification
 #: model:ir.model.fields.selection,name:gamification.selection__gamification_badge__rule_auth__users
@@ -603,14 +600,23 @@ msgstr "動作"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_needaction
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_needaction
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_needaction
 msgid "Action Needed"
-msgstr "需採取行動"
+msgstr "需要採取行動"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__active
 msgid "Active"
 msgstr "啟用"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_karma_tracking.py:0
+#: code:addons/gamification/models/res_users.py:0
+#: code:addons/gamification/tests/test_karma_tracking.py:0
+msgid "Add Manually"
+msgstr "手動加入"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
@@ -623,11 +629,6 @@ msgid "Allowance to Grant"
 msgstr "允許授予"
 
 #. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_challenge__user_domain
-msgid "Alternative to a list of users"
-msgstr "備選使用者列表"
-
-#. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__challenge_category
 msgid "Appears in"
 msgstr "出現在"
@@ -636,7 +637,7 @@ msgstr "出現在"
 #: model_terms:ir.ui.view,arch_db:gamification.badge_form_view
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_badge_view_search
 msgid "Archived"
-msgstr "已歸檔"
+msgstr "已封存"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
@@ -647,8 +648,10 @@ msgstr "將挑戰分配給"
 #: model_terms:ir.actions.act_window,help:gamification.challenge_list_action
 msgid ""
 "Assign a list of goals to chosen users to evaluate them.\n"
-"                The challenge can use a period (weekly, monthly...) for automatic creation of goals.\n"
-"                The goals are created for the specified users or member of the group."
+"                The challenge can use a period (weekly, monthly...) for "
+"automatic creation of goals.\n"
+"                The goals are created for the specified users or member of "
+"the group."
 msgstr ""
 "給選定的使用者分配一個目標列表以進行評估。\n"
 " 挑戰可利用週期（每週、每月...）自動建立目標。\n"
@@ -656,9 +659,10 @@ msgstr ""
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_attachment_count
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_attachment_count
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_attachment_count
 msgid "Attachment Count"
-msgstr "附件數"
+msgstr "附件數目"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__rule_auth_user_ids
@@ -691,7 +695,7 @@ msgstr "學士"
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge_user_wizard__badge_id
 #: model_terms:ir.ui.view,arch_db:gamification.badge_form_view
 msgid "Badge"
-msgstr "獎章"
+msgstr "圖章"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.badge_form_view
@@ -718,7 +722,7 @@ msgstr "獎章名稱"
 #: model:ir.model.fields,field_description:gamification.field_res_users__badge_ids
 #: model:ir.ui.menu,name:gamification.gamification_badge_menu
 msgid "Badges"
-msgstr "獎章"
+msgstr "成就"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
@@ -727,7 +731,9 @@ msgid ""
 "of a running period (eg: end of the month for a monthly challenge), at the "
 "end date of a challenge (if no periodicity is set) or when the challenge is "
 "manually closed."
-msgstr "當挑戰完成時授予獎章，這是在一個執行週期關閉時（如：最後的每月挑戰月），在一個挑戰的結束日期（如果沒有週期性設定）或當挑戰被手動關閉時。"
+msgstr ""
+"當挑戰完成時授予獎章，這是在一個執行週期關閉時（如：最後的每月挑戰月），在一"
+"個挑戰的結束日期（如果沒有週期性設定）或當挑戰被手動關閉時。"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition__batch_mode
@@ -750,25 +756,24 @@ msgid "Bronze badges count"
 msgstr "青銅獎章數目"
 
 #. module: gamification
+#: model_terms:ir.ui.view,arch_db:gamification.badge_user_kanban_view
+msgid "By"
+msgstr "由"
+
+#. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.badge_kanban_view
 msgid "Can not grant"
 msgstr "不能授予"
 
 #. module: gamification
-#: code:addons/gamification/models/goal.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_goal.py:0
 msgid "Can not modify the configuration of a started goal"
 msgstr "不能修改一個已開始的目標配置"
 
 #. module: gamification
-#: model_terms:ir.ui.view,arch_db:gamification.view_badge_wizard_grant
-#: model_terms:ir.ui.view,arch_db:gamification.view_goal_wizard_update_current
-msgid "Cancel"
-msgstr "取消"
-
-#. module: gamification
 #: model:ir.model.fields.selection,name:gamification.selection__gamification_goal__state__canceled
-msgid "Canceled"
+msgid "Cancelled"
 msgstr "已取消"
 
 #. module: gamification
@@ -777,8 +782,10 @@ msgid "Category"
 msgstr "類別"
 
 #. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__challenge_id
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge_line__challenge_id
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal__challenge_id
+#: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
 msgid "Challenge"
 msgstr "挑戰"
 
@@ -798,11 +805,6 @@ msgid "Challenge Name"
 msgstr "挑戰名稱"
 
 #. module: gamification
-#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__challenge_id
-msgid "Challenge originating"
-msgstr "挑戰源於"
-
-#. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal__challenge_id
 msgid ""
 "Challenge that generated the goal, assign challenge to users to generate "
@@ -810,13 +812,9 @@ msgid ""
 msgstr "挑戰已產生的目標，分配具體的目標任務給使用者並在此欄設定一個值。"
 
 #. module: gamification
-#: model:mail.template,name:gamification.simple_report_template
-msgid "Challenge: Simple Challenge Report Progress"
-msgstr "挑戰：簡單挑戰報告進度"
-
-#. module: gamification
 #: model:ir.actions.act_window,name:gamification.challenge_list_action
 #: model:ir.ui.menu,name:gamification.gamification_challenge_menu
+#: model_terms:ir.ui.view,arch_db:gamification.challenge_list_view
 #: model_terms:ir.ui.view,arch_db:gamification.view_challenge_kanban
 msgid "Challenges"
 msgstr "挑戰"
@@ -835,6 +833,11 @@ msgstr "可點選的目標"
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal__closed
 msgid "Closed goal"
 msgstr "已關閉的目標"
+
+#. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_goal__color
+msgid "Color Index"
+msgstr "顏色索引"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__comment
@@ -869,6 +872,12 @@ msgstr "條件"
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
 msgid "Consolidated"
 msgstr "綜合"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_karma_tracking.py:0
+msgid "Consolidation from %(from_date)s to %(end_date)s"
+msgstr "合併 %(from_date)s 至 %(end_date)s"
 
 #. module: gamification
 #: model:ir.actions.act_window,name:gamification.action_new_simplified_res_users
@@ -907,7 +916,9 @@ msgid ""
 "deactivated should there be a period of time during which they will/should "
 "not connect to the system. You can assign them groups in order to give them "
 "specific access to the applications they need to use in the system."
-msgstr "為系統建立和管理使用者。在一段時間內用該系統的使用者可以暫不啟動。您還可以給使用者分配某一個組，以便他們能用到系統的指定功能。"
+msgstr ""
+"為系統建立和管理使用者. 在一段時間內用該系統的使用者可以暫不啟用. 您還可以給"
+"使用者分配某一個組，以便他們能用到系統的指定功能."
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__create_uid
@@ -921,7 +932,7 @@ msgstr "為系統建立和管理使用者。在一段時間內用該系統的使
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank__create_uid
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__create_uid
 msgid "Created by"
-msgstr "創立者"
+msgstr "建立人員"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__create_date
@@ -959,6 +970,11 @@ msgid "Data"
 msgstr "資料"
 
 #. module: gamification
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_tree
+msgid "Date"
+msgstr "日期"
+
+#. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition__field_date_id
 msgid "Date Field"
 msgstr "日期欄位"
@@ -993,8 +1009,7 @@ msgstr "根據不同的顯示模式，報告將是個人的或共享。"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
-msgid ""
-"Describe the challenge: what is does, who it targets, why it matters..."
+msgid "Describe the challenge: what is does, who it targets, why it matters..."
 msgstr "描述挑戰：它做什麼，誰的目標，為什麼重要..."
 
 #. module: gamification
@@ -1006,6 +1021,7 @@ msgstr "描述他們做了什麼，以及為什麼它很重要（將公開）"
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__description
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__description
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank__description
+#: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__reason
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_rank_view_form
 msgid "Description"
 msgstr "說明"
@@ -1027,6 +1043,7 @@ msgstr "顯示模式"
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_wizard__display_name
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank__display_name
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__display_name
+#: model:ir.model.fields,field_description:gamification.field_res_users__display_name
 msgid "Display Name"
 msgstr "顯示名稱"
 
@@ -1053,7 +1070,8 @@ msgid ""
 "which is a browse record of the current user if not in batch mode."
 msgstr ""
 "用於篩選記錄的domain。一般規則，不是使用者依賴的，例如[('state', '=', "
-"'done')]。如果不是在批處理模式下，該表述可以包含目前使用者的瀏覽記錄作為參考給「user」。"
+"'done')]。如果不是在批處理模式下，該表述可以包含目前使用者的瀏覽記錄作為參考"
+"給「user」。"
 
 #. module: gamification
 #: model:ir.model.fields.selection,name:gamification.selection__gamification_challenge__state__done
@@ -1070,8 +1088,8 @@ msgstr "草稿"
 
 #. module: gamification
 #: model_terms:gamification.karma.rank,description_motivational:gamification.rank_newbie
-msgid "Earn your first points and join the adventure !"
-msgstr "賺取您的第一個積分並加入冒險！"
+msgid "Earn your first points and join the adventure!"
+msgstr "賺取第一個積分，加入冒險之旅！"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__end_date
@@ -1117,12 +1135,14 @@ msgstr "篩選範圍"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_follower_ids
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_follower_ids
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_follower_ids
 msgid "Followers"
 msgstr "關注人"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_partner_ids
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_partner_ids
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_partner_ids
 msgid "Followers (Partners)"
 msgstr "關注人（業務夥伴）"
@@ -1166,6 +1186,16 @@ msgstr "由"
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition__full_suffix
 msgid "Full Suffix"
 msgstr "完整的後綴"
+
+#. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__gain
+msgid "Gain"
+msgstr "收益"
+
+#. module: gamification
+#: model:ir.module.module,shortdesc:base.module_gamification
+msgid "Gamification"
+msgstr ""
 
 #. module: gamification
 #: model:ir.model,name:gamification.model_gamification_badge
@@ -1213,23 +1243,38 @@ msgid "Gamification generic goal for challenge"
 msgstr "遊戲化挑戰的一般目標"
 
 #. module: gamification
+#: model:mail.template,name:gamification.email_template_badge_received
+msgid "Gamification: Badge Received"
+msgstr "遊戲化：獲得徽章"
+
+#. module: gamification
+#: model:mail.template,name:gamification.simple_report_template
+msgid "Gamification: Challenge Report"
+msgstr "遊戲化：挑戰報告"
+
+#. module: gamification
 #: model:ir.actions.server,name:gamification.ir_cron_check_challenge_ir_actions_server
-#: model:ir.cron,cron_name:gamification.ir_cron_check_challenge
-#: model:ir.cron,name:gamification.ir_cron_check_challenge
 msgid "Gamification: Goal Challenge Check"
 msgstr "遊戲化：目標挑戰檢查"
 
 #. module: gamification
-#: model:ir.actions.server,name:gamification.ir_cron_consolidate_last_month_ir_actions_server
-#: model:ir.cron,cron_name:gamification.ir_cron_consolidate_last_month
-#: model:ir.cron,name:gamification.ir_cron_consolidate_last_month
+#: model:ir.actions.server,name:gamification.ir_cron_consolidate_ir_actions_server
 msgid "Gamification: Karma tracking consolidation"
 msgstr "遊戲化：活躍度跟踪整合"
 
 #. module: gamification
+#: model:mail.template,name:gamification.mail_template_data_new_rank_reached
+msgid "Gamification: New Rank Reached"
+msgstr "遊戲化：達到新等級"
+
+#. module: gamification
+#: model:mail.template,name:gamification.email_template_goal_reminder
+msgid "Gamification: Reminder For Goal Update"
+msgstr "遊戲化：目標更新提醒"
+
+#. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_wizard__goal_id
 #: model_terms:ir.ui.view,arch_db:gamification.goal_form_view
-#: model_terms:ir.ui.view,arch_db:gamification.view_challenge_kanban
 msgid "Goal"
 msgstr "目標"
 
@@ -1274,16 +1319,9 @@ msgid "Goal Reached"
 msgstr "目標達成"
 
 #. module: gamification
-#: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
-#: model_terms:ir.ui.view,arch_db:gamification.challenge_list_view
 #: model_terms:ir.ui.view,arch_db:gamification.goal_definition_form_view
 msgid "Goal definitions"
 msgstr "目標定義"
-
-#. module: gamification
-#: model:mail.template,name:gamification.email_template_goal_reminder
-msgid "Goal: Reminder for Goal Update"
-msgstr "目標：提醒目標更新"
 
 #. module: gamification
 #: model:ir.actions.act_window,name:gamification.goal_list_action
@@ -1331,22 +1369,19 @@ msgid "Grant this Badge"
 msgstr "授予這枚獎章"
 
 #. module: gamification
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
+msgid "Granted By"
+msgstr "頒授者"
+
+#. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.badge_user_kanban_view
-msgid "Granted by"
-msgstr "授予者"
+msgid "Granted on"
+msgstr "授予於"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.badge_form_view
 msgid "Granting"
 msgstr "授予"
-
-#. module: gamification
-#: model_terms:ir.ui.view,arch_db:gamification.challenge_search_view
-#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
-#: model_terms:ir.ui.view,arch_db:gamification.goal_definition_search_view
-#: model_terms:ir.ui.view,arch_db:gamification.goal_search_view
-msgid "Group By"
-msgstr "分組依據"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__report_message_group_id
@@ -1360,6 +1395,7 @@ msgstr "人力資源挑戰"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__has_message
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__has_message
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__has_message
 msgid "Has Message"
 msgstr "有訊息"
@@ -1390,8 +1426,9 @@ msgstr "人力資源 / 聘用"
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_wizard__id
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank__id
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__id
+#: model:ir.model.fields,field_description:gamification.field_res_users__id
 msgid "ID"
-msgstr "ID"
+msgstr "識別號"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition__res_id_field
@@ -1405,28 +1442,23 @@ msgstr "如果設定了最大"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__message_needaction
-#: model:ir.model.fields,help:gamification.field_gamification_badge__message_unread
+#: model:ir.model.fields,help:gamification.field_gamification_badge_user__message_needaction
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__message_needaction
-#: model:ir.model.fields,help:gamification.field_gamification_challenge__message_unread
 msgid "If checked, new messages require your attention."
 msgstr "勾選代表有新訊息需要您留意。"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__message_has_error
+#: model:ir.model.fields,help:gamification.field_gamification_badge_user__message_has_error
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__message_has_error
 msgid "If checked, some messages have a delivery error."
 msgstr "勾選代表有訊息發生傳送錯誤。"
 
 #. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_badge_user__challenge_id
-msgid "If this badge was rewarded through a challenge"
-msgstr "如果這枚這枚獎章是透過挑戰來獎賞的"
-
-#. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__image_1920
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank__image_1920
 msgid "Image"
-msgstr "圖像"
+msgstr "圖片"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__image_1024
@@ -1462,14 +1494,17 @@ msgstr "進行中"
 msgid ""
 "In batch mode, the domain is evaluated globally. If enabled, do not use "
 "keyword 'user' in above filter domain."
-msgstr "在批處理模式下，評估範圍是全球。如果啟用，不要在篩選欄位使用關鍵詞'user'。"
+msgstr ""
+"在批處理模式下，評估範圍是全球。如果啟用，不要在篩選欄位使用關鍵詞'user'。"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal_definition__batch_distinctive_field
 msgid ""
 "In batch mode, this indicates which field distinguishes one user from the "
 "other, e.g. user_id, partner_id..."
-msgstr "在批處理模式下，這表明哪個欄位將一個用戶與另一個用戶區分開來，例如用戶 ID、合作夥伴 ID..."
+msgstr ""
+"在批處理模式下，這表明哪個欄位將一個用戶與另一個用戶區分開來，例如用戶 ID、合"
+"作夥伴 ID..."
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal__last_update
@@ -1477,7 +1512,9 @@ msgid ""
 "In case of manual goal, reminders are sent if the goal as not been updated "
 "for a while (defined in challenge). Ignored in case of non-manual goal or "
 "goal not linked to a challenge."
-msgstr "在手動目標的情況下，如果目標沒有被更新一段日子（在挑戰中定義）發送提醒。在非手動的目標或目標不與挑戰連接時可被忽略。"
+msgstr ""
+"在手動目標的情況下，如果目標沒有被更新一段日子（在挑戰中定義）發送提醒。在非"
+"手動的目標或目標不與挑戰連接時可被忽略。"
 
 #. module: gamification
 #: model:ir.model.fields.selection,name:gamification.selection__gamification_goal__state__inprogress
@@ -1495,19 +1532,20 @@ msgid "Inherited models"
 msgstr "繼承的模型"
 
 #. module: gamification
-#: model:gamification.challenge.line,name:gamification.line_base_admin3
 #: model:gamification.goal.definition,name:gamification.definition_base_invite
 msgid "Invite new Users"
 msgstr "邀請新使用者"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_is_follower
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_is_follower
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_is_follower
 msgid "Is Follower"
 msgstr "是關注人"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_res_users__karma
+#: model_terms:ir.ui.view,arch_db:gamification.res_users_view_form
 msgid "Karma"
 msgstr "貢獻值"
 
@@ -1517,18 +1555,23 @@ msgid "Karma Changes"
 msgstr "活躍度變化"
 
 #. module: gamification
-#: model:ir.model.fields,field_description:gamification.field_gamification_badge____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user_wizard____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_challenge____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_challenge_line____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_goal____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_goal_wizard____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank____last_update
-#: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking____last_update
-msgid "Last Modified on"
-msgstr "最後修改於"
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_form
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_tree
+msgid "Karma Owner"
+msgstr "貢獻值擁有人"
+
+#. module: gamification
+#: model:ir.actions.act_window,name:gamification.gamification_karma_tracking_action
+#: model:ir.ui.menu,name:gamification.gamification_karma_tracking_menu
+msgid "Karma Tracking"
+msgstr "貢獻值追蹤"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/res_users.py:0
+msgid "Karma Updates"
+msgstr "貢獻值更新"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__last_report_date
@@ -1586,7 +1629,7 @@ msgstr "列表項目"
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__line_ids
 msgid "Lines"
-msgstr "明細列表"
+msgstr "資料行"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__line_ids
@@ -1594,15 +1637,9 @@ msgid "List of goals that will be set"
 msgstr "將要設定的目標列表"
 
 #. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_challenge__user_ids
-msgid "List of users participating to the challenge"
-msgstr "參與挑戰的使用者列表"
-
-#. module: gamification
-#: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_main_attachment_id
-#: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_main_attachment_id
-msgid "Main Attachment"
-msgstr "主要附件"
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
+msgid "Manual"
+msgstr "手動"
 
 #. module: gamification
 #: model:gamification.karma.rank,name:gamification.rank_master
@@ -1610,26 +1647,18 @@ msgid "Master"
 msgstr "主要"
 
 #. module: gamification
-#: model_terms:ir.ui.view,arch_db:gamification.view_challenge_kanban
-msgid "Member"
-msgstr "會員"
-
-#. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_has_error
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_has_error
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_has_error
 msgid "Message Delivery error"
 msgstr "訊息遞送錯誤"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_ids
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_ids
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_ids
 msgid "Messages"
 msgstr "訊息"
-
-#. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_karma_rank__karma_min
-msgid "Minimum karma needed to reach this rank"
-msgstr "達到此等級所需的最低活躍度"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition__model_id
@@ -1640,7 +1669,7 @@ msgstr "模型"
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge_line__definition_monetary
 msgid "Monetary"
-msgstr "貨幣的"
+msgstr "貨幣金額"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition__monetary
@@ -1671,13 +1700,18 @@ msgstr "勵志"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_karma_rank__description_motivational
-msgid "Motivational phrase to reach this rank"
-msgstr "達到這個等級的勵志短語"
+msgid "Motivational phrase to reach this rank on your profile page"
+msgstr "在您的個人資料頁面上達到此排名的激勵短語"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.goal_search_view
 msgid "My Goals"
 msgstr "我的目標"
+
+#. module: gamification
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
+msgid "My Karma"
+msgstr "我的貢獻值"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__stat_my_monthly_sending
@@ -1740,6 +1774,11 @@ msgid "Next Report Date"
 msgstr "下次報告日期"
 
 #. module: gamification
+#: model_terms:ir.actions.act_window,help:gamification.gamification_karma_tracking_action
+msgid "No Karma Tracking"
+msgstr "沒有追蹤貢獻值"
+
+#. module: gamification
 #: model_terms:ir.actions.act_window,help:gamification.goals_from_challenge_act
 msgid "No goal found"
 msgstr "沒找到目標"
@@ -1760,8 +1799,16 @@ msgid "No one, assigned through challenges"
 msgstr "沒有人完成已分配的挑戰"
 
 #. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
+msgid ""
+"Nobody has succeeded to reach every goal, no badge is rewarded for this "
+"challenge."
+msgstr "若無人成功完成目標，則暫不會發放此挑戰的徽章。"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
 msgid "Nobody reached the required conditions to receive special badges."
 msgstr "沒有人達到獲得特殊獎章的要求。"
 
@@ -1782,33 +1829,31 @@ msgstr "通知消息"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_needaction_counter
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_needaction_counter
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_needaction_counter
 msgid "Number of Actions"
 msgstr "動作數量"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_has_error_counter
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__message_has_error_counter
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_has_error_counter
 msgid "Number of errors"
 msgstr "錯誤數量"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__message_needaction_counter
+#: model:ir.model.fields,help:gamification.field_gamification_badge_user__message_needaction_counter
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__message_needaction_counter
-msgid "Number of messages which requires an action"
-msgstr "需要處理的消息數量"
+msgid "Number of messages requiring action"
+msgstr "需要採取行動的訊息數目"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__message_has_error_counter
+#: model:ir.model.fields,help:gamification.field_gamification_badge_user__message_has_error_counter
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__message_has_error_counter
 msgid "Number of messages with delivery error"
 msgstr "有發送錯誤的郵件數量"
-
-#. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_badge__message_unread_counter
-#: model:ir.model.fields,help:gamification.field_gamification_challenge__message_unread_counter
-msgid "Number of unread messages"
-msgstr "未讀訊息的數量"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__granted_users_count
@@ -1841,14 +1886,22 @@ msgid "Optimisation"
 msgstr "優化"
 
 #. module: gamification
-#: model_terms:ir.ui.view,arch_db:gamification.badge_kanban_view
-msgid "Owner"
-msgstr "所有者"
-
-#. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__owner_ids
 msgid "Owners"
 msgstr "擁有者"
+
+#. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_challenge__user_ids
+#: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
+#: model_terms:ir.ui.view,arch_db:gamification.view_challenge_kanban
+msgid "Participants"
+msgstr "訊息參與者"
+
+#. module: gamification
+#: model:ir.model.fields,help:gamification.field_gamification_badge_user__user_partner_id
+#: model:ir.model.fields,help:gamification.field_gamification_goal__user_partner_id
+msgid "Partner-related data of the user"
+msgstr "該使用者之合作夥伴相關的資料"
 
 #. module: gamification
 #: model:ir.model.fields.selection,name:gamification.selection__gamification_badge__rule_auth__having
@@ -1858,19 +1911,24 @@ msgstr "有一些獎章的人"
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_search_view
 msgid "Period"
-msgstr "會計期間"
+msgstr "期間"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__period
 msgid ""
-"Period of automatic goal assigment. If none is selected, should be launched "
+"Period of automatic goal assignment. If none is selected, should be launched "
 "manually."
-msgstr "目標自動分配週期。如果沒有選擇，應啟動手動。"
+msgstr "自動分配目標的周期。如果未選擇任何選項，則應手動啟動。"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__period
 msgid "Periodicity"
 msgstr "周期"
+
+#. module: gamification
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_tree
+msgid "Previous Total"
+msgstr "上期總計"
 
 #. module: gamification
 #: model:gamification.badge,name:gamification.badge_problem_solver
@@ -1885,14 +1943,16 @@ msgstr "遞增的（使用數值化值）"
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal_definition__compute_code
 msgid "Python Code"
-msgstr "Python 代碼"
+msgstr "Python 程式碼"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal_definition__compute_code
 msgid ""
 "Python code to be executed for each user. 'result' should contains the new "
 "current value. Evaluated user can be access through object.user_id."
-msgstr "Python代碼必須為每個使用者執行。 '結果'應包含新的目前值。評估的使用者可以通過object.user_id存取。"
+msgstr ""
+"Python代碼必須為每個使用者執行。 '結果'應包含新的目前值。評估的使用者可以通過"
+"object.user_id存取。"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_res_users__rank_id
@@ -1933,23 +1993,23 @@ msgstr "達到下一等級，成為強大用戶！"
 
 #. module: gamification
 #: model_terms:gamification.karma.rank,description_motivational:gamification.rank_bachelor
-msgid "Reach the next rank and gain a very magic wand !"
-msgstr "達到下一個等級，並獲得一個非常神奇的魔杖！"
+msgid "Reach the next rank and gain a very magic wand!"
+msgstr "達到下一個等級，獲得神奇魔杖！"
 
 #. module: gamification
 #: model_terms:gamification.karma.rank,description_motivational:gamification.rank_master
-msgid "Reach the next rank and gain a very nice hat !"
-msgstr "達到下一個等級，並獲得一個非常好的帽子！"
+msgid "Reach the next rank and gain a very nice hat!"
+msgstr "達到下一等級，獲得漂亮帽子！"
 
 #. module: gamification
 #: model_terms:gamification.karma.rank,description_motivational:gamification.rank_student
-msgid "Reach the next rank and gain a very nice mug !"
-msgstr "達到下一個等級，並獲得一個非常好的杯子！"
+msgid "Reach the next rank and gain a very nice mug!"
+msgstr "達到下一等級，獲得精美杯子！"
 
 #. module: gamification
 #: model_terms:gamification.karma.rank,description_motivational:gamification.rank_doctor
-msgid "Reach the next rank and gain a very nice unicorn !"
-msgstr "達到下一個等級，並獲得一個非常好的獨角獸！"
+msgid "Reach the next rank and gain a very nice unicorn!"
+msgstr "達到下一等級，獲得可愛獨角獸！"
 
 #. module: gamification
 #: model_terms:gamification.karma.rank,description_motivational:gamification.rank_bachelor
@@ -1972,11 +2032,6 @@ msgid "Reached when current value is"
 msgstr "當目前值已完成"
 
 #. module: gamification
-#: model:mail.template,name:gamification.email_template_badge_received
-msgid "Received Badge"
-msgstr "收到獎章"
-
-#. module: gamification
 #: model:ir.model.fields.selection,name:gamification.selection__gamification_goal_definition__computation_mode__manually
 msgid "Recorded manually"
 msgstr "手動記錄"
@@ -1997,9 +2052,10 @@ msgid "Related Goals"
 msgstr "相關目標"
 
 #. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_badge_user_wizard__user_id
-msgid "Related user name for the resource to manage its access."
-msgstr "用於管理資源存取權限的使用者名"
+#: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__user_partner_id
+#: model:ir.model.fields,field_description:gamification.field_gamification_goal__user_partner_id
+msgid "Related Partner"
+msgstr "相關的合作夥伴"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__remaining_sending
@@ -2047,8 +2103,8 @@ msgid "Responsible"
 msgstr "負責人"
 
 #. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
 msgid "Retrieving progress for personal challenge without user information"
 msgstr "正在檢索個人挑戰的進度，無需使用者資訊"
 
@@ -2056,6 +2112,14 @@ msgstr "正在檢索個人挑戰的進度，無需使用者資訊"
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
 msgid "Reward"
 msgstr "獎勵"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
+msgid ""
+"Reward (badge %(badge_name)s) for every succeeding user was sent to %"
+"(users)s."
+msgstr "成功獎勵（徽章 %(badge_name)s）已被發送到 %(users)s。"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__reward_failure
@@ -2095,7 +2159,7 @@ msgstr "執行中的挑戰"
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.goal_form_view
 msgid "Schedule"
-msgstr "安排"
+msgstr "預約"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_badge_view_search
@@ -2140,6 +2204,11 @@ msgid "Send Report"
 msgstr "發送報告"
 
 #. module: gamification
+#: model:mail.template,description:gamification.simple_report_template
+msgid "Send a challenge report to all participants"
+msgstr "向所有參加者發送挑戰報告"
+
+#. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__report_message_group_id
 msgid "Send a copy to"
 msgstr "抄送給"
@@ -2150,14 +2219,24 @@ msgid "Sender"
 msgstr "發送者"
 
 #. module: gamification
-#: model:ir.model.fields,field_description:gamification.field_gamification_challenge_line__sequence
-msgid "Sequence"
-msgstr "序號"
+#: model:mail.template,description:gamification.email_template_goal_reminder
+msgid "Sent automatically to participant who haven't updated their goal"
+msgstr "自動發送給尚未更新目標的參加者"
 
 #. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_challenge_line__sequence
-msgid "Sequence number for ordering"
-msgstr "對於訂購的序列號"
+#: model:mail.template,description:gamification.email_template_badge_received
+msgid "Sent automatically to the user who received a badge"
+msgstr "自動發送給收到徽章的用戶"
+
+#. module: gamification
+#: model:mail.template,description:gamification.mail_template_data_new_rank_reached
+msgid "Sent automatically when user reaches a new rank"
+msgstr "當用戶達到新排名時自動發送"
+
+#. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_challenge_line__sequence
+msgid "Sequence"
+msgstr "序列號"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.view_goal_wizard_update_current
@@ -2165,19 +2244,16 @@ msgid "Set the current value you have reached for this goal"
 msgstr "設定您已經達到這個目標的目前值"
 
 #. module: gamification
-#: model:gamification.challenge.line,name:gamification.line_base_admin1
 #: model:gamification.goal.definition,name:gamification.definition_base_company_data
 msgid "Set your Company Data"
 msgstr "設定您的公司資料"
 
 #. module: gamification
-#: model:gamification.challenge.line,name:gamification.line_base_admin2
 #: model:gamification.goal.definition,name:gamification.definition_base_company_logo
 msgid "Set your Company Logo"
 msgstr "設定您的公司徽標"
 
 #. module: gamification
-#: model:gamification.challenge.line,name:gamification.line_base_discover1
 #: model:gamification.goal.definition,name:gamification.definition_base_timezone
 msgid "Set your Timezone"
 msgstr "設定您的時區"
@@ -2201,6 +2277,25 @@ msgstr "銀級"
 #: model:ir.model.fields,field_description:gamification.field_res_users__silver_badge
 msgid "Silver badges count"
 msgstr "銀質獎章個數"
+
+#. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__origin_ref
+msgid "Source"
+msgstr "來源"
+
+#. module: gamification
+#: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__origin_ref_model_name
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
+msgid "Source Type"
+msgstr "來源類型"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
+msgid ""
+"Special rewards were sent to the top competing users. The ranking for this "
+"challenge is:"
+msgstr "排名靠前的用戶將獲得特別獎勵。本次挑戰賽的排名是："
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
@@ -2270,13 +2365,19 @@ msgid "Target: less than"
 msgstr "目標：少於"
 
 #. module: gamification
+#. odoo-python
+#: code:addons/gamification/tests/test_karma_tracking.py:0
+msgid "Test Reason"
+msgstr "測試原因"
+
+#. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal_definition__action_id
 msgid "The action that will be called to update the goal value."
 msgstr "將被調用來更新目標值的動作。"
 
 #. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
 msgid "The challenge %s is finished."
 msgstr "挑戰 %s 已完成。"
 
@@ -2297,7 +2398,8 @@ msgstr "用於評估時間段的日期"
 msgid ""
 "The day a new challenge will be automatically closed. If no periodicity is "
 "set, will use this date as the goal end date."
-msgstr "新的挑戰將自動結束的一天。如果未設置週期,則將使用此日期作為目標結束日期。"
+msgstr ""
+"新的挑戰將自動結束的一天。如果未設置週期,則將使用此日期作為目標結束日期。"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_challenge__start_date
@@ -2307,21 +2409,17 @@ msgid ""
 msgstr "新挑戰自動開始日期。如果沒有設定週期性，將此日期作為為目標開始日期。"
 
 #. module: gamification
-#: code:addons/gamification/models/goal.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_goal_definition.py:0
 msgid ""
-"The domain for the definition %s seems incorrect, please check it.\n"
+"The domain for the definition %(definition)s seems incorrect, please check "
+"it.\n"
 "\n"
-"%s"
+"%(error_message)s"
 msgstr ""
-"定義 %s 的篩選條件看似不正確，請檢查它。\n"
+"定義 %(definition)s 的篩選條件看似不正確，請檢查。\n"
 "\n"
-"%s"
-
-#. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_goal_definition__field_id
-msgid "The field containing the value to evaluate"
-msgstr "該欄位包含評估值"
+"%(error_message)s"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal_definition__res_id_field
@@ -2343,7 +2441,7 @@ msgstr "本獎章授予使用者的實例列表"
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal_definition__model_inherited_ids
 msgid "The list of models that extends the current model."
-msgstr "擴展目前模型的模型清單。"
+msgstr "延伸目前模型的模型清單."
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__unique_owner_ids
@@ -2357,15 +2455,15 @@ msgstr "越低越好"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__rule_max_number
-msgid ""
-"The maximum number of time this badge can be sent per month per person."
+msgid "The maximum number of time this badge can be sent per month per person."
 msgstr "這個獎章可以給每人每月最大時間數。"
 
 #. module: gamification
-#: code:addons/gamification/models/goal.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_goal_definition.py:0
 msgid ""
-"The model configuration for the definition %(name)s seems incorrect, please check it.\n"
+"The model configuration for the definition %(name)s seems incorrect, please "
+"check it.\n"
 "\n"
 "%(error)s not found"
 msgstr ""
@@ -2374,21 +2472,17 @@ msgstr ""
 "%(error)s 未找到"
 
 #. module: gamification
-#: code:addons/gamification/models/goal.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_goal_definition.py:0
 msgid ""
-"The model configuration for the definition %(name)s seems incorrect, please check it.\n"
+"The model configuration for the definition %(name)s seems incorrect, please "
+"check it.\n"
 "\n"
 "%(field_name)s not stored"
 msgstr ""
 "定義 %(name)s 的模型配置似乎不正確，請檢查。\n"
 "\n"
 "%(field_name)s 未存儲"
-
-#. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_goal_definition__model_id
-msgid "The model object for the field to evaluate"
-msgstr "為評估本領域的模型對像"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal__remind_update_delay
@@ -2399,8 +2493,7 @@ msgstr "分配到一個手動目標的使用者將被提醒的天數。如果沒
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__stat_my_this_month
-msgid ""
-"The number of time the current user has received this badge this month."
+msgid "The number of time the current user has received this badge this month."
 msgstr "本月目前使用者已收到此獎章的次數。"
 
 #. module: gamification
@@ -2434,6 +2527,12 @@ msgid "The required karma has to be above 0."
 msgstr "所需的活躍度必須大於 0。"
 
 #. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_goal_definition.py:0
+msgid "The sum cannot be computed for '%(definition)s' on '%(field)s'."
+msgstr ""
+
+#. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_challenge_line__definition_monetary
 #: model:ir.model.fields,help:gamification.field_gamification_goal_definition__monetary
 msgid "The target and current value are defined in the company currency."
@@ -2446,21 +2545,11 @@ msgid "The unit of the target and current values"
 msgstr "單元目標和目前值"
 
 #. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_challenge__manager_id
-msgid "The user responsible for the challenge."
-msgstr "負責挑戰的使用者。"
-
-#. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_badge_user__sender_id
-msgid "The user who has send the badge"
-msgstr "使用者發送的獎章"
-
-#. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_badge__goal_definition_ids
 msgid ""
-"The users that have succeeded theses goals will receive automatically the "
+"The users that have succeeded these goals will receive automatically the "
 "badge."
-msgstr "成功達成這些目標的使用者會自動的收到獎章"
+msgstr "成功實現這些目標的用戶將自動收到徽章。"
 
 #. module: gamification
 #: model:ir.model.fields,help:gamification.field_gamification_goal_definition__batch_user_expression
@@ -2469,25 +2558,22 @@ msgid ""
 "reference to 'user' which is a browse record of the current user, e.g. "
 "user.id, user.partner_id.id..."
 msgstr ""
-"獨特欄位與數值進行比較。該表達式可以包含目前使用者的瀏覽記錄作為參考給「使用者」，例如.user.id, user.partner_id.id..."
+"獨特欄位與數值進行比較。該表達式可以包含目前使用者的瀏覽記錄作為參考給「使用"
+"者」，例如.user.id, user.partner_id.id..."
 
 #. module: gamification
 #: model_terms:ir.actions.act_window,help:gamification.goals_from_challenge_act
 msgid ""
 "There is no goal associated to this challenge matching your search.\n"
-"            Make sure that your challenge is active and assigned to at least one user."
+"            Make sure that your challenge is active and assigned to at least "
+"one user."
 msgstr ""
 "與您的搜尋匹配的挑戰沒有任何目標。\n"
 "         確保您的挑戰是啟動的，並至少分配給一個使用者。"
 
 #. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_goal__closed
-msgid "These goals will not be recomputed."
-msgstr "這些目標將不會被重新計算。"
-
-#. module: gamification
-#: code:addons/gamification/models/badge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_badge.py:0
 msgid "This badge can not be sent by users."
 msgstr "這個獎章不能由使用者發送。"
 
@@ -2508,6 +2594,7 @@ msgstr "更新"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge__granted_count
+#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_tree
 msgid "Total"
 msgstr "總計"
 
@@ -2515,6 +2602,11 @@ msgstr "總計"
 #: model:ir.model,name:gamification.model_gamification_karma_tracking
 msgid "Track Karma Changes"
 msgstr "跟踪活躍度變化"
+
+#. module: gamification
+#: model_terms:ir.actions.act_window,help:gamification.gamification_karma_tracking_action
+msgid "Track the sources of the users karma and monitor"
+msgstr "追蹤用戶貢獻值的來源並監控"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_form
@@ -2527,8 +2619,6 @@ msgid "Tracking Date"
 msgstr "追踪日期"
 
 #. module: gamification
-#: model:ir.actions.act_window,name:gamification.gamification_karma_tracking_action
-#: model:ir.ui.menu,name:gamification.gamification_karma_tracking_menu
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_tree
 msgid "Trackings"
 msgstr "追踪"
@@ -2544,37 +2634,33 @@ msgid "Unit"
 msgstr "單位"
 
 #. module: gamification
-#: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_unread
-#: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_unread
-msgid "Unread Messages"
-msgstr "未讀消息"
-
-#. module: gamification
-#: model:ir.model.fields,field_description:gamification.field_gamification_badge__message_unread_counter
-#: model:ir.model.fields,field_description:gamification.field_gamification_challenge__message_unread_counter
-msgid "Unread Messages Counter"
-msgstr "未讀消息計數器"
-
-#. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.view_goal_wizard_update_current
 msgid "Update"
 msgstr "更新"
 
 #. module: gamification
-#: code:addons/gamification/models/goal.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_goal.py:0
 msgid "Update %s"
 msgstr "更新  %s"
 
 #. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_karma_tracking.py:0
+#: model:ir.model,name:gamification.model_res_users
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge_user__user_id
 #: model:ir.model.fields,field_description:gamification.field_gamification_badge_user_wizard__user_id
 #: model:ir.model.fields,field_description:gamification.field_gamification_goal__user_id
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_tracking__user_id
-#: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_tracking_view_search
 #: model_terms:ir.ui.view,arch_db:gamification.goal_search_view
 msgid "User"
 msgstr "使用者"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/res_users.py:0
+msgid "User Creation"
+msgstr "建立用戶"
 
 #. module: gamification
 #: model:ir.model.fields,field_description:gamification.field_gamification_challenge__user_domain
@@ -2582,22 +2668,10 @@ msgid "User domain"
 msgstr "使用者篩選"
 
 #. module: gamification
-#: model:mail.template,name:gamification.mail_template_data_new_rank_reached
-msgid "User: New rank reached"
-msgstr "用戶：達到新排名"
-
-#. module: gamification
 #: model:ir.actions.act_window,name:gamification.action_current_rank_users
-#: model:ir.model,name:gamification.model_res_users
-#: model:ir.model.fields,field_description:gamification.field_gamification_challenge__user_ids
 #: model:ir.model.fields,field_description:gamification.field_gamification_karma_rank__user_ids
 msgid "Users"
 msgstr "使用者"
-
-#. module: gamification
-#: model:ir.model.fields,help:gamification.field_gamification_karma_rank__user_ids
-msgid "Users having this rank"
-msgstr "具有此排名的使用者"
 
 #. module: gamification
 #: model:ir.model.fields.selection,name:gamification.selection__gamification_challenge__period__weekly
@@ -2620,7 +2694,9 @@ msgstr "您希望誰來獎勵？"
 msgid ""
 "With this option enabled, a user can receive a badge only once. The top 3 "
 "badges are still rewarded only at the end of the challenge."
-msgstr "啟用此選項，一個使用者可以一次獲得一枚獎章。首3枚獎章只有在任務結束時才能獎勵。"
+msgstr ""
+"啟用此選項，一個使用者可以一次獲得一枚獎章。首3枚獎章只有在任務結束時才能獎"
+"勵。"
 
 #. module: gamification
 #: model_terms:gamification.badge,description:gamification.badge_idea
@@ -2634,20 +2710,20 @@ msgid "Yearly"
 msgstr "每年"
 
 #. module: gamification
-#: code:addons/gamification/models/badge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_badge.py:0
 msgid "You are not in the user allowed list."
 msgstr "您是不是在使用者允許列表中"
 
 #. module: gamification
+#. odoo-python
 #: code:addons/gamification/wizard/grant_badge.py:0
-#, python-format
 msgid "You can not grant a badge to yourself."
 msgstr "您不能自己授予自己一個獎章。"
 
 #. module: gamification
-#: code:addons/gamification/models/challenge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_challenge.py:0
 msgid "You can not reset a challenge with unfinished goals."
 msgstr "您不能重新設定一個帶有未完成目標的挑戰。"
 
@@ -2662,14 +2738,14 @@ msgid "You did great at your job."
 msgstr "您的工作做的很好。"
 
 #. module: gamification
-#: code:addons/gamification/models/badge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_badge.py:0
 msgid "You do not have the required badges."
 msgstr "您沒有必要的獎章。"
 
 #. module: gamification
-#: code:addons/gamification/models/badge.py:0
-#, python-format
+#. odoo-python
+#: code:addons/gamification/models/gamification_badge.py:0
 msgid "You have already sent this badge too many time this month."
 msgstr "您已經在本月發送這個獎章太多次。"
 
@@ -2704,6 +2780,12 @@ msgid "You're a young padawan now. May the force be with you!"
 msgstr "你現在是個年輕的學徒了。願力量與你在一起!"
 
 #. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_badge_user.py:0
+msgid "Your Badge"
+msgstr ""
+
+#. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.badge_form_view
 msgid "badges this month"
 msgstr "本月的獎章"
@@ -2712,13 +2794,12 @@ msgstr "本月的獎章"
 #: model_terms:ir.ui.view,arch_db:gamification.challenge_form_view
 #: model_terms:ir.ui.view,arch_db:gamification.goal_form_view
 msgid "days"
-msgstr "天數"
+msgstr "天"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_rank_view_form
 msgid ""
-"e.g. A Master Chief knows quite everything on the forum! You cannot beat "
-"him!"
+"e.g. A Master Chief knows quite everything on the forum! You cannot beat him!"
 msgstr "例如論壇裡的士官長什麼都知道！他無法被擊倒！"
 
 #. module: gamification
@@ -2743,8 +2824,8 @@ msgstr "例如問題解決"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.gamification_karma_rank_view_form
-msgid "e.g. Reach this rank to gain a free mug !"
-msgstr "例如達到此等級即可免費獲得一個杯子！"
+msgid "e.g. Reach this rank to gain a free mug!"
+msgstr "例如：達到此等級，獲得免費杯子！"
 
 #. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.goal_definition_form_view
@@ -2777,11 +2858,741 @@ msgid "than the target."
 msgstr "比目標。"
 
 #. module: gamification
-#: model_terms:ir.ui.view,arch_db:gamification.badge_user_kanban_view
-msgid "the"
-msgstr "於"
-
-#. module: gamification
 #: model_terms:ir.ui.view,arch_db:gamification.badge_kanban_view
 msgid "this month"
 msgstr "本月"
+
+#. module: gamification
+#. odoo-python
+#: code:addons/gamification/models/gamification_badge_user.py:0
+msgid "🎉 You've earned the %(badge)s badge!"
+msgstr ""
+
+#~ msgid ""
+#~ "<div>\n"
+#~ "    <strong>Reminder</strong><br/>\n"
+#~ "    You have not updated your progress for the goal <t t-"
+#~ "out=\"object.definition_id.name or ''\"/> (currently reached at <t t-"
+#~ "out=\"object.completeness or ''\"/>%) for at least <t t-"
+#~ "out=\"object.remind_update_delay or ''\"/> days. Do not forget to do it.\n"
+#~ "    <br/><br/>\n"
+#~ "    Thank you,\n"
+#~ "    <t t-if=\"object.challenge_id.manager_id.signature\">\n"
+#~ "        <br/>\n"
+#~ "        <t t-out=\"object.challenge_id.manager_id.signature or ''\"/>\n"
+#~ "    </t>\n"
+#~ "</div>"
+#~ msgstr ""
+#~ "<div>\n"
+#~ "    <strong>提醒</strong><br/>\n"
+#~ "    你尚未更新以下目標的進度：<t t-out=\"object.definition_id.name or "
+#~ "''\"/> （目前完成度 <t t-out=\"object.completeness or ''\"/>%）。已經至少 "
+#~ "<t t-out=\"object.remind_update_delay or ''\"/> 天沒有更新。請不要忘記做這"
+#~ "件事。\n"
+#~ "    <br/><br/>\n"
+#~ "    謝謝！\n"
+#~ "    <t t-if=\"object.challenge_id.manager_id.signature\">\n"
+#~ "        <br/>\n"
+#~ "        <t t-out=\"object.challenge_id.manager_id.signature or ''\"/>\n"
+#~ "    </t>\n"
+#~ "</div>"
+
+#~ msgid ""
+#~ "<t>\n"
+#~ "<div>Hi <strong><t t-out=\"object.user_id.name or ''\"/></strong>,</"
+#~ "div><br/>\n"
+#~ "<div>You've just been awarded the <strong><t t-out=\"object.badge_id.name "
+#~ "or ''\"/></strong> badge\n"
+#~ "    <t t-if=\"object.sender_id\"> by <strong><t t-"
+#~ "out=\"object.sender_id.name or ''\"/></strong>.</t>\n"
+#~ "</div>\n"
+#~ "<table t-if=\"not is_html_empty(object.badge_id.description)\" "
+#~ "cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"width: 560px; "
+#~ "margin-top: 5px;\">\n"
+#~ "    <tbody><tr>\n"
+#~ "        <td valign=\"center\">\n"
+#~ "            <img t-attf-src=\"/web/image/gamification.badge/"
+#~ "{{ object.badge_id.id }}/image_128/80x80\" style=\"padding: 0px; margin: "
+#~ "0px; height: auto; width: 80px;\" t-att-alt=\"user.company_id.name\"/>\n"
+#~ "        </td>\n"
+#~ "        <td valign=\"center\">\n"
+#~ "            <cite t-out=\"object.badge_id.description or ''\"/>\n"
+#~ "        </td>\n"
+#~ "    </tr></tbody>\n"
+#~ "</table>\n"
+#~ "<t t-if=\"object.comment\">\n"
+#~ "    <div style=\"margin-top: 20px; margin-bottom: 20px; padding: 15px; "
+#~ "border-radius: 5px; background-color: #fff3cd; border-left: 3px solid "
+#~ "#ffe69c;\">\n"
+#~ "        💬 <strong><t t-out=\"object.sender_id.name or ''\"/> says:</"
+#~ "strong>\n"
+#~ "        <div style=\"margin-top: 10px;\">\n"
+#~ "            \"<i><t t-out=\"object.comment or ''\"/></i>\"\n"
+#~ "        </div>\n"
+#~ "    </div>\n"
+#~ "</t>\n"
+#~ "<div>\n"
+#~ "    Thank you for your contributions, and keep shining!\n"
+#~ "</div>\n"
+#~ "            </t>"
+#~ msgstr ""
+#~ "<t>\n"
+#~ "<div>你好 <strong><t t-out=\"object.user_id.name or ''\"/></strong>，</"
+#~ "div><br/>\n"
+#~ "<div>你剛獲 <t t-if=\"object.sender_id\"><strong><t t-"
+#~ "out=\"object.sender_id.name or ''\"/></strong></t> \n"
+#~ "    授予 <strong><t t-out=\"object.badge_id.name or ''\"/></strong> 徽"
+#~ "章！\n"
+#~ "</div>\n"
+#~ "<table t-if=\"not is_html_empty(object.badge_id.description)\" "
+#~ "cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"width: 560px; "
+#~ "margin-top: 5px;\">\n"
+#~ "    <tbody><tr>\n"
+#~ "        <td valign=\"center\">\n"
+#~ "            <img t-attf-src=\"/web/image/gamification.badge/"
+#~ "{{ object.badge_id.id }}/image_128/80x80\" style=\"padding: 0px; margin: "
+#~ "0px; height: auto; width: 80px;\" t-att-alt=\"user.company_id.name\"/>\n"
+#~ "        </td>\n"
+#~ "        <td valign=\"center\">\n"
+#~ "            <cite t-out=\"object.badge_id.description or ''\"/>\n"
+#~ "        </td>\n"
+#~ "    </tr></tbody>\n"
+#~ "</table>\n"
+#~ "<t t-if=\"object.comment\">\n"
+#~ "    <div style=\"margin-top: 20px; margin-bottom: 20px; padding: 15px; "
+#~ "border-radius: 5px; background-color: #fff3cd; border-left: 3px solid "
+#~ "#ffe69c;\">\n"
+#~ "        💬 <strong><t t-out=\"object.sender_id.name or ''\"/></strong> "
+#~ "說：\n"
+#~ "        <div style=\"margin-top: 10px;\">\n"
+#~ "            「<t t-out=\"object.comment or ''\"/>」<i></i>\n"
+#~ "        </div>\n"
+#~ "    </div>\n"
+#~ "</t>\n"
+#~ "<div>\n"
+#~ "    感謝你的付出與貢獻。繼續努力！\n"
+#~ "</div>\n"
+#~ "            </t>"
+
+#~ msgid ""
+#~ "<table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" "
+#~ "style=\"background-color: #EEE; border-collapse: collapse;\">\n"
+#~ "<tr>\n"
+#~ "    <td valign=\"top\" align=\"center\">\n"
+#~ "        <t t-set=\"object_ctx\" t-value=\"ctx.get('object')\"/>\n"
+#~ "        <t t-set=\"company\" t-value=\"object_ctx and "
+#~ "object_ctx.company_id or user.company_id\"/>\n"
+#~ "        <t t-set=\"challenge_lines\" t-value=\"ctx.get('challenge_lines', "
+#~ "[])\"/>\n"
+#~ "        <table cellspacing=\"0\" cellpadding=\"0\" width=\"600\" "
+#~ "style=\"margin: 0 auto; width: 570px;\">\n"
+#~ "            <tr><td>\n"
+#~ "                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%"
+#~ "\">\n"
+#~ "                    <tr>\n"
+#~ "                        <div>\n"
+#~ "                            <t t-if=\"object.visibility_mode == "
+#~ "'ranking'\">\n"
+#~ "                                <td style=\"padding:15px;\">\n"
+#~ "                                    <p style=\"font-"
+#~ "size:20px;color:#666666;\" align=\"center\">Leaderboard</p>\n"
+#~ "                                </td>\n"
+#~ "                            </t>\n"
+#~ "                        </div>\n"
+#~ "                    </tr>\n"
+#~ "                </table>\n"
+#~ "                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" "
+#~ "bgcolor=\"#fff\" style=\"background-color:#fff;\">\n"
+#~ "                    <tr><td style=\"padding: 15px;\">\n"
+#~ "                        <t t-if=\"object.visibility_mode == "
+#~ "'personal'\">\n"
+#~ "                            <span style=\"color:#666666;font-size:13px;"
+#~ "\">Here is your current progress in the challenge <strong t-"
+#~ "out=\"object.name or ''\"/>.</span>\n"
+#~ "                            <table cellspacing=\"0\" cellpadding=\"0\" "
+#~ "width=\"100%\" style=\"margin-top:20px;\">\n"
+#~ "                                <tr>\n"
+#~ "                                    <td align=\"center\">\n"
+#~ "                                        <div>Personal Performance</div>\n"
+#~ "                                    </td>\n"
+#~ "                                </tr>\n"
+#~ "                            </table>\n"
+#~ "                            <table cellspacing=\"0\" cellpadding=\"0\" "
+#~ "width=\"100%\" style=\"margin-top:30px;color:#666666;\">\n"
+#~ "                                <thead>\n"
+#~ "                                    <tr style=\"color:#9A6C8E; font-"
+#~ "size:12px;\">\n"
+#~ "                                        <th align=\"left\" "
+#~ "style=\"padding-bottom: 0px;width:40%;text-align:left;\">Goals</th>\n"
+#~ "                                        <th style=\"width:20%;text-"
+#~ "align:right;\" align=\"left\">Target</th>\n"
+#~ "                                        <th style=\"width:20%;text-"
+#~ "align:right;\" align=\"right\">Current</th>\n"
+#~ "                                        <th style=\"width:20%;text-"
+#~ "align:right;\" align=\"right\">Completeness</th>\n"
+#~ "                                    </tr>\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#9A6C8E;\"/>\n"
+#~ "                                    </tr>\n"
+#~ "                                </thead>\n"
+#~ "                                <tbody t-foreach=\"challenge_lines\" t-"
+#~ "as=\"line\">\n"
+#~ "                                    <tr style=\"font-weight:bold;\">\n"
+#~ "                                        <td style=\"padding: 20px 0;\" "
+#~ "align=\"left\">\n"
+#~ "                                            <t t-out=\"line['name'] or "
+#~ "''\"/>\n"
+#~ "                                            <t t-if=\"line['suffix'] or "
+#~ "line['monetary']\">\n"
+#~ "                                                (<t t-"
+#~ "out=\"line['full_suffix'] or ''\"/>)\n"
+#~ "                                            </t>\n"
+#~ "                                        </td>\n"
+#~ "                                        <td style=\"padding: 20px 0;\" "
+#~ "align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['target'] or ''\"/>\n"
+#~ "                                            <t t-if=\"line['suffix']\" t-"
+#~ "out=\"line['suffix'] or ''\"/>\n"
+#~ "                                        </td>\n"
+#~ "                                        <td style=\"padding: 20px 0;\" "
+#~ "align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['current'] or ''\"/>\n"
+#~ "                                            <t t-if=\"line['suffix']\" t-"
+#~ "out=\"line['suffix'] or ''\"/>\n"
+#~ "                                        </td>\n"
+#~ "                                        <td style=\"padding: 20px 0;font-"
+#~ "size:25px;color:#9A6C8E;\" align=\"right\"><strong><t t-"
+#~ "out=\"int(line['completeness']) or ''\"/>%</strong></td>\n"
+#~ "                                    </tr>\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#e3e3e3;\"/>\n"
+#~ "                                    </tr>\n"
+#~ "                                </tbody>\n"
+#~ "                            </table>                   \n"
+#~ "                        </t>\n"
+#~ "                        <t t-else=\"\">\n"
+#~ "                            <span style=\"color:#A8A8A8;font-size:13px;"
+#~ "\">\n"
+#~ "                                Challenge: <strong t-out=\"object.name or "
+#~ "''\"/>.\n"
+#~ "                            </span> \n"
+#~ "                            <t t-foreach=\"challenge_lines\" t-"
+#~ "as=\"line\">\n"
+#~ "                                <!-- Header + Button table -->\n"
+#~ "                                <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-top:35px;\">\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td width=\"50%\">\n"
+#~ "                                            <div>Top Achievers for goal "
+#~ "<strong t-out=\"line['name'] or ''\"/></div>\n"
+#~ "                                        </td>\n"
+#~ "                                    </tr>\n"
+#~ "                                </table>\n"
+#~ "                                <!-- Podium -->\n"
+#~ "                                <t t-if=\"len(line['goals']) == 2\">\n"
+#~ "                                    <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-top:10px;\">\n"
+#~ "                                        <tr><td style=\"padding:0 30px;"
+#~ "\">\n"
+#~ "                                            <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"table-layout: fixed;\">\n"
+#~ "                                                <tr>\n"
+#~ "                                                    <t t-"
+#~ "set=\"top_goals\" t-value=\"line['goals'][:3]\"/>\n"
+#~ "                                                    <t t-"
+#~ "foreach=\"top_goals\" t-as=\"goal\">\n"
+#~ "                                                        <td "
+#~ "align=\"center\" style=\"width:32%;\">\n"
+#~ "                                                            <t t-"
+#~ "if=\"loop.index == 1\">\n"
+#~ "                                                                <t t-"
+#~ "set=\"extra_div\" t-value=\"'&lt;div "
+#~ "style=&quot;height:40px;&quot;&gt;&lt;/div&gt;'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightA\" t-value=\"95\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightB\" t-value=\"75\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"bgColor\" t-value=\"'#b898b0'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"fontSize\" t-value=\"50\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"podiumPosition\" t-value=\"'2'\"/>\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <t t-"
+#~ "elif=\"loop.index == 2\">\n"
+#~ "                                                                <t t-"
+#~ "set=\"extra_div\" t-value=\"''\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightA\" t-value=\"55\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightB\" t-value=\"115\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"bgColor\" t-value=\"'#9A6C8E'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"fontSize\" t-value=\"85\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"podiumPosition\" t-value=\"'1'\"/>\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <t t-"
+#~ "elif=\"loop.index == 3\">\n"
+#~ "                                                                <t t-"
+#~ "set=\"extra_div\" t-value=\"'&lt;div "
+#~ "style=&quot;height:60px;&quot;&gt;&lt;/div&gt;'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightA\" t-value=\"115\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightB\" t-value=\"55\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"bgColor\" t-value=\"'#c8afc1'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"fontSize\" t-value=\"35\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"podiumPosition\" t-value=\"'3'\"/>\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <div "
+#~ "style=\"margin:0 3px 0 3px;height:220px;\">\n"
+#~ "                                                                <div t-"
+#~ "attf-style=\"height:{{ heightA }}px;\">\n"
+#~ "                                                                    <t t-"
+#~ "out=\"extra_div or ''\"/>\n"
+#~ "                                                                    <div "
+#~ "style=\"height:55px;\">\n"
+#~ "                                                                        <img "
+#~ "style=\"margin-bottom:5px;width:50px;height:50px;border-radius:50%;object-"
+#~ "fit:cover;\" t-att-"
+#~ "src=\"image_data_uri(object.env['res.users'].browse(goal['user_id']).partner_id.image_128)\" "
+#~ "t-att-alt=\"goal['name']\"/>\n"
+#~ "                                                                    </"
+#~ "div>\n"
+#~ "                                                                    <div "
+#~ "align=\"center\" t-attf-style=\"color:{{ bgColor }};height:20px\">\n"
+#~ "                                                                        <t "
+#~ "t-out=\"goal['name'] or ''\"/>\n"
+#~ "                                                                    </"
+#~ "div>\n"
+#~ "                                                                </div>\n"
+#~ "                                                                <div t-"
+#~ "attf-style=\"background-color:{{ bgColor }};height:{{ heightB }}px;\">\n"
+#~ "                                                                    <strong><span "
+#~ "t-attf-style=\"color:#fff;font-size:{{ fontSize }}px;\" t-"
+#~ "out=\"podiumPosition or ''\"/></strong>\n"
+#~ "                                                                </div>\n"
+#~ "                                                                <div "
+#~ "style=\"height:30px;\">\n"
+#~ "                                                                    <t t-"
+#~ "out=\"&quot;%.2f&quot; % goal['current'] or ''\"/>\n"
+#~ "                                                                    <t t-"
+#~ "if=\"line['suffix'] or line['monetary']\">\n"
+#~ "                                                                        <t "
+#~ "t-out=\"line['full_suffix'] or ''\"/>\n"
+#~ "                                                                    </t>\n"
+#~ "                                                                </div>\n"
+#~ "                                                            </div>\n"
+#~ "                                                        </td>\n"
+#~ "                                                    </t>\n"
+#~ "                                                </tr>\n"
+#~ "                                            </table>\n"
+#~ "                                            </td>\n"
+#~ "                                        </tr>\n"
+#~ "                                    </table>\n"
+#~ "                                </t>\n"
+#~ "                                <!-- data table -->\n"
+#~ "                                <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-bottom:5px\">\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td>\n"
+#~ "                                            <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-top:30px;margin-"
+#~ "bottom:5px;color:#666666;\">\n"
+#~ "                                                <thead>\n"
+#~ "                                                    <tr "
+#~ "style=\"color:#9A6C8E; font-size:12px;\">\n"
+#~ "                                                        <th "
+#~ "style=\"width:15%;text-align:center;\">Rank</th>\n"
+#~ "                                                        <th "
+#~ "style=\"width:25%;text-align:left;\">Name</th>\n"
+#~ "                                                        <th "
+#~ "style=\"width:30%;text-align:right;\">Performance \n"
+#~ "                                                            <t t-"
+#~ "if=\"line['suffix']\">\n"
+#~ "                                                                (<t t-"
+#~ "out=\"line['suffix'] or ''\"/>)\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <t t-"
+#~ "elif=\"line['monetary']\">\n"
+#~ "                                                                (<t t-"
+#~ "out=\"company.currency_id.symbol or ''\"/>)\n"
+#~ "                                                            </t>\n"
+#~ "                                                        </th>\n"
+#~ "                                                        <th "
+#~ "style=\"width:30%;text-align:right;\">Completeness</th>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                    <tr>\n"
+#~ "                                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#9A6C8E;\"/>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                </thead>\n"
+#~ "                                                <tbody t-"
+#~ "foreach=\"line['goals']\" t-as=\"goal\">\n"
+#~ "                                                    <tr>\n"
+#~ "                                                        <t t-"
+#~ "set=\"tdBgColor\" t-value=\"'#fff'\"/>\n"
+#~ "                                                        <t t-"
+#~ "set=\"tdColor\" t-value=\"'gray'\"/>\n"
+#~ "                                                        <t t-"
+#~ "set=\"mutedColor\" t-value=\"'#AAAAAA'\"/>\n"
+#~ "                                                        <t t-"
+#~ "set=\"tdPercentageColor\" t-value=\"'#9A6C8E'\"/>\n"
+#~ "                                                        <td width=\"15%\" "
+#~ "align=\"center\" valign=\"middle\" t-attf-style=\"background-color:"
+#~ "{{ tdBgColor }};padding :5px 0;font-size:20px;\"><t t-out=\"goal['rank']"
+#~ "+1 or ''\"/>\n"
+#~ "                                                        </td>\n"
+#~ "                                                        <td width=\"25%\" "
+#~ "align=\"left\" valign=\"middle\" t-attf-style=\"background-color:"
+#~ "{{ tdBgColor }};padding :5px 0;font-size:13px;\"><t t-out=\"goal['name'] "
+#~ "or ''\"/></td>\n"
+#~ "                                                        <td width=\"30%\" "
+#~ "align=\"right\" t-attf-style=\"background-color:"
+#~ "{{ tdBgColor }};padding:5px 0;line-height:1;\"><t t-out=\"&quot;"
+#~ "%.2f&quot; % goal['current'] or ''\"/><br/><span t-attf-style=\"font-"
+#~ "size:13px;color:{{ mutedColor }};\">on <t t-out=\"&quot;%.2f&quot; % "
+#~ "line['target'] or ''\"/></span>\n"
+#~ "                                                        </td>\n"
+#~ "                                                        <td width=\"30%\" "
+#~ "t-attf-style=\"color:{{ tdPercentageColor }};background-color:"
+#~ "{{ tdBgColor }};padding-right:15px;font-size:22px;\" "
+#~ "align=\"right\"><strong><t t-out=\"int(goal['completeness']) or ''\"/>%</"
+#~ "strong></td>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                    <tr>\n"
+#~ "                                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#DADADA;\"/>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                </tbody>\n"
+#~ "                                            </table>\n"
+#~ "                                        </td>\n"
+#~ "                                    </tr>\n"
+#~ "                                </table> \n"
+#~ "                            </t>\n"
+#~ "                        </t>\n"
+#~ "                    </td></tr>\n"
+#~ "                </table>\n"
+#~ "            </td></tr>\n"
+#~ "        </table>\n"
+#~ "    </td>\n"
+#~ "</tr>\n"
+#~ "</table>\n"
+#~ "            "
+#~ msgstr ""
+#~ "<table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" "
+#~ "style=\"background-color: #EEE; border-collapse: collapse;\">\n"
+#~ "<tr>\n"
+#~ "    <td valign=\"top\" align=\"center\">\n"
+#~ "        <t t-set=\"object_ctx\" t-value=\"ctx.get('object')\"/>\n"
+#~ "        <t t-set=\"company\" t-value=\"object_ctx and "
+#~ "object_ctx.company_id or user.company_id\"/>\n"
+#~ "        <t t-set=\"challenge_lines\" t-value=\"ctx.get('challenge_lines', "
+#~ "[])\"/>\n"
+#~ "        <table cellspacing=\"0\" cellpadding=\"0\" width=\"600\" "
+#~ "style=\"margin: 0 auto; width: 570px;\">\n"
+#~ "            <tr><td>\n"
+#~ "                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%"
+#~ "\">\n"
+#~ "                    <tr>\n"
+#~ "                        <div>\n"
+#~ "                            <t t-if=\"object.visibility_mode == "
+#~ "'ranking'\">\n"
+#~ "                                <td style=\"padding:15px;\">\n"
+#~ "                                    <p style=\"font-"
+#~ "size:20px;color:#666666;\" align=\"center\">排行榜</p>\n"
+#~ "                                </td>\n"
+#~ "                            </t>\n"
+#~ "                        </div>\n"
+#~ "                    </tr>\n"
+#~ "                </table>\n"
+#~ "                <table cellspacing=\"0\" cellpadding=\"0\" width=\"100%\" "
+#~ "bgcolor=\"#fff\" style=\"background-color:#fff;\">\n"
+#~ "                    <tr><td style=\"padding: 15px;\">\n"
+#~ "                        <t t-if=\"object.visibility_mode == "
+#~ "'personal'\">\n"
+#~ "                            <span style=\"color:#666666;font-size:13px;\">"
+#~ "你參加挑戰「<strong t-out=\"object.name or ''\"/>」的目前進度如下。</"
+#~ "span>\n"
+#~ "                            <table cellspacing=\"0\" cellpadding=\"0\" "
+#~ "width=\"100%\" style=\"margin-top:20px;\">\n"
+#~ "                                <tr>\n"
+#~ "                                    <td align=\"center\">\n"
+#~ "                                        <div>個人表現</div>\n"
+#~ "                                    </td>\n"
+#~ "                                </tr>\n"
+#~ "                            </table>\n"
+#~ "                            <table cellspacing=\"0\" cellpadding=\"0\" "
+#~ "width=\"100%\" style=\"margin-top:30px;color:#666666;\">\n"
+#~ "                                <thead>\n"
+#~ "                                    <tr style=\"color:#9A6C8E; font-"
+#~ "size:12px;\">\n"
+#~ "                                        <th align=\"left\" "
+#~ "style=\"padding-bottom: 0px;width:40%;text-align:left;\">目的</th>\n"
+#~ "                                        <th style=\"width:20%;text-"
+#~ "align:right;\" align=\"left\">目標</th>\n"
+#~ "                                        <th style=\"width:20%;text-"
+#~ "align:right;\" align=\"right\">現時</th>\n"
+#~ "                                        <th style=\"width:20%;text-"
+#~ "align:right;\" align=\"right\">完成度</th>\n"
+#~ "                                    </tr>\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#9A6C8E;\"/>\n"
+#~ "                                    </tr>\n"
+#~ "                                </thead>\n"
+#~ "                                <tbody t-foreach=\"challenge_lines\" t-"
+#~ "as=\"line\">\n"
+#~ "                                    <tr style=\"font-weight:bold;\">\n"
+#~ "                                        <td style=\"padding: 20px 0;\" "
+#~ "align=\"left\">\n"
+#~ "                                            <t t-out=\"line['name'] or "
+#~ "''\"/>\n"
+#~ "                                            <t t-if=\"line['suffix'] or "
+#~ "line['monetary']\">\n"
+#~ "                                                (<t t-"
+#~ "out=\"line['full_suffix'] or ''\"/>)\n"
+#~ "                                            </t>\n"
+#~ "                                        </td>\n"
+#~ "                                        <td style=\"padding: 20px 0;\" "
+#~ "align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['target'] or ''\"/>\n"
+#~ "                                            <t t-if=\"line['suffix']\" t-"
+#~ "out=\"line['suffix'] or ''\"/>\n"
+#~ "                                        </td>\n"
+#~ "                                        <td style=\"padding: 20px 0;\" "
+#~ "align=\"right\"><t t-out=\"&quot;%.2f&quot; % line['current'] or ''\"/>\n"
+#~ "                                            <t t-if=\"line['suffix']\" t-"
+#~ "out=\"line['suffix'] or ''\"/>\n"
+#~ "                                        </td>\n"
+#~ "                                        <td style=\"padding: 20px 0;font-"
+#~ "size:25px;color:#9A6C8E;\" align=\"right\"><strong><t t-"
+#~ "out=\"int(line['completeness']) or ''\"/>%</strong></td>\n"
+#~ "                                    </tr>\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#e3e3e3;\"/>\n"
+#~ "                                    </tr>\n"
+#~ "                                </tbody>\n"
+#~ "                            </table>                   \n"
+#~ "                        </t>\n"
+#~ "                        <t t-else=\"\">\n"
+#~ "                            <span style=\"color:#A8A8A8;font-size:13px;"
+#~ "\">\n"
+#~ "                                挑戰： <strong t-out=\"object.name or "
+#~ "''\"/>。\n"
+#~ "                            </span> \n"
+#~ "                            <t t-foreach=\"challenge_lines\" t-"
+#~ "as=\"line\">\n"
+#~ "                                <!-- Header + Button table -->\n"
+#~ "                                <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-top:35px;\">\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td width=\"50%\">\n"
+#~ "                                            <div>最佳達標進度排名 <strong "
+#~ "t-out=\"line['name'] or ''\"/></div>\n"
+#~ "                                        </td>\n"
+#~ "                                    </tr>\n"
+#~ "                                </table>\n"
+#~ "                                <!-- Podium -->\n"
+#~ "                                <t t-if=\"len(line['goals']) == 2\">\n"
+#~ "                                    <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-top:10px;\">\n"
+#~ "                                        <tr><td style=\"padding:0 30px;"
+#~ "\">\n"
+#~ "                                            <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"table-layout: fixed;\">\n"
+#~ "                                                <tr>\n"
+#~ "                                                    <t t-"
+#~ "set=\"top_goals\" t-value=\"line['goals'][:3]\"/>\n"
+#~ "                                                    <t t-"
+#~ "foreach=\"top_goals\" t-as=\"goal\">\n"
+#~ "                                                        <td "
+#~ "align=\"center\" style=\"width:32%;\">\n"
+#~ "                                                            <t t-"
+#~ "if=\"loop.index == 1\">\n"
+#~ "                                                                <t t-"
+#~ "set=\"extra_div\" t-value=\"'&lt;div "
+#~ "style=&quot;height:40px;&quot;&gt;&lt;/div&gt;'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightA\" t-value=\"95\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightB\" t-value=\"75\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"bgColor\" t-value=\"'#b898b0'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"fontSize\" t-value=\"50\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"podiumPosition\" t-value=\"'2'\"/>\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <t t-"
+#~ "elif=\"loop.index == 2\">\n"
+#~ "                                                                <t t-"
+#~ "set=\"extra_div\" t-value=\"''\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightA\" t-value=\"55\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightB\" t-value=\"115\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"bgColor\" t-value=\"'#9A6C8E'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"fontSize\" t-value=\"85\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"podiumPosition\" t-value=\"'1'\"/>\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <t t-"
+#~ "elif=\"loop.index == 3\">\n"
+#~ "                                                                <t t-"
+#~ "set=\"extra_div\" t-value=\"'&lt;div "
+#~ "style=&quot;height:60px;&quot;&gt;&lt;/div&gt;'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightA\" t-value=\"115\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"heightB\" t-value=\"55\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"bgColor\" t-value=\"'#c8afc1'\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"fontSize\" t-value=\"35\"/>\n"
+#~ "                                                                <t t-"
+#~ "set=\"podiumPosition\" t-value=\"'3'\"/>\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <div "
+#~ "style=\"margin:0 3px 0 3px;height:220px;\">\n"
+#~ "                                                                <div t-"
+#~ "attf-style=\"height:{{ heightA }}px;\">\n"
+#~ "                                                                    <t t-"
+#~ "out=\"extra_div or ''\"/>\n"
+#~ "                                                                    <div "
+#~ "style=\"height:55px;\">\n"
+#~ "                                                                        <img "
+#~ "style=\"margin-bottom:5px;width:50px;height:50px;border-radius:50%;object-"
+#~ "fit:cover;\" t-att-"
+#~ "src=\"image_data_uri(object.env['res.users'].browse(goal['user_id']).partner_id.image_128)\" "
+#~ "t-att-alt=\"goal['name']\"/>\n"
+#~ "                                                                    </"
+#~ "div>\n"
+#~ "                                                                    <div "
+#~ "align=\"center\" t-attf-style=\"color:{{ bgColor }};height:20px\">\n"
+#~ "                                                                        <t "
+#~ "t-out=\"goal['name'] or ''\"/>\n"
+#~ "                                                                    </"
+#~ "div>\n"
+#~ "                                                                </div>\n"
+#~ "                                                                <div t-"
+#~ "attf-style=\"background-color:{{ bgColor }};height:{{ heightB }}px;\">\n"
+#~ "                                                                    <strong><span "
+#~ "t-attf-style=\"color:#fff;font-size:{{ fontSize }}px;\" t-"
+#~ "out=\"podiumPosition or ''\"/></strong>\n"
+#~ "                                                                </div>\n"
+#~ "                                                                <div "
+#~ "style=\"height:30px;\">\n"
+#~ "                                                                    <t t-"
+#~ "out=\"&quot;%.2f&quot; % goal['current'] or ''\"/>\n"
+#~ "                                                                    <t t-"
+#~ "if=\"line['suffix'] or line['monetary']\">\n"
+#~ "                                                                        <t "
+#~ "t-out=\"line['full_suffix'] or ''\"/>\n"
+#~ "                                                                    </t>\n"
+#~ "                                                                </div>\n"
+#~ "                                                            </div>\n"
+#~ "                                                        </td>\n"
+#~ "                                                    </t>\n"
+#~ "                                                </tr>\n"
+#~ "                                            </table>\n"
+#~ "                                            </td>\n"
+#~ "                                        </tr>\n"
+#~ "                                    </table>\n"
+#~ "                                </t>\n"
+#~ "                                <!-- data table -->\n"
+#~ "                                <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-bottom:5px\">\n"
+#~ "                                    <tr>\n"
+#~ "                                        <td>\n"
+#~ "                                            <table cellspacing=\"0\" "
+#~ "cellpadding=\"0\" width=\"100%\" style=\"margin-top:30px;margin-"
+#~ "bottom:5px;color:#666666;\">\n"
+#~ "                                                <thead>\n"
+#~ "                                                    <tr "
+#~ "style=\"color:#9A6C8E; font-size:12px;\">\n"
+#~ "                                                        <th "
+#~ "style=\"width:15%;text-align:center;\">排名</th>\n"
+#~ "                                                        <th "
+#~ "style=\"width:25%;text-align:left;\">名稱</th>\n"
+#~ "                                                        <th "
+#~ "style=\"width:30%;text-align:right;\">表現 \n"
+#~ "                                                            <t t-"
+#~ "if=\"line['suffix']\">\n"
+#~ "                                                                (<t t-"
+#~ "out=\"line['suffix'] or ''\"/>)\n"
+#~ "                                                            </t>\n"
+#~ "                                                            <t t-"
+#~ "elif=\"line['monetary']\">\n"
+#~ "                                                                (<t t-"
+#~ "out=\"company.currency_id.symbol or ''\"/>)\n"
+#~ "                                                            </t>\n"
+#~ "                                                        </th>\n"
+#~ "                                                        <th "
+#~ "style=\"width:30%;text-align:right;\">完成度</th>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                    <tr>\n"
+#~ "                                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#9A6C8E;\"/>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                </thead>\n"
+#~ "                                                <tbody t-"
+#~ "foreach=\"line['goals']\" t-as=\"goal\">\n"
+#~ "                                                    <tr>\n"
+#~ "                                                        <t t-"
+#~ "set=\"tdBgColor\" t-value=\"'#fff'\"/>\n"
+#~ "                                                        <t t-"
+#~ "set=\"tdColor\" t-value=\"'gray'\"/>\n"
+#~ "                                                        <t t-"
+#~ "set=\"mutedColor\" t-value=\"'#AAAAAA'\"/>\n"
+#~ "                                                        <t t-"
+#~ "set=\"tdPercentageColor\" t-value=\"'#9A6C8E'\"/>\n"
+#~ "                                                        <td width=\"15%\" "
+#~ "align=\"center\" valign=\"middle\" t-attf-style=\"background-color:"
+#~ "{{ tdBgColor }};padding :5px 0;font-size:20px;\"><t t-out=\"goal['rank']"
+#~ "+1 or ''\"/>\n"
+#~ "                                                        </td>\n"
+#~ "                                                        <td width=\"25%\" "
+#~ "align=\"left\" valign=\"middle\" t-attf-style=\"background-color:"
+#~ "{{ tdBgColor }};padding :5px 0;font-size:13px;\"><t t-out=\"goal['name'] "
+#~ "or ''\"/></td>\n"
+#~ "                                                        <td width=\"30%\" "
+#~ "align=\"right\" t-attf-style=\"background-color:"
+#~ "{{ tdBgColor }};padding:5px 0;line-height:1;\"><t t-out=\"&quot;"
+#~ "%.2f&quot; % goal['current'] or ''\"/><br/><span t-attf-style=\"font-"
+#~ "size:13px;color:{{ mutedColor }};\">對於 <t t-out=\"&quot;%.2f&quot; % "
+#~ "line['target'] or ''\"/></span>\n"
+#~ "                                                        </td>\n"
+#~ "                                                        <td width=\"30%\" "
+#~ "t-attf-style=\"color:{{ tdPercentageColor }};background-color:"
+#~ "{{ tdBgColor }};padding-right:15px;font-size:22px;\" "
+#~ "align=\"right\"><strong><t t-out=\"int(goal['completeness']) or ''\"/>%</"
+#~ "strong></td>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                    <tr>\n"
+#~ "                                                        <td colspan=\"5\" "
+#~ "style=\"height:1px;background-color:#DADADA;\"/>\n"
+#~ "                                                    </tr>\n"
+#~ "                                                </tbody>\n"
+#~ "                                            </table>\n"
+#~ "                                        </td>\n"
+#~ "                                    </tr>\n"
+#~ "                                </table> \n"
+#~ "                            </t>\n"
+#~ "                        </t>\n"
+#~ "                    </td></tr>\n"
+#~ "                </table>\n"
+#~ "            </td></tr>\n"
+#~ "        </table>\n"
+#~ "    </td>\n"
+#~ "</tr>\n"
+#~ "</table>\n"
+#~ "            "

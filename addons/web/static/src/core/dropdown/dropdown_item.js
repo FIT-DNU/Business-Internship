@@ -1,75 +1,40 @@
-/** @odoo-module **/
+import { Component, t, useProps } from "@odoo/owl";
+import { useDropdownCloser } from "@web/core/dropdown/dropdown_hooks";
 
-const { Component, QWeb } = owl;
-
-/**
- * @enum {string}
- */
-export const ParentClosingMode = {
+const ClosingMode = {
     None: "none",
     ClosestParent: "closest",
     AllParents: "all",
 };
 
-/**
- * @typedef DropdownItemSelectedEventDetail
- * @property {*} payload
- * @property {Object} dropdownClosingRequest
- * @property {boolean} dropdownClosingRequest.isFresh
- * @property {ParentClosingMode} dropdownClosingRequest.mode
- *
- * @typedef {CustomEvent<DropdownItemSelectedEventDetail>} DropdownItemSelectedEvent
- */
+export const dropdownItemProps = {
+    tag: t.string().optional(),
+    class: t.or([t.string(), t.object()]).optional(),
+    onSelected: t.function().optional(),
+    closingMode: t.selection(Object.values(ClosingMode)).optional(ClosingMode.AllParents),
+    attrs: t.object().optional({}),
+};
 
-/**
- * @extends Component
- */
 export class DropdownItem extends Component {
-    /**
-     * Triggers a custom DropdownItemSelectedEvent
-     * @param {MouseEvent} ev
-     */
+    static template = "web.DropdownItem";
+    props = useProps(dropdownItemProps);
+
+    setup() {
+        this.dropdownControl = useDropdownCloser();
+    }
+
     onClick(ev) {
-        if (this.props.href){
+        if (this.props.attrs && this.props.attrs.href) {
             ev.preventDefault();
         }
-
-        /** @type DropdownItemSelectedEventDetail */
-        const detail = {
-            payload: this.props.payload,
-            dropdownClosingRequest: {
-                isFresh: true,
-                mode: this.props.parentClosingMode,
-            },
-        };
-        this.trigger("dropdown-item-selected", detail);
+        this.props.onSelected?.(ev);
+        switch (this.props.closingMode) {
+            case ClosingMode.ClosestParent:
+                this.dropdownControl.close();
+                break;
+            case ClosingMode.AllParents:
+                this.dropdownControl.closeAll();
+                break;
+        }
     }
 }
-DropdownItem.template = "web.DropdownItem";
-DropdownItem.props = {
-    payload: {
-        type: Object,
-        optional: true,
-    },
-    parentClosingMode: {
-        type: ParentClosingMode,
-        optional: true,
-    },
-    hotkey: {
-        type: String,
-        optional: true,
-    },
-    href: {
-        type: String,
-        optional: true,
-    },
-    title: {
-        type: String,
-        optional: true,
-    },
-};
-DropdownItem.defaultProps = {
-    parentClosingMode: ParentClosingMode.AllParents,
-};
-
-QWeb.registerComponent("DropdownItem", DropdownItem);

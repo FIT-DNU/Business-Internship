@@ -1,38 +1,40 @@
-odoo.define('website_event_booth_sale.tour.WebsiteEventBoothSaleTourMethods', function (require) {
-    'use strict';
-
-    const { changePricelist, checkPriceCart } = require('website_event_sale.tour.WebsiteEventSaleTourMethods');
+    import { checkPriceCart } from "@website_event_sale/../tests/tours/helpers/WebsiteEventSaleTourMethods";
+    import * as wsTourUtils from "@website_sale/js/tours/tour_utils";
 
     function checkPriceBooth(eventName, price, priceSelected) {
         return [
             {
                 content: "Go to page Event",
                 trigger: '.nav-link:contains("Event")',
+                run: "click",
+                expectUnloadPage: true,
             },
             {
                 content: 'Open "Test Event Booths" event',
-                trigger: `h5.card-title span:contains(${eventName})`,
+                trigger: `h2.card-title span:contains(${eventName})`,
+                run: "click",
+                expectUnloadPage: true,
             },
             {
-                content: 'Go to "Get A Booth" page',
-                trigger: 'li.nav-item a:has(span:contains("Get A Booth"))',
+                content: 'Go to "Booth" page',
+                trigger: 'a:contains("Become exhibitor")',
+                run: "click",
+                expectUnloadPage: true,
             },
             {
                 content: 'Select the booth',
-                trigger: '.o_wbooth_booths input[name="event_booth_ids"]',
+                trigger: ".o_wbooth_booths input[name=event_booth_ids]:not(:visible)",
                 run: function () {
-                    $('.o_wbooth_booths input[name="event_booth_ids"]:lt(1)').click();
+                    document.querySelector('.o_wbooth_booths input[name="event_booth_ids"]:nth-child(1)').click();
                 },
             },
             {
                 content: "Verify Price displayed",
                 trigger: `.oe_currency_value:contains(${price})`,
-                run: function () {}, // it's a check
             },
             {
                 content: "Verify Price of selected booth",
                 trigger: `div.o_wbooth_booth_total_price span.oe_currency_value:contains(${priceSelected})`,
-                run: function () {}, // it's a check
             },
         ]
     }
@@ -42,17 +44,15 @@ odoo.define('website_event_booth_sale.tour.WebsiteEventBoothSaleTourMethods', fu
             {
                 content: "Verify Price before discount",
                 trigger: `del:contains(${discount})`,
-                run: function () {}, // it's a check
             },
         ]
     }
-    const getPriceListChecksSteps = function ({pricelistName, eventName, price, priceSelected, priceCart, priceBeforeDiscount=false}) {
+    export const getPriceListChecksSteps = function ({pricelistName, eventName, price, priceSelected, priceCart, priceBeforeDiscount=false}) {
         const checkPriceSteps = priceBeforeDiscount ? checkPriceDiscountBooth(eventName, price, priceSelected, priceBeforeDiscount) : checkPriceBooth(eventName, price, priceSelected);
         return [
-           ...changePricelist(pricelistName),
+           ...wsTourUtils.selectPriceList(pricelistName),
            ...checkPriceSteps,
            ...checkPriceCart(priceCart),
         ]
     }
-    return { getPriceListChecksSteps }
-});
+    export default { getPriceListChecksSteps }

@@ -1,61 +1,91 @@
-/** @odoo-module */
-
 import { Dialog } from "../dialog/dialog";
-import { _lt } from "../l10n/translation";
+import { _t } from "@web/core/l10n/translation";
+import { Component, signal, t, useProps } from "@odoo/owl";
 
-export class ConfirmationDialog extends Dialog {
+export const deleteConfirmationMessage = _t(
+    `Ready to make your record disappear into thin air? Are you sure? It will be gone forever!
+    
+Think twice before you click that 'Delete' button!`
+);
+
+const isValidTitle = (m) =>
+    typeof m === "string" || (typeof m === "object" && typeof m.toString === "function");
+
+export const confirmationDialogProps = {
+    close: t.function(),
+    title: t.customValidator(t.any(), isValidTitle).optional(_t("Confirmation")),
+    size: t.string().optional("sm"),
+    body: t.string().optional(),
+    confirm: t.function().optional(),
+    confirmLabel: t.string().optional(_t("Ok")),
+    confirmClass: t.string().optional("btn-primary"),
+    cancel: t.function().optional(),
+    cancelLabel: t.string().optional(_t("Discard")),
+    dismiss: t.function().optional(),
+};
+
+export class ConfirmationDialog extends Component {
+    static template = "web.ConfirmationDialog";
+    static components = { Dialog };
+    props = useProps(confirmationDialogProps);
+
     setup() {
-        super.setup();
-        this.title = this.props.title;
-    }
-    _cancel() {
-        if (this.props.cancel) {
-            this.props.cancel();
-        }
-        this.close();
+        this.env.dialogData.dismiss = () => this._dismiss();
+        this.modalRef = signal.ref();
+        this.isProcess = false;
     }
 
-    _confirm() {
-        if (this.props.confirm) {
-            this.props.confirm();
+    async _cancel() {
+        return this.execButton(this.props.cancel);
+    }
+
+    async _confirm() {
+        return this.execButton(this.props.confirm);
+    }
+
+    async _dismiss() {
+        return this.execButton(this.props.dismiss || this.props.cancel);
+    }
+
+    setButtonsDisabled(disabled) {
+        this.isProcess = disabled;
+        if (!this.modalRef()) {
+            return; // safety belt for stable versions
         }
-        this.close();
+        for (const button of [...this.modalRef().querySelectorAll(".modal-footer button")]) {
+            button.disabled = disabled;
+        }
+    }
+
+    async execButton(callback) {
+        if (this.isProcess) {
+            return;
+        }
+        this.setButtonsDisabled(true);
+        if (callback) {
+            let shouldClose;
+            try {
+                shouldClose = await callback();
+            } catch (e) {
+                this.props.close();
+                throw e;
+            }
+            if (shouldClose === false) {
+                this.setButtonsDisabled(false);
+                return;
+            }
+        }
+        this.props.close();
     }
 }
-ConfirmationDialog.props = {
-    title: {
-        validate: (m) => {
-            return (
-                typeof m === "string" || (typeof m === "object" && typeof m.toString === "function")
-            );
-        },
-    },
-    body: String,
-    confirm: { type: Function, optional: true },
-    cancel: { type: Function, optional: true },
-    close: Function,
-};
-ConfirmationDialog.defaultProps = {
-    title: _lt("Confirmation"),
-};
 
-ConfirmationDialog.bodyTemplate = "web.ConfirmationDialogBody";
-ConfirmationDialog.footerTemplate = "web.ConfirmationDialogFooter";
-ConfirmationDialog.size = "modal-md";
+export const alertDialogProps = {
+    ...confirmationDialogProps,
+    title: t.customValidator(t.any(), isValidTitle).optional(_t("Alert")),
+    contentClass: t.string().optional(),
+};
 
 export class AlertDialog extends ConfirmationDialog {
-    setup() {
-        super.setup();
-        if ("contentClass" in this.props) {
-            this.contentClass = this.props.contentClass;
-        }
-    }
+    static template = "web.AlertDialog";
+    props = useProps(alertDialogProps);
 }
-AlertDialog.size = "modal-sm";
-AlertDialog.props = Object.assign(Object.create(ConfirmationDialog.props), {
-    contentClass: { type: String, optional: true },
-});
-
-AlertDialog.defaultProps = {
-    title: _lt("Alert"),
-};

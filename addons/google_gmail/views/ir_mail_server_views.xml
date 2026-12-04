@@ -5,39 +5,35 @@
         <field name="model">ir.mail_server</field>
         <field name="inherit_id" ref="base.ir_mail_server_form"/>
         <field name="arch" type="xml">
-            <field name="smtp_host" position="before">
-                <field name="use_google_gmail_service" string="Gmail"/>
-            </field>
-            <field name="smtp_user" position="after">
-                <field name="google_gmail_uri" invisible="1"/>
-                <field name="google_gmail_refresh_token" invisible="1"/>
-                <div></div>
-                <div attrs="{'invisible': [('use_google_gmail_service', '=', False)]}">
-                    <span attrs="{'invisible': ['|', ('use_google_gmail_service', '=', False), ('google_gmail_refresh_token', '=', False)]}"
-                        class="badge badge-success">
+            <field name="smtp_ssl_private_key" position="after">
+                <div invisible="smtp_authentication != 'gmail'"
+                    class="d-flex flex-row align-items-center"
+                    colspan="2"
+                    groups="base.group_system">
+                    <span invisible="smtp_authentication != 'gmail' or not google_gmail_refresh_token"
+                        class="badge text-bg-success">
                         Gmail Token Valid
                     </span>
                     <button type="object"
                         name="open_google_gmail_uri" class="btn-link px-0"
-                        attrs="{'invisible': ['|', '|', ('google_gmail_uri', '=', False), ('use_google_gmail_service', '=', False), ('google_gmail_refresh_token', '!=', False)]}">
-                        <i class="fa fa-arrow-right"/>
+                        invisible="smtp_authentication != 'gmail' or google_gmail_refresh_token">
+                        <i class="oi" data-icon="east"/>
                         Connect your Gmail account
                     </button>
                     <button type="object"
-                        name="open_google_gmail_uri" class="btn-link px-0"
-                        attrs="{'invisible': ['|', '|', ('google_gmail_uri', '=', False), ('use_google_gmail_service', '=', False), ('google_gmail_refresh_token', '=', False)]}">
-                        <i class="fa fa-cog"/>
-                        Edit Settings
+                        name="open_google_gmail_uri" class="btn-link px-0 ms-2"
+                        invisible="smtp_authentication != 'gmail' or not google_gmail_refresh_token">
+                        <i class="oi oi-filled" data-icon="settings" title="Edit Settings"/>
                     </button>
-                    <div class="alert alert-warning" role="alert"
-                        attrs="{'invisible': ['|', ('use_google_gmail_service', '=', False), ('google_gmail_uri', '!=', False)]}">
-                        Setup your Gmail API credentials in the general settings to link a Gmail account.
-                    </div>
                 </div>
             </field>
-            <field name="smtp_pass" position="attributes">
-                <attribute name="attrs">{'invisible' : [('use_google_gmail_service', '=', True)]}</attribute>
+            <field name="smtp_authentication_info" position="after">
+                <widget name="documentation_link" path="/applications/general/email_communication/email_servers.html?highlight=outgoing email server#use-a-default-from-email-address"
+                    invisible="smtp_authentication != 'gmail'" label="Read More"/>
             </field>
+            <xpath expr="//field[@name='smtp_user']" position="attributes">
+                <attribute name="required" separator="or" add="smtp_authentication == 'gmail'"/>
+            </xpath>
         </field>
     </record>
 </odoo>

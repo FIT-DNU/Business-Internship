@@ -5,18 +5,23 @@ import babel
 import copy
 import logging
 import re
+import traceback
 
 from lxml import html
-from markupsafe import Markup
-from werkzeug import urls
+from functools import reduce
+from markupsafe import Markup, escape
 
 from odoo import _, api, fields, models, tools
-from odoo.addons.base.models.qweb import QWebCodeFound
+from odoo.addons.base.models.ir_qweb import QWebError
 from odoo.exceptions import UserError, AccessError
-from odoo.tools import is_html_empty, safe_eval
+from odoo.tools import urls
+from odoo.tools.mail import is_html_empty, prepend_html_content, html_normalize
 from odoo.tools.rendering_tools import convert_inline_template_to_qweb, parse_inline_template, render_inline_template, template_env_globals
 
 _logger = logging.getLogger(__name__)
+
+BYPASS_RESTRICTED_RENDERING = object()
+
 
 def format_date(env, date, pattern=False, lang_code=False):
     try:
@@ -37,6 +42,20 @@ def format_time(env, time, tz=False, time_format='medium', lang_code=False):
     except babel.core.UnknownLocaleError:
         return time
 
+
+def render_res_ids(model, res_ids, results):
+    """Render for a list of ids where an id can be falsy.
+    For falsy ids, use an empty recordset.
+    """
+    res_ids, falsy_ids = tools.partition(lambda id_: id_ or isinstance(id_, api.NewId), res_ids)
+    yield from model.browse(res_ids).with_context(property_selection_get_label=True)
+    if not falsy_ids:
+        return
+    yield model.browse()
+    for res_id in falsy_ids:
+        results[res_id] = results[False]
+
+
 class MailRenderMixin(models.AbstractModel):
     _name = 'mail.render.mixin'
     _description = 'Mail Render Mixin'
@@ -49,56 +68,16 @@ class MailRenderMixin(models.AbstractModel):
     lang = fields.Char(
         'Language',
         help="Optional translation language (ISO code) to select when sending out an email. "
-             "If not set, the english version will be used. This should usually be a placeholder expression "
+             "If not set, the main partner's language will be used. This should usually be a placeholder expression "
              "that provides the appropriate language, e.g. {{ object.partner_id.lang }}.")
     # rendering context
     render_model = fields.Char("Rendering Model", compute='_compute_render_model', store=False)
-    # expression builder
-    model_object_field = fields.Many2one(
-        'ir.model.fields', string="Field", store=False,
-        help="Select target field from the related document model.\n"
-             "If it is a relationship field you will be able to select "
-             "a target field at the destination of the relationship.")
-    sub_object = fields.Many2one(
-        'ir.model', 'Sub-model', readonly=True, store=False,
-        help="When a relationship field is selected as first field, "
-             "this field shows the document model the relationship goes to.")
-    sub_model_object_field = fields.Many2one(
-        'ir.model.fields', 'Sub-field', store=False,
-        help="When a relationship field is selected as first field, "
-             "this field lets you select the target field within the "
-             "destination document model (sub-model).")
-    null_value = fields.Char('Default Value', store=False, help="Optional value to use if the target field is empty")
-    copyvalue = fields.Char(
-        'Placeholder Expression', store=False,
-        help="Final placeholder expression, to be copy-pasted in the desired template field.")
 
     def _compute_render_model(self):
         """ Give the target model for rendering. Void by default as models
         inheriting from ``mail.render.mixin`` should define how to find this
         model. """
         self.render_model = False
-
-    @api.onchange('model_object_field', 'sub_model_object_field', 'null_value')
-    def _onchange_dynamic_placeholder(self):
-        """ Generate the dynamic placeholder """
-        if self.model_object_field:
-            if self.model_object_field.ttype in ['many2one', 'one2many', 'many2many']:
-                model = self.env['ir.model']._get(self.model_object_field.relation)
-                if model:
-                    self.sub_object = model.id
-                    sub_field_name = self.sub_model_object_field.name
-                    self.copyvalue = self._build_expression(self.model_object_field.name,
-                                                            sub_field_name, self.null_value or False)
-            else:
-                self.sub_object = False
-                self.sub_model_object_field = False
-                self.copyvalue = self._build_expression(self.model_object_field.name, False, self.null_value or False)
-        else:
-            self.sub_object = False
-            self.copyvalue = False
-            self.sub_model_object_field = False
-            self.null_value = False
 
     @api.model
     def _build_expression(self, field_name, sub_field_name, null_value):
@@ -115,7 +94,7 @@ class MailRenderMixin(models.AbstractModel):
             if sub_field_name:
                 expression += "." + sub_field_name
             if null_value:
-                expression += " or '''%s'''" % null_value
+                expression += f" ||| {null_value}"
             expression += " }}"
         return expression
 
@@ -128,12 +107,19 @@ class MailRenderMixin(models.AbstractModel):
         return name in ['render_engine', 'render_options'] or super()._valid_field_parameter(field, name)
 
     @api.model_create_multi
-    def create(self, values_list):
-        record = super().create(values_list)
+    def create(self, vals_list):
+        record = super().create(vals_list)
         if self._unrestricted_rendering:
             # If the rendering is unrestricted (e.g. mail.template),
             # check the user is part of the mail editor group to create a new template if the template is dynamic
-            record._check_access_right_dynamic_template()
+            langs = tools.OrderedSet([self.env.lang])
+            for vals in vals_list:
+                for fname, value in vals.items():
+                    field = self._fields[fname]
+                    if field.translate and isinstance(value, dict):
+                        langs.update(value)
+            for lang in langs:
+                record.with_context(lang=lang)._check_access_right_dynamic_template()
         return record
 
     def write(self, vals):
@@ -141,8 +127,23 @@ class MailRenderMixin(models.AbstractModel):
         if self._unrestricted_rendering:
             # If the rendering is unrestricted (e.g. mail.template),
             # check the user is part of the mail editor group to modify a template if the template is dynamic
-            self._check_access_right_dynamic_template()
+            langs = tools.OrderedSet([self.env.lang])
+            for fname, value in vals.items():
+                field = self._fields[fname]
+                if field.translate and isinstance(value, dict):
+                    langs.update(value)
+            for lang in langs:
+                self.with_context(lang=lang)._check_access_right_dynamic_template()
         return True
+
+    def _update_field_translations(self, field_name, translations, digest=None, source_lang=''):
+        res = super()._update_field_translations(field_name, translations, digest=digest, source_lang=source_lang)
+        if self._unrestricted_rendering:
+            for lang in translations:
+                # If the rendering is unrestricted (e.g. mail.template),
+                # check the user is part of the mail editor group to modify a template if the template is dynamic
+                self.with_context(lang=lang)._check_access_right_dynamic_template()
+        return res
 
     # ------------------------------------------------------------
     # TOOLS
@@ -154,63 +155,110 @@ class MailRenderMixin(models.AbstractModel):
         mailings. It replaces
 
          * href of links (mailto will not match the regex)
-         * src of images (base64 hardcoded data will not match the regex)
-         * styling using url like background-image: url
+         * src of images/v:fill/v:image (base64 hardcoded data will not match the regex)
+         * styling using url like background-image: url or background="url"
 
-        It is done using regex because it is shorten than using an html parser
+        It is done using regex because it is shorter than using an html parser
         to create a potentially complex soupe and hope to have a result that
         has not been harmed.
         """
         if not html:
             return html
 
-        wrapper = Markup if isinstance(html, Markup) else str
-        html = tools.ustr(html)
-        if isinstance(html, Markup):
-            wrapper = Markup
+        assert isinstance(html, str)
+        Wrapper = html.__class__
 
         def _sub_relative2absolute(match):
             # compute here to do it only if really necessary + cache will ensure it is done only once
             # if not base_url
             if not _sub_relative2absolute.base_url:
-                _sub_relative2absolute.base_url = self.env["ir.config_parameter"].sudo().get_param("web.base.url")
-            return match.group(1) + urls.url_join(_sub_relative2absolute.base_url, match.group(2))
+                _sub_relative2absolute.base_url = self.env["ir.config_parameter"].sudo().get_str("web.base.url")
+            return match.group(1) + urls.urljoin(_sub_relative2absolute.base_url, match.group(2))
 
         _sub_relative2absolute.base_url = base_url
-        html = re.sub(r"""(<img(?=\s)[^>]*\ssrc=")(/[^/][^"]+)""", _sub_relative2absolute, html)
+        html = re.sub(r"""(<(?:img|v:fill|v:image)(?=\s)[^>]*\ssrc=")(/[^/][^"]+)""", _sub_relative2absolute, html)
         html = re.sub(r"""(<a(?=\s)[^>]*\shref=")(/[^/][^"]+)""", _sub_relative2absolute, html)
+        html = re.sub(r"""(<[\w-]+(?=\s)[^>]*\sbackground=")(/[^/][^"]+)""", _sub_relative2absolute, html)
         html = re.sub(re.compile(
             r"""( # Group 1: element up to url in style
-                <[^>]+\bstyle=" # Element with a style attribute
-                [^"]+\burl\( # Style attribute contains "url(" style
-                (?:&\#34;|'|&quot;)?) # url style may start with (escaped) quote: capture it
+                <[^>]+\bstyle=['"] # Element with a style attribute
+                [^'"]+\burl\( # Style attribute contains "url(" style
+                (?:&\#34;|'|&quot;|&\#39;|")?) # url style may start with (escaped) quote: capture it
             ( # Group 2: url itself
-                /(?:[^'")]|(?!&\#34;))+ # stop at the first closing quote
+                /(?:[^'")]|(?!&\#34;)|(?!&\#39;))+ # stop at the first closing quote
         )""", re.VERBOSE), _sub_relative2absolute, html)
 
-        return wrapper(html)
+        return Wrapper(html)
 
     @api.model
     def _render_encapsulate(self, layout_xmlid, html, add_context=None, context_record=None):
-        try:
-            template = self.env.ref(layout_xmlid, raise_if_not_found=True)
-        except ValueError:
-            _logger.warning('QWeb template %s not found when rendering encapsulation template.' % (layout_xmlid))
-        else:
-            record_name = context_record.display_name if context_record else ''
-            model_description = self.env['ir.model']._get(context_record._name).display_name if context_record else False
-            template_ctx = {
-                'body': html,
-                'record_name': record_name,
-                'model_description': model_description,
-                'company': context_record['company_id'] if (context_record and 'company_id' in context_record) else self.env.company,
-                'record': context_record,
-            }
-            if add_context:
-                template_ctx.update(**add_context)
+        """ Encapsulate html content (i.e. an email body) in a layout containing
+        more complex html. Used to generate a 'email friendly' content from
+        simple html content.
 
-            html = template._render(template_ctx, engine='ir.qweb', minimal_qcontext=True)
-            html = self.env['mail.render.mixin']._replace_local_links(html)
+        Typical usage: encapsulate content in email layouts like 'mail_notification_layout'
+        or 'mail_notification_light'. Also used for digest layouts. This leads
+        to some default rendering values being computed here, often used in those
+        templates. """
+        record_name = (add_context or {}).get('record_name', context_record.display_name if context_record else '')
+        subtype = (add_context or {}).get('subtype', self.env['mail.message.subtype'].sudo())
+        template_ctx = {
+            'body': html,
+            'record': context_record,
+            'record_name': record_name,
+            **(add_context or {}),
+        }
+        # the 'mail_notification_light' expects a mail.message 'message' context, let's give it one
+        if not template_ctx.get('message'):
+            msg_vals = {'body': html}
+            if context_record:
+                msg_vals.update({'model': context_record._name, 'res_id': context_record.id})
+            template_ctx['message'] = self.env['mail.message'].sudo().new(msg_vals)
+        # other message info
+        if not subtype:
+            template_ctx['is_discussion'] = False
+            template_ctx['subtype_internal'] = False
+        else:
+            if 'is_discussion' not in template_ctx:
+                template_ctx['is_discussion'] = subtype.id == self.env['ir.model.data']._xmlid_to_res_id('mail.mt_comment')
+            if 'subtype_internal' not in template_ctx:
+                template_ctx['subtype_internal'] = subtype.is_internal
+        template_ctx.setdefault('subtype', subtype)
+        # record info
+        if 'model_description' not in template_ctx:
+            template_ctx['model_description'] = self.env['ir.model']._get(context_record._name).display_name if context_record else False
+        if 'subtitles' not in template_ctx:
+            subtitles = self.env.context.get('email_notification_subtitles', [record_name])
+        else:
+            subtitles = template_ctx['subtitles']
+        template_ctx['subtitles'] = [str(sub) for sub in subtitles]
+        template_ctx.setdefault('subtitles_highlight_index',
+                                self.env.context.get('email_notification_subtitles_highlight_index', 0))
+        # user / environment
+        template_ctx.setdefault('author_user', False)
+        if 'company' not in template_ctx:
+            template_ctx['company'] = context_record._mail_get_companies(default=self.env.company)[context_record.id] if context_record else self.env.company
+        template_ctx.setdefault('email_add_signature', False)
+        template_ctx.setdefault('lang', self.env.lang)
+        template_ctx.setdefault('signature', '')
+        template_ctx.setdefault('show_unfollow', False)
+        template_ctx.setdefault('website_url', '')
+        # display: actions / buttons
+        template_ctx.setdefault('button_access', False)
+        template_ctx.setdefault('has_button_access', False)
+        # display
+        template_ctx.setdefault('email_notification_force_header', self.env.context.get('email_notification_force_header', False))
+        template_ctx.setdefault('email_notification_force_footer', self.env.context.get('email_notification_force_footer', False))
+        template_ctx.setdefault('email_notification_allow_header', self.env.context.get('email_notification_allow_header', True))
+        template_ctx.setdefault('email_notification_allow_footer', self.env.context.get('email_notification_allow_footer', False))
+        # tools
+        template_ctx.setdefault('is_html_empty', is_html_empty)
+
+        html = self.env['ir.qweb']._render(layout_xmlid, template_ctx, minimal_qcontext=True, raise_if_not_found=False)
+        if not html:
+            _logger.warning('QWeb template %s not found when rendering encapsulation template.' % (layout_xmlid))
+        base_url = context_record.get_base_url() if context_record else None
+        html = self.env['mail.render.mixin']._replace_local_links(html, base_url)
         return html
 
     @api.model
@@ -234,47 +282,59 @@ class MailRenderMixin(models.AbstractModel):
                     {}
                 </div>
             """).format(preview_markup)
-            return tools.prepend_html_content(html, html_preview)
+            return prepend_html_content(html, html_preview)
         return html
 
     # ------------------------------------------------------------
     # SECURITY
     # ------------------------------------------------------------
 
-    def _is_dynamic(self):
+    def _is_restricted(self):
+        return (
+            not self._unrestricted_rendering
+            and self.env.context.get("bypass_restricted_rendering") is not BYPASS_RESTRICTED_RENDERING
+            and not self.env.is_admin()
+            and not self.env.user.has_group('mail.group_mail_template_editor')
+        )
+
+    def _has_unsafe_expression(self):
         for template in self.sudo():
             for fname, field in template._fields.items():
                 engine = getattr(field, 'render_engine', 'inline_template')
                 if engine in ('qweb', 'qweb_view'):
-                    if self._is_dynamic_template_qweb(template[fname]):
+                    if self._has_unsafe_expression_template_qweb(template[fname], template.render_model, fname):
                         return True
                 else:
-                    if self._is_dynamic_template_inline_template(template[fname]):
+                    if self._has_unsafe_expression_template_inline_template(template[fname], template.render_model, fname):
                         return True
         return False
 
     @api.model
-    def _is_dynamic_template_qweb(self, template_src):
+    def _has_unsafe_expression_template_qweb(self, template_src, model, fname=None):
         if template_src:
             try:
                 node = html.fragment_fromstring(template_src, create_parent='div')
-                self.env["ir.qweb"]._compile(node, options={'raise_on_code': True})
-            except QWebCodeFound:
+                self.env["ir.qweb"].with_context(raise_on_forbidden_code_for_model=model)._generate_code(node)
+            except PermissionError:
                 return True
         return False
 
     @api.model
-    def _is_dynamic_template_inline_template(self, template_txt):
+    def _has_unsafe_expression_template_inline_template(self, template_txt, model, fname=None):
         if template_txt:
             template_instructions = parse_inline_template(str(template_txt))
-            if len(template_instructions) > 1 or template_instructions[0][1]:
+            expressions = [inst[1] for inst in template_instructions]
+            if not all(self.env["ir.qweb"]._is_expression_allowed(e, model) for e in expressions if e):
                 return True
         return False
 
     def _check_access_right_dynamic_template(self):
-        if not self.env.su and not self.env.user.has_group('mail.group_mail_template_editor') and self._is_dynamic():
+        if not self.env.su and not self.env.user.has_group('mail.group_mail_template_editor') and self._has_unsafe_expression():
             group = self.env.ref('mail.group_mail_template_editor')
-            raise AccessError(_('Only users belonging to the "%s" group can modify dynamic templates.', group.name))
+            raise AccessError(
+                _('Only members of %(group_name)s group are allowed to edit templates containing sensible placeholders',
+                  group_name=group.name)
+            )
 
     # ------------------------------------------------------------
     # RENDERING
@@ -289,14 +349,17 @@ class MailRenderMixin(models.AbstractModel):
           * various formatting tools;
         """
         render_context = {
+            'ctx': self.env.context,
+            'format_addr': tools.formataddr,
             'format_date': lambda date, date_format=False, lang_code=False: format_date(self.env, date, date_format, lang_code),
             'format_datetime': lambda dt, tz=False, dt_format=False, lang_code=False: format_datetime(self.env, dt, tz, dt_format, lang_code),
             'format_time': lambda time, tz=False, time_format=False, lang_code=False: format_time(self.env, time, tz, time_format, lang_code),
             'format_amount': lambda amount, currency, lang_code=False: tools.format_amount(self.env, amount, currency, lang_code),
-            'format_duration': lambda value: tools.format_duration(value),
-            'user': self.env.user,
-            'ctx': self._context,
+            'format_duration': tools.format_duration,
             'is_html_empty': is_html_empty,
+            'slug': self.env['ir.http']._slug,
+            'user': self.env.user,
+            'env': self.env,
         }
         render_context.update(copy.copy(template_env_globals))
         return render_context
@@ -306,6 +369,11 @@ class MailRenderMixin(models.AbstractModel):
                               add_context=None, options=None):
         """ Render a raw QWeb template.
 
+        In addition to the generic evaluation context available, some other
+        variables are added:
+
+          * ``object``: record based on which the template is rendered;
+
         :param str template_src: raw QWeb template to render;
         :param str model: see ``MailRenderMixin._render_template()``;
         :param list res_ids: see ``MailRenderMixin._render_template()``;
@@ -313,89 +381,194 @@ class MailRenderMixin(models.AbstractModel):
         :param dict add_context: additional context to give to renderer. It
           allows to add or update values to base rendering context generated
           by ``MailRenderMixin._render_eval_context()``;
-        :param dict options: options for rendering (not used currently);
+        :param dict options: options for rendering propagated to IrQweb render
+          (see docstring for available options);
 
-        :return dict: {res_id: string of rendered template based on record}
-
-        :notice: Experimental. Use at your own risks only.
+        :returns: {res_id: string of rendered template based on record}
+        :rtype: dict
         """
         results = dict.fromkeys(res_ids, u"")
-        if not template_src:
+        if not template_src or not res_ids:
             return results
+
+        if not self._has_unsafe_expression_template_qweb(template_src, model):
+            # do not call the qweb engine
+            return self._render_template_qweb_regex(template_src, model, res_ids)
 
         # prepare template variables
         variables = self._render_eval_context()
         if add_context:
             variables.update(**add_context)
 
-        is_restricted = not self._unrestricted_rendering and not self.env.is_admin() and not self.env.user.has_group('mail.group_mail_template_editor')
-
-        for record in self.env[model].browse(res_ids):
+        for record in render_res_ids(self.env[model], res_ids, results):
             variables['object'] = record
+            options = options or {}
+            if self._is_restricted():
+                options['raise_on_forbidden_code_for_model'] = model
             try:
                 render_result = self.env['ir.qweb']._render(
                     html.fragment_fromstring(template_src, create_parent='div'),
                     variables,
-                    raise_on_code=is_restricted,
+                    **options,
                 )
                 # remove the rendered tag <div> that was added in order to wrap potentially multiples nodes into one.
                 render_result = render_result[5:-6]
-            except QWebCodeFound:
-                group = self.env.ref('mail.group_mail_template_editor')
-                raise AccessError(_('Only users belonging to the "%s" group can modify dynamic templates.', group.name))
             except Exception as e:
-                _logger.info("Failed to render template : %s", template_src, exc_info=True)
-                raise UserError(_("Failed to render QWeb template : %s)", e))
+                if isinstance(e, QWebError) and isinstance(e.__cause__, PermissionError):
+                    group = self.env.ref('mail.group_mail_template_editor')
+                    raise AccessError(
+                        _('Only members of %(group_name)s group are allowed to edit templates containing sensible placeholders',
+                           group_name=group.name)
+                    ) from e
+                elif isinstance(e, QWebError):
+                    # We extract the message before the template dump to clean out the full template
+                    # source, since it will be added later again
+                    error_details = str(e).split('\nTemplate:')[0].strip()
+                else:
+                    error_details = str(e)
+                error_traceback = traceback.format_exc()
+
+                # Identify the template safely
+                template_label = _("Template name not identified")
+
+                if self._name == 'mail.template' and self.id:
+                    template_label = _("Mail Template: '%(name)s' (ID: %(record_id)s)",
+                                       name=self.name or _("Unnamed Mail Template"),
+                                       record_id=self.id)
+                    is_identified = True
+                elif self._name == 'mail.compose.message' and self.mass_mailing_id:
+                    template_label = _("Mass Mailing Template: '%(name)s' (ID: %(record_id)s)",
+                                       name=self.mass_mailing_id.display_name or _("Unnamed Mailing"),
+                                       record_id=self.mass_mailing_id.id)
+                    is_identified = True
+                else:
+                    # if we can't name the template, we output the full template src, so that we
+                    # can try to find the failing template by it's src
+                    template_label = _("Template name not identified")
+                    is_identified = False
+
+                # Truncation of the source to prevent log bloat
+                truncated_src = template_src
+                if len(template_src) > 1000 and is_identified:
+                    truncated_src = f"{template_src[:500]}\n[...] (content truncated) [...]\n{template_src[-500:]}"
+
+                lang_context = self.env.context.get('lang', _("No language detected in context"))
+                _logger.error(
+                    "Failed to render QWeb template for %s - Context language:%s\nTarget Model: %s\nError: %s\n%s",
+                    template_label, lang_context, model, error_details, truncated_src
+                )
+                # Log the full technical traceback for the sysadmin/developer
+                _logger.debug(
+                    "Failed to render QWeb template for %s - Context language:%s\nTarget Model: %s\nError: %s\n%s",
+                    template_label, lang_context, model, error_details, error_traceback
+                )
+
+                # Raise a cleaner error for the UI
+                raise UserError(
+                    _("Failed to render QWeb template for %(template_label)s\n"
+                    "Target Model: %(model_name)s\n"
+                    "Language context: %(lang_context)s\n"
+                    "Error: %(error_details)s\n\n"
+                    "Template Source Snippet:\n%(template_src)s",
+                    template_label=template_label,
+                    model_name=model,
+                    lang_context=lang_context,
+                    error_details=error_details,
+                    template_src=truncated_src)
+                ) from e
             results[record.id] = render_result
 
         return results
 
     @api.model
-    def _render_template_qweb_view(self, template_src, model, res_ids,
+    def _render_template_qweb_regex(self, template_src, model, res_ids):
+        """Render the template with regex instead of qweb to avoid `eval` call.
+
+        Supporting only QWeb allowed expressions, no custom variable in that mode.
+        """
+
+        # normalize the HTML (add a parent div to avoid modification of the template)
+        template_src_normalized = html_normalize(f'<div>{template_src}</div>')
+        if template_src_normalized.startswith('<div>') and template_src_normalized.endswith('</div>'):
+            template_src_normalized = template_src_normalized[5:-6]
+
+        result = {}
+        for record in render_res_ids(self.env[model], res_ids, result):
+            def replace(match):
+                tag = match.group(1)
+                expr = match.group(3)
+                default = match.group(9)
+                if not self.env['ir.qweb']._is_expression_allowed(expr, model):
+                    raise SyntaxError(f"Invalid expression for the regex mode {expr!r}")
+
+                try:
+                    value = reduce(lambda rec, field: rec[field], expr.split('.')[1:], record) or default
+                except KeyError:
+                    value = default
+
+                value = escape(value or '')
+                return value if tag.lower() == 't' else f"<{tag}>{value}</{tag}>"
+
+            result[record.id] = Markup(re.sub(
+                r'''<(\w+)[\s|\n]+t-out=[\s|\n]*(\'|\")((\w|\.)+)(\2)[\s|\n]*((\/>)|(>[\s|\n]*([^<>]*?))[\s|\n]*<\/\1>)''',
+                replace,
+                template_src_normalized,
+                flags=re.DOTALL,
+            ))
+
+        return result
+
+    @api.model
+    def _render_template_qweb_view(self, view_ref, model, res_ids,
                                    add_context=None, options=None):
         """ Render a QWeb template based on an ir.ui.view content.
 
         In addition to the generic evaluation context available, some other
         variables are added:
+
           * ``object``: record based on which the template is rendered;
 
-        :param str template_src: source QWeb template. It should be a string
-          XmlID allowing to fetch an ``ir.ui.view``;
+        :param str/int/record view_ref: source QWeb template. It should be an
+          XmlID allowing to fetch an ``ir.ui.view``, or an ID of a view or
+          an ``ir.ui.view`` record;
         :param str model: see ``MailRenderMixin._render_template()``;
         :param list res_ids: see ``MailRenderMixin._render_template()``;
 
         :param dict add_context: additional context to give to renderer. It
           allows to add or update values to base rendering context generated
           by ``MailRenderMixin._render_eval_context()``;
-        :param dict options: options for rendering (not used currently);
+        :param dict options: options for rendering propagated to IrQweb render
+          (see docstring for available options);
 
-        :return dict: {res_id: string of rendered template based on record}
+        :returns: {res_id: string of rendered template based on record}
+        :rtype: dict
         """
-        # prevent wrong values (rendering on a void record set, ...)
-        if any(r is None for r in res_ids):
-            raise ValueError(_('Template rendering should be called on a valid record IDs.'))
-
-        view = self.env.ref(template_src, raise_if_not_found=False) or self.env['ir.ui.view']
-        results = dict.fromkeys(res_ids, u"")
-        if not view:
+        results = {}
+        if not res_ids:
             return results
 
         # prepare template variables
         variables = self._render_eval_context()
         if add_context:
             variables.update(**add_context)
-        safe_eval.check_values(variables)
 
-        for record in self.env[model].browse(res_ids):
+        view_ref = view_ref.id if isinstance(view_ref, models.BaseModel) else view_ref
+        for record in render_res_ids(self.env[model], res_ids, results):
             variables['object'] = record
             try:
-                render_result = view._render(variables, engine='ir.qweb', minimal_qcontext=True)
+                render_result = self.env['ir.qweb']._render(
+                    view_ref,
+                    variables,
+                    minimal_qcontext=True,
+                    raise_if_not_found=False,
+                    **(options or {})
+                )
+                results[record.id] = render_result
             except Exception as e:
-                _logger.info("Failed to render template : %s (%d)", template_src, view.id, exc_info=True)
-                raise UserError(_("Failed to render template : %(xml_id)s (%(view_id)d)",
-                                  xml_id=template_src,
-                                  view_id=view.id))
-            results[record.id] = render_result
+                _logger.info("Failed to render template: %s", view_ref, exc_info=True)
+                raise UserError(
+                    _("Failed to render template: %(view_ref)s", view_ref=view_ref)
+                ) from e
 
         return results
 
@@ -407,6 +580,7 @@ class MailRenderMixin(models.AbstractModel):
 
         In addition to the generic evaluation context available, some other
         variables are added:
+
           * ``object``: record based on which the template is rendered;
 
         :param str template_txt: template text to render
@@ -416,67 +590,106 @@ class MailRenderMixin(models.AbstractModel):
         :param dict add_context: additional context to give to renderer. It
           allows to add or update values to base rendering context generated
           by ``MailRenderMixin._render_inline_template_eval_context()``;
-        :param dict options: options for rendering;
+        :param dict options: options for rendering (no options available
+          currently);
 
-        :return dict: {res_id: string of rendered template based on record}
+        :returns: {res_id: string of rendered template based on record}
+        :rtype: dict
         """
-        # prevent wrong values (rendering on a void record set, ...)
-        if any(r is None for r in res_ids):
-            raise ValueError(_('Template rendering should be called on a valid record IDs.'))
-
-        results = dict.fromkeys(res_ids, u"")
-        if not template_txt:
+        results = dict.fromkeys(res_ids, "")
+        if not template_txt or not res_ids:
             return results
 
-        template_instructions = parse_inline_template(str(template_txt))
-        is_dynamic = len(template_instructions) > 1 or template_instructions[0][1]
+        if not self._has_unsafe_expression_template_inline_template(str(template_txt), model):
+            # do not call the qweb engine
+            return self._render_template_inline_template_regex(str(template_txt), model, res_ids)
 
-        if (not self._unrestricted_rendering and is_dynamic and not self.env.is_admin() and
-           not self.env.user.has_group('mail.group_mail_template_editor')):
+        if self._is_restricted():
             group = self.env.ref('mail.group_mail_template_editor')
-            raise AccessError(_('Only users belonging to the "%s" group can modify dynamic templates.', group.name))
-
-        if not is_dynamic:
-            # Either the content is a raw text without placeholders, either we fail to
-            # detect placeholders code. In both case we skip the rendering and return
-            # the raw content, so even if we failed to detect dynamic code,
-            # non "mail_template_editor" users will not gain rendering tools available
-            # only for template specific group users
-            return {record_id: template_instructions[0][0] for record_id in res_ids}
+            raise AccessError(
+                _('Only members of %(group_name)s group are allowed to edit templates containing sensible placeholders',
+                  group_name=group.name)
+            )
 
         # prepare template variables
         variables = self._render_eval_context()
         if add_context:
             variables.update(**add_context)
 
-        for record in self.env[model].browse(res_ids):
+        for record in render_res_ids(self.env[model], res_ids, results):
             variables['object'] = record
 
             try:
-                results[record.id] = render_inline_template(template_instructions, variables)
+                results[record.id] = render_inline_template(
+                    parse_inline_template(str(template_txt)),
+                    variables
+                )
             except Exception as e:
                 _logger.info("Failed to render inline_template: \n%s", str(template_txt), exc_info=True)
-                raise UserError(_("Failed to render inline_template template : %s)", e))
+                raise UserError(
+                    _("Failed to render inline_template template: %(template_txt)s\n"
+                    "Error details: %(error)s",
+                    template_txt=template_txt,
+                    error=str(e))
+                ) from e
 
         return results
 
     @api.model
-    def _render_template_postprocess(self, rendered):
+    def _render_template_inline_template_regex(self, template_txt, model, res_ids):
+        """Render the inline template in static mode, without calling safe eval."""
+        template = parse_inline_template(str(template_txt))
+        result = {}
+        for record in render_res_ids(self.env[model], res_ids, result):
+            renderer = []
+            for string, expression, default in template:
+                renderer.append(string)
+                if expression:
+                    if not self.env['ir.qweb']._is_expression_allowed(expression, model):
+                        raise SyntaxError(f"Invalid expression for the regex mode {expression!r}")
+                    try:
+                        value = reduce(lambda rec, field: rec[field], expression.split('.')[1:], record) or default
+                    except KeyError:
+                        value = default
+                    renderer.append(str(value))
+            result[record.id] = ''.join(renderer)
+        return result
+
+    @api.model
+    def _render_template_postprocess(self, model, rendered):
         """ Tool method for post processing. In this method we ensure local
         links ('/shop/Basil-1') are replaced by global links ('https://www.
         mygarden.com/shop/Basil-1').
 
         :param rendered: result of ``_render_template``;
 
-        :return dict: updated version of rendered per record ID;
+        :returns: updated version of rendered per record ID;
+        :rtype: dict
         """
+        res_ids = list(filter(None, rendered.keys()))
         for res_id, rendered_html in rendered.items():
-            rendered[res_id] = self._replace_local_links(rendered_html)
+            base_url = None
+            if model:
+                base_url = self.env[model].browse(res_id).with_prefetch(res_ids).get_base_url()
+            rendered[res_id] = self._replace_local_links(rendered_html, base_url)
         return rendered
 
     @api.model
+    def _process_scheduled_date(self, scheduled_date):
+        if scheduled_date:
+            # parse scheduled_date to make it timezone agnostic UTC as expected
+            # by the ORM
+            parsed_datetime = self.env['mail.mail']._parse_scheduled_datetime(scheduled_date)
+            scheduled_date = parsed_datetime.replace(tzinfo=None) if parsed_datetime else False
+        return scheduled_date
+
+    @api.model
+    def _render_template_get_valid_options(self):
+        return {'post_process', 'preserve_comments'}
+
+    @api.model
     def _render_template(self, template_src, model, res_ids, engine='inline_template',
-                         add_context=None, options=None, post_process=False):
+                         add_context=None, options=None):
         """ Render the given string on records designed by model / res_ids using
         the given rendering engine. Possible engine are small_web, qweb, or
         qweb_view.
@@ -491,16 +704,38 @@ class MailRenderMixin(models.AbstractModel):
         :param dict add_context: additional context to give to renderer. It
           allows to add or update values to base rendering context generated
           by ``MailRenderMixin._render_<engine>_eval_context()``;
-        :param dict options: options for rendering;
-        :param boolean post_process: perform a post processing on rendered result
-          (notably html links management). See``_render_template_postprocess``;
+        :param dict options: options for rendering. Use in this method and also
+          propagated to rendering sub-methods. May contain notably
 
-        :return dict: {res_id: string of rendered template based on record}
+            boolean post_process: perform a post processing on rendered result
+            (notably html links management). See``_render_template_postprocess``;
+            boolean preserve_comments: if set, comments are preserved. Default
+            behavior is to remove them. It is used notably for browser-specific
+            code implemented like comments;
+
+        :returns: ``{res_id: string of rendered template based on record}``
+        :rtype: dict
         """
+        if options is None:
+            options = {}
+
         if not isinstance(res_ids, (list, tuple)):
-            raise ValueError(_('Template rendering should be called only using on a list of IDs.'))
+            raise ValueError(
+                _('Template rendering should only be called with a list of IDs. Received “%(res_ids)s” instead.',
+                  res_ids=res_ids)
+            )
         if engine not in ('inline_template', 'qweb', 'qweb_view'):
-            raise ValueError(_('Template rendering supports only inline_template, qweb, or qweb_view (view or raw).'))
+            raise ValueError(
+                _('Template rendering supports only inline_template, qweb, or qweb_view (view or raw); received %(engine)s instead.',
+                  engine=engine)
+            )
+        valid_render_options = self._render_template_get_valid_options()
+        if not set((options or {}).keys()) <= valid_render_options:
+            raise ValueError(
+                _('Those values are not supported as options when rendering: %(param_names)s',
+                  param_names=', '.join(set(options.keys()) - valid_render_options)
+                 )
+            )
 
         if engine == 'qweb_view':
             rendered = self._render_template_qweb_view(template_src, model, res_ids,
@@ -511,8 +746,9 @@ class MailRenderMixin(models.AbstractModel):
         else:
             rendered = self._render_template_inline_template(template_src, model, res_ids,
                                                              add_context=add_context, options=options)
-        if post_process:
-            rendered = self._render_template_postprocess(rendered)
+
+        if options.get('post_process'):
+            rendered = self._render_template_postprocess(model, rendered)
 
         return rendered
 
@@ -525,17 +761,22 @@ class MailRenderMixin(models.AbstractModel):
           Odoo model given by model;
         :param string engine: inline_template or qweb_view;
 
-        :return dict: {res_id: lang code (i.e. en_US)}
+        :return: {res_id: lang code (i.e. en_US)}
+        :rtype: dict
         """
         self.ensure_one()
-        if not isinstance(res_ids, (list, tuple)):
-            raise ValueError(_('Template rendering for language should be called with a list of IDs.'))
+        if self.lang:
+            rendered_langs = self._render_template(
+                self.lang, self.render_model, res_ids, engine=engine)
+        else:
+            rendered_langs = dict.fromkeys(res_ids, "")
+            records = self.env[self.render_model].browse(filter(None, res_ids))
+            customers = records._mail_get_partners()
+            for record in records:
+                partner = customers[record.id][0] if customers[record.id] else self.env['res.partner']
+                rendered_langs[record.id] = partner.lang
 
-        rendered_langs = self._render_template(self.lang, self.render_model, res_ids, engine=engine)
-        return dict(
-            (res_id, lang)
-            for res_id, lang in rendered_langs.items()
-        )
+        return dict(rendered_langs)
 
     def _classify_per_lang(self, res_ids, engine='inline_template'):
         """ Given some record ids, return for computed each lang a contextualized
@@ -544,9 +785,9 @@ class MailRenderMixin(models.AbstractModel):
         :param list res_ids: list of ids of records (all belonging to same model
           defined by self.render_model)
         :param string engine: inline_template, qweb, or qweb_view;
-
-        :return dict: {lang: (template with lang=lang_code if specific lang computed
+        :return: {lang: (template with lang=lang_code if specific lang computed
           or template, res_ids targeted by that language}
+        :rtype: dict
         """
         self.ensure_one()
 
@@ -563,8 +804,10 @@ class MailRenderMixin(models.AbstractModel):
         )
 
     def _render_field(self, field, res_ids, engine='inline_template',
-                      compute_lang=False, set_lang=False,
-                      add_context=None, options=None, post_process=False):
+                      # lang options
+                      compute_lang=False, res_ids_lang=False, set_lang=False,
+                      # rendering context and options
+                      add_context=None, options=None):
         """ Given some record ids, render a template located on field on all
         records. ``field`` should be a field of self (i.e. ``body_html`` on
         ``mail.template``). res_ids are record IDs linked to ``model`` field
@@ -578,37 +821,64 @@ class MailRenderMixin(models.AbstractModel):
         :param boolean compute_lang: compute language to render on translated
           version of the template instead of default (probably english) one.
           Language will be computed based on ``self.lang``;
+        :param dict res_ids_lang: record id to lang, e.g. already rendered
+          using another way;
         :param string set_lang: force language for rendering. It should be a
           valid lang code matching an activate res.lang. Checked only if
           ``compute_lang`` is False;
+
         :param dict add_context: additional context to give to renderer;
-        :param dict options: options for rendering;
-        :param boolean post_process: perform a post processing on rendered result
-          (notably html links management). See``_render_template_postprocess``);
+        :param dict options: options for rendering. Use in this method and also
+          propagated to rendering sub-methods. Base values come from the field
+          (coming from ``render_options`` parameter) and are updated by this
+          optional dictionary. May contain notably
 
-        :return dict: {res_id: string of rendered template based on record}
+            boolean post_process: perform a post processing on rendered result
+            (notably html links management). See``_render_template_postprocess``;
+            boolean preserve_comments: if set, comments are preserved. Default
+            behavior is to remove them. It is used notably for browser-specific
+            code implemented like comments;
+
+        :return: {res_id: string of rendered template based on record}
+        :rtype: dict
         """
-        if options is None:
-            options = {}
-
+        if field not in self:
+            raise ValueError(
+                _('Rendering of %(field_name)s is not possible as not defined on template.',
+                  field_name=field
+                 )
+            )
         self.ensure_one()
         if compute_lang:
             templates_res_ids = self._classify_per_lang(res_ids)
+        elif res_ids_lang:
+            templates_res_ids = {}
+            for res_id, lang in res_ids_lang.items():
+                lang_values = templates_res_ids.setdefault(lang, (self.with_context(lang=lang), []))
+                lang_values[1].append(res_id)
         elif set_lang:
             templates_res_ids = {set_lang: (self.with_context(lang=set_lang), res_ids)}
         else:
-            templates_res_ids = {self._context.get('lang'): (self, res_ids)}
+            templates_res_ids = {self.env.context.get('lang'): (self, res_ids)}
 
-        # rendering options
-        engine = getattr(self._fields[field], 'render_engine', engine)
-        options.update(**getattr(self._fields[field], 'render_options', {}))
-        post_process = options.get('post_process') or post_process
+        # rendering options (update default defined on field by asked options)
+        f = self._fields[field]
+        if hasattr(f, 'render_engine') and f.render_engine:
+            engine = f.render_engine
 
-        return dict(
-            (res_id, rendered)
-            for lang, (template, tpl_res_ids) in templates_res_ids.items()
+        render_options = options.copy() if options else {}
+        if hasattr(f, 'render_options') and f.render_options:
+            render_options = {**f.render_options, **render_options}
+
+        return {
+            res_id: rendered
+            for (template, tpl_res_ids) in templates_res_ids.values()
             for res_id, rendered in template._render_template(
-                template[field], template.render_model, tpl_res_ids, engine=engine,
-                add_context=add_context, options=options, post_process=post_process
+                template[field],
+                template.render_model,
+                tpl_res_ids,
+                engine=engine,
+                add_context=add_context,
+                options=render_options,
             ).items()
-        )
+        }

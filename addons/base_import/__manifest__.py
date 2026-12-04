@@ -24,23 +24,20 @@ Re-implement Odoo's file import system:
     'depends': ['web'],
     'version': '2.0',
     'category': 'Hidden/Tools',
-    'installable': True,
     'auto_install': True,
     'data': [
-        'security/ir.model.access.csv',
+        'security/ir.access.csv',
     ],
     'assets': {
-        'web.assets_qweb': [
-            'base_import/static/src/**/*.xml',
-        ],
         'web.assets_backend': [
-            'base_import/static/lib/javascript-state-machine/state-machine.js',
             'base_import/static/src/**/*.scss',
             'base_import/static/src/**/*.js',
+            'base_import/static/src/**/*.xml',
         ],
-        'web.qunit_suite_tests': [
-            'base_import/static/tests/**/*',
+        'web.assets_unit_tests': [
+            'base_import/static/tests/**/*.test.js',
         ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

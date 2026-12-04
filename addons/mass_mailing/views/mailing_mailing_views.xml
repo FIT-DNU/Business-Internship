@@ -6,7 +6,7 @@
             <field name="model">mailing.mailing</field>
             <field name="arch" type="xml">
                <search string="Mailings">
-                    <field name="name" string="Mailing" filter_domain="['|', ('name', 'ilike', self), ('subject', 'ilike', self)]"/>
+                    <field name="subject" string="Mailing"/>
                     <field name="campaign_id" string="Campaign" groups="mass_mailing.group_mass_mailing_campaign"/>
                     <filter string="My Mailings" name="assigned_to_me"
                             domain="[('user_id', '=', uid)]"
@@ -19,9 +19,10 @@
                         domain="[('ab_testing_enabled', '=', True), ('ab_testing_winner_selection', '=', 'manual'), ('ab_testing_completed', '=', False)]"/>
                     <separator/>
                     <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
-                    <group expand="0" string="Group By">
+                    <group>
                         <filter string="Status" name="group_state" context="{'group_by': 'state'}"/>
                         <filter string="Sent By" name="sent_by" domain="[]" context="{'group_by': 'email_from'}"/>
+                        <filter string="Mailing List" name="group_by_contact_list_ids" domain="[]" context="{'group_by': 'contact_list_ids'}"/>
                         <separator/>
                         <filter string="Sent Period" name="sent_date" domain="[]" context="{'group_by': 'sent_date'}"/>
                     </group>
@@ -30,25 +31,39 @@
         </record>
 
         <record model="ir.ui.view" id="view_mail_mass_mailing_tree">
-            <field name="name">mailing.mailing.tree</field>
+            <field name="name">mailing.mailing.list</field>
             <field name="model">mailing.mailing</field>
             <field name="priority">10</field>
             <field name="arch" type="xml">
-                <tree string="Mailings" sample="1" class="o_mass_mailing_mailing_tree">
+                <list string="Mailings" sample="1" class="o_mass_mailing_mailing_tree">
                     <field name="calendar_date" string="Date" widget="datetime"/>
-                    <field name="subject" attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                    <field name="ab_testing_version_name" groups="mass_mailing.group_mass_mailing_campaign" optional="hide"/>
+                    <field name="subject" readonly="state in ('sending', 'done')"/>
                     <field name="mailing_model_id" string="Recipients" optional="hide"/>
                     <field name="user_id" widget="many2one_avatar_user"/>
                     <field name="ab_testing_enabled" string="A/B Test" groups="mass_mailing.group_mass_mailing_campaign"/>
                     <field name="campaign_id" string="Campaign" groups="mass_mailing.group_mass_mailing_campaign" optional="hide"/>
-                    <field name="sent"/>
-                    <field name="received_ratio" class="d-flex align-items-center pl-0 pl-lg-5" widget="progressbar" string="Delivered (%)"/>
-                    <field name="opened_ratio" class="d-flex align-items-center pl-0 pl-lg-5" widget="progressbar" string="Opened (%)"/>
-                    <field name="bounced_ratio" string="Bounced (%)" optional="hide"/>
-                    <field name="clicks_ratio" string="Clicked (%)"/>
-                    <field name="replied_ratio" string="Replied (%)"/>
-                    <field name="state" decoration-info="state in ['draft', 'in_queue']" decoration-success="state == 'sending' or state == 'done'" widget="badge"/>
-                </tree>
+                    <field name="sent" sum="Total" />
+                    <field name="received_ratio" widget="full_range_percentage" string="Delivered"/>
+                    <field name="opened_ratio" widget="full_range_percentage" string="Opened"/>
+                    <field name="bounced_ratio" widget="full_range_percentage" string="Bounced" optional="hide"/>
+                    <field name="clicks_ratio" widget="full_range_percentage" string="Clicked"/>
+                    <field name="replied_ratio" widget="full_range_percentage" string="Replied"/>
+                    <field name="state" decoration-info="state in ['in_queue']" decoration-success="state == 'sending' or state == 'done'" widget="badge"/>
+                </list>
+            </field>
+        </record>
+
+        <record id="mailing_mailing_view_list_template"  model="ir.ui.view">
+            <field name="name">mailing.mailing.view.list.template</field>
+            <field name="model">mailing.mailing</field>
+            <field name="priority">20</field>
+            <field name="arch" type="xml">
+                <list string="Templates" class="o_mass_mailing_mailing_tree">
+                    <field name="subject"/>
+                    <field name="mailing_model_id" string="Target"/>
+                    <field name="create_uid" widget="many2one_avatar_user" string="Created By"/>
+                </list>
             </field>
         </record>
 
@@ -58,392 +73,315 @@
             <field name="model">mailing.mailing</field>
             <field name="arch" type="xml">
                 <form string="Mailing" class="o_mass_mailing_mailing_form">
-                    <header style="min-height:31px;">
+                    <header>
+                        <button name="action_new_mailing_from_template" type="object" class="oe_highlight" string="Use this" invisible="not is_template or not body_arch"/>
                         <button name="action_launch" type="object" class="oe_highlight" string="Send"
-                            attrs="{'invisible': [('state', 'in', ('in_queue',  'sending', 'done'))]}" data-hotkey="v"
-                            confirm="This will send the email to all recipients. Do you still want to proceed ?"/>
+                            invisible="is_template or state in ('in_queue', 'sending', 'done')" data-hotkey="q"
+                            confirm="Once you send these emails, they'll be making a grand entrance in all the inboxes, creating quite the buzz!"
+                            confirm-title="Ready to unleash emails?" confirm-label="Send to all"
+                            />
                         <button name="action_schedule" type="object" class="btn-secondary" string="Schedule"
-                            attrs="{'invisible': [('state', 'in', ('in_queue',  'sending', 'done'))]}" data-hotkey="x"/>
-                        <button name="action_test" type="object" class="btn-secondary" string="Test" data-hotkey="k"/>
-                        <button name="action_cancel" type="object" attrs="{'invisible': [('state', '!=', 'in_queue')]}" class="btn-secondary" string="Cancel" data-hotkey="z"/>
-                        <button name="action_retry_failed" type="object" attrs="{'invisible': ['|', ('state', '!=', 'done'), ('failed', '=', 0)]}" class="oe_highlight" string="Retry" data-hotkey="y"/>
-
-                        <field name="state" readonly="1" widget="statusbar"/>
+                            invisible="is_template or state in ('in_queue', 'sending', 'done')" data-hotkey="v"/>
+                        <button name="action_retry_failed" type="object" invisible="is_template or state != 'done' or failed == 0" string="Retry" data-hotkey="y"/>
+                        <button name="action_duplicate" type="object" class="btn-secondary" string="Duplicate"
+                            data-hotkey="d" invisible="not is_template and state != 'done'"/>
+                        <button name="action_preview" type="object" class="btn-secondary" string="Preview" data-hotkey="k" invisible="is_template or not body_html or is_body_empty or state == 'done'"/>
+                        <button name="action_test" type="object" class="btn-secondary" string="Test" data-hotkey="t" invisible="is_template or not body_html or is_body_empty or state == 'done'"/>
+                        <button name="action_cancel" type="object" invisible="is_template or state != 'in_queue'" class="btn-secondary" string="Cancel" data-hotkey="x"/>
+                        <div class="alert alert-info o_mass_mailing_alert_message mb-0 ms-2 py-1" role="alert"
+                            invisible="is_template or state != 'in_queue' and scheduled == 0 and not warning_message">
+                            <div class="o_mails_in_queue" invisible="state != 'in_queue'">
+                                <strong invisible="next_departure_is_past or schedule_type == 'now'">
+                                    <span name="next_departure_text">This mailing is scheduled for </span>
+                                    <field name="next_departure" class="oe_inline"/>.
+                                </strong>
+                                <strong invisible="not next_departure_is_past or schedule_type == 'now'" class="d-flex align-items-center">
+                                    <field name="next_departure_is_past" invisible="1"/>
+                                    <span name="refresh_text">This mailing will be sent as soon as possible.</span>
+                                    <button name="action_reload" type="object" class="btn btn-link pe-0">
+                                        <u>Refresh <i class="oi ms-1" data-icon="refresh"/></u>
+                                    </button>
+                                </strong>
+                                <strong invisible="schedule_type != 'now'" class="d-flex align-items-center">
+                                    <field name="next_departure_is_past" invisible="1"/>
+                                    <field name="schedule_type" invisible="1"/>
+                                    <span name="mailing_schedule_type_now_text">This mailing will be sent as soon as possible.</span>
+                                    <button name="action_reload" type="object" class="btn btn-link pe-0">
+                                        <u>Refresh <i class="oi ms-1" data-icon="refresh"/></u>
+                                    </button>
+                                </strong>
+                            </div>
+                            <div class="o_mails_scheduled o_mails_process" invisible="scheduled == 0 and process == 0">
+                                <span invisible="scheduled == 0">
+                                    <button class="btn btn-link p-0"
+                                            name="action_view_traces_scheduled"
+                                            type="object">
+                                        <strong>
+                                            <field name="scheduled" class="oe_inline me-1"/>
+                                            <span name="scheduled_text">emails are in queue and will be sent soon</span>
+                                        </strong>
+                                    </button>
+                                </span>
+                                <span invisible="not scheduled or not process">, </span>
+                                <span invisible="process == 0">
+                                    <button class="btn btn-link p-0"
+                                            name="action_view_traces_process"
+                                            type="object">
+                                        <strong>
+                                            <field name="process" class="oe_inline me-1"/>
+                                            <span name="process_text">emails are being processed</span>
+                                        </strong>
+                                    </button>
+                                </span>
+                                <span>.</span>
+                            </div>
+                        </div>
+                        <field name="state" readonly="1" widget="statusbar" statusbar_visible="draft,sending,done" invisible="is_template"/>
                     </header>
-                    <div class="alert alert-info text-center" role="alert"
-                        attrs="{'invisible': ['&amp;','&amp;','&amp;','&amp;','&amp;',('state', '!=', 'in_queue'),('sent', '=', 0),('canceled', '=', 0),('scheduled', '=', 0),('failed', '=', 0),('warning_message', '=', False)]}">
-                        <div class="o_mails_canceled" attrs="{'invisible': [('canceled', '=', 0)]}">
-                            <button class="btn-link py-0"
-                                    name="action_view_traces_canceled"
-                                    type="object">
-                                <strong>
-                                    <field name="canceled" class="oe_inline mr-2"/>
-                                    <span name="canceled_text">emails have been canceled and will not be sent.</span>
-                                </strong>
-                            </button>
-                        </div>
-                        <div class="o_mails_scheduled" attrs="{'invisible': [('scheduled', '=', 0)]}">
-                            <button class="btn-link py-0"
-                                    name="action_view_traces_scheduled"
-                                    type="object">
-                                <strong>
-                                    <field name="scheduled" class="oe_inline mr-2"/>
-                                    <span name="scheduled_text">emails are in queue and will be sent soon.</span>
-                                </strong>
-                            </button>
-                        </div>
-                        <div class="o_mails_sent" attrs="{'invisible': ['&amp;', ('sent', '=', 0), ('state', 'in', ('draft', 'test', 'in_queue'))]}">
-                            <button class="btn-link py-0"
-                                    name="action_view_traces_sent"
-                                    type="object">
-                                <strong>
-                                    <field name="sent" class="oe_inline mr-2"/>
-                                    <span name="sent">emails have been sent.</span>
-                                </strong>
-                            </button>
-                        </div>
-                        <div class="o_mails_failed" attrs="{'invisible': ['|', ('state', '!=', 'done'), ('failed', '=', 0)]}">
-                            <button class="btn-link py-0"
-                                    name="action_view_traces_failed"
-                                    type="object">
-                                <strong>
-                                    <field name="failed" class="oe_inline mr-2"/>
-                                    <span name="failed_text">emails could not be sent.</span>
-                                </strong>
-                            </button>
-                        </div>
-                        <div class="o_mails_in_queue" attrs="{'invisible': [('state', '!=', 'in_queue')]}">
-                            <strong>
-                                <span name="next_departure_text">This mailing is scheduled for </span>
-                                <field name="next_departure" class="oe_inline"/>.
-                            </strong>
-                        </div>
-                        <div attrs="{'invisible': [('warning_message', '=', False)]}">
-                            <strong><field name="warning_message"/></strong>
-                        </div>
+                    <field name="is_template" invisible="1"/>
+                    <div class="alert alert-info" role="alert" invisible="is_template or not warning_message">
+                        <strong><field name="warning_message"/></strong>
                     </div>
-
                     <sheet>
-                        <div class="oe_button_box" name="button_box">
-                            <button name="action_view_delivered"
-                                id="button_view_delivered"
+                        <div class="badge rounded-pill text-bg-300 float-end border-0" invisible="not is_template">Template</div>
+                        <div class="oe_button_box" name="button_box" invisible="is_template">
+                            <button name="action_view_traces"
                                 type="object"
-                                context="{'search_default_filter_delivered': True}"
-                                attrs="{'invisible': [('state', 'in', ('draft','test'))]}"
+                                invisible="state in ('draft', 'test')"
                                 class="oe_stat_button">
-                                <field name="received_ratio" string="Received" widget="percentpie"/>
+                                <field name="delivered" invisible="1"/>
+                                <field name="received_ratio" widget="deliverance_percentpie"
+                                    top_field="delivered" bottom_field="failed"/>
+                            </button>
+                            <button name="action_view_traces_canceled"
+                                type="object"
+                                invisible="state in ('draft', 'test') or canceled == 0">
+                                <field name="canceled_ratio" string="Canceled" widget="percentpie"/>
                             </button>
                             <button name="action_view_opened"
                                 type="object"
-                                context="{'search_default_filter_opened': True}"
-                                attrs="{'invisible': [('state', 'in', ('draft','test'))]}"
+                                context="{'search_default_filter_opened': True,
+                                    'search_default_state': True,}"
+                                invisible="state in ('draft', 'test')"
                                 class="oe_stat_button">
                                 <field name="opened_ratio" string="Opened" widget="percentpie"/>
-                            </button>
-                            <button name="action_view_clicked"
-                                type="object"
-                                context="{'search_default_filter_clicked': True}"
-                                attrs="{'invisible': [('state', 'in', ('draft','test'))]}"
-                                class="oe_stat_button">
-                                <field name="clicks_ratio" string="Clicked" widget="percentpie"/>
                             </button>
                             <button name="action_view_replied"
                                 type="object"
                                 context="{'search_default_filter_replied': True}"
-                                attrs="{'invisible': [('state', 'in', ('draft','test'))]}"
+                                invisible="state in ('draft', 'test')"
                                 class="oe_stat_button">
                                 <field name="replied_ratio" string="Replied" widget="percentpie"/>
+                            </button>
+                            <button name="action_view_clicked"
+                                type="object"
+                                context="{'search_default_filter_clicked': True}"
+                                invisible="state in ('draft', 'test')"
+                                class="oe_stat_button">
+                                <field name="clicks_ratio" string="Clicked" widget="percentpie"/>
                             </button>
                             <button name="action_view_bounced"
                                 type="object"
                                 context="{'search_default_filter_bounced': True}"
-                                attrs="{'invisible': [('state', 'in', ('draft','test'))]}"
+                                invisible="state in ('draft', 'test')"
                                 class="oe_stat_button">
                                 <field name="bounced_ratio" string="Bounced" widget="percentpie"/>
                             </button>
+                            <button name="action_view_link_trackers"
+                                invisible="state != 'done'"
+                                type="object" class="oe_stat_button" icon="link">
+                                <field name="link_trackers_count" widget="statinfo" string="Link Trackers"/>
+                            </button>
                         </div>
-                        <widget name="web_ribbon" title="Archived" bg_color="bg-danger" attrs="{'invisible': [('active', '=', True)]}"/>
+                        <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
                         <group class="o_mass_mailing_mailing_group">
                             <field name="active" invisible="1"/>
-                            <field name="mailing_type" widget="radio" options="{'horizontal': true}" invisible="1"
-                                attrs="{'readonly': [('state', '!=', 'draft')]}" force_save="1"/>
-                            <field class="text-break" name="subject" string="Subject" attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}" widget="char_emojis" placeholder="e.g. New Sale on all T-shirts"/>
+                            <field name="create_uid" invisible="1"/>
+                            <field name="mailing_type" widget="radio" options="{'horizontal': true}"
+                                invisible="1"
+                                readonly="state != 'draft'" force_save="1"/>
+                            <field class="text-break w-75" name="subject"
+                                options="{'dynamic_placeholder': true, 'dynamic_placeholder_model_reference_field': 'mailing_model_real'}"
+                                readonly="state in ('sending', 'done')"
+                                widget="char_emojis" placeholder="e.g. New Sale on all T-shirts"/>
                             <label for="mailing_model_id" string="Recipients"/>
                             <div name="mailing_model_id_container">
                                 <div class="row">
-                                    <div class="col-xs-12 col-md-3" >
+                                    <div class="col-md-auto">
                                         <field name="mailing_model_id" options="{'no_open': True, 'no_create': True}"
-                                            attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                                            readonly="state in ('sending', 'done')" placeholder="Select a Target"/>
                                     </div>
-                                    <div attrs="{'invisible': [('mailing_model_name', '!=', 'mailing.list')]}" class="col-xs-12 col-md-9 pt-1">
-                                        <label for="contact_list_ids" string="Select mailing lists:" class="oe_edit_only"/>
-                                        <field name="contact_list_ids" widget="many2many_tags"
-                                            placeholder="Select mailing lists..." class="oe_inline"
-                                            context="{'form_view_ref': 'mass_mailing.mailing_list_view_form_simplified'}"
-                                            attrs="{
-                                                'required':[('mailing_model_name','=','mailing.list')],
-                                                'readonly': [('state', 'in', ('sending', 'done'))]
-                                        }"/>
+                                    <!-- MANUAL LISTS -->
+                                    <div invisible="is_template or not mailing_on_mailing_list" class="o_mass_mailing_contact_list_ids col-md-auto">
+                                        <label for="contact_list_ids" string="Mailing Lists:" class="oe_edit_only pe-3"/>
+                                        <div class="d-inline-flex flex-row align-items-center">
+                                            <field name="contact_list_ids" widget="many2many_tags"
+                                                placeholder="Select recipients..." class="oe_inline mb-0"
+                                                context="{'form_view_ref': 'mass_mailing.mailing_list_view_form_simplified'}"
+                                                domain="[('active', '=', True)]" readonly="state in ('sending', 'done')" options="{'color_field': 'color'}"/>
+                                            <button icon="person_add" icon_class="oi-filled" type="object" class="btn btn-secondary py-0 px-1 ms-1"
+                                                invisible="not contact_list_ids or not contact_list_ids or state in ('sending', 'done')"
+                                                name="action_import_mailing_contacts" title="Import Mailing Contacts"/>
+                                        </div>
                                     </div>
-                                </div>
-
-                                <field name="mailing_model_name" invisible="1"/>
-                                <field name="mailing_model_real" invisible="1"/>
-                                <div attrs="{'invisible': [('mailing_model_name', '=', 'mailing.list')]}">
-                                    <field name="mailing_domain" widget="domain" options="{'model': 'mailing_model_real'}"
-                                    attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                                    <!-- DYNAMIC LISTS -->
+                                    <div class="col-md-auto" invisible="is_template or not mailing_model_id or mailing_on_mailing_list or (state in ('sending', 'done') and not mailing_filter_ids)">
+                                        <label for="mailing_filter_ids" string="Dynamic Lists:" class="oe_edit_only pe-3"/>
+                                        <field name="mailing_filter_ids" widget="mailing_many2many_tags"
+                                            placeholder="Select dynamic lists..." class="o_field_many2many_tags oe_inline mb-0"
+                                            context="{
+                                                'form_view_ref': 'mass_mailing.mailing_filter_view_form_simplified', 
+                                                'default_mailing_model_id': mailing_model_id
+                                            }"
+                                            options="{'no_quick_create': True, 'on_tag_click': 'open_form', 'color_field': 'color'}"
+                                            readonly="state in ('sending', 'done')"/>
+                                        <div
+                                            invisible="not mailing_filter_ids or state == 'done'" 
+                                            class="o_mass_mailing_recipients_count d-inline-flex align-items-baseline gap-1 text-nowrap ms-2 text-muted">
+                                            <field name="recipients_count" class="lh-1"/>
+                                            <span>Recipients</span>
+                                        </div>
+                                    </div>
+                                    <div invisible="is_template or mailing_model_real == 'mailing.contact'" class="o_mass_mailing_use_exclusion_list col-md-auto">
+                                        <field name="use_exclusion_list" string="Use Exclusion List" readonly="state != 'draft'"/>
+                                        <label for="use_exclusion_list" class="ps-2" string="Exclude Blacklisted Recipients"/>
+                                    </div>
                                 </div>
                             </div>
+                            <label for="mailing_domain" string="Domain" invisible="is_template or not mailing_model_id or mailing_on_mailing_list or mailing_filter_ids"/>
+                            <div invisible="is_template or not mailing_model_id or mailing_on_mailing_list or mailing_filter_ids">
+                                <field name="mailing_domain" widget="domain_savable"
+                                        options="{'model': 'mailing_model_real', 'foldable': True, 'model_id': 'mailing_model_id'}"
+                                        readonly="state in ('sending', 'done')"/>
+                            </div>
+                            <field name="mailing_model_name" invisible="1"/>
+                            <field name="mailing_on_mailing_list" invisible="1"/>
+                            <field name="mailing_model_real" invisible="1"/>
                         </group>
                         <notebook>
                             <page string="Mail Body" name="mail_body">
                                 <div class="position-relative">
-                                    <div class="mt-n2">
-                                        <field name="body_arch" class="o_mail_body" widget="mass_mailing_html"
-                                            options="{
-                                                'snippets': 'mass_mailing.email_designer_snippets',
-                                                'cssEdit': 'mass_mailing.iframe_css_assets_edit',
-                                                'inline-field': 'body_html',
-                                                'cssReadonly': 'mass_mailing.iframe_css_assets_edit'
-                                        }" attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
-                                    </div>
+                                    <field name="body_arch" class="o_mail_body_mailing" widget="mass_mailing_html" required="is_template"
+                                        options="{
+                                            'inline_field': 'body_html',
+                                            'dynamic_placeholder': true,
+                                            'dynamic_placeholder_model_reference_field': 'mailing_model_real',
+                                            'filterTemplates': true,
+                                        }" readonly="state in ('sending', 'done')"/>
+                                    <field name="body_html" invisible="1" required="body_arch"/>
                                     <field name="is_body_empty" invisible="1"/>
-                                    <div class="o_view_nocontent oe_read_only" attrs="{'invisible': ['|', ('is_body_empty', '=', False), ('state', 'in', ('sending', 'done'))]}">
-                                        <div class="o_nocontent_help">
-                                            <p class="o_view_nocontent_smiling_face">
-                                                No template picked yet.
-                                            </p>
-                                            <p>
-                                                Start editing your mailing to design something awesome.
-                                            </p>
-                                        </div>
-                                    </div>
                                 </div>
                             </page>
-                            <page string="Dynamic Placeholder Generator"
-                                name="dynamic_placeholder_generator"
-                                groups="base.group_no_one">
+                            <page string="Settings" name="settings" invisible="is_template">
                                 <group>
-                                    <field name="model_object_field" attrs="{'invisible': True}"/>
-                                    <field name="model_object_field"
-                                        domain="[('model_id','=',mailing_model_real),('ttype','!=','one2many'),('ttype','!=','many2many')]"/>
-                                    <field name="sub_object" readonly="1"/> 
-                                    <field name="sub_model_object_field" 
-                                        domain="[('model_id','=',sub_object),('ttype','!=','one2many'),('ttype','!=','many2many')]"
-                                        attrs="{'readonly':[('sub_object','=',False)],'required':[('sub_object','!=',False)]}"/>
-                                    <field name="null_value"/>
-                                    <field name="copyvalue"/>
-                                </group>
-                            </page>
-                            <page string="A/B Tests" name="ab_testing" groups="mass_mailing.group_mass_mailing_campaign">
-                                <group>
-                                    <group>
-                                        <label for="ab_testing_enabled"/>
-                                        <span class="d-flex">
-                                            <field name="ab_testing_enabled" attrs="{'readonly': [('state', '!=', 'draft')]}" force_save="1"/>
-                                            <span class="col" attrs="{'invisible': [('ab_testing_enabled', '=', False)]}">
-                                                on <field name="ab_testing_pc" class="col-6 text-center"
-                                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/> %
-                                            </span>
-                                        </span>
-                                        <field name="ab_testing_winner_selection"
-                                            attrs="{'required': [('ab_testing_enabled', '=', True), ('mailing_type', '=', 'mail')], 'invisible': ['|', ('ab_testing_enabled', '=', False), ('mailing_type', '!=', 'mail')], 'readonly': [('state', '!=', 'draft')]}"/>
-                                        <field name="ab_testing_schedule_datetime"
-                                            attrs="{'required': [('ab_testing_enabled', '=', True), ('ab_testing_winner_selection', '!=', 'manual')], 'readonly': ['|', ('ab_testing_enabled', '=', False), ('state', '!=', 'draft')], 'invisible': ['|', ('ab_testing_enabled', '=', False), ('ab_testing_winner_selection', '=', 'manual')]}"/>
-                                    </group>
-                                    <div>
-                                        <field name="ab_testing_mailings_count" invisible="1"/>
-                                        <field name="ab_testing_completed" invisible="1"/>
-                                        <field name="ab_testing_description" nolabel="1"/>
-                                        <div attrs="{'invisible': ['|', ('ab_testing_mailings_count', '&lt;', 2), ('ab_testing_enabled', '=', False)]}">
-                                            <button name="action_compare_versions" type="object" class="btn btn-link d-block">
-                                                <i class="fa fa-bar-chart"/> Compare Version
-                                            </button>
-                                            <button name="action_duplicate" type="object" class="btn btn-link d-block" attrs="{'invisible': [('ab_testing_completed', '=', True)]}">
-                                                <i class="fa fa-copy"/> Create an Alternative
-                                            </button>
-                                            <button name="action_send_winner_mailing" type="object" class="btn btn-link d-block" attrs="{'invisible': [('ab_testing_completed', '=', True)]}">
-                                                <i class="fa fa-envelope"/> <span name="ab_test_manual" attrs="{'invisible': [('ab_testing_winner_selection', '!=', 'manual')]}">
-                                                    Send this version to remaining recipients
-                                                </span> <span name="ab_test_auto" attrs="{'invisible': [('ab_testing_winner_selection', '=', 'manual')]}">
-                                                    Send Winner Now
-                                                </span>
-                                            </button>
-                                            <button name="action_select_as_winner" type="object" class="btn btn-link d-block"
-                                                attrs="{'invisible': ['|', ('ab_testing_completed', '!=', False), ('ab_testing_winner_selection', '!=', 'manual')]}">
-                                                <i class="fa fa-envelope"/> Send this as winner
-                                            </button>
-                                        </div>
-                                        <button name="action_duplicate" type="object" class="btn btn-primary"
-                                            attrs="{'invisible': ['|', ('ab_testing_mailings_count', '&gt;=', 2), ('ab_testing_enabled', '=', False)]}">
-                                            Create an Alternative Version
-                                        </button>
-                                    </div>
-                                </group>
-                            </page>
-                            <page string="Settings" name="settings">
-                                <group>
-                                    <group string="Email Content" attrs="{'invisible': [('mailing_type', '!=', 'mail')]}">
-                                        <field class="o_text_overflow" name="preview" string="Preview Text" attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}" widget="char_emojis" placeholder="e.g. Check it out before it's too late!"/>
-                                        <field name="email_from" attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                                    <group string="Email Content" name="email_content" invisible="mailing_type != 'mail'">
+                                        <field class="o_text_overflow" name="preview" string="Preview Text"
+                                            options="{'dynamic_placeholder': true, 'dynamic_placeholder_model_reference_field': 'mailing_model_real'}"
+                                            readonly="state in ('sending', 'done')"
+                                            widget="char_emojis" placeholder="This text will appear in inboxes, next to the subject"/>
+                                        <field name="email_from" readonly="state in ('sending', 'done')" required="mailing_type == 'mail' and not is_template"/>
                                         <label for="reply_to"/>
                                         <div name="reply_to_details">
                                             <field name="reply_to_mode" widget="radio"
-                                                attrs="{
-                                                    'invisible': [('mailing_model_name', 'in', ['mailing.contact', 'res.partner', 'mailing.list'])],
-                                                    'readonly': [('state', 'in', ('sending', 'done'))]
-                                            }"/>
+                                                invisible="mailing_model_name in ['mailing.contact', 'res.partner', 'mailing.list']"
+                                                readonly="state in ('sending', 'done')"/>
                                             <field name="reply_to"
-                                                attrs="{
-                                                    'required': [('reply_to_mode', '=', 'new')],
-                                                    'invisible': [('reply_to_mode', '=', 'update')],
-                                                    'readonly': [('state', 'in', ('sending', 'done'))]
-                                            }"/>
+                                                invisible="reply_to_mode == 'update'"
+                                                readonly="state in ('sending', 'done')"
+                                                required="not is_template and reply_to_mode == 'new'"/>
                                             <div style="margin-top:-5px">
                                                 <small class="oe_edit_only text-muted mb-2"
                                                     style="font-size:74%"
-                                                    attrs="{'invisible': ['|', ('reply_to_mode', '=', 'update'), ('mailing_model_name', 'in', ['mailing.contact', 'res.partner', 'mailing.list'])],}">
+                                                    invisible="reply_to_mode == 'update' or mailing_model_name in ['mailing.contact', 'res.partner', 'mailing.list']">
                                                     To track replies, this address must belong to this database.
                                                 </small>
                                             </div>
                                         </div>
                                         <label for="attachment_ids"/>
                                         <div name="attachment_ids_details">
-                                            <field name="attachment_ids"  widget="many2many_binary" string="Attach a file" class="oe_inline"
-                                                attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                                            <field name="attachment_ids"  widget="many2many_binary" string="Attach a file"
+                                                readonly="state in ('sending', 'done')"/>
                                         </div>
                                     </group>
                                     <group string="Tracking">
                                         <field name="campaign_id"
                                             string="Campaign"
                                             groups="mass_mailing.group_mass_mailing_campaign"
-                                            attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                                            options="{'create_name_field': 'title'}"
+                                            readonly="state in ('sending', 'done')"/>
                                         <field name="medium_id"
                                              string="Medium"
-                                             required="True"
-                                             groups="base.group_no_one"
-                                             attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                                             required="True"/>
                                         <field name="source_id"
                                             string="Source"
-                                            readonly="1"
-                                            required="False"
                                             class="o_text_overflow"
-                                            groups="base.group_no_one"
-                                            attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
-                                        <field name="user_id" widget="many2one_avatar_user" domain="[('share', '=', False)]"/>
+                                            required="False"/>
+                                        <field name="user_id" widget="many2one_avatar_user"
+                                            domain="[('share', '=', False)]"/>
                                     </group>
-                                    <group string="Advanced" groups="base.group_no_one">
+                                    <group string="Advanced">
                                         <field name="mail_server_available" invisible="1"/>
-                                        <field name="name" required="False" string="Name" attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
-                                        <field name="mail_server_id" attrs="{'readonly': [('state', 'in', ('sending', 'done'))],
-                                         'invisible': [('mail_server_available', '=', False)]}"/>
-                                        <field name="keep_archives" attrs="{'readonly': [('state', 'in', ('sending', 'done'))]}"/>
+                                        <field name="mail_server_id"
+                                            invisible="not mail_server_available"
+                                            readonly="state in ('sending', 'done')"
+                                            domain="[('owner_user_id', '=', False)]"/>
+                                        <field name="keep_archives" readonly="state in ('sending', 'done')"/>
                                     </group>
                                 </group>
+                                <div class="row" name="ab_testing">
+                                    <group class="col-12 col-md-6">
+                                        <label for="ab_testing_enabled"/>
+                                        <span class="d-flex">
+                                            <field name="ab_testing_enabled" readonly="state != 'draft'" force_save="1"/>
+                                            <span class="d-flex" invisible="not ab_testing_enabled">
+                                                on <field name="ab_testing_pc" class="mx-1 text-center"
+                                                    readonly="state != 'draft'"/> %
+                                            </span>
+                                        </span>
+                                        <field name="ab_testing_version_name" invisible="not ab_testing_enabled"
+                                            placeholder="e.g. 'Header with product picture'"/>
+                                        <field name="ab_testing_winner_selection"
+                                            invisible="not ab_testing_enabled or mailing_type != 'mail'"
+                                            readonly="state != 'draft'"
+                                            required="ab_testing_enabled and mailing_type == 'mail'"/>
+                                        <field name="ab_testing_schedule_datetime"
+                                            invisible="not ab_testing_enabled or ab_testing_winner_selection == 'manual'"
+                                            readonly="not ab_testing_enabled or state != 'draft'"
+                                            required="ab_testing_enabled and ab_testing_winner_selection != 'manual'"/>
+                                        <field name="is_ab_test_sent" invisible="1"/>
+                                    </group>
+                                    <div class="col-12 col-md-6">
+                                        <field name="ab_testing_mailings_count" invisible="1"/>
+                                        <field name="ab_testing_completed" invisible="1"/>
+                                        <field name="ab_testing_description" nolabel="1"/>
+                                        <div id="mailing_form_ab_buttons" invisible="ab_testing_mailings_count &lt; 2 or not ab_testing_enabled">
+                                            <button name="action_compare_versions" type="object" class="btn btn-link d-block">
+                                                <i class="oi" data-icon="bar_chart"/> Compare Version
+                                            </button>
+                                            <button name="action_duplicate" type="object" class="btn btn-link d-block" invisible="ab_testing_completed">
+                                                <i class="oi" data-icon="content_copy"/> Create an Alternative
+                                            </button>
+                                            <button name="action_send_winner_mailing" type="object" class="btn btn-link d-block" invisible="not is_ab_test_sent or ab_testing_completed or ab_testing_winner_selection == 'manual'">
+                                                <i class="oi oi-filled" data-icon="mail"/><span name="ab_test_auto">
+                                                    Send Winner Now
+                                                </span>
+                                            </button>
+                                            <button name="action_select_as_winner" type="object" class="btn btn-link d-block"
+                                                invisible="ab_testing_completed or ab_testing_winner_selection != 'manual'">
+                                                <i class="oi oi-filled" data-icon="mail"/> Send this as winner
+                                            </button>
+                                        </div>
+                                        <button name="action_duplicate" type="object" class="btn btn-primary"
+                                            invisible="ab_testing_mailings_count &gt;= 2 or not ab_testing_enabled">
+                                            Create an Alternative Version
+                                        </button>
+                                    </div>
+                                </div>
                             </page>
                         </notebook>
                     </sheet>
-                    <div class="oe_chatter">
-                        <field name="message_follower_ids" groups="base.group_user"/>
-                        <field name="message_ids"/>
-                        <field name="activity_ids"/>
-                    </div>
+                    <chatter/>
                 </form>
-            </field>
-        </record>
-
-        <!-- Inherited form view for mass mailing's form specifically -->
-        <record model="ir.ui.view" id="mailing_mailing_view_form_full_width">
-            <field name="name">mailing.mailing.view.form.full.width</field>
-            <field name="inherit_id" ref="mass_mailing.view_mail_mass_mailing_form"/>
-            <field name="mode">primary</field>
-            <field name="model">mailing.mailing</field>
-            <field name="arch" type="xml">
-                <xpath expr="//form" position="attributes">
-                    <attribute name="js_class">mailing_mailing_view_form_full_width</attribute>
-                    <attribute name="class">o_mass_mailing_mailing_form o_mass_mailing_form_full_width</attribute>
-                </xpath>
-                <field name="state" position="before">
-                    <xpath expr="//div[hasclass('alert-info')]" position="move"/>
-                </field>
-                <xpath expr="//div[hasclass('alert-info')]" position="attributes">
-                    <attribute name="attrs">{'invisible': ['|',('state', '=', 'draft'),'&amp;',('state', '!=', 'in_queue'),('failed', '=', 0)]}</attribute>
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_canceled')]" position="replace"/>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_sent')]" position="replace"/>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_failed')]//span[@name='failed_text']" position="replace">
-                    <span name="failed_text">email(s) not sent.</span>
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_scheduled')]" position="attributes">
-                    <attribute name="attrs">{'invisible': [('state', '!=', 'in_queue')]}</attribute>
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_scheduled')]/button" position="attributes">
-                    <attribute name="attrs">{'invisible': [('scheduled', '=', 0)]}</attribute>
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_scheduled')]//span[@name='scheduled_text']" position="replace">
-                    <span name="scheduled_text">email(s) scheduled for </span>
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_scheduled')]/button" position="after">
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_in_queue')]/strong/span[@name='next_departure_text']" position="attributes">
-                    <attribute name="attrs">{'invisible': [('scheduled', '!=', 0)]}</attribute>
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_scheduled')]" position="inside">
-                    <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_in_queue')]/strong" position="move"/>
-                </xpath>
-                <xpath expr="//div[hasclass('alert-info')]/div[hasclass('o_mails_in_queue')]" position="replace"/>
-                <xpath expr="//sheet" position="before">
-                    <xpath expr="//div[hasclass('oe_button_box')]" position="move"/>
-                    <xpath expr="//widget[@name='web_ribbon']" position="move"/>
-                    <xpath expr="//group[hasclass('o_mass_mailing_mailing_group')]" position="move"/>
-                    <xpath expr="//notebook" position="move"/>
-                </xpath>
-                <xpath expr="//div[hasclass('oe_button_box')]" position="inside">
-                    <button name="action_view_traces_sent"
-                        attrs="{'invisible': [('state', 'in', ('draft','test'))]}"
-                        type="object" class="oe_stat_button" icon="fa-paper-plane">
-                        <field name="sent" widget="statinfo" string="Sent"/>
-                    </button>
-                    <button name="action_view_traces_canceled"
-                        attrs="{'invisible': [('state', 'in', ('draft','test'))]}"
-                        type="object" class="oe_stat_button" icon="fa-paper-plane-o">
-                        <field name="canceled" widget="statinfo" string="Ignored"/>
-                    </button>
-                </xpath>
-                <xpath expr="//notebook" position="inside">
-                    <page string="Chat" name="chat"/>
-                </xpath>
-                <xpath expr="//notebook/page[@name='chat']" position="inside">
-                    <xpath expr="//div[hasclass('oe_chatter')]" position="move"/>
-                </xpath>
-                <xpath expr="//notebook/page[@name='mail_body']" position="after">
-                    <page string="Mail Debug" name="mail_debug" groups="base.group_no_one">
-                        <div class="position-relative">
-                            <div class="mt-n2">
-                                <field name="body_html" class="o_mail_body" widget="html"
-                                    options="{'cssReadonly': 'mass_mailing.iframe_css_assets_readonly', 'notEditable': True}"/>
-                            </div>
-                            <field name="is_body_empty" invisible="1"/>
-                            <div class="o_view_nocontent oe_read_only" attrs="{'invisible': ['|', ('is_body_empty', '=', False), ('state', 'in', ('sending', 'done'))]}">
-                                <div class="o_nocontent_help">
-                                    <p class="o_view_nocontent_smiling_face">
-                                        No template picked yet.
-                                    </p>
-                                    <p>
-                                        Start editing your mailing to design something awesome.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </page>
-                </xpath>
-                <xpath expr="//notebook/page[@name='dynamic_placeholder_generator']" position="inside">
-                    <group/>
-                </xpath>
-                <xpath expr="//notebook/page[@name='dynamic_placeholder_generator']/group[2]" position="inside">
-                    <xpath expr="//notebook/page[@name='dynamic_placeholder_generator']/group[1]" position="move"/>
-                </xpath>
-                <xpath expr="//sheet" position="replace"/>
             </field>
         </record>
 
@@ -451,113 +389,50 @@
             <field name="name">mailing.mailing.kanban</field>
             <field name="model">mailing.mailing</field>
             <field name="arch" type="xml">
-                <kanban default_group_by="state" quick_create="false" sample="1">
-                    <field name='state' readonly="1"/>
-                    <field name='email_from' readonly="1"/>
-                    <field name='color'/>
-                    <field name='user_id'/>
-                    <field name='expected'/>
-                    <field name='failed'/>
-                    <field name='total'/>
-                    <field name='mailing_model_id'/>
-                    <field name='mailing_model_name'/>
-                    <field name='sent_date'/>
-                    <field name='schedule_date'/>
+                <kanban highlight_color="color" default_group_by="state" quick_create="false" sample="1">
+                    <field name='mailing_on_mailing_list'/>
                     <field name='next_departure'/>
                     <field name='active'/>
                     <templates>
-                        <t t-name="kanban-box">
-                            <div t-attf-class="{{!selection_mode ? 'oe_kanban_color_' + kanban_getcolor(record.color.raw_value) : ''}} oe_kanban_card oe_kanban_global_click oe_kanban_mass_mailing">
-                                <div class="o_dropdown_kanban dropdown" t-if="!selection_mode">
-                                    <a role="button" class="dropdown-toggle o-no-caret btn" data-toggle="dropdown" href="#" data-display="static" aria-label="Dropdown menu" title="Dropdown menu">
-                                        <span class="fa fa-ellipsis-v"/>
-                                    </a>
-                                    <div class="dropdown-menu" role="menu">
-                                        <ul class="oe_kanban_colorpicker" data-field="color"/>
-                                        <t t-if="widget.deletable">
-                                            <a role="menuitem" type="delete" class="dropdown-item">Delete</a>
-                                        </t>
-                                        <a role="menuitem" class="dropdown-item o_kanban_mailing_active" name="toggle_active" type="object">
-                                            <t t-if="record.active.raw_value">Archive</t>
-                                            <t t-if="!record.active.raw_value">Restore</t>
-                                        </a>
-                                    </div>
-                                </div>
-                                 <div class="oe_kanban_content">
-                                    <div class="o_kanban_record_top">
-                                        <div class="o_kanban_record_headings">
-                                            <div class="row"  attrs="{'invisible': [('sent_date', '=', False)]}">
-                                                <h3 class="my-1 col-8 o_text_overflow">
-                                                    <field name="subject"/>
-                                                </h3>
-                                                <div class="progress border col-3 px-0 mt-2" style="background-color: inherit; height:12px;">
-                                                    <div class="progress-bar" role="progressbar" 
-                                                        aria-valuemin="0"
-                                                        t-att-aria-valuenow="record.delivered.raw_value"
-                                                        t-att-aria-valuemax="record.expected.raw_value"
-                                                        t-attf-style="width: #{record.delivered.raw_value * 100 / record.expected.raw_value}%"/>
-                                                </div>
-                                            </div>
-                                            <h3 class="my-1"  attrs="{'invisible': [('sent_date', '!=', False)]}">
-                                                <field name="subject"/>
-                                            </h3>
-                                            <field name="mailing_type" invisible="1"/>
-                                            <div class="o_kanban_record_subtitle" attrs="{'invisible': [('sent_date', '=', False)]}">
-                                                <h5 style="display: inline;">
-                                                    <field name="campaign_id" groups="mass_mailing.group_mass_mailing_campaign"/>
-                                                </h5>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="o_kanban_record_body" t-if="!selection_mode" attrs="{'invisible': [('sent_date', '=', False), ('schedule_date', '=', False), ('state', '!=', 'in_queue')]}">
-                                        <div>
-                                            <span attrs="{'invisible': [('sent_date', '=', False)]}"><b><field name="delivered"/> / <field name="expected"/></b> Delivered to</span>
-                                            <span attrs="{'invisible': [('sent_date', '!=', False)]}"><b><field name='total'/></b></span>
-                                            <field name='mailing_model_id' attrs="{'invisible': [('mailing_model_name','=','mailing.list')]}"/>
-                                            <span attrs="{'invisible': [('mailing_model_name','!=','mailing.list')]}">Mailing Contact</span>
-                                        </div>
-                                        <div attrs="{'invisible': [('sent_date', '=', False)]}" class="d-flex justify-content-between">
-                                            <div name="stat_opened">
-                                                <b><field name="opened_ratio" />%</b> Opened 
-                                            </div>
-                                            <div name="stat_replied">
-                                                <b><field name="replied_ratio" />%</b> Replied 
-                                            </div>
-                                            <div name="stat_clicks">
-                                                <b><field name="clicks_ratio" />%</b> Clicks 
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div name="div_responsible_avatar" class="o_kanban_record_bottom">
-                                    <div class="oe_kanban_bottom_left">
-                                        <span attrs="{'invisible': [('sent_date', '=', False)]}"
-                                            t-attf-title="Sent on #{record.sent_date.value}" class="d-inline-flex">
-                                            <span class="fa fa-calendar-check-o mr-2 small my-auto" aria-label="Sent date"/>
-                                            <span class="align-self-baseline"><field name="sent_date" widget="date"/></span>
-                                        </span>
-                                        <span attrs="{'invisible': [('schedule_date', '=', False)]}"
-                                            t-attf-title="Scheduled on #{record.schedule_date.value}" class="d-inline-flex">
-                                            <span class="fa fa-hourglass-half mr-2 small my-auto" aria-label="Scheduled date"/>
-                                            <span class="align-self-baseline"><field name="schedule_date" widget="date"/></span>
-                                        </span>
-                                        <span attrs="{'invisible': ['|', '|', ('sent_date', '!=', False), ('schedule_date', '!=', False), ('state', '=', 'in_queue')]}"
-                                            class="oe_clear">
-                                            <b><field name='total'/></b>
-                                            <field name='mailing_model_id' attrs="{'invisible': [('mailing_model_name','=','mailing.list')]}"/>
-                                            <span attrs="{'invisible': [('mailing_model_name','!=','mailing.list')]}">Mailing Contact</span>
-                                        </span>
-                                        <span attrs="{'invisible': ['|', '|', ('schedule_date', '!=', False), ('state', '!=', 'in_queue'), ('next_departure', '=', False)]}"
-                                            t-attf-title="Scheduled on #{record.next_departure.value}" class="d-inline-flex">
-                                            <span class="fa fa-hourglass-o mr-2 small my-auto" aria-label="Scheduled date"/>
-                                            <span class="align-self-baseline">Next Batch</span>
-                                        </span>
-                                    </div>
-                                    <div class="oe_kanban_bottom_right">
-                                        <field name="user_id" widget="many2one_avatar_user"/>
-                                    </div>
-                                </div>
+                        <t t-name="menu" t-if="!selection_mode">
+                            <field name="color" widget="kanban_color_picker"/>
+                            <t t-if="widget.deletable">
+                                <a role="menuitem" type="delete" class="dropdown-item">Delete</a>
+                            </t>
+                            <a role="menuitem" type="object" name="action_archive" class="dropdown-item o_kanban_mailing_active" t-if="record.active.raw_value">Archive</a>
+                            <a role="menuitem" type="object" name="action_unarchive" class="dropdown-item o_kanban_mailing_active" t-if="!record.active.raw_value">Restore</a>
+                        </t>
+                        <t t-name="card">
+                            <field name="subject" class="my-1 text-truncate fs-3 fw-bold"/>
+                            <field name="campaign_id" invisible="not sent_date" class="fw-bold fs-5" groups="mass_mailing.group_mass_mailing_campaign"/>
+                            <div>
+                                <i class="oi me-2" data-icon="crisis_alert" role="img" aria-label="Lead/Opportunity"/>
+                                <field name='mailing_model_id' invisible="mailing_on_mailing_list"/>
+                                <span invisible="not mailing_on_mailing_list">Mailing Contact</span>
                             </div>
+                            <footer class="pt-0">
+                                <div>
+                                    <span invisible="not sent_date" t-attf-title="Sent on #{record.sent_date.value}">
+                                        <span class="oi oi-filled me-2 small my-auto" data-icon="send" aria-label="Sent date"/>
+                                        <field name="sent_date"/>
+                                    </span>
+                                    <span invisible="not schedule_date" t-attf-title="Scheduled on #{record.schedule_date.value}">
+                                        <span class="oi me-2 small my-auto" data-icon="hourglass_bottom" aria-label="Scheduled date"/>
+                                        <field name="schedule_date" readonly="state not in ['draft', 'in_queue']"/>
+                                    </span>
+                                    <span invisible="sent_date or schedule_date or state == 'in_queue'">
+                                        <field name='total' class="me-1 fw-bold"/>
+                                        <field name='mailing_model_id' invisible="mailing_on_mailing_list"/>
+                                        <span invisible="not mailing_on_mailing_list">Mailing Contact</span>
+                                    </span>
+                                    <span invisible="schedule_date or state != 'in_queue' or not next_departure"
+                                        t-attf-title="Scheduled on #{record.next_departure.value}" >
+                                        <span class="oi me-2 small my-auto" data-icon="hourglass_empty" aria-label="Scheduled date"/>
+                                        <span>Next Batch</span>
+                                    </span>
+                                </div>
+                                <field name="user_id" widget="many2one_avatar_user" class="ms-auto"/>
+                            </footer>
                         </t>
                     </templates>
                 </kanban>
@@ -568,7 +443,7 @@
             <field name="name">mailing.mailing.view.calendar</field>
             <field name="model">mailing.mailing</field>
             <field name="arch" type="xml">
-                <calendar date_start="calendar_date" string="Mailings" hide_time="true" mode="month" color="state" quick_add="False">
+                <calendar date_start="calendar_date" string="Mailings" hide_time="true" mode="month" color="state" quick_create="0">
                     <field name="mailing_model_id" string="Recipient" options="{'no_open': True}"/>
                     <field name="user_id" filters="1" invisible="1"/>
                     <field name="state" filters="1" invisible="1"/>
@@ -576,22 +451,12 @@
             </field>
         </record>
 
-        <record id="view_mail_mass_mailing_graph" model="ir.ui.view">
-            <field name="name">mailing.mailing.graph</field>
-            <field name="model">mailing.mailing</field>
-            <field name="arch" type="xml">
-                <graph string="Mailing" sample="1">
-                    <field name="state"/>
-                    <field name="color" invisible="1"/>
-                </graph>
-            </field>
-        </record>
-
         <record id="mailing_mailing_action_mail" model="ir.actions.act_window">
             <field name="name">Mailings</field>
+            <field name="path">email-marketing</field>
             <field name="res_model">mailing.mailing</field>
-            <field name="view_mode">tree,kanban,form,calendar,graph</field>
-            <field name="domain">[('mailing_type', '=', 'mail')]</field>
+            <field name="view_mode">list,kanban,form,calendar</field>
+            <field name="domain">[('mailing_type', '=', 'mail'), ('is_template', '=', False)]</field>
             <field name="context">{
                     'search_default_assigned_to_me': 1,
                     'default_user_id': uid,
@@ -608,7 +473,7 @@
 
         <record id="mailing_mailing_action_mail_fullwidth_tree" model="ir.actions.act_window.view">
             <field name="sequence" eval="0"/>
-            <field name="view_mode">tree</field>
+            <field name="view_mode">list</field>
             <field name="act_window_id" ref="mass_mailing.mailing_mailing_action_mail"/>
         </record>
         <record id="mailing_mailing_action_mail_fullwidth_kanban" model="ir.actions.act_window.view">
@@ -616,27 +481,16 @@
             <field name="view_mode">kanban</field>
             <field name="act_window_id" ref="mass_mailing.mailing_mailing_action_mail"/>
         </record>
-        <record id="mailing_mailing_action_mail_fullwidth_form" model="ir.actions.act_window.view">
-            <field name="sequence" eval="2"/>
-            <field name="view_mode">form</field>
-            <field name="view_id" ref="mass_mailing.mailing_mailing_view_form_full_width"/>
-            <field name="act_window_id" ref="mass_mailing.mailing_mailing_action_mail"/>
-        </record>
         <record id="mailing_mailing_action_mail_fullwidth_calendar" model="ir.actions.act_window.view">
             <field name="sequence" eval="3"/>
             <field name="view_mode">calendar</field>
-            <field name="act_window_id" ref="mass_mailing.mailing_mailing_action_mail"/>
-        </record>
-        <record id="mailing_mailing_action_mail_fullwidth_graph" model="ir.actions.act_window.view">
-            <field name="sequence" eval="4"/>
-            <field name="view_mode">graph</field>
             <field name="act_window_id" ref="mass_mailing.mailing_mailing_action_mail"/>
         </record>
 
         <record id="action_view_mass_mailings_from_campaign" model="ir.actions.act_window">
             <field name="name">Mailings</field>
             <field name="res_model">mailing.mailing</field>
-            <field name="view_mode">kanban,tree,form,calendar</field>
+            <field name="view_mode">kanban,list,form,calendar</field>
             <field name="context">{
                 'search_default_assigned_to_me': 1,
                 'search_default_campaign_id': [active_id],
@@ -658,7 +512,7 @@
         <record id="action_create_mass_mailings_from_campaign" model="ir.actions.act_window">
             <field name="name">Mailings</field>
             <field name="res_model">mailing.mailing</field>
-            <field name="view_mode">form,kanban,tree</field>
+            <field name="view_mode">form,kanban,list</field>
             <field name="context">{
                 'search_default_assigned_to_me': 1,
                 'search_default_campaign_id': [active_id],
@@ -682,10 +536,103 @@
             <field name="view_mode">form</field>
         </record>
 
-        <menuitem name="Mailings" id="mass_mailing_menu"
-            parent="mass_mailing_menu_root"
-            sequence="1"
-            action="mailing_mailing_action_mail"
-            groups="mass_mailing.group_mass_mailing_user"/>
+        <!-- MAILING TEMPLATES -->
 
+        <record model="ir.ui.view" id="mailing_mailing_view_search_templates">
+            <field name="name">mailing.mailing.view.search.templates</field>
+            <field name="model">mailing.mailing</field>
+            <field name="priority">20</field>
+            <field name="arch" type="xml">
+                <search string="Template Library">
+                    <field name="subject" string="Name"/>
+                    <field name="mailing_model_id" string="Target Model"/>
+                    <field name="create_uid" string="Created By"/>
+                    <separator/>
+                    <filter string="My Templates" name="assigned_to_me"
+                                domain="[('user_id', '=', uid)]"
+                                help="Templates that are assigned to me"/>
+                    <separator/>
+                    <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+                    <group>
+                        <separator/>
+                        <filter string="Created On" name="group_by_create_date" domain="[]" context="{'group_by': 'create_date'}"/>
+                        <filter string="Created By" name="group_by_create_uid" context="{'group_by': 'create_uid'}"/>
+                        <filter string="Target Model" name="group_by_mailing_model_id" context="{'group_by': 'mailing_model_id'}"/>
+                    </group>
+                </search>
+            </field>
+        </record>
+
+        <record id="mailing_mailing_view_kanban_templates" model="ir.ui.view">
+            <field name="name">mailing.mailing.view.kanban.templates</field>
+            <field name="model">mailing.mailing</field>
+            <field name="priority">20</field>
+            <field name="arch" type="xml">
+                <kanban highlight_color="color" quick_create="false" js_class="mailing_template_kanban_view">
+                    <field name='active'/>
+                    <field name="attachment_ids" invisible="1"/>
+                    <field name="body_html" invisible="1" required="body_arch"/>
+                    <field name="is_template" invisible="1"/>
+                    <field name="mailing_model_real" invisible="1"/>
+                    <field name="preview" invisible="1"/>
+                    <templates>
+                        <t t-name="menu" t-if="!selection_mode">
+                            <a role="menuitem" type="object" name="action_new_mailing_from_template" class="dropdown-item"><i class="oi me-1" role="img" data-icon="brush"/>Use this</a>
+                            <a role="menuitem" type="object" name="copy" class="dropdown-item"><i class="oi me-1" role="img" data-icon="content_copy"/>Duplicate</a>
+                            <hr class="my-1"/>
+                            <a role="menuitem" type="archive" class="dropdown-item oe_kanban_action" t-if="record.active.raw_value"><i class="oi me-1" role="img" data-icon="archive"/>Archive</a>
+                            <a role="menuitem" type="unarchive" class="dropdown-item oe_kanban_action" t-if="!record.active.raw_value"><i class="oi me-1" role="img" data-icon="unarchive"/>Unarchive</a>
+                            <t t-if="widget.deletable">
+                                <a role="menuitem" type="delete" class="dropdown-item text-danger"><i class="oi me-1" role="img" data-icon="delete"/>Delete</a>
+                            </t>
+                            <hr class="my-1"/>
+                            <field name="color" widget="kanban_color_picker"/>
+                        </t>
+                        <t t-name="card">
+                            <field name="body_arch" widget="mailing_template_preview_field" readonly="1"/>
+                            <div class="o_mailing_template_info">
+                                <div class="o_kanban_title my-1 text-truncate fs-3 fw-bold">
+                                    <field name="subject"/>
+                                </div>
+                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <div>
+                                        <i class="oi me-2" title="Mailing Model" role="img" data-icon="crisis_alert"/>
+                                        <field name='mailing_model_id'/>
+                                    </div>
+                                    <div class="flex-shrink-0">
+                                        <field name="user_id" widget="many2one_avatar_user"/>
+                                    </div>
+                                </div>
+                            </div>
+                        </t>
+                    </templates>
+                </kanban>
+            </field>
+        </record>
+
+        <record id="mailing_mailing_action_templates" model="ir.actions.act_window">
+            <field name="name">Template Library</field>
+            <field name="res_model">mailing.mailing</field>  
+            <field name="view_mode">kanban,form</field>
+            <field name="view_ids" eval="[(5, 0, 0),
+                    (0, 0, {'view_mode': 'kanban', 'view_id': ref('mailing_mailing_view_kanban_templates')}),
+                    (0, 0, {'view_mode': 'list', 'view_id': ref('mailing_mailing_view_list_template')}),
+                    (0, 0, {'view_mode': 'form', 'view_id': ref('view_mail_mass_mailing_form')})]"/>
+            <field name="search_view_id" ref="mailing_mailing_view_search_templates"/>
+            <field name="domain">[('is_template', '=', True)]</field>
+            <field name="context">{
+                        'search_default_assigned_to_me': 1,
+                        'default_is_template': 1,
+                        'default_mailing_type': 'mail',
+                        'default_user_id': uid
+                }</field>
+            <field name="help" type="html">
+                <p class="o_view_nocontent_smiling_face">
+                No Templates Yet
+                </p><p>
+                Click <i class="oi" role="img" data-icon="more_vert"></i> and select <b>Save as Template</b> to save your mailings,<br/>
+                or create a new Template from scratch.
+                </p>
+            </field>
+        </record>
 </odoo>

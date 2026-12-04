@@ -1,57 +1,85 @@
-/** @odoo-module **/
-
-import tour from 'web_tour.tour';
+import {
+    clickOnEditAndWaitEditMode,
+    clickOnSave,
+    clickOnSnippet,
+} from "@website/js/tours/tour_utils";
+import { registry } from "@web/core/registry";
 
 /**
  * Makes sure that blog tags can be created and removed.
  */
-tour.register('blog_tags', {
-    test: true,
-    url: '/blog',
-}, [{
-        content: "Go to first blog",
-        trigger: "article[name=blog_post] a",
-    }, {
-        content: "Edit blog post",
-        trigger: "a[data-action=edit]",
-        extra_trigger: "section#o_wblog_post_main",
-    }, {
-        content: "Open tag dropdown",
-        trigger: "we-customizeblock-option:contains(Tags) we-toggler",
-    }, {
-        content: "Enter tag name",
-        trigger: "we-customizeblock-option:contains(Tags) we-selection-items .o_we_m2o_create input",
-        run: "text testtag",
-    }, {
-        content: "Click Create",
-        trigger: "we-customizeblock-option:contains(Tags) we-selection-items .o_we_m2o_create we-button",
-    }, {
-        content: "Verify tag appears in options",
-        trigger: "we-customizeblock-option:contains(Tags) we-list input[data-name=testtag]",
-        run: () => {}, // it's a check
-    }, {
-        content: "Click Save",
-        trigger: "button[data-action=save]",
-    }, {
-        content: "Verify tag appears in blog post",
-        trigger: "#o_wblog_post_content .badge:contains(testtag)",
-        run: () => {}, // it's a check
-    }, {
-        content: "Edit blog post",
-        trigger: "a[data-action=edit]",
-    }, {
-        content: "Remove tag",
-        trigger: "we-customizeblock-option:contains(Tags) we-list tr:has(input[data-name=testtag]) we-button.fa-minus",
-    }, {
-        content: "Verify tag does not appear in options anymore",
-        trigger: "we-customizeblock-option:contains(Tags) we-list:not(:has(input[data-name=testtag]))",
-        run: () => {}, // it's a check
-    }, {
-        content: "Click Save",
-        trigger: "button[data-action=save]",
-    }, {
-        content: "Verify tag does not appear in blog post anymore",
-        trigger: "#o_wblog_post_content div:has(.badge):not(:contains(testtag))",
-        run: () => {}, // it's a check
-    }]
-);
+registry.category("web_tour.tours").add("blog_tags", {
+    steps: () => [
+        {
+            content: "Go to the 'Post Test' blog",
+            trigger: ":iframe article[name=blog_post] a:contains('Post Test')",
+            run: "click",
+        },
+        {
+            content: "Ensure that the blog is opened",
+            trigger: ":iframe h1.o_wblog_post_name",
+        },
+        ...clickOnEditAndWaitEditMode(),
+        ...clickOnSnippet("#o_wblog_post_main"),
+        {
+            content: "Open tag dropdown",
+            trigger: "[data-label='Tags'] button.o_select_menu_toggler",
+            run: "click",
+        },
+        {
+            trigger: ".o_select_menu_menu .o_select_menu_input",
+            run: `edit testtag`,
+        },
+        {
+            content: "Save tag",
+            trigger: ".dropdown-menu a.o_we_m2o_create",
+            run: "click",
+        },
+        {
+            content: "Verify tag appears in options",
+            trigger: "[data-label='Tags'] table input[data-name='testtag']",
+        },
+        ...clickOnSave(),
+        {
+            content: "Verify tag appears in blog post",
+            trigger: ":iframe #o_wblog_post_content .badge:contains('testtag')",
+        },
+        ...clickOnEditAndWaitEditMode(),
+        ...clickOnSnippet("#o_wblog_post_main"),
+        {
+            content: "Remove tag",
+            trigger:
+                "[data-label='Tags'] table tr:has(input[data-name='testtag']) button[data-icon='remove']",
+            run: "click",
+        },
+        {
+            content: "Verify tag does not appear in options anymore",
+            trigger: "[data-label='Tags'] table:not(:has(input[data-name='testtag']))",
+        },
+        ...clickOnSave(),
+        {
+            content: "Verify tag does not appear in blog post anymore",
+            trigger: ":iframe #o_wblog_post_content div:has(.badge):not(:contains('testtag'))",
+        },
+        {
+            trigger: ":iframe .o_wblog_post_title:contains(post test)",
+        },
+        {
+            content: "Go back to /blog",
+            trigger: ":iframe a:contains(all blogs)",
+            run: "click",
+        },
+        {
+            trigger: ":iframe html[data-view-xmlid='website_blog.blog_post_short']",
+        },
+        {
+            content: "Click on 'Tour Tag 1'",
+            trigger: ":iframe a[href^='/blog/tag/tour-tag-1-'].o_post_link_js_loaded",
+            run: "click",
+        },
+        {
+            content: "Verify we are still on the backend",
+            trigger: ":iframe .o_filter_tag:contains('Tour Tag 1') i[data-icon='sell']",
+        },
+    ],
+});

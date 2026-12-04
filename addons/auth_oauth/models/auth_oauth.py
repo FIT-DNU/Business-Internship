@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-
 from odoo import fields, models
 
 
-class AuthOAuthProvider(models.Model):
+class AuthOauthProvider(models.Model):
     """Class defining the configuration values of an OAuth2 provider"""
 
     _name = 'auth.oauth.provider'
@@ -18,6 +17,7 @@ class AuthOAuthProvider(models.Model):
     validation_endpoint = fields.Char(string='UserInfo URL', required=True)  # OAuth provider URL to get user information
     data_endpoint = fields.Char()
     enabled = fields.Boolean(string='Allowed')
-    css_class = fields.Char(string='CSS class', default='fa fa-fw fa-sign-in text-primary')
+    icon = fields.Char(string='Custom Material Symbols Icon', default='login')
+    css_class = fields.Char(string='CSS class', default='oi oi-fw text-primary')
     body = fields.Char(required=True, string="Login button label", help='Link text in Login Dialog', translate=True)
     sequence = fields.Integer(default=10)

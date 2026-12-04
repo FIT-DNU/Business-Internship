@@ -1,25 +1,23 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-
-from odoo import api, fields, models
-from odoo.tools import config
+from odoo import api, fields, models, modules, _
 
 
 class ResPartner(models.Model):
     _inherit = "res.partner"
 
-    date_localization = fields.Date(string='Geolocation Date')
+    date_localization = fields.Date(string='Geolocation Updated On')
+    should_be_geolocalized = fields.Boolean(
+        compute='_compute_should_be_geolocalized', store=True, readonly=False, default=False,
+        help='Indicates whether the partner\'s address has changed, so we should geolocalize them from their new address.')
 
-    def write(self, vals):
-        # Reset latitude/longitude in case we modify the address without
-        # updating the related geolocation fields
-        if any(field in vals for field in ['street', 'zip', 'city', 'state_id', 'country_id']) \
-                and not all('partner_%s' % field in vals for field in ['latitude', 'longitude']):
-            vals.update({
-                'partner_latitude': 0.0,
-                'partner_longitude': 0.0,
-            })
-        return super().write(vals)
+    @api.depends(lambda self: self._display_address_depends())
+    def _compute_should_be_geolocalized(self):
+        for partner in self:
+            partner.should_be_geolocalized = partner.should_be_geolocalized or bool(partner._is_geolocalized())
+
+    def _is_geolocalized(self):
+        self.ensure_one()
+        return super()._is_geolocalized() and not self.should_be_geolocalized
 
     @api.model
     def _geo_localize(self, street='', zip='', city='', state='', country=''):
@@ -33,21 +31,56 @@ class ResPartner(models.Model):
 
     def geo_localize(self):
         # We need country names in English below
-        if not self._context.get('force_geo_localize') \
-                and (self._context.get('import_file') \
-                     or any(config[key] for key in ['test_enable', 'test_file', 'init', 'update'])):
+        if not self.env.context.get('force_geo_localize') and (
+            self.env.context.get('import_file')
+            or modules.module.current_test
+            or not self.env.registry.ready
+            or self.env.context.get('install_demo')
+        ):
             return False
+        partners_not_geo_localized = self.env['res.partner']
         for partner in self.with_context(lang='en_US'):
-            result = self._geo_localize(partner.street,
-                                        partner.zip,
-                                        partner.city,
-                                        partner.state_id.name,
-                                        partner.country_id.name)
+            result = partner._geo_localize(
+                partner.street,
+                partner.zip,
+                partner.city,
+                partner.state_id.name,
+                partner.country_id.name,
+            )
 
             if result:
                 partner.write({
                     'partner_latitude': result[0],
                     'partner_longitude': result[1],
-                    'date_localization': fields.Date.context_today(partner)
+                    'date_localization': fields.Date.context_today(partner),
+                    'should_be_geolocalized': False,
                 })
+            else:
+                partners_not_geo_localized |= partner
+        if partners_not_geo_localized and not self.env.context.get('cron_id'):
+            self.env.user._bus_send("simple_notification", {
+                'type': 'danger',
+                'title': _("Warning"),
+                'message': _('No match found for %(partner_names)s address(es).',
+                             partner_names=', '.join(partners_not_geo_localized.mapped('display_name')))
+            })
         return True
+
+    def write(self, vals):
+        res = super().write(vals)
+        if (
+            (vals.keys() & self._display_address_depends())
+            and self.filtered('should_be_geolocalized')
+            and (geo_localize_cron := self.env.ref('base_geolocalize.ir_cron_geolocalize_required_partners', raise_if_not_found=False))
+        ):
+            geo_localize_cron._trigger()
+        return res
+
+    def _cron_geolocalize(self, batch_size=20):
+        domain = [('should_be_geolocalized', '=', True)]
+        partners_to_geolocalize = self.search(domain, limit=batch_size)
+        remaining = len(partners_to_geolocalize) if len(partners_to_geolocalize) < batch_size else self.search_count(domain)
+        self.env['ir.cron']._commit_progress(remaining=remaining)
+        for partner in partners_to_geolocalize:
+            partner.geo_localize()
+            self.env['ir.cron']._commit_progress(1)

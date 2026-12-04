@@ -1,134 +1,177 @@
-.o_kanban_view.o_kanban_dashboard {
-    &.o_hr_recruitment_kanban {
-        &.o_kanban_ungrouped .o_kanban_record {
-            width: 350px;
-            &:not(.o_kanban_ghost) {
-                height: 160px;
-                @include media-breakpoint-down(sm) {
-                    height: 150px;
+.o_hr_recruitment_kanban {
+    .o_kanban_renderer {
+        &.o_kanban_ungrouped {
+            .o_kanban_record {
+                --Card-padding-v: #{map-get($spacers, 2)} !important;
+                --Card-padding-h: 0px !important;
+                --Ribbon-font-size: 0.6rem;
+                --Ribbon-wrapper-width: 5rem;
+                --Ribbon-height: 1.9;
+
+                @include media-breakpoint-between(md, xxl) {
+                    min-width: calc(100vw - (#{$btn-font-size-sm} + #{$btn-padding-x-sm * 2} + #{map-get($spacers, 1) * 4})); // cscreen size reduced by the size of the closed search panel
+                }
+
+                &:not(.o_kanban_ghost) {
+                    justify-content: center;
+                }
+
+                .o_hr_recruitment_no-activity {
+                    visibility: var(--KanbanRecord-visibility, hidden);
+                }
+
+                &:hover .o_hr_recruitment_no-activity {
+                    --KanbanRecord-visibility: visible;
+                }
+            }
+
+            @include media-breakpoint-down(md) {
+                .o_hr_recruitment_kanban_card_large_screen {
+                    display: none;
+                }
+            }
+
+            @media only screen and (min-width: 768px) {
+                .o_hr_recruitment_kanban_card_mobile_screen {
+                    display: none;
                 }
             }
         }
 
-        .ribbon {
-            &::before, &::after {
-                display: none;
-            }
-
-            span {
-                background-color: $o-brand-odoo;
-                padding: 5px;
-                font-size: small;
-                z-index: unset;
-                height: auto;
-            }
-        }
-        .ribbon-top-right {
-            margin-top: -$o-kanban-dashboard-vpadding;
-
-            span {
-                left: 0px;
-                right: 30px;
-            }
+        .o_kanban_card_header_title {
+            line-height: 1.3rem !important;
+            margin-bottom: 4px !important;
+            margin-top: 1px !important;
+            column-gap: map-get($spacers, 1);
         }
 
-        .text_top_padding{
-            padding-top: 0.375rem;
+        .o_kanban_card_header {
+            margin-bottom: 1px;
+
+            .o_favorite button {
+                display: flex;
+                justify-content: center;
+                margin-right: map-get($spacers, 2);
+                width: var(--Avatar-size);
+
+                i {
+                    --Favorite-font-size: #{$h3-font-size};
+
+                    margin: 0 !important;
+                }
+            }
+
+            [data-icon="mail"] {
+                width: var(--Avatar-size);
+            }
         }
-    }
 
-    .o_kanban_record_subtitle {
-        height: 1em;
-    }
-
-    .o_recruitment_kanban_boxes {
-        display: flex;
-        flex-flow: row nowrap;
-
-        .o_recruitment_kanban_box {
-            position: relative;
-            padding: 0 0 0 0;
-            flex: 1 1 auto;
-            display: flex;
-            flex-flow: row nowrap;
-            justify-content: center;
-
-            &:first-child {
-                justify-content: flex-start;
-                padding-left: 16px;
+        @include media-breakpoint-down(xxl) {
+            .o_hr_recruitment_activity-col {
+                width: map-get($spacers, 3) * 3.5;
             }
-            div:last-child {
-                justify-content: flex-end;
-                text-align: right;
-            }
-            .o_link_trackers{
-                .fa{
-                    color: $o-brand-primary;
-                } 
-            }
-            .o_value {
-                font-weight: 800;
+        }
+
+        .o_field_many2one_avatar_user .o_avatar {
+            column-gap: map-get($spacers, 1);
+        }
+
+        .o_hr_recruitment_kanban_card_mobile_screen {
+            min-height: 130px;
+
+            .o_field_boolean_favorite {
+                display: flex;
+                align-items: center;
+                margin-right: map-get($spacers, 1);
+                max-width: 1.5rem;
             }
 
-            > a {
-                font-weight: 500;
+            .o_m2o_avatar {
+                margin-right: 0;
 
-                &.o_needaction{
-                    font-size: small;
-                    font-weight: 400;
-                    margin-left: 4px;
-                    @include o-hover-opacity(0.5, 1);
-
-                    &:before {
-                        content: "/ ";
-                    }
-
-                    &:after {
-                        content: "\f086";
-                        font: normal normal normal 14px/1 FontAwesome;
-                    }
+                img {
+                    margin-left: map-get($spacers, 1);
                 }
             }
         }
-    }
-}
 
-.o_kanban_view {
-    &.o_kanban_applicant {
-        .ribbon {
-            &::before, &::after {
+        &.o_kanban_grouped {
+            .o_hr_recruitment_kanban_card_large_screen {
                 display: none;
             }
-
-            span {
-                background-color: $o-brand-odoo;
-                padding: 5px;
-                font-size: x-small;
-                z-index: unset;
-                height: auto;
-            }
-        }
-        .ribbon-top-right {
-            margin-top: -$o-kanban-dashboard-vpadding;
-
-            span {
-                top: 10px;
-                left: 20px;
-            }
         }
     }
 }
 
-.o_kanban_view .oe_kanban_card {
-    .o_kanban_state_with_padding {
-        padding-left:7%;
-        padding-bottom:5%;
-        width: 12px;
+.o_kanban_applicant {
+    .o_kanban_renderer.o_kanban_grouped {
+        .o_kanban_record {
+            margin: 0 0 ($border-width * -1);
+        }
     }
 }
 
-.o_recruitment_list {
-    .o_list_button {
-        text-align: right;
+.o_hr_recruitment_kanban .o_kanban_ungrouped .o_kanban_record {
+    margin: 0px;
+}
+
+.o_hr_recruitment_kanban_card_mobile_screen {
+    min-height: 0px !important;
+}
+
+.o_hr_recruitment_kanban {
+    --Avatar-size: 1.5em;
+
+    .o_m2o_avatar {
+        margin-right: map-get($spacers, 2);
+
+        a {
+            height: var(--Avatar-size);
+            aspect-ratio: 1;
+
+            i {
+                --oi-font-size: #{$h3-font-size};
+            }
+        }
+    }
+
+    .number {
+        font-size: 1.75rem !important;
+        margin: 0 map-get($spacers, 2) * .75 0 0;
+        align-content: center;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.oe_kanban_action i[aria-label="Activities"], .o_kanban_card_header i[data-icon="person"] {
+    font-size: 1.2rem;
+}
+
+.btn .activity_badge {
+    --badge-padding-x: .55em;
+
+    top: 0.25rem;
+    right: -1rem;
+}
+
+.oe_kanban_action[name="open_website_url"] {
+    text-wrap: nowrap;
+}
+
+.number_description {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.hr_recruitment_is_favorite_job .o_favorite {
+    display: flex;
+}
+
+[name="kanban_job_more_options"] .o_boolean_toggle {
+    margin-bottom: 0 !important;
+
+    label {
+        @include o-position-absolute(0, 0, 0, 0);
     }
 }

@@ -1,80 +1,109 @@
-/** @odoo-module **/
-
+import {
+    Component,
+    onMounted,
+    onPatched,
+    onWillDestroy,
+    proxy,
+    signal,
+    useEffect,
+    useListener,
+    usePlugin,
+    useScope,
+} from "@odoo/owl";
+import { DebugModePlugin } from "@web/core/debug_mode_plugin";
 import { Dropdown } from "@web/core/dropdown/dropdown";
+import { DropdownGroup } from "@web/core/dropdown/dropdown_group";
 import { DropdownItem } from "@web/core/dropdown/dropdown_item";
-import { useEffect, useService, onDestroyed, useBus } from "@web/core/utils/hooks";
+import { OfflinePlugin } from "@web/core/offline/offline_plugin";
 import { registry } from "@web/core/registry";
+import { Transition } from "@web/core/transition";
+import { ErrorHandler } from "@web/core/utils/components";
+import { useService } from "@web/core/utils/hooks";
 import { debounce } from "@web/core/utils/timing";
-import { ErrorHandler, NotUpdatable } from "@web/core/utils/components";
+import { render } from "@web/owl2/utils";
 
-const { Component, hooks } = owl;
-const { useExternalListener, useRef, onWillUnmount } = hooks;
 const systrayRegistry = registry.category("systray");
 
 const getBoundingClientRect = Element.prototype.getBoundingClientRect;
 
-export class MenuDropdown extends Dropdown {
-    setup() {
-        super.setup();
-        useEffect(
-            () => {
-                if (this.props.xmlid) {
-                    this.togglerRef.el.dataset.menuXmlid = this.props.xmlid;
-                }
-            },
-            () => []
-        );
-    }
-}
-MenuDropdown.props.xmlid = {
-    type: String,
-    optional: true,
-};
+const SWIPE_ACTIVATION_THRESHOLD = 100;
 
-export class MenuItem extends DropdownItem {
-    setup() {
-        super.setup();
-        useEffect(
-            () => {
-                if (this.props.payload.id) {
-                    this.el.dataset.section = this.props.payload.id;
-                }
-                if (this.props.payload.xmlid) {
-                    this.el.dataset.menuXmlid = this.props.payload.xmlid;
-                }
-            },
-            () => []
-        );
-    }
-}
+export class MenuDropdown extends Dropdown {}
 
 export class NavBar extends Component {
+    static template = "web.NavBar";
+    static components = {
+        Dropdown,
+        DropdownItem,
+        DropdownGroup,
+        MenuDropdown,
+        ErrorHandler,
+        Transition,
+    };
+    root = signal.ref();
+    appSubMenus = signal.ref();
+    menuApps = signal.ref();
+
+    debugMode = usePlugin(DebugModePlugin);
+
+    scope = useScope();
+
     setup() {
         this.currentAppSectionsExtra = [];
         this.actionService = useService("action");
         this.menuService = useService("menu");
-        this.appSubMenus = useRef("appSubMenus");
+        this.offlinePlugin = usePlugin(OfflinePlugin);
+        this.pwa = useService("pwa");
         const debouncedAdapt = debounce(this.adapt.bind(this), 250);
-        onDestroyed(() => debouncedAdapt.cancel());
-        useExternalListener(window, "resize", debouncedAdapt);
+        onWillDestroy(() => debouncedAdapt.cancel());
+        useListener(window, "resize", debouncedAdapt);
 
-        let adaptCounter = 0;
-        const renderAndAdapt = () => {
-            adaptCounter++;
-            this.render();
-        };
-
-        systrayRegistry.on("UPDATE", this, renderAndAdapt);
-        this.env.bus.on("MENUS:APP-CHANGED", this, renderAndAdapt);
-
-        onWillUnmount(() => {
-            systrayRegistry.off("UPDATE", this);
-            this.env.bus.off("MENUS:APP-CHANGED", this);
+        // The sections menu's width shrinks/grows when the breadcrumbs get longer or when
+        // a systray item changes size (e.g. the offline item displaying "Working offline").
+        let sectionsWidth = null;
+        const sectionsObserver = new ResizeObserver(([entry]) => {
+            const { inlineSize } = entry.borderBoxSize[0];
+            if (inlineSize !== sectionsWidth) {
+                sectionsWidth = inlineSize;
+                debouncedAdapt();
+            }
+        });
+        useEffect(() => {
+            const sectionsMenu = this.appSubMenus();
+            if (!sectionsMenu) {
+                return;
+            }
+            // the initial observation notifies the current size: ignore it
+            sectionsWidth = getBoundingClientRect.call(sectionsMenu).width;
+            sectionsObserver.observe(sectionsMenu);
+            return () => sectionsObserver.disconnect();
         });
 
-        // We don't want to adapt every time we are patched
-        // rather, we adapt only when menus or systrays have changed.
-        useEffect(() => {this.adapt();}, () => [adaptCounter]);
+        let adaptOnNextPatch = false;
+        const renderAndAdapt = () => {
+            adaptOnNextPatch = true;
+            render(this);
+        };
+
+        useListener(systrayRegistry, "UPDATE", renderAndAdapt);
+        useListener(this.env.bus, "MENUS:APP-CHANGED", renderAndAdapt);
+
+        onMounted(() => {
+            adaptOnNextPatch = false;
+            this.adapt();
+        });
+        onPatched(() => {
+            if (adaptOnNextPatch) {
+                adaptOnNextPatch = false;
+                this.adapt();
+            }
+        });
+
+        this.state = proxy({
+            isAllAppsMenuOpened: false,
+            isAppMenuSidebarOpened: false,
+        });
+        this.ui = proxy(useService("ui"));
     }
 
     handleItemError(error, item) {
@@ -86,7 +115,17 @@ export class NavBar extends Component {
     }
 
     get currentApp() {
-        return this.menuService.getCurrentApp();
+        const app = this.menuService.getCurrentApp();
+        if (app?.webIcon) {
+            const [webIconClass, webIconColor, webIconBg] = app.webIcon.split(",");
+            return {
+                ...app,
+                webIconClass,
+                webIconColor,
+                webIconBg,
+            };
+        }
+        return app;
     }
 
     get currentAppSections() {
@@ -96,13 +135,27 @@ export class NavBar extends Component {
         );
     }
 
+    // This dummy setter is only here to prevent conflicts between the
+    // Enterprise NavBar extension and the Website NavBar patch.
+    set currentAppSections(_) {}
+
+    get isScopedApp() {
+        return this.pwa.isScopedApp;
+    }
+
     get systrayItems() {
         return systrayRegistry
             .getEntries()
             .map(([key, value]) => ({ key, ...value }))
-            .filter((item) => ("isDisplayed" in item ? item.isDisplayed(this.env) : true))
+            .filter((item) =>
+                "isDisplayed" in item ? this.scope.run(() => item.isDisplayed(this.env)) : true
+            )
             .reverse();
     }
+
+    // This dummy setter is only here to prevent conflicts between the
+    // Enterprise NavBar extension and the Website NavBar patch.
+    set systrayItems(_) {}
 
     /**
      * Adapt will check the available width for the app sections to get displayed.
@@ -113,7 +166,8 @@ export class NavBar extends Component {
      *     By the end of this method another render may occur depending on the adaptation result.
      */
     async adapt() {
-        if (!this.el) {
+        if (!this.root()) {
+            /** @todo do we still need this check? */
             // currently, the promise returned by 'render' is resolved at the end of
             // the rendering even if the component has been destroyed meanwhile, so we
             // may get here and have this.el unset
@@ -122,7 +176,7 @@ export class NavBar extends Component {
 
         // ------- Initialize -------
         // Get the sectionsMenu
-        const sectionsMenu = this.appSubMenus.el;
+        const sectionsMenu = this.appSubMenus();
         if (!sectionsMenu) {
             // No need to continue adaptations if there is no sections menu.
             return;
@@ -146,7 +200,10 @@ export class NavBar extends Component {
         // use getBoundingClientRect to get unrounded values for width in order to avoid rounding problem
         // with offsetWidth.
         const sectionsAvailableWidth = getBoundingClientRect.call(sectionsMenu).width;
-        const sectionsTotalWidth = sections.reduce((sum, s) => sum + getBoundingClientRect.call(s).width, 0);
+        const sectionsTotalWidth = sections.reduce(
+            (sum, s) => sum + getBoundingClientRect.call(s).width,
+            0
+        );
         if (sectionsAvailableWidth < sectionsTotalWidth) {
             // Sections are overflowing
             // Initial width is harcoded to the width the more menu dropdown will take
@@ -183,23 +240,63 @@ export class NavBar extends Component {
             // Do not render if more menu items stayed the same.
             return;
         }
-        return this.render();
+        this.render();
     }
 
-    onNavBarDropdownItemSelection(ev) {
-        const { payload: menu } = ev.detail;
+    render() {
+        render(this);
+    }
+
+    onNavBarDropdownItemSelection(menu) {
         if (menu) {
             this.menuService.selectMenu(menu);
         }
     }
 
     getMenuItemHref(payload) {
-        const parts = [`menu_id=${payload.id}`];
-        if (payload.actionID) {
-            parts.push(`action=${payload.actionID}`);
+        const url = `/odoo/${payload.actionPath || "action-" + payload.actionID}`;
+        const mode = this.debugMode.toString();
+        if (mode) {
+            return `${url}?debug=${mode}`;
         }
-        return "#" + parts.join("&");
+        return url;
+    }
+
+    _closeAppMenuSidebar() {
+        this.state.isAllAppsMenuOpened = false;
+        this.state.isAppMenuSidebarOpened = false;
+    }
+    _openAppMenuSidebar() {
+        this.state.isAppMenuSidebarOpened = !this.state.isAppMenuSidebarOpened;
+    }
+
+    _isAvailable(menu) {
+        return (
+            !this.offlinePlugin.isOffline() ||
+            !menu.actionID ||
+            this.offlinePlugin.isAvailableOffline(menu.actionID)
+        );
+    }
+
+    onAllAppsBtnClick() {
+        this.state.isAllAppsMenuOpened = !this.state.isAllAppsMenuOpened;
+    }
+    async _onMenuClicked(menu) {
+        await this.menuService.selectMenu(menu);
+        this._closeAppMenuSidebar();
+    }
+    _onSwipeStart(ev) {
+        this.swipeStartX = ev.changedTouches[0].clientX;
+    }
+    _onSwipeEnd(ev) {
+        if (!this.swipeStartX) {
+            return;
+        }
+        const deltaX = this.swipeStartX - ev.changedTouches[0].clientX;
+        if (deltaX < SWIPE_ACTIVATION_THRESHOLD) {
+            return;
+        }
+        this._closeAppMenuSidebar();
+        this.swipeStartX = null;
     }
 }
-NavBar.template = "web.NavBar";
-NavBar.components = { MenuDropdown, MenuItem, NotUpdatable, ErrorHandler };

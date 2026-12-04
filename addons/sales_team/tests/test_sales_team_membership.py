@@ -1,12 +1,13 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import exceptions
-from odoo.addons.sales_team.tests.common import TestSalesCommon
-from odoo.tests.common import users
+from odoo.tests.common import tagged, users
 from odoo.tools import mute_logger
 
+from odoo.addons.sales_team.tests.common import TestSalesCommon
 
+
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestMembership(TestSalesCommon):
     """Tests to ensure membership behavior """
 
@@ -17,21 +18,28 @@ class TestMembership(TestSalesCommon):
             'name': 'Test Specific',
             'sequence': 10,
         })
-        cls.env['ir.config_parameter'].set_param('sales_team.membership_multi', True)
+        cls.env['ir.config_parameter'].set_bool('sales_team.membership_multi', True)
+
+    def test_archive_user_archives_team_member(self):
+        """Test that archiving a user also archives their linked team member."""
+        self.assertTrue(self.sales_team_1_m1.active)
+        self.user_sales_leads.action_archive()
+        self.assertFalse(self.sales_team_1_m1.active)
 
     @users('user_sales_manager')
     def test_fields(self):
         self.assertTrue(self.sales_team_1.with_user(self.env.user).is_membership_multi)
         self.assertTrue(self.new_team.with_user(self.env.user).is_membership_multi)
 
-        self.env['ir.config_parameter'].sudo().set_param('sales_team.membership_multi', False)
+        self.env['ir.config_parameter'].sudo().set_bool('sales_team.membership_multi', False)
+        self.env.invalidate_all()  # invalidate all to trigger the recomputation of the is_membership_multi field
         self.assertFalse(self.sales_team_1.with_user(self.env.user).is_membership_multi)
         self.assertFalse(self.new_team.with_user(self.env.user).is_membership_multi)
 
     @users('user_sales_manager')
     def test_members_mono(self):
         """ Test mono mode using the user m2m relationship """
-        self.env['ir.config_parameter'].sudo().set_param('sales_team.membership_multi', False)
+        self.env['ir.config_parameter'].sudo().set_bool('sales_team.membership_multi', False)
         # ensure initial data
         sales_team_1 = self.sales_team_1.with_user(self.env.user)
         new_team = self.new_team.with_user(self.env.user)
@@ -52,7 +60,7 @@ class TestMembership(TestSalesCommon):
         self.assertEqual(sales_team_1.member_ids, self.user_admin)
 
         # create a new user on the fly, just for testing
-        self.user_sales_manager.write({'groups_id': [(4, self.env.ref('base.group_system').id)]})
+        self.user_sales_manager.write({'group_ids': [(4, self.env.ref('base.group_system').id)]})
         new_team.write({'member_ids': [(0, 0, {
             'name': 'Marty OnTheMCFly',
             'login': 'mcfly@test.example.com',
@@ -60,9 +68,9 @@ class TestMembership(TestSalesCommon):
         new_user = self.env['res.users'].search([('login', '=', 'mcfly@test.example.com')])
         self.assertTrue(len(new_user))
         self.assertEqual(new_team.member_ids, self.env.user | self.user_sales_leads | new_user)
-        self.user_sales_manager.write({'groups_id': [(3, self.env.ref('base.group_system').id)]})
+        self.user_sales_manager.write({'group_ids': [(3, self.env.ref('base.group_system').id)]})
 
-        new_team.flush()
+        self.env.flush_all()
         memberships = self.env['crm.team.member'].with_context(active_test=False).search([('user_id', '=', self.user_sales_leads.id)])
         self.assertEqual(len(memberships), 3)  # subscribed twice to new_team + subscribed to sales_team_1
         self.assertEqual(memberships.crm_team_id, sales_team_1 | new_team)
@@ -95,7 +103,7 @@ class TestMembership(TestSalesCommon):
         self.assertEqual(sales_team_1.member_ids, self.user_sales_leads | self.user_admin)
 
         # create a new user on the fly, just for testing
-        self.user_sales_manager.write({'groups_id': [(4, self.env.ref('base.group_system').id)]})
+        self.user_sales_manager.write({'group_ids': [(4, self.env.ref('base.group_system').id)]})
         new_team.write({'member_ids': [(0, 0, {
             'name': 'Marty OnTheMCFly',
             'login': 'mcfly@test.example.com',
@@ -103,8 +111,8 @@ class TestMembership(TestSalesCommon):
         new_user = self.env['res.users'].search([('login', '=', 'mcfly@test.example.com')])
         self.assertTrue(len(new_user))
         self.assertEqual(new_team.member_ids, self.env.user | self.user_sales_leads | new_user)
-        self.user_sales_manager.write({'groups_id': [(3, self.env.ref('base.group_system').id)]})
-        new_team.flush()
+        self.user_sales_manager.write({'group_ids': [(3, self.env.ref('base.group_system').id)]})
+        self.env.flush_all()
 
         # still avoid duplicated team / user entries
         with self.assertRaises(exceptions.UserError):
@@ -113,7 +121,7 @@ class TestMembership(TestSalesCommon):
     @users('user_sales_manager')
     def test_memberships_mono(self):
         """ Test mono mode: updating crm_team_member_ids field """
-        self.env['ir.config_parameter'].sudo().set_param('sales_team.membership_multi', False)
+        self.env['ir.config_parameter'].sudo().set_bool('sales_team.membership_multi', False)
         # ensure initial data
         sales_team_1 = self.env['crm.team'].browse(self.sales_team_1.ids)
         new_team = self.env['crm.team'].browse(self.new_team.ids)
@@ -127,7 +135,7 @@ class TestMembership(TestSalesCommon):
         ]})
         self.assertEqual(new_team.member_ids, self.env.user | self.user_sales_leads)
         self.assertEqual(sales_team_1.member_ids, self.user_admin)
-        new_team.flush()
+        self.env.flush_all()
 
         memberships = self.env['crm.team.member'].with_context(active_test=False).search([('user_id', '=', self.user_sales_leads.id)])
         self.assertEqual(memberships.crm_team_id, sales_team_1 | new_team)
@@ -153,19 +161,19 @@ class TestMembership(TestSalesCommon):
         self.assertEqual(sales_team_1.member_ids, self.user_admin | self.user_sales_leads)
 
         # activate another team membership: previous team membership should be de activated
-        new_nt.toggle_active()
+        new_nt.action_unarchive()
         self.assertTrue(new_nt.active)
         self.assertFalse(old_st_1.active)
         self.assertFalse(new_st_1.active)
         # activate another team membership: previous team membership should be de activated
-        old_st_1.toggle_active()
+        old_st_1.action_unarchive()
         self.assertFalse(new_nt.active)
         self.assertTrue(old_st_1.active)
         self.assertFalse(new_st_1.active)
 
         # try to activate duplicate memberships again, which should trigger issues
         with self.assertRaises(exceptions.UserError):
-            new_st_1.toggle_active()
+            new_st_1.action_unarchive()
 
     @users('user_sales_manager')
     def test_memberships_multi(self):
@@ -182,7 +190,7 @@ class TestMembership(TestSalesCommon):
         ]})
         self.assertEqual(new_team.member_ids, self.env.user | self.user_sales_leads)
         self.assertEqual(sales_team_1.member_ids, self.user_sales_leads | self.user_admin)
-        new_team.flush()
+        self.env.flush_all()
 
         memberships = self.env['crm.team.member'].with_context(active_test=False).search([('user_id', '=', self.user_sales_leads.id)])
         self.assertEqual(memberships.crm_team_id, sales_team_1 | new_team)
@@ -211,7 +219,7 @@ class TestMembership(TestSalesCommon):
 
         # try to activate duplicate memberships again, which should trigger issues
         with self.assertRaises(exceptions.UserError):
-            old_st_1.toggle_active()
+            old_st_1.action_unarchive()
 
     @users('user_sales_manager')
     def test_memberships_sync(self):
@@ -265,7 +273,7 @@ class TestMembership(TestSalesCommon):
         })
         admin_original.write({'crm_team_id': new_team.id})
         # send to db as errors may pop at that step (like trying to set NULL on a m2o inverse of o2m)
-        self.new_team.flush()
+        self.env.flush_all()
         self.assertTrue(self.user_admin in new_team.member_ids)
         self.assertTrue(admin_original.active)
         self.assertTrue(admin_archived.exists())
@@ -274,25 +282,6 @@ class TestMembership(TestSalesCommon):
         # change team of membership should raise unicity constraint
         with self.assertRaises(exceptions.UserError), mute_logger('odoo.sql_db'):
             added.write({'crm_team_id': sales_team_1.id})
-            self.new_team.flush()
-
-    def test_sales_team_member_search(self):
-        """ when a search is triggered on the member_ids field in crm.team
-        it is currently returning the archived records also. this test will
-        ensure that the search wont return archived record.
-
-        this is to fix unwanted ORM behavior
-        """
-        self.env['res.partner'].create({'name': 'Test Partner', 'team_id': self.new_team.id})
-        self.env['crm.team.member'].create({
-            'user_id': self.env.uid,
-            'crm_team_id': self.new_team.id,
-            'active': False,
-        })
-        partner_exists = self.env['res.partner'].search([
-            ('team_id.member_ids', 'in', [self.env.uid])
-        ])
-        self.assertFalse(partner_exists, msg="Partner should return empty as current user is removed from team")
 
     def test_users_sale_team_id(self):
         self.assertTrue(self.sales_team_1.sequence < self.new_team.sequence)
@@ -321,3 +310,14 @@ class TestMembership(TestSalesCommon):
         self.sales_team_1_m1.unlink()
         self.assertEqual(self.user_sales_leads.crm_team_ids, self.new_team)
         self.assertEqual(self.user_sales_leads.sale_team_id, self.new_team)
+
+    def test_users_search_crm_team_ids(self):
+        """ Searching on crm_team_ids must only match active memberships, as
+        the computed value does. """
+        Users = self.env['res.users']
+        self.assertIn(self.user_sales_leads, Users.search([('crm_team_ids', '=', self.sales_team_1.id)]))
+
+        self.sales_team_1_m1.write({'active': False})
+        self.assertFalse(self.user_sales_leads.crm_team_ids)
+        self.assertNotIn(self.user_sales_leads, Users.search([('crm_team_ids', '=', self.sales_team_1.id)]))
+        self.assertNotIn(self.user_sales_leads, Users.search([('crm_team_ids', 'in', self.sales_team_1.ids)]))

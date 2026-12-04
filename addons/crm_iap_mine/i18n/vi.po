@@ -1,75 +1,95 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* crm_iap_mine
-# 
+# * crm_iap_mine
+#
 # Translators:
-# Martin Trigaux, 2021
-# Nancy Momoland <thanhnguyen.icsc@gmail.com>, 2021
-# Duy BQ <duybq86@gmail.com>, 2021
-# Trinh Tran Thi Phuong <trinhttp@trobz.com>, 2021
-# Dung Nguyen Thi <dungnt@trobz.com>, 2021
-# Dao Nguyen <trucdao.uel@gmail.com>, 2021
-# Vo Thanh Thuy, 2021
-# 
+# Martin Trigaux, 2022
+# Thi Huong Nguyen, 2023
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Thi Huong Nguyen (thng)" <thng@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 16.0beta\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:28+0000\n"
-"PO-Revision-Date: 2021-09-14 12:21+0000\n"
-"Last-Translator: Vo Thanh Thuy, 2021\n"
-"Language-Team: Vietnamese (https://app.transifex.com/odoo/teams/41243/vi/)\n"
+"POT-Creation-Date: 2026-11-06 17:39+0000\n"
+"PO-Revision-Date: 2026-08-31 16:26+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Vietnamese <https://translate.odoo.com/projects/odoo-s19-4/"
+"crm_iap_mine/vi/>\n"
+"Language: vi\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: vi\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: crm_iap_mine
+#. odoo-python
 #: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
-msgid "%d credits will be consumed to find %d companies."
-msgstr "%d tín dụng sẽ được sử dụng để tìm %d công ty. "
+msgid ""
+"%(credit_count)d credits will be consumed to find %(company_count)d "
+"companies."
+msgstr ""
+"%(credit_count)d tín dụng sẽ được sử dụng để tìm %(company_count)d công ty."
 
 #. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
-msgid "<b>Contacts</b>"
-msgstr "<b>Liên hệ</b>"
+#. odoo-python
+#: code:addons/crm_iap_mine/models/crm_iap_lead_helpers.py:0
+msgid "%s's opportunity"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:mail.template,body_html:crm_iap_mine.lead_generation_no_credits
 msgid ""
 "<div style=\"margin: 0px; padding: 0px;\">\n"
 "    <p>Dear,</p>\n"
-"    <p>There are no more credits on your IAP Lead Generation account.<br/>\n"
-"    You can charge your IAP Lead Generation account in the settings of the CRM app.<br/></p>\n"
+"    <p>There are no more credits on your IAP Lead Generation account.<br>\n"
+"    You can charge your IAP Lead Generation account in the settings of the "
+"CRM app.<br></p>\n"
 "    <p>Best regards,</p>\n"
 "    <p>Odoo S.A.</p>\n"
 "</div>"
 msgstr ""
-"<div style=\"margin: 0px; padding: 0px;\">\n"
-"    <p>Thân gửi,</p>\n"
-"    <p>Tài khoản Tạo lead IAP của bạn không còn tín dụng.<br/>\n"
-"    Bạn có thể nạp tín dụng cho tài khoản Tạo lead IAP trong cài đặt của ứng dụng CRM.<br/></p>\n"
-"    <p>Trân trọng,</p>\n"
-"    <p>Odoo S.A.</p>\n"
-"</div>"
 
 #. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
 msgid ""
-"<span attrs=\"{'invisible': [('error_type', '!=', 'no_result')]}\">Your "
-"request did not return any result (no credits were used). Try removing some "
-"filters.</span>"
+"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"deployed_code\"/>\n"
+"                    <b>Industries</b>"
 msgstr ""
-"<span attrs=\"{'invisible': [('error_type', '!=', 'no_result')]}\">Yêu cầu "
-"của bạn không trả lại kết quả nào (không có tín dụng đã sử dụng). Hãy thử "
-"xóa một số bộ lọc.</span>"
+
+#. module: crm_iap_mine
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
+msgid ""
+"<i class=\"oi oi-fw me-2 text-primary\" data-icon=\"public\"/>\n"
+"                    <b>Website</b>"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
+msgid ""
+"<i class=\"oi oi-fw oi-filled me-2 text-primary\" data-icon=\"badge\"/>\n"
+"                    <b>Tax ID</b>"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
+msgid ""
+"<i class=\"oi oi-fw oi-filled me-2 text-primary\" data-icon=\"contact_page\"/"
+">\n"
+"                    <b>Address</b>"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-msgid "<span class=\"col-md-6\">Extra contacts per Company</span>"
-msgstr "<span class=\"col-md-6\">Liên hệ thêm của từng công ty</span>"
+msgid "<span class=\"fw-normal o_stat_text o_translate_inline\">Leads</span>"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
+msgid "<span class=\"o_form_label fw-normal\">employees</span>"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
@@ -82,9 +102,53 @@ msgid "<span class=\"o_stat_text\">Opportunities</span>"
 msgstr "<span class=\"o_stat_text\">Cơ hội</span>"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_238
-msgid "Automobiles & Components"
-msgstr "Xe động cơ & Linh kiện"
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
+msgid ""
+"<span invisible=\"error_type != 'no_result'\">Your request did not return "
+"any result (no credits were used). Try removing some filters.</span>"
+msgstr ""
+"<span invisible=\"error_type != 'no_result'\">Yêu cầu của bạn không trả lại "
+"kết quả nào (không có tín dụng đã sử dụng). Hãy thử xóa một số bộ lọc.</span>"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_96
+msgid "Administration Of Economic Programs"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_07
+msgid "Agricultural Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_a
+msgid "Agriculture, Forestry & Fishing"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_45
+msgid "Air Transportation"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_56
+msgid "Apparel and Accessory Stores"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_23
+msgid "Apparel and Similar Products"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_55
+msgid "Auto Dealers and Gas Stations"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_75
+msgid "Automotive Repair and Parking"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__available_state_ids
@@ -92,14 +156,24 @@ msgid "Available State"
 msgstr "Trạng thái khả dụng"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_69_157
-msgid "Banks & Insurance"
-msgstr "Ngân hàng & Bảo hiểm"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_15
+msgid "Building Construction"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_52
+msgid "Building Materials and Garden Retail"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_73
+msgid "Business Services"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
 msgid "Buy credits."
-msgstr "Mua tín dụng. "
+msgstr "Mua tín dụng."
 
 #. module: crm_iap_mine
 #: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_1
@@ -109,22 +183,33 @@ msgstr "CEO"
 #. module: crm_iap_mine
 #: model:ir.model,name:crm_iap_mine.model_crm_iap_lead_industry
 msgid "CRM IAP Lead Industry"
-msgstr "Ngành nghề lead IAP trong CRM "
+msgstr "Ngành nghề lead IAP trong CRM"
+
+#. module: crm_iap_mine
+#: model:ir.model,name:crm_iap_mine.model_crm_iap_lead_industry_division
+msgid "CRM IAP Lead Industry Division"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model,name:crm_iap_mine.model_crm_iap_lead_mining_request
 msgid "CRM Lead Mining Request"
-msgstr "Yêu cầu tìm lead trong CRM"
+msgstr "Yêu cầu khai thác lead trong CRM"
 
 #. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-msgid "Cancel"
-msgstr "Hủy"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_28
+msgid "Chemicals"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_162
-msgid "Capital Goods"
-msgstr "Tư liệu sản xuất"
+#. odoo-javascript
+#: code:addons/crm_iap_mine/static/src/js/tours/crm_iap_lead.js:0
+msgid "Click here to generate some leads."
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_12
+msgid "Coal Mining"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__color
@@ -133,19 +218,10 @@ msgid "Color Index"
 msgstr "Mã màu"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_163
-msgid "Commercial & Professional Services"
-msgstr "Thương mại & Dịch vụ chuyên nghiệp"
-
-#. module: crm_iap_mine
-#: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__search_type__companies
-msgid "Companies"
-msgstr "Công ty"
-
-#. module: crm_iap_mine
-#: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__search_type__people
-msgid "Companies and their Contacts"
-msgstr "Công ty và các liên hệ của họ"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_48
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_2
+msgid "Communications"
+msgstr "Truyền thông"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__company_size_max
@@ -153,29 +229,14 @@ msgid "Company Size Max"
 msgstr "Quy mô công ty tối đa"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_167
-msgid "Construction Materials"
-msgstr "Vật tư xây dựng"
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_c
+msgid "Construction"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_30_155
-msgid "Consumer Discretionary"
-msgstr "Hàng không thiết yếu"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_239
-msgid "Consumer Durables & Apparel"
-msgstr "Hàng lâu bền & may mặc"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_150_151
-msgid "Consumer Services"
-msgstr "Dịch vụ tiêu dùng"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_33
-msgid "Consumer Staples"
-msgstr "Nhu yếu phẩm"
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_3
+msgid "Consulting"
+msgstr "Tư vấn"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__country_ids
@@ -183,28 +244,45 @@ msgid "Countries"
 msgstr "Quốc gia"
 
 #. module: crm_iap_mine
+#. odoo-python
 #: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
 msgid "Create a Lead Mining Request"
-msgstr "Tạo một yêu cầu tìm kiếm lead"
+msgstr "Tạo một yêu cầu khai thác lead"
+
+#. module: crm_iap_mine
+#: model:ir.model,website_form_label:crm_iap_mine.model_crm_lead
+msgid "Create an Opportunity"
+msgstr "Tạo cơ hội"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_helpers__create_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__create_uid
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__create_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__create_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__create_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__create_uid
 msgid "Created by"
-msgstr "Tạo bởi"
+msgstr "Được tạo bởi"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_helpers__create_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__create_date
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__create_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__create_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__create_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__create_date
 msgid "Created on"
-msgstr "Thời điểm tạo"
+msgstr "Được tạo vào"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_01
+msgid "Crop Farming"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_4
+msgid "Customer Service"
+msgstr "Dịch vụ khách hàng"
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
@@ -212,29 +290,42 @@ msgid "Default Tags"
 msgstr "Thẻ mặc định"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__display_lead_label
-msgid "Display Lead Label"
-msgstr "Hiển thị nhãn lead"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_60
+msgid "Depository Institutions"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_helpers__display_name
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__display_name
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__display_name
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__display_name
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__display_name
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__display_name
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_lead__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_158_159
-msgid "Diversified Financials & Financial Services"
-msgstr "Tài chính đa dạng & Dịch vụ tài chính"
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__code
+msgid "Division Code"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__name
+msgid "Division Name"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_industry_division__code
+msgid ""
+"Division code as per SIC indicating the higher-level industry classification."
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__state__done
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_search
 msgid "Done"
-msgstr "Hoàn thành"
+msgstr "Hoàn tất"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__state__draft
@@ -243,14 +334,34 @@ msgid "Draft"
 msgstr "Nháp"
 
 #. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
-msgid "Email"
-msgstr "Email"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_50
+msgid "Durable Goods Wholesale"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_138_156
-msgid "Energy & Utilities "
-msgstr "Năng lượng & Tiện ích"
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_5
+msgid "Education"
+msgstr "Giáo dục"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_82
+msgid "Educational Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_36
+msgid "Electronic and Electrical Equipment"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_6
+msgid "Engineering"
+msgstr "Kỹ thuật"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_95
+msgid "Environmental and Housing Administration"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__state__error
@@ -264,9 +375,9 @@ msgid "Error Type"
 msgstr "Loại lỗi"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__contact_filter_type
-msgid "Filter on"
-msgstr "Lọc theo"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_34
+msgid "Fabricated Metal Products"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__filter_on_size
@@ -274,9 +385,44 @@ msgid "Filter on Size"
 msgstr "Lọc theo quy mô"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_153_154
-msgid "Food, Beverage & Tobacco"
-msgstr "Thực phẩm, đồ uống và thuốc lá"
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_7
+msgid "Finance"
+msgstr "Tài chính"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_h
+msgid "Finance, Insurance & Real Estate"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_09
+msgid "Fishing and Hunting"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_20
+msgid "Food Products"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_54
+msgid "Food Stores"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_08
+msgid "Forestry"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_8
+msgid "Founder"
+msgstr "Nhà sáng lập"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_42
+msgid "Freight and Warehousing"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
@@ -284,39 +430,92 @@ msgid "From"
 msgstr "Từ"
 
 #. module: crm_iap_mine
-#. openerp-web
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_25
+msgid "Furniture and Fixtures"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_91
+msgid "General Government"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_53
+msgid "General Merchandise Stores"
+msgstr ""
+
+#. module: crm_iap_mine
+#. odoo-python
 #: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#: code:addons/crm_iap_mine/static/src/xml/leads_tree_generate_leads_views.xml:0
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-#, python-format
 msgid "Generate Leads"
 msgstr "Tạo lead"
 
 #. module: crm_iap_mine
+#: model:ir.module.module,summary:base.module_crm_iap_mine
+msgid "Generate Leads/Opportunities based on country, industries, size, etc."
+msgstr ""
+
+#. module: crm_iap_mine
+#. odoo-python
 #: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
 msgid "Generate new leads based on their country, industry, size, etc."
-msgstr "Tạo lead mới dựa trên quốc gia, ngành nghề, quy mô, v.v."
+msgstr "Tạo lead mới dựa trên quốc gia, ngành nghề, quy mô,..."
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__lead_ids
 msgid "Generated Lead / Opportunity"
-msgstr "Tạo lead / cơ hội"
+msgstr "Tạo lead/cơ hội"
 
 #. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_search
-msgid "Group By"
-msgstr "Nhóm theo"
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_9
+msgid "Health Professional"
+msgstr "Chuyên gia sức khỏe"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_160
-msgid "Health Care Equipment & Services"
-msgstr "Thiết bị & Dịch vụ chăm sóc sức khỏe"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_80
+msgid "Health Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_16
+msgid "Heavy Construction"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model,name:crm_iap_mine.model_crm_iap_lead_helpers
 msgid "Helper methods for crm_iap_mine modules"
-msgstr "Phương thức trợ giúp cho mô-đun crm_iap_mine"
+msgstr "Phương thức trợ giúp cho phân hệ crm_iap_mine"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_67
+msgid "Holding and Investment Offices"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_57
+msgid "Home Furnishings Stores"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_70
+msgid "Hotels and Lodging"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_94
+msgid "Human Resource Administration"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_10
+msgid "Human Resources"
+msgstr "Nhân sự"
+
+#. module: crm_iap_mine
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
+msgid "I want to order"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:mail.template,name:crm_iap_mine.lead_generation_no_credits
@@ -327,26 +526,28 @@ msgstr "Thông báo tạo lead IAP"
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_helpers__id
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__id
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__id
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__id
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__id
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__id
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_lead__id
 msgid "ID"
 msgstr "ID"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_168
-msgid "Independent Power and Renewable Electricity Producers"
-msgstr "Các nhà sản xuất điện độc lập và tái tạo"
-
-#. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__industry_ids
 msgid "Industries"
-msgstr "Ngành nghề "
+msgstr "Ngành nghề"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__name
 msgid "Industry"
-msgstr "Ngành nghề "
+msgstr "Ngành nghề"
+
+#. module: crm_iap_mine
+#: model:ir.model.constraint,message:crm_iap_mine.constraint_crm_iap_lead_industry_division_name_uniq
+msgid "Industry Division already exists!"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.constraint,message:crm_iap_mine.constraint_crm_iap_lead_industry_name_uniq
@@ -354,22 +555,44 @@ msgid "Industry name already exists!"
 msgstr "Tên ngành nghề đã tồn tại!"
 
 #. module: crm_iap_mine
+#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_industry__sic_group
+msgid "Industry's Major Group Code as per SIC"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_11
+msgid "Information Technology"
+msgstr "Công nghệ thông tin"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_38
+msgid "Instruments and Optical Goods"
+msgstr ""
+
+#. module: crm_iap_mine
 #: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__error_type__credits
 msgid "Insufficient Credits"
 msgstr "Không đủ tín dụng"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_helpers____last_update
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry____last_update
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request____last_update
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role____last_update
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority____last_update
-msgid "Last Modified on"
-msgstr "Sửa lần cuối vào"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_64
+msgid "Insurance Agents and Brokers"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_63
+msgid "Insurance Carriers"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_92
+msgid "Justice and Public Safety"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_helpers__write_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__write_uid
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__write_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__write_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__write_uid
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__write_uid
@@ -379,6 +602,7 @@ msgstr "Cập nhật lần cuối bởi"
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_helpers__write_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__write_date
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__write_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__write_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__write_date
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__write_date
@@ -386,9 +610,9 @@ msgid "Last Updated on"
 msgstr "Cập nhật lần cuối vào"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__lead_contacts_credits
-msgid "Lead Contacts Credits"
-msgstr "Tín dụng liên hệ lead"
+#: model:ir.model,name:crm_iap_mine.model_crm_lead
+msgid "Lead"
+msgstr "Lead"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__lead_credits
@@ -396,6 +620,7 @@ msgid "Lead Credits"
 msgstr "Tín dụng lead"
 
 #. module: crm_iap_mine
+#: model:ir.module.module,shortdesc:base.module_crm_iap_mine
 #: model:ir.ui.menu,name:crm_iap_mine.crm_menu_lead_generation
 msgid "Lead Generation"
 msgstr "Tạo lead"
@@ -404,23 +629,13 @@ msgstr "Tạo lead"
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_lead__lead_mining_request_id
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_search
 msgid "Lead Mining Request"
-msgstr "Yêu cầu tìm lead"
+msgstr "Yêu cầu khai thác lead"
 
 #. module: crm_iap_mine
 #: model:ir.actions.act_window,name:crm_iap_mine.crm_iap_lead_mining_request_action
 #: model:ir.ui.menu,name:crm_iap_mine.crm_iap_lead_mining_request_menu_action
 msgid "Lead Mining Requests"
-msgstr "Yêu cầu tìm lead"
-
-#. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__lead_total_credits
-msgid "Lead Total Credits"
-msgstr "Tổng số tín dụng lead"
-
-#. module: crm_iap_mine
-#: model:ir.model,name:crm_iap_mine.model_crm_lead
-msgid "Lead/Opportunity"
-msgstr "Lead/Cơ hội"
+msgstr "Yêu cầu khai thác lead"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__lead_type__lead
@@ -429,31 +644,94 @@ msgid "Leads"
 msgstr "Lead"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_mining_request__available_state_ids
-msgid "List of available states based on selected countries"
-msgstr "Danh sách các bang sẵn có dựa theo các quốc gia được chọn"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_31
+msgid "Leather"
+msgstr ""
 
 #. module: crm_iap_mine
-#. openerp-web
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_12
+msgid "Legal"
+msgstr "Hợp pháp"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_81
+msgid "Legal Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_02
+msgid "Livestock and Animal Production"
+msgstr ""
+
+#. module: crm_iap_mine
+#. odoo-javascript
 #: code:addons/crm_iap_mine/static/src/js/tours/crm_iap_lead.js:0
-#, python-format
-msgid ""
-"Looking for more opportunities ?<br>Try the <b>Lead Generation</b> tool."
-msgstr "Đang tìm kiếm thêm cơ hội ?<br>Hãy dùng thử công cụ <b>Tạo lead</b>."
+msgid "Looking for more opportunities?<br>Try the <b>Lead Generation</b> tool."
+msgstr ""
+"Bạn đang tìm kiếm thêm cơ hội?<br>Hãy dùng thử công cụ <b>Tạo lead</b>."
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_148
-msgid "Materials"
-msgstr "Vật liệu"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_35
+msgid "Machinery and Computer Equipment"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_d
+msgid "Manufacturing"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_13
+msgid "Marketing"
+msgstr "Marketing"
 
 #. module: crm_iap_mine
 #: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_86
-msgid "Media"
-msgstr "Truyền thông"
+msgid "Membership Organizations"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_10
+msgid "Metal Mining"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_b
+msgid "Mining"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_39
+msgid "Miscellaneous Manufacturing Industries"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_76
+msgid "Miscellaneous Repair Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_59
+msgid "Miscellaneous Retail"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_89
+msgid "Miscellaneous Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_78
+msgid "Motion Pictures"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_84
+msgid "Museums and Botanical Gardens"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__name
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
 msgid "Name"
 msgstr "Tên"
 
@@ -463,11 +741,19 @@ msgid "Name already exists!"
 msgstr "Tên đã tồn tại!"
 
 #. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_97
+msgid "National Security"
+msgstr ""
+
+#. module: crm_iap_mine
+#. odoo-python
+#: code:addons/crm_iap_mine/models/crm_lead.py:0
+msgid "Need help reaching your target?"
+msgstr "Bạn cần trợ giúp để đạt chỉ tiêu của mình?"
+
+#. module: crm_iap_mine
+#. odoo-python
 #: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
 msgid "New"
 msgstr "Mới"
 
@@ -477,16 +763,30 @@ msgid "No Result"
 msgstr "Không có kết quả"
 
 #. module: crm_iap_mine
-#. openerp-web
-#: code:addons/crm_iap_mine/static/src/js/tours/crm_iap_lead.js:0
-#, python-format
-msgid "Now, just let the magic happen!"
-msgstr "Bây giờ, chỉ cần chờ điều kỳ diệu xảy ra!"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_61
+msgid "Non-Depository Credit"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__contact_number
-msgid "Number of Contacts"
-msgstr "Số lượng liên hệ"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_51
+msgid "Non-Durable Goods Wholesale"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_99
+msgid "Nonclassifiable Establishments"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_14
+msgid "Nonmetallic Mineral Mining"
+msgstr ""
+
+#. module: crm_iap_mine
+#. odoo-javascript
+#: code:addons/crm_iap_mine/static/src/js/tours/crm_iap_lead.js:0
+msgid "Now, just let the magic happen!"
+msgstr "Bây giờ, chỉ cần chờ điều kỳ diệu xảy ra!"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__lead_count
@@ -500,51 +800,132 @@ msgid "Number of Leads"
 msgstr "Số lượng lead"
 
 #. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_13
+msgid "Oil and Gas Extraction"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_14
+msgid "Operations"
+msgstr "Hoạt động"
+
+#. module: crm_iap_mine
 #: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__lead_type__opportunity
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_search
 msgid "Opportunities"
 msgstr "Cơ hội"
 
 #. module: crm_iap_mine
+#. odoo-python
 #: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
 msgid "Opportunity created by Odoo Lead Generation"
-msgstr "Cơ hội được tạo bởi tính năng Tạo lead của Odoo"
+msgstr "Cơ hội được tạo bởi chức năng tạo lead của Odoo"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__role_ids
-msgid "Other Roles"
-msgstr "Vai trò khác"
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_15
+msgid "Owner"
+msgstr "Người phụ trách"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_26
+msgid "Paper Products"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model,name:crm_iap_mine.model_crm_iap_lead_role
 msgid "People Role"
-msgstr "Vai trò con người"
+msgstr "Con người vai trò"
 
 #. module: crm_iap_mine
 #: model:ir.model,name:crm_iap_mine.model_crm_iap_lead_seniority
 msgid "People Seniority"
-msgstr "Người có thâm niên"
+msgstr "Con người thâm niên"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_161
-msgid "Pharmaceuticals, Biotechnology & Life Sciences"
-msgstr "Dược phẩm, công nghệ sinh học & Khoa học đời sống"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_72
+msgid "Personal Services"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.enrich_company
-msgid "Phone"
-msgstr "Điện thoại"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_29
+msgid "Petroleum Refining"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__preferred_role_id
-msgid "Preferred Role"
-msgstr "Vai trò ưa thích"
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
+msgid "Pick States..."
+msgstr "Chọn Tỉnh thành..."
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_114
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_46
+msgid "Pipelines, Except Natural Gas"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_16
+msgid "President"
+msgstr "Chủ tịch"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_33
+msgid "Primary Metal Industries"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_27
+msgid "Printing and Publishing"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_88
+msgid "Private Households"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_17
+msgid "Product"
+msgstr "Sản phẩm"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_87
+msgid "Professional Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_j
+msgid "Public Administration"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_93
+msgid "Public Finance and Taxation"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_18
+msgid "Public Relations"
+msgstr "Quan hệ công chúng"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_40
+msgid "Railroad Transportation"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_65
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_19
 msgid "Real Estate"
 msgstr "Bất động sản"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_79
+msgid "Recreation Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_20
+msgid "Recruiting"
+msgstr "Tuyển dụng"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__name
@@ -552,9 +933,19 @@ msgid "Request Number"
 msgstr "Mã số yêu cầu"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_152
-msgid "Retailing"
-msgstr "Bán lẻ"
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_21
+msgid "Research"
+msgstr "Nghiên cứu"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_58
+msgid "Restaurants and Bars"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_g
+msgid "Retail Trade"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
@@ -562,16 +953,10 @@ msgid "Retry"
 msgstr "Thử lại"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__reveal_ids
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__reveal_id
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_seniority__reveal_id
 msgid "Reveal"
-msgstr "Tiết lộ"
-
-#. module: crm_iap_mine
-#: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__contact_filter_type__role
-msgid "Role"
-msgstr "Vai trò"
+msgstr "Hiện"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_role__name
@@ -584,47 +969,88 @@ msgid "Role name already exists!"
 msgstr "Tên vai trò đã tồn tại"
 
 #. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_30
+msgid "Rubber and Plastics"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_industry__division_id
+msgid "SIC Division code to which Major Group belongs."
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__sic_group
+msgid "SIC Group"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_22
+msgid "Sale"
+msgstr "Bán"
+
+#. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__team_id
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_search
 msgid "Sales Team"
-msgstr "Đội kinh doanh"
+msgstr "Bộ phận sales"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__user_id
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_search
 msgid "Salesperson"
-msgstr "Nhân viên kinh doanh"
+msgstr "Chuyên viên sales"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__seniority_id
-#: model:ir.model.fields.selection,name:crm_iap_mine.selection__crm_iap_lead_mining_request__contact_filter_type__seniority
-msgid "Seniority"
-msgstr "Thâm niên"
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__division_id
+#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_industry_view_search
+msgid "Sector"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_62
+msgid "Securities and Commodity Services"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry__sequence
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_industry_division__sequence
 msgid "Sequence"
 msgstr "Trình tự"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__company_size_min
-msgid "Size"
-msgstr "Quy mô"
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_i
+msgid "Services"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_165
-msgid "Software & Services"
-msgstr "Phần mềm & Dịch vụ"
+#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__company_size_min
+msgid "Size"
+msgstr "Kích thước"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_83
+msgid "Social Services"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_17
+msgid "Specialty Contractors"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__state_ids
 msgid "States"
-msgstr "Bang"
+msgstr "Tỉnh thành"
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__state
 msgid "Status"
 msgstr "Trạng thái"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_32
+msgid "Stone, Clay, Glass and Concrete"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
@@ -637,35 +1063,34 @@ msgid "Tags"
 msgstr "Thẻ"
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__search_type
-msgid "Target"
-msgstr "Mục tiêu"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_22
+msgid "Textile Mill Products"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_166
-msgid "Technology Hardware & Equipment"
-msgstr "Thiết bị & Phần cứng công nghệ"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_21
+msgid "Tobacco Products"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_149
-msgid "Telecommunication Services"
-msgstr "Dịch vụ viễn thông"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_41
+msgid "Transit and Passenger Transport"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:ir.model.fields,help:crm_iap_mine.field_crm_iap_lead_industry__reveal_ids
-msgid "The list of reveal_ids for this industry, separated with ','"
-msgstr "Danh sách reveal_ids cho ngành nghề này, phân tách bởi ','"
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_37
+msgid "Transportation Equipment"
+msgstr ""
 
 #. module: crm_iap_mine
-#: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
-msgid "This makes a total of %d credits for this request."
-msgstr "Như vậy tổng cộng là %d tín dụng cho yêu cầu này."
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_47
+msgid "Transportation Services"
+msgstr ""
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_136
-msgid "Transportation"
-msgstr "Vận tải"
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_e
+msgid "Transportation, Communication, Energy & Sanitation"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model:ir.model.fields,field_description:crm_iap_mine.field_crm_iap_lead_mining_request__lead_type
@@ -674,51 +1099,46 @@ msgid "Type"
 msgstr "Loại"
 
 #. module: crm_iap_mine
-#: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
-msgid ""
-"Up to %d additional credits will be consumed to identify %d contacts per "
-"company."
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_43
+msgid "United States Postal Service"
 msgstr ""
-"Cần sử dụng thêm tối đa %d tín dụng để xác định %d liên hệ mỗi công ty. "
 
 #. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-msgid "What do you need ?"
-msgstr "Bạn cần thực hiện việc gì? "
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_49
+msgid "Utilities and Sanitary Services"
+msgstr ""
 
 #. module: crm_iap_mine
-#. openerp-web
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_44
+msgid "Water Transportation"
+msgstr ""
+
+#. module: crm_iap_mine
+#. odoo-javascript
 #: code:addons/crm_iap_mine/static/src/js/tours/crm_iap_lead.js:0
-#, python-format
 msgid "Which Industry do you want to target?"
-msgstr "Bạn muốn nhắm mục tiêu tới ngành nghề nào? "
+msgstr "Bạn muốn nhắm mục tiêu tới ngành nghề nào?"
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry.division,name:crm_iap_mine.crm_iap_mine_division_f
+msgid "Wholesale Trade"
+msgstr ""
+
+#. module: crm_iap_mine
+#: model:crm.iap.lead.industry,name:crm_iap_mine.crm_iap_mine_industry_24
+msgid "Wood Products"
+msgstr ""
 
 #. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
 msgid "You do not have enough credits to submit this request."
-msgstr "Bạn không có đủ tín dụng để gửi yêu cầu này. "
+msgstr "Bạn không có đủ tín dụng để gửi yêu cầu này."
 
 #. module: crm_iap_mine
+#. odoo-python
 #: code:addons/crm_iap_mine/models/crm_iap_lead_mining_request.py:0
-#, python-format
 msgid "Your request could not be executed: %s"
-msgstr "Yêu cầu của bạn không thể được thực thi: %s"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_2
-msgid "communications"
-msgstr "giao tiếp"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_3
-msgid "consulting"
-msgstr "tư vấn"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_4
-msgid "customer_service"
-msgstr "customer_service"
+msgstr "Không thể thực thi yêu cầu của bạn: %s"
 
 #. module: crm_iap_mine
 #: model:crm.iap.lead.seniority,name:crm_iap_mine.crm_iap_mine_seniority_1
@@ -726,54 +1146,9 @@ msgid "director"
 msgstr "giám đốc"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_5
-msgid "education"
-msgstr "giáo dục"
-
-#. module: crm_iap_mine
-#: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
-msgid "employees"
-msgstr "nhân viên"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_6
-msgid "engineering"
-msgstr "kỹ thuật"
-
-#. module: crm_iap_mine
 #: model:crm.iap.lead.seniority,name:crm_iap_mine.crm_iap_mine_seniority_2
 msgid "executive"
-msgstr "điều hành"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_7
-msgid "finance"
-msgstr "tài chính"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_8
-msgid "founder"
-msgstr "nhà sáng lập"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_9
-msgid "health_professional"
-msgstr "health_professional"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_10
-msgid "human_resources"
-msgstr "human_resources"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_11
-msgid "information_technology"
-msgstr "information_technology"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_12
-msgid "legal"
-msgstr "pháp lý"
+msgstr "chuyên viên"
 
 #. module: crm_iap_mine
 #: model:crm.iap.lead.seniority,name:crm_iap_mine.crm_iap_mine_seniority_3
@@ -781,56 +1156,26 @@ msgid "manager"
 msgstr "quản lý"
 
 #. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_13
-msgid "marketing"
-msgstr "tiếp thị"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_14
-msgid "operations"
-msgstr "hoạt động"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_15
-msgid "owner"
-msgstr "chủ sở hữu"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_16
-msgid "president"
-msgstr "chủ tịch"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_17
-msgid "product"
-msgstr "sản phẩm"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_18
-msgid "public_relations"
-msgstr "public_relations"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_19
-msgid "real_estate"
-msgstr "real_estate"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_20
-msgid "recruiting"
-msgstr "tuyển dụng"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_21
-msgid "research"
-msgstr "nghiên cứu"
-
-#. module: crm_iap_mine
-#: model:crm.iap.lead.role,name:crm_iap_mine.crm_iap_mine_role_22
-msgid "sale"
-msgstr "bán hàng"
-
-#. module: crm_iap_mine
 #: model_terms:ir.ui.view,arch_db:crm_iap_mine.crm_iap_lead_mining_request_view_form
 msgid "to"
-msgstr "tới"
+msgstr "đến"
+
+#~ msgid ""
+#~ "<div style=\"margin: 0px; padding: 0px;\">\n"
+#~ "    <p>Dear,</p>\n"
+#~ "    <p>There are no more credits on your IAP Lead Generation account.<br/"
+#~ ">\n"
+#~ "    You can charge your IAP Lead Generation account in the settings of "
+#~ "the CRM app.<br/></p>\n"
+#~ "    <p>Best regards,</p>\n"
+#~ "    <p>Odoo S.A.</p>\n"
+#~ "</div>"
+#~ msgstr ""
+#~ "<div style=\"margin: 0px; padding: 0px;\">\n"
+#~ "    <p>Thân gửi,</p>\n"
+#~ "    <p>Tài khoản Tạo lead IAP của bạn không còn tín dụng.<br/>\n"
+#~ "    Bạn có thể nạp tín dụng cho tài khoản Tạo lead IAP trong phần cài đặt "
+#~ "của ứng dụng CRM.<br/></p>\n"
+#~ "    <p>Trân trọng,</p>\n"
+#~ "    <p>Odoo S.A.</p>\n"
+#~ "</div>"

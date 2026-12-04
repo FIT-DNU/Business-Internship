@@ -36,11 +36,11 @@ class CalendarEvent(models.Model):
                     event.is_highlighted = True
 
     @api.model_create_multi
-    def create(self, vals):
-        events = super(CalendarEvent, self).create(vals)
+    def create(self, vals_list):
+        events = super().create(vals_list)
         for event in events:
-            if event.opportunity_id and not event.activity_ids:
-                event.opportunity_id.log_meeting(event.name, event.start, event.duration)
+            if event.opportunity_id and not event.meeting_activity_ids:
+                event.opportunity_id.log_meeting(event)
         return events
 
     def _is_crm_lead(self, defaults, ctx=None):

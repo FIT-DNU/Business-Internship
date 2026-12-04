@@ -1,44 +1,34 @@
-odoo.define('fleet.FleetForm', function(require) {
-    "use strict";
+import { _t } from "@web/core/l10n/translation";
+import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
+import { registry } from "@web/core/registry";
+import { FormController } from "@web/views/form/form_controller";
+import { formView } from "@web/views/form/form_view";
 
-    const FormController = require('web.FormController');
-    const FormView = require('web.FormView');
-    const viewRegistry = require('web.view_registry');
-    const Dialog = require('web.Dialog');
+export class FleetFormController extends FormController {
+    /**
+     * @override
+     **/
+    getStaticActionMenuItems() {
+        const menuItems = super.getStaticActionMenuItems();
+        menuItems.archive.callback = () => {
+            const dialogProps = {
+                title: _t("Archive Vehicle"),
+                body: _t(
+                    "All services and contracts linked to this vehicle will also be archived.\nAre you sure you want to proceed?"
+                ),
+                confirmLabel: _t("Archive Vehicle & Contracts"),
+                confirm: () => this.model.root.archive(),
+                cancel: () => {},
+            };
+            this.dialogService.add(ConfirmationDialog, dialogProps);
+        };
+        return menuItems;
+    }
+}
 
-    const core = require('web.core');
-    const _t = core._t;
+export const fleetFormView = {
+    ...formView,
+    Controller: FleetFormController,
+};
 
-    const FleetFormController = FormController.extend({
-        /**
-         * @override
-         * @private
-         **/
-        _getActionMenuItems: function (state) {
-            if (!this.hasActionMenus || this.mode === 'edit') {
-                return null;
-            }
-            var menuItems = this._super.apply(this, arguments);
-            var archiveAction = _.find(menuItems.items.other, (actionItem) => {return actionItem.description === _t("Archive");});
-            if (archiveAction) {
-                archiveAction.callback = () => {
-                    Dialog.confirm(this, _t("Each Services and contracts of this vehicle will be considered as Archived. Are you sure that you want to archive this record?"), {
-                        confirm_callback: () => this._toggleArchiveState(true),
-                    });
-                };
-            }
-            return menuItems;
-        },
-
-    });
-
-    var FleetFormView = FormView.extend({
-        config: _.extend({}, FormView.prototype.config, {
-            Controller: FleetFormController,
-        }),
-    });
-
-    viewRegistry.add('fleet_form', FleetFormView);
-
-    return FleetFormView;
-});
+registry.category("views").add("fleet_form", fleetFormView);

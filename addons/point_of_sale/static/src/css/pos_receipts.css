@@ -1,18 +1,12 @@
 .pos-receipt-print {
     width: 512px;
-    height: 0;
-    overflow: hidden;
-    position: absolute;
-    left: 0;
-    top: 0;
-    text-align: left;
-    direction: ltr;
-    font-size: 27px;
+    font-size: 22px;
     color: #000000;
 }
 
 .pos-receipt .pos-receipt-right-align {
     float: right;
+    display: flex;
 }
 
 .pos-receipt .pos-receipt-center-align {
@@ -35,37 +29,43 @@
 }
 
 .pos-receipt .pos-receipt-order-data {
-    text-align: center;
     font-size: 75%;
 }
 
 .pos-receipt .pos-receipt-amount {
-    font-size: 125%;
-    padding-left: 6em;
+    text-align: start;
 }
 
 .pos-receipt .pos-receipt-title {
     font-weight: bold;
-    font-size: 125%;
+    font-size: 200%;
     text-align: center;
 }
 
 .pos-receipt .pos-receipt-header {
-    font-size: 125%;
+    font-size: 125% !important;
     text-align: center;
 }
 
-.pos-receipt .pos-order-receipt-cancel {
-    color: red;
-}
-
-.pos-receipt .pos-receipt-customer-note {
-    word-break: break-all;
+.pos-receipt .attribute-line {
+    font-size: 85%;
 }
 
 .pos-payment-terminal-receipt {
     text-align: center;
+}
+
+.pos-payment-terminal-receipt pre {
+    font-family: inherit;
     font-size: 75%;
+
+    /* The following prevents html_editor/main/font/font_plugin.scss
+       from interfering (included by pos_appointment module) */
+    padding: unset;
+    border: unset;
+    border-radius: unset;
+    background-color: unset;
+    color: unset;
 }
 
 .responsive-price {
@@ -78,7 +78,15 @@
     margin-left: auto;
 }
 
-.pos-receipt-qty-per-price {
+.pos-receipt .orderlines {
     /*rtl:ignore*/
     direction: ltr;
+}
+
+.pos-receipt-print .qty {
+    min-width: 3.5rem;
+}
+
+.pos-receipt-print .info-list {
+    margin-left: 1.5rem !important;
 }

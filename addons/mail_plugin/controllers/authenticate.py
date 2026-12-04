@@ -9,7 +9,7 @@ import logging
 import odoo
 import werkzeug
 
-from odoo import http
+from odoo import _, http
 from odoo.http import request
 from werkzeug.exceptions import NotFound
 
@@ -27,13 +27,15 @@ class Authenticate(http.Controller):
          old route name "/mail_client_extension/auth is deprecated as of saas-14.3,it is not needed for newer
          versions of the mail plugin but necessary for supporting older versions
          """
+        if not request.env.user._is_internal():
+            return request.render('mail_plugin.app_error', {'error': _('Access Error: Only Internal Users can link their inboxes to this database.')})
         return request.render('mail_plugin.app_auth', values)
 
     @http.route(['/mail_client_extension/auth/confirm', '/mail_plugin/auth/confirm'], type='http', auth="user", methods=['POST'])
     def auth_confirm(self, scope, friendlyname, redirect, info=None, do=None, **kw):
         """
         Called by the `app_auth` template. If the user decided to allow the app to access Odoo, a temporary auth code
-        is generated and he is redirected to `redirect` with this code in the URL. It should redirect to the app, and
+        is generated and they are redirected to `redirect` with this code in the URL. It should redirect to the app, and
         the app should then exchange this auth code for an access token by calling
         `/mail_client/auth/access_token`.
 
@@ -53,8 +55,14 @@ class Authenticate(http.Controller):
         updated_redirect = parsed_redirect.replace(query=werkzeug.urls.url_encode(params))
         return request.redirect(updated_redirect.to_url(), local=False)
 
+    @http.route(['/mail_plugin/auth/check_version'], type='jsonrpc', auth="none", cors="*",
+                methods=['POST', 'OPTIONS'])
+    def auth_check_version(self):
+        """Allow to know if the module is installed and which addin version is supported."""
+        return 2
+
     # In this case, an exception will be thrown in case of preflight request if only POST is allowed.
-    @http.route(['/mail_client_extension/auth/access_token', '/mail_plugin/auth/access_token'], type='json', auth="none", cors="*",
+    @http.route(['/mail_client_extension/auth/access_token', '/mail_plugin/auth/access_token'], type='jsonrpc', auth="none", cors="*",
                 methods=['POST', 'OPTIONS'])
     def auth_access_token(self, auth_code='', **kw):
         """
@@ -69,9 +77,20 @@ class Authenticate(http.Controller):
         auth_message = self._get_auth_code_data(auth_code)
         if not auth_message:
             return {"error": "Invalid code"}
-        request.uid = auth_message['uid']
+        if auth_message.get('scope') != 'outlook':
+            return {"error": "Invalid scope"}
+        request.update_env(user=auth_message['uid'])
         scope = 'odoo.plugin.' + auth_message.get('scope', '')
-        api_key = request.env['res.users.apikeys']._generate(scope, auth_message['name'])
+        expiration_days = request.env['ir.config_parameter'].sudo().get_int(
+            'mail_plugin.access_token_expiration_days', 30)
+        if expiration_days <= 0:
+            expiration_days = 30
+        # created in SUDO to ignore the limit
+        api_key = request.env['res.users.apikeys'].sudo()._generate(
+            scope,
+            auth_message['name'],
+            datetime.datetime.now() + datetime.timedelta(days=expiration_days),
+        )
         return {'access_token': api_key}
 
     def _get_auth_code_data(self, auth_code):
@@ -100,7 +119,7 @@ class Authenticate(http.Controller):
             'name': name,
             'timestamp': int(datetime.datetime.utcnow().timestamp()),
             # <- elapsed time should be < 3 mins when verifying
-            'uid': request.uid,
+            'uid': request.env.uid,
         }
         auth_message = json.dumps(auth_dict, sort_keys=True).encode()
         signature = odoo.tools.misc.hmac(request.env(su=True), 'mail_plugin', auth_message).encode()

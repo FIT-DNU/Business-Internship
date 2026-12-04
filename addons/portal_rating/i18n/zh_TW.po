@@ -1,64 +1,66 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* portal_rating
-# 
+# * portal_rating
+#
 # Translators:
-# 敬雲 林 <chingyun@yuanchih-consult.com>, 2021
-# 
+# Wil Odoo, 2025
+# Tony Ng, 2025
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# Weblate <noreply-mt-weblate@weblate.org>, 2026.
+# "Tony Ng (ngto)" <ngto@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server saas~18.3\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 12:24+0000\n"
-"Last-Translator: 敬雲 林 <chingyun@yuanchih-consult.com>, 2021\n"
-"Language-Team: Chinese (Taiwan) (https://app.transifex.com/odoo/teams/41243/zh_TW/)\n"
+"POT-Creation-Date: 2026-08-28 17:42+0000\n"
+"PO-Revision-Date: 2026-08-31 15:19+0000\n"
+"Last-Translator: \"Tony Ng (ngto)\" <ngto@odoo.com>\n"
+"Language-Team: Chinese (Traditional Han script) <https://translate.odoo.com/"
+"projects/odoo-s19-4/portal_rating/zh_Hant/>\n"
+"Language: zh_TW\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "#{widget.options['force_submit_url'] || '/mail/chatter_post'}"
-msgstr "#{widget.options['force_submit_url'] || '/mail/chatter_post'}"
+#: model:ir.module.module,description:base.module_portal_rating
+msgid ""
+"\n"
+"Bridge module adding rating capabilities on portal. It includes notably\n"
+"inclusion of rating directly within the customer portal discuss widget.\n"
+msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_rating_composer.js:0
-#, python-format
-msgid "Add a review"
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_rating_view_form
+msgid "<span> on </span>"
+msgstr "<span> 在 </span>"
+
+#. module: portal_rating
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_rating_view_form
+msgid "<span>by </span>"
+msgstr "<span> 由 </span>"
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
+msgid "Add Review"
 msgstr "新增評論"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "Average"
-msgstr "平均"
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "Cancel"
-msgstr "取消"
-
-#. module: portal_rating
-#. openerp-web
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/portal_chatter_patch.xml:0
 #: code:addons/portal_rating/static/src/xml/portal_rating_composer.xml:0
-#, python-format
 msgid "Close"
 msgstr "關閉"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
 #: model_terms:ir.ui.view,arch_db:portal_rating.rating_rating_view_form
-#, python-format
 msgid "Comment"
 msgstr "評論"
 
@@ -73,25 +75,46 @@ msgid "Commented on"
 msgstr "評論於"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
+#, fuzzy
 msgid "Delete"
 msgstr "刪除"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "Details"
-msgstr "詳細訊息"
+#: model:ir.model.fields,field_description:portal_rating.field_ir_http__display_name
+#: model:ir.model.fields,field_description:portal_rating.field_mail_message__display_name
+#: model:ir.model.fields,field_description:portal_rating.field_rating_rating__display_name
+msgid "Display Name"
+msgstr "顯示名稱"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
+#, fuzzy
 msgid "Edit"
 msgstr "編輯"
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
+msgid "Edit Review"
+msgstr "編輯評論"
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/composer_patch.xml:0
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "Empty star"
+msgstr "空星"
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/composer_patch.xml:0
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "Full star"
+msgstr "滿星"
 
 #. module: portal_rating
 #: model:ir.model,name:portal_rating.model_ir_http
@@ -99,53 +122,29 @@ msgid "HTTP Routing"
 msgstr "HTTP 路由"
 
 #. module: portal_rating
-#. openerp-web
+#. odoo-javascript
 #: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
 msgid "Half a star"
 msgstr "半顆星"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I don't like it"
-msgstr "我不喜歡它"
+#: model:ir.model.fields,field_description:portal_rating.field_ir_http__id
+#: model:ir.model.fields,field_description:portal_rating.field_mail_message__id
+#: model:ir.model.fields,field_description:portal_rating.field_rating_rating__id
+msgid "ID"
+msgstr "識別號"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I hate it"
-msgstr "我討厭它"
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I like it"
-msgstr "我喜歡它"
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I love it"
-msgstr "我超愛的"
-
-#. module: portal_rating
+#. odoo-python
 #: code:addons/portal_rating/controllers/portal_rating.py:0
-#, python-format
 msgid "Invalid rating"
 msgstr "無效評分"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "It's okay"
-msgstr "沒有問題"
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "Log in"
+msgstr ""
 
 #. module: portal_rating
 #: model:ir.model,name:portal_rating.model_mail_message
@@ -153,40 +152,38 @@ msgid "Message"
 msgstr "消息"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_rating_composer.js:0
+#. odoo-javascript
 #: code:addons/portal_rating/static/src/xml/portal_rating_composer.xml:0
-#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
-#, python-format
 msgid "Modify your review"
-msgstr "修改您的評論"
+msgstr "修改評論"
 
 #. module: portal_rating
-#. openerp-web
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/portal_chatter_patch.xml:0
+msgid "No reviews yet."
+msgstr ""
+
+#. module: portal_rating
+#: model:ir.module.module,shortdesc:base.module_portal_rating
+msgid "Portal Rating"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+msgid "Post review"
+msgstr "發佈評論"
+
+#. module: portal_rating
+#. odoo-javascript
 #: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "One star"
-msgstr "一顆星"
+msgid "Progress bar"
+msgstr "進度列"
 
 #. module: portal_rating
-#: code:addons/portal_rating/models/rating.py:0
-#, python-format
-msgid "Only the publisher of the website can change the rating comment"
-msgstr "只有網站編輯者才能更改評論"
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "Post comment"
-msgstr "發表評論"
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
+#, fuzzy
 msgid "Published on"
 msgstr "發表於"
 
@@ -201,46 +198,66 @@ msgid "Rating"
 msgstr "評分"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "Remove Selection"
-msgstr "刪除所選內容"
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
+msgid "Review"
+msgstr "審查"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "Update comment"
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
+msgid "Show less"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
+msgid "Show more"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_composer.js:0
+msgid ""
+"The rating is required. Please make sure to select one before sending your "
+"review."
+msgstr "評級是必需的,請確保在您發送您的評論之前選擇一個。"
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "To post a review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+msgid "Update review"
 msgstr "更新評論"
 
 #. module: portal_rating
-#. openerp-web
+#. odoo-python
+#: code:addons/portal_rating/models/rating_rating.py:0
+msgid "Updating rating comment require write access on related record"
+msgstr "更新評級留言需要對相關記錄有寫入權限"
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/portal_chatter_patch.xml:0
 #: code:addons/portal_rating/static/src/xml/portal_rating_composer.xml:0
-#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
-#, python-format
-msgid "Write a review"
-msgstr "提供建議"
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_chatter.js:0
-#, python-format
-msgid "Write your comment"
-msgstr "寫下您的評論..."
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "avatar"
-msgstr "頭像"
-
-#. module: portal_rating
-#. openerp-web
 #: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "stars"
-msgstr "星星"
+msgid "Write a review"
+msgstr "寫下評論"
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "reviews"
+msgstr ""

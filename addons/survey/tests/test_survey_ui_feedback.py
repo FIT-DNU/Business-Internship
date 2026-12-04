@@ -1,7 +1,7 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import odoo.tests
-
+from odoo import Command
 from odoo.addons.base.tests.common import HttpCaseWithUserDemo
 
 
@@ -12,6 +12,7 @@ class TestUiFeedback(HttpCaseWithUserDemo):
         super(TestUiFeedback, self).setUp()
         self.survey_feedback = self.env['survey.survey'].create({
             'title': 'User Feedback Form',
+            'lang_ids': [Command.set(self.env.ref('base.lang_en').ids)],
             'access_token': 'b137640d-14d4-4748-9ef6-344caaaaaae',
             'access_mode': 'public',
             'users_can_go_back': True,
@@ -26,17 +27,17 @@ class TestUiFeedback(HttpCaseWithUserDemo):
                     'is_page': True,
                     'description': """<p>This section is about general information about you. Answering them helps qualifying your answers.</p>""",
                 }), (0, 0, {
-                    'title': 'Where do you live ?',
+                    'title': 'Where do you live?',
                     'sequence': 2,
                     'question_type': 'char_box',
                     'constr_mandatory': False,
                 }), (0, 0, {
-                    'title': 'When is your date of birth ?',
+                    'title': 'When is your date of birth?',
                     'sequence': 3,
                     'question_type': 'date',
                     'description': False,
                 }), (0, 0, {
-                    'title': 'How frequently do you buy products online ?',
+                    'title': 'How frequently do you buy products online?',
                     'sequence': 4,
                     'question_type': 'simple_choice',
                     'comments_allowed': True,
@@ -60,7 +61,7 @@ class TestUiFeedback(HttpCaseWithUserDemo):
                             'sequence': 5,
                         })],
                 }), (0, 0, {
-                    'title': 'How many times did you order products on our website ?',
+                    'title': 'How many times did you order products on our website?',
                     'sequence': 5,
                     'question_type': 'numerical_box',
                     'constr_mandatory': True,
@@ -71,7 +72,7 @@ class TestUiFeedback(HttpCaseWithUserDemo):
                     'question_type': False,
                     'description': """<p>This section is about our eCommerce experience itself.</p>""",
                 }), (0, 0, {
-                    'title': 'Which of the following words would you use to describe our products ?',
+                    'title': 'Which of the following words would you use to describe our products?',
                     'sequence': 7,
                     'question_type': 'multiple_choice',
                     'constr_mandatory': True,
@@ -107,7 +108,7 @@ class TestUiFeedback(HttpCaseWithUserDemo):
                             'sequence': 9,
                         })],
                 }), (0, 0, {
-                    'title': 'What do your think about our new eCommerce ?',
+                    'title': 'What do your think about our new eCommerce?',
                     'sequence': 8,
                     'question_type': 'matrix',
                     'matrix_subtype': 'multiple',
@@ -142,14 +143,22 @@ class TestUiFeedback(HttpCaseWithUserDemo):
                         'sequence': 5,
                     })],
                 }), (0, 0, {
-                    'title': 'Do you have any other comments, questions, or concerns ?',
+                    'title': 'Do you have any other comments, questions, or concerns?',
                     'sequence': 9,
                     'question_type': 'text_box',
                     'constr_mandatory': False,
-                })
+                }), (0, 0, {
+                    'title': 'How would you rate your experience on our website?',
+                    'sequence': 15,
+                    'question_type': 'scale',
+                    'scale_min': 1,
+                    'scale_max': 5,
+                    'scale_min_label': 'Bad experience',
+                    'scale_max_label': 'Very good experience',
+                    'constr_mandatory': True,
+                }),
             ],
         })
-
 
     def test_01_admin_survey_tour(self):
         access_token = self.survey_feedback.access_token
@@ -159,9 +168,23 @@ class TestUiFeedback(HttpCaseWithUserDemo):
         access_token = self.survey_feedback.access_token
         self.start_tour("/survey/start/%s" % access_token, 'test_survey', login="demo")
 
-    def test_03_public_survey_tour(self):
+    def test_03_public_multilingual_survey_tour(self):
+        # Setup survey translation
+        parseltongue = self.env['res.lang'].create({
+            'name': 'Parseltongue',
+            'code': 'pa_GB',
+            'iso_code': 'pa_GB',
+            'url_code': 'pa_GB',
+        })
+        self.env['res.lang']._activate_lang(parseltongue.code)
+        self.survey_feedback_pa = self.survey_feedback.with_context(lang='pa_GB')
+        self.survey_feedback_pa.title = "Parseltongue Feedback Form"
+        for survey_item in self.survey_feedback_pa.question_and_page_ids:
+            survey_item.title = f"PA: {survey_item.with_context(lang='en_US').title}"
+        self.survey_feedback.lang_ids = parseltongue + self.env.ref('base.lang_en')
+
         access_token = self.survey_feedback.access_token
-        self.start_tour("/survey/start/%s" % access_token, 'test_survey')
+        self.start_tour("/survey/start/%s" % access_token, 'test_survey_multilang')
 
     def test_04_public_survey_with_triggers(self):
         """ Check that chained conditional questions are correctly
@@ -176,6 +199,7 @@ class TestUiFeedback(HttpCaseWithUserDemo):
         """
         survey_with_triggers = self.env['survey.survey'].create({
             'title': 'Survey With Triggers',
+            'lang_ids': [Command.set(self.env.ref('base.lang_en').ids)],
             'access_token': '3cfadce3-3f7e-41da-920d-10fa0eb19527',
             'access_mode': 'public',
             'users_can_go_back': True,
@@ -187,82 +211,173 @@ class TestUiFeedback(HttpCaseWithUserDemo):
                     'sequence': 1,
                     'question_type': 'simple_choice',
                     'suggested_answer_ids': [
-                        (0, 0, {
-                            'value': 'Answer 1',
-                            'sequence': 1,
-                        }), (0, 0, {
-                            'value': 'Answer 2',
-                            'sequence': 2,
-                        }), (0, 0, {
-                            'value': 'Answer 3',
-                            'sequence': 3,
-                        })
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                        Command.create({'value': 'Answer 3'}),
                     ],
                     'constr_mandatory': True,
-                }), (0, 0, {
+                }), Command.create({
                     'title': 'Q2',
                     'sequence': 2,
                     'question_type': 'simple_choice',
                     'suggested_answer_ids': [
-                        (0, 0, {
-                            'value': 'Answer 1',
-                            'sequence': 1,
-                        }), (0, 0, {
-                            'value': 'Answer 2',
-                            'sequence': 2,
-                        })
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
                     ],
-                    'is_conditional': True,
                     'constr_mandatory': True,
-                }), (0, 0, {
+                }), Command.create({
                     'title': 'Q3',
                     'sequence': 3,
                     'question_type': 'simple_choice',
                     'suggested_answer_ids': [
-                        (0, 0, {
-                            'value': 'Answer 1',
-                            'sequence': 1,
-                        }), (0, 0, {
-                            'value': 'Answer 2',
-                            'sequence': 2,
-                        })
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
                     ],
-                    'is_conditional': True,
                     'constr_mandatory': True,
-                }), (0, 0, {
+                }), Command.create({
                     'title': 'Q4',
                     'sequence': 4,
                     'question_type': 'numerical_box',
-                    'is_conditional': True,
                     'constr_mandatory': True,
-                }), (0, 0, {
-                    'title': 'Q5',
-                    'sequence': 5,
-                    'question_type': 'numerical_box',
-                    'is_conditional': True,
                 })
             ]
         })
 
-        q1, q2, q3, q4, q5 = survey_with_triggers.question_and_page_ids
-        q1_a1, q1_a2, __ = q1.suggested_answer_ids
+        q1, q2, q3, q4 = survey_with_triggers.question_and_page_ids
+        q1_a1, __, q1_a3 = q1.suggested_answer_ids
         q2_a1 = q2.suggested_answer_ids[0]
 
-        q2.triggering_question_id = q1
-        q2.triggering_answer_id = q1_a1
-
-        q3.triggering_question_id = q2
-        q3.triggering_answer_id = q2_a1
-
-        q4.triggering_question_id = q1
-        q4.triggering_answer_id = q1_a2
-
-        q5.triggering_question_id = q1
-        q5.triggering_answer_id = q1_a2
+        q2.triggering_answer_ids = q1_a1
+        q3.triggering_answer_ids = q1_a3 | q2_a1
+        q4.triggering_answer_ids = q1_a1
 
         access_token = survey_with_triggers.access_token
         self.start_tour("/survey/start/%s" % access_token, 'test_survey_chained_conditional_questions')
 
+    def test_05_public_survey_with_trigger_on_different_page(self):
+        """Check that conditional questions are shown when triggered from a different page too."""
+        survey_with_trigger_on_different_page = self.env['survey.survey'].create({
+            'title': 'Survey With Trigger on a different page',
+            'lang_ids': [Command.set(self.env.ref('base.lang_en').ids)],
+            'access_token': '1cb935bd-2399-4ed1-9e10-c649318fb4dc',
+            'access_mode': 'public',
+            'users_can_go_back': True,
+            'questions_layout': 'page_per_section',
+            'description': "<p>Test survey with conditional questions triggered from a previous section</p>",
+            'question_and_page_ids': [
+                Command.create({
+                    'title': 'Section 1',
+                    'is_page': True,
+                    'sequence': 1,
+                    'question_type': False,
+                }), Command.create({
+                    'title': 'Q1',
+                    'sequence': 2,
+                    'question_type': 'simple_choice',
+                    'suggested_answer_ids': [
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                        Command.create({'value': 'Answer 3'}),
+                    ],
+                    'constr_mandatory': False,
+                }), Command.create({
+                    'title': 'Section 2',
+                    'is_page': True,
+                    'sequence': 3,
+                    'question_type': False,
+                }), Command.create({
+                    'title': 'Q2',
+                    'sequence': 4,
+                    'question_type': 'simple_choice',
+                    'suggested_answer_ids': [
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                    ],
+                    'constr_mandatory': False,
+                }), Command.create({
+                    'title': 'Q3',
+                    'sequence': 3,
+                    'question_type': 'numerical_box',
+                    'constr_mandatory': False,
+                }),
+            ]
+        })
+        q1, q2, q3 = survey_with_trigger_on_different_page.question_ids
+        q1_a1 = q1.suggested_answer_ids.filtered(lambda a: a.value == 'Answer 1')
+        q2_a1 = q2.suggested_answer_ids.filtered(lambda a: a.value == 'Answer 1')
+        q3.triggering_answer_ids = q1_a1 | q2_a1
+
+        access_token = survey_with_trigger_on_different_page.access_token
+        self.start_tour("/survey/start/%s" % access_token, 'test_survey_conditional_question_on_different_page')
+
     def test_06_survey_prefill(self):
         access_token = self.survey_feedback.access_token
         self.start_tour("/survey/start/%s" % access_token, 'test_survey_prefill')
+
+    def test_07_survey_roaming_mandatory_questions(self):
+        survey_with_mandatory_questions = self.env['survey.survey'].create({
+            'title': 'Survey With Mandatory questions',
+            'lang_ids': [Command.set(self.env.ref('base.lang_en').ids)],
+            'access_token': '853ebb30-40f2-43bf-a95a-bbf0e367a365',
+            'access_mode': 'public',
+            'users_can_go_back': True,
+            'questions_layout': 'page_per_question',
+            'description': "<p>Test survey with roaming freely option and mandatory questions</p>",
+            'question_and_page_ids': [
+                Command.create({
+                    'title': 'Q1',
+                    'sequence': 1,
+                    'question_type': 'simple_choice',
+                    'constr_mandatory': True,
+                    'suggested_answer_ids': [
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                        Command.create({'value': 'Answer 3'}),
+                    ],
+                }), Command.create({
+                    'title': 'Q2',
+                    'sequence': 2,
+                    'question_type': 'simple_choice',
+                    'constr_mandatory': True,
+                    'suggested_answer_ids': [
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                        Command.create({'value': 'Answer 3'}),
+                    ],
+                }), Command.create({
+                    'title': 'Q3',
+                    'sequence': 3,
+                    'question_type': 'simple_choice',
+                    'constr_mandatory': True,
+                    'suggested_answer_ids': [
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                    ],
+                }), Command.create({
+                    'title': 'Q4',
+                    'sequence': 4,
+                    'question_type': 'simple_choice',
+                    'constr_mandatory': True,
+                    'suggested_answer_ids': [
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                    ],
+                }), Command.create({
+                    'title': 'Q5',
+                    'sequence': 5,
+                    'question_type': 'simple_choice',
+                    'constr_mandatory': False,
+                    'suggested_answer_ids': [
+                        Command.create({'value': 'Answer 1'}),
+                        Command.create({'value': 'Answer 2'}),
+                    ],
+                }),
+            ]
+        })
+        _, q2, _, q4, q5 = survey_with_mandatory_questions.question_ids
+        q2_a3 = q2.suggested_answer_ids.filtered(lambda a: a.value == 'Answer 3')
+        q4.triggering_answer_ids = q2_a3
+        q5.triggering_answer_ids = q2_a3
+
+        access_token = survey_with_mandatory_questions.access_token
+        self.start_tour("/survey/start/%s" % access_token, 'test_survey_roaming_mandatory_questions')

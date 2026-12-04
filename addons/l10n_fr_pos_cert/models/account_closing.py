@@ -1,16 +1,14 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 from datetime import datetime, timedelta
 
 from odoo import models, api, fields
-from odoo.fields import Datetime as FieldDateTime
+from odoo.fields import Datetime as FieldDateTime, Domain
 from dateutil.relativedelta import relativedelta
 from odoo.tools.translate import _
 from odoo.exceptions import UserError
-from odoo.osv.expression import AND
 
 
-class AccountClosing(models.Model):
+class AccountSaleClosing(models.Model):
     """
     This object holds an interval total and a grand total of the accounts of type receivable for a company,
     as well as the last account_move that has been counted in a previous object
@@ -22,7 +20,7 @@ class AccountClosing(models.Model):
     _description = "Sale Closing"
 
     name = fields.Char(help="Frequency and unique sequence number", required=True)
-    company_id = fields.Many2one('res.company', string='Company', readonly=True, required=True)
+    company_id = fields.Many2one('res.company', string='Company', readonly=True, required=True, index=True)
     date_closing_stop = fields.Datetime(string="Closing Date", help='Date to which the values are computed', readonly=True, required=True)
     date_closing_start = fields.Datetime(string="Starting Date", help='Date from which the total interval is computed', readonly=True, required=True)
     frequency = fields.Selection(string='Closing Type', selection=[('daily', 'Daily'), ('monthly', 'Monthly'), ('annually', 'Annual')], readonly=True, required=True)
@@ -41,11 +39,12 @@ class AccountClosing(models.Model):
             FROM account_move_line aml
             JOIN account_journal j ON aml.journal_id = j.id
             JOIN account_account acc ON acc.id = aml.account_id
-            JOIN account_account_type t ON (t.id = acc.user_type_id AND t.type = 'receivable')
             JOIN account_move m ON m.id = aml.move_id
+            JOIN res_company move_company ON move_company.id = m.company_id
             WHERE j.type = 'sale'
-                AND aml.company_id = %(company_id)s
-                AND m.state = 'posted' '''
+                AND SPLIT_PART(move_company.parent_path, '/', 1)::int = %(company_id)s
+                AND m.state = 'posted'
+                AND acc.account_type = 'asset_receivable' '''
 
         if first_move_sequence_number is not False and first_move_sequence_number is not None:
             params['first_move_sequence_number'] = first_move_sequence_number
@@ -87,12 +86,12 @@ class AccountClosing(models.Model):
             date_start = previous_closing.create_date
             cumulative_total += previous_closing.cumulative_total
 
-        domain = [('company_id', '=', company.id), ('state', 'in', ('paid', 'done', 'invoiced'))]
+        domain = Domain('company_id', '=', company.id) & Domain('state', 'in', ('paid', 'done'))
         if first_order.l10n_fr_secure_sequence_number is not False and first_order.l10n_fr_secure_sequence_number is not None:
-            domain = AND([domain, [('l10n_fr_secure_sequence_number', '>', first_order.l10n_fr_secure_sequence_number)]])
+            domain &= Domain('l10n_fr_secure_sequence_number', '>', first_order.l10n_fr_secure_sequence_number)
         elif date_start:
-            #the first time we compute the closing, we consider only from the installation of the module
-            domain = AND([domain, [('date_order', '>=', date_start)]])
+            # the first time we compute the closing, we consider only from the installation of the module
+            domain &= Domain('date_order', '>=', date_start)
 
         orders = self.env['pos.order'].search(domain, order='date_order desc')
 

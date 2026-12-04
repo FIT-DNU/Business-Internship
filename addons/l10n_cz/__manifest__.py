@@ -1,10 +1,11 @@
-# -*- coding: utf-8 -*-
-
+# Part of Odoo. See LICENSE file for full copyright and licensing details.
 {
     'name': 'Czech - Accounting',
+    'icon': '/account/static/description/l10n.png',
+    'countries': ['cz'],
     'version': '1.1',
-    'author': '26HOUSE',
-    'website': 'http://www.26house.com',
+    'author': '26HOUSE (http://www.26house.com)',
+    'website': 'https://www.odoo.com/documentation/latest/applications/finance/fiscal_localizations.html',
     'category': 'Accounting/Localizations/Account Charts',
     'description': """
 Czech accounting chart and localization.  With Chart of Accounts with taxes and basic fiscal positions.
@@ -17,21 +18,21 @@ Tento modul definuje:
 
 - Základní fiskální pozice pro českou legislativu
     """,
-    'depends': [
-        'account',
-        'base_iban',
-        'base_vat',
-    ],
+    'depends': ['account', 'account_edi_ubl_cii'],
+    'auto_install': ['account'],
     'data': [
-          'data/l10n_cz_coa_data.xml',
-          'data/account.account.template.csv',
-          'data/account.group.template.csv',
-          'data/l10n_cz_coa_post_data.xml',
-          'data/account_tax_group_data.xml',
-          'data/account_tax_data.xml',
-          'data/account_fiscal_position_data.xml',
-          'data/account_chart_template_data.xml'
+        'views/res_partner_views.xml',
+        'data/tax_report.xml',
+        'data/l10n_cz.tax_office.csv',
+        'data/res_country_data.xml',
+        'views/report_invoice.xml',
+        'views/res_company_views.xml',
+        'views/report_template.xml',
+        'views/tax_office_view.xml',
+        'security/ir.access.csv',
     ],
-    'demo': ['data/demo_company.xml'],
+    'demo': [
+        'demo/demo_company.xml',
+    ],
     'license': 'LGPL-3',
 }

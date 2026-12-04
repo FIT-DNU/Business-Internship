@@ -1,459 +1,424 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* website_payment
-# 
+# * website_payment
+#
 # Translators:
-# Martin Trigaux, 2021
-# Juan Pablo Mora <jpm@odoo.com>, 2021
-# marcescu, 2022
-# juankfj, 2022
-# Jonatan Gk, 2022
-# Luis D Lafaurie, 2022
-# Aimée Mendoza Sánchez, 2023
-# 
+# Leonardo J. Caballero G. <leonardocaballero@gmail.com>, 2022
+# Martin Trigaux, 2023
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Noemi Pla Garcia (nopl)" <nopl@odoo.com>, 2025, 2026.
+# Weblate <noreply-mt-weblate@weblate.org>, 2025.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 16.0beta\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 12:28+0000\n"
-"Last-Translator: Aimée Mendoza Sánchez, 2023\n"
-"Language-Team: Spanish (https://app.transifex.com/odoo/teams/41243/es/)\n"
+"POT-Creation-Date: 2026-08-28 17:43+0000\n"
+"PO-Revision-Date: 2026-11-19 15:33+0000\n"
+"Last-Translator: \"Noemi Pla Garcia (nopl)\" <nopl@odoo.com>\n"
+"Language-Team: Spanish <https://translate.odoo.com/projects/odoo-20/"
+"website_payment/es/>\n"
+"Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: es\n"
-"Plural-Forms: nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"Plural-Forms: nplurals=3; plural=(n == 1) ? 0 : ((n != 0 && n % 1000000 == "
+"0) ? 1 : 2);\n"
+"X-Generator: Weblate 2026.11.2\n"
 
 #. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
+#: model:ir.module.module,description:base.module_website_payment
+msgid ""
+"\n"
+"This is a bridge module that adds multi-website support for payment "
+"providers.\n"
+msgstr ""
+"\n"
+"Este es un módulo puente que añade compatibilidad con varios sitios web para "
+"los proveedores de pago.\n"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid ""
+"<span class=\"oe_inline pe-0\">\n"
+"                            Install a payment provider to accept online "
+"payments.\n"
+"                        </span>"
+msgstr ""
+"<span class=\"oe_inline pe-0\">\n"
+"                            Instala un proveedor de pago para aceptar pagos "
+"en línea.\n"
+"                        </span>"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "<span class=\"oe_inline px-0\">or</span>"
+msgstr "<span class=\"oe_inline px-0\">o</span>"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Align Left"
+msgstr "Alinear a la izquierda"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Align Right"
+msgstr "Alinear a la derecha"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Alignment"
+msgstr "Alineación"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.payment_provider_form
+msgid "All Websites"
+msgstr "Todos los sitios web"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Center"
+msgstr "Centrar"
+
+#. module: website_payment
+#: model:ir.model,name:website_payment.model_res_config_settings
+msgid "Config Settings"
+msgstr "Ajustes de configuración"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Configure"
+msgstr "Configurar"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Configure Payment Methods"
+msgstr "Configurar métodos de pago"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Connect"
+msgstr "Conectar"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Connect Stripe"
+msgstr "Conectar a Stripe"
+
+#. module: website_payment
+#: model:ir.model.fields,field_description:website_payment.field_payment_provider__display_name
+#: model:ir.model.fields,field_description:website_payment.field_res_config_settings__display_name
+msgid "Display Name"
+msgstr "Nombre a mostrar"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Find a Payment Provider"
+msgstr "Buscar un proveedor de pago"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Find another provider"
+msgstr "Buscar otro proveedor"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Height"
+msgstr "Altura"
+
+#. module: website_payment
+#: model:ir.model.fields,field_description:website_payment.field_payment_provider__id
+#: model:ir.model.fields,field_description:website_payment.field_res_config_settings__id
+msgid "ID"
+msgstr "ID"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/website_builder/supported_payment_methods_option.xml:0
+msgid "Limit"
+msgstr "Límite"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/snippets/s_supported_payment_methods/000.edit.xml:0
+msgid "No published payment methods"
+msgstr "No se han publicado métodos de pago"
+
+#. module: website_payment
+#: model:ir.model,name:website_payment.model_payment_provider
+msgid "Payment Provider"
+msgstr "Proveedor de pago"
+
+#. module: website_payment
+#: model:ir.module.module,summary:base.module_website_payment
+msgid "Payment integration with website"
+msgstr "Integración de pagos con el sitio web"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid "Payments"
+msgstr "Pagos"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid ""
+"Stripe Connect is not available in your country, please use another payment "
+"provider."
+msgstr ""
+"Stripe Connect no está disponible en tu país; utiliza otro proveedor de pago."
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.snippets
+msgid "Supported Payment Methods"
+msgstr "Métodos de pago admitidos"
+
+#. module: website_payment
+#. odoo-javascript
+#: code:addons/website_payment/static/src/snippets/s_supported_payment_methods/000.edit.xml:0
+msgid "View providers"
+msgstr "Ver proveedores"
+
+#. module: website_payment
+#: model_terms:ir.ui.view,arch_db:website_payment.res_config_settings_view_form
+msgid ""
+"Visa, Mastercard, Maestro, UPI, Netbanking, PayNow, Klarna, etc., as well as "
+"recurring charges."
+msgstr ""
+"Visa, Mastercard, Maestro, UPI, Netbanking, PayNow, Klarna, etc., así como "
+"cargos recurrentes."
+
+#. module: website_payment
+#: model:ir.model.fields,field_description:website_payment.field_payment_provider__website_id
+msgid "Website"
+msgstr "Sitio web"
+
+#. module: website_payment
+#: model:ir.module.module,shortdesc:base.module_website_payment
+msgid "Website Payment"
+msgstr "Pago en el sitio web"
+
 msgid ""
 ".\n"
 "                        <br/>\n"
-"                        We appreciate your support for our organization as such.\n"
+"                        We appreciate your support for our organization as "
+"such.\n"
 "                        <br/>\n"
 "                        Regards."
 msgstr ""
 ".\n"
 "                        <br/>\n"
-"                        Agradecemos su apoyo a nuestra organización como tal.\n"
+"                        Agradecemos tu apoyo a nuestra organización.\n"
 "                        <br/>\n"
 "                        Saludos."
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "<b>Comment:</b>"
-msgstr "<b>Comment:</b>"
+msgstr "<b>Comentario:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "<b>Donation Date:</b>"
 msgstr "<b>Fecha de donación:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "<b>Donor Email:</b>"
-msgstr "<b>Email del donante:</b>"
+msgstr "<b>Correo electrónico del donante:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "<b>Donor Name:</b>"
 msgstr "<b>Nombre del donante:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "<b>Payment ID:</b>"
-msgstr "<b>Identificador de pago:</b>"
+msgstr "<b>ID de pago:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "<b>Payment Method:</b>"
 msgstr "<b>Método de pago:</b>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid "<option value=\"\">Country...</option>"
-msgstr "<option value=\"\">País...</option>"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_pay
 msgid ""
-"<strong>No suitable payment option could be found.</strong><br/>\n"
-"                                If you believe that it is an error, please contact the website administrator."
+"<small class=\"text-danger d-none\" id=\"warning_message_id\">Please enter "
+"the amount to donate.</small>"
 msgstr ""
-"<strong>No se ha encontrado ninguna opción de pago adecuada.</strong><br/>\n"
-"                                Si cree que se trata de un error, póngase en contacto con el administrador del sitio web."
+"<small class=\"text-danger d-none\" id=\"warning_message_id\">Introduce el "
+"importe que deseas donar.</small>"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_pay
+msgid "<span class=\"s_donation_currency pe-1\">$</span>"
+msgstr "<span class=\"s_donation_currency pe-1\">€</span>"
+
+msgid "<span class=\"s_donation_currency pe-1\">$</span>10"
+msgstr "10 <span class=\"s_donation_currency pe-1\">€</span>"
+
+msgid "<span class=\"s_donation_currency pe-1\">$</span>100"
+msgstr "100 <span class=\"s_donation_currency pe-1\">€</span>"
+
+msgid "<span class=\"s_donation_currency pe-1\">$</span>25"
+msgstr "25 <span class=\"s_donation_currency pe-1\">€</span>"
+
+msgid "<span class=\"s_donation_currency pe-1\">$</span>50"
+msgstr "50 <span class=\"s_donation_currency pe-1\">€</span>"
+
 msgid "<strong>Warning</strong> The currency is missing or incorrect."
-msgstr "<strong>Advertencia</strong> La moneda falta o en incorrecta."
+msgstr "<strong>Advertencia</strong> Falta la moneda o es incorrecta."
 
-#. module: website_payment
-#: code:addons/website_payment/models/payment_transaction.py:0
-#, python-format
 msgid "A donation has been made on your website"
-msgstr "Se ha hecho una donación en su sitio web"
+msgstr "Se ha hecho una donación en tu sitio web"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
 msgid "A year of cultural awakening."
 msgstr "Un año de despertar cultural."
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/options.js:0
-#, python-format
+msgid "Add"
+msgstr "Añadir"
+
 msgid "Add a description here"
 msgstr "Añadir una descripción aquí"
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/options.js:0
-#, python-format
-msgid "Add new pre-filled option"
-msgstr "Añadir una nueva opción precargada"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#, python-format
 msgid "Amount"
 msgstr "Importe"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
 msgid "Amount ("
-msgstr "Cuantía ("
+msgstr "Importe ("
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
+msgid "Amount to donate"
+msgstr "Importe a donar"
+
 msgid "Amount("
 msgstr "Importe("
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
 msgid "Caring for a baby for 1 month."
-msgstr "Cuidando de un bebé durante 1 mes."
+msgstr "Cuidado de un bebé durante 1 mes."
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#, python-format
 msgid "Choose Your Amount"
-msgstr "Elija su cantidad"
+msgstr "Elige tu importe"
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
 msgid "Country"
 msgstr "País"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid ""
-"Country\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-msgstr ""
-"País\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-
-#. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
 msgid "Country is required."
 msgstr "Se requiere un país."
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#: code:addons/website_payment/static/src/snippets/s_donation/000.xml:0
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_input
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-#, python-format
 msgid "Custom Amount"
-msgstr "Cantidad personalizada"
+msgstr "Importe personalizado"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "Dear"
-msgstr "Estimado"
+msgstr "Estimado/a"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
 msgid "Default Amount"
-msgstr "Cantidad predeterminada"
+msgstr "Importe por defecto"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
+msgid "Descriptions"
+msgstr "Descripciones"
+
 msgid "Display Options"
 msgstr "Opciones de visualización"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
+msgid "Donate"
+msgstr "Donar"
+
 msgid "Donate Now"
 msgstr "Donar ahora"
 
-#. module: website_payment
-#: model:mail.template,name:website_payment.mail_template_donation
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
 msgid "Donation"
 msgstr "Donación"
 
-#. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
+msgid "Donation Button"
+msgstr "Botón de donación"
+
 msgid "Donation amount must be at least %.2f."
 msgstr "El importe de la donación debe ser al menos %.2f."
 
-#. module: website_payment
-#: code:addons/website_payment/models/payment_transaction.py:0
-#, python-format
 msgid "Donation confirmation"
 msgstr "Confirmación de la donación"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "Donation notification"
 msgstr "Notificación de donación"
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
 msgid "Email"
 msgstr "Correo electrónico"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid ""
-"Email\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-msgstr ""
-"Correo electrónico\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Email is invalid"
-msgstr "El correo electrónico no es válido"
-
-#. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
 msgid "Email is required."
 msgstr "Se requiere correo electrónico."
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Field '%s' is mandatory"
-msgstr "El campo «%s» es obligatorio"
+msgid "Enter a valid number!"
+msgstr "¡Introduce un número válido!"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
 msgid "Input"
 msgstr "Entrada"
 
-#. module: website_payment
-#: model:ir.model.fields,field_description:website_payment.field_account_payment__is_donation
 msgid "Is Donation"
-msgstr "Es la donación"
+msgstr "Es donación"
 
-#. module: website_payment
-#: model:ir.model.fields,field_description:website_payment.field_payment_transaction__is_donation
 msgid "Is donation"
-msgstr "Se trata de una donación"
+msgstr "Es donación"
 
-#. module: website_payment
-#: model:ir.model.fields,help:website_payment.field_account_payment__is_donation
-#: model:ir.model.fields,help:website_payment.field_payment_transaction__is_donation
-msgid "Is the payment a donation"
-msgstr "Es el pago una donación"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation
 msgid "Make a Donation"
 msgstr "Hacer una donación"
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
+msgid "Maximum"
+msgstr "Máximo"
+
+msgid "Minimum"
+msgstr "Mínimo"
+
 msgid "Name"
 msgstr "Nombre"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
-msgid ""
-"Name\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-msgstr ""
-"Nombre\n"
-"                            <span class=\"s_website_form_mark\"> *</span>"
-
-#. module: website_payment
-#: code:addons/website_payment/controllers/portal.py:0
-#, python-format
 msgid "Name is required."
 msgstr "Se requiere el nombre."
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
 msgid "None"
 msgstr "Ninguno"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
 msgid "One year in elementary school."
-msgstr "Un año en la escuela primaria."
+msgstr "Un año en primaria."
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_button
 msgid "One year in high school."
-msgstr "Un año en la secundaria."
+msgstr "Un año en secundaria."
 
-#. module: website_payment
-#: model:ir.model,name:website_payment.model_payment_acquirer
-msgid "Payment Acquirer"
-msgstr "Método de Pago"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
 msgid "Payment Details"
 msgstr "Detalles de pago"
 
-#. module: website_payment
-#: model:ir.model,name:website_payment.model_payment_transaction
 msgid "Payment Transaction"
 msgstr "Transacción de pago"
 
-#. module: website_payment
-#: code:addons/website_payment/models/payment_transaction.py:0
-#, python-format
-msgid "Payment received from donation with following details:"
-msgstr "Pago recibido de la donación con los siguientes detalles:"
+msgid "Please enter a valid email address."
+msgstr "Introduce una dirección de correo electrónico válida."
 
-#. module: website_payment
-#: model:ir.model,name:website_payment.model_account_payment
-msgid "Payments"
-msgstr "Pagos"
+msgid "Please provide a name."
+msgstr "Introduce un nombre."
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.js:0
-#, python-format
 msgid "Please select or enter an amount"
-msgstr "Por favor, seleccione o introduzca una cantidad"
+msgstr "Seleccione o introduce un importe"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
 msgid "Pre-filled Options"
-msgstr "Opciones precargadas"
+msgstr "Opciones precompletadas"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
 msgid "Recipient Email"
-msgstr "Correo del Destinatario"
+msgstr "Correo electrónico del destinatario"
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Server Error"
-msgstr "Error en el servidor"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
 msgid "Slider"
 msgstr "Deslizador"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation
 msgid "Small or large, your contribution is essential."
-msgstr "Pequeña o grande, su contribución es esencial."
+msgstr "Pequeña o grande, tu contribución es esencial."
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Some information is missing to process your payment."
-msgstr "Falta alguna información para procesar su pago."
+msgid "Step"
+msgstr "Paso"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "Thank you for your donation of"
-msgstr "Gracias por su donación de"
+msgstr "Gracias por tu donación de"
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/snippets/s_donation/000.js:0
-#, python-format
-msgid "The minimum donation amount is %s%s%s"
-msgstr "La cantidad mínima de donación es %s%s%s"
+msgid "The minimum donation amount is"
+msgstr "El importe mínimo de la donación es"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_pay
+msgid "The minimum donation amount is %(amount)s"
+msgstr "El importe mínimo de la donación es %(amount)s"
+
 msgid "There is nothing to pay."
 msgstr "No hay nada que pagar."
 
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "Validation Error"
-msgstr "Error de validación"
-
-#. module: website_payment
-#. openerp-web
-#: code:addons/website_payment/static/src/js/website_payment_form.js:0
-#, python-format
-msgid "We could not obtain payment fees."
-msgstr "No pudimos obtener cuotas de pago."
-
-#. module: website_payment
-#: model:ir.model.fields,field_description:website_payment.field_payment_acquirer__website_id
-msgid "Website"
-msgstr "Sitio web"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
 msgid "Write us a comment"
-msgstr "Escríbanos un comentario"
+msgstr "Escríbenos un comentario"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.payment_checkout
 msgid "Your comment"
-msgstr "Su comentario"
+msgstr "Tu comentario"
 
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.donation_mail_body
 msgid "made on"
-msgstr "made on"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Descriptions"
-msgstr "Descripciones"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Maximum"
-msgstr "Máximo"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Minimum"
-msgstr "Mínimo"
-
-#. module: website_payment
-#: model_terms:ir.ui.view,arch_db:website_payment.s_donation_options
-msgid "⌙ Step"
-msgstr "Paso"
+msgstr "realizado el"

@@ -1,24 +1,23 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import urllib.parse
-import werkzeug
 
-from odoo import _, http
-from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.fields import Command
+from werkzeug.exceptions import BadRequest, Forbidden, NotFound
+
+from odoo import http
+from odoo.exceptions import AccessError, ValidationError
 from odoo.http import request
 
 from odoo.addons.payment import utils as payment_utils
-from odoo.addons.payment.controllers.post_processing import PaymentPostProcessing
+from odoo.addons.payment.controllers.payment_status import PaymentStatus
 from odoo.addons.portal.controllers import portal
 
 
 class PaymentPortal(portal.CustomerPortal):
+    """This controller contains the foundations for online payments through the portal.
 
-    """ This controller contains the foundations for online payments through the portal.
-
-    It allows to complete a full payment flow without the need of going though a document-based flow
-    made available by another module's controller.
+    It allows to complete a full payment flow without the need of going through a document-based
+    flow made available by another module's controller.
 
     Such controllers should extend this one to gain access to the _create_transaction static method
     that implements the creation of a transaction before its processing, or to override specific
@@ -35,49 +34,55 @@ class PaymentPortal(portal.CustomerPortal):
     """
 
     @http.route(
-        '/payment/pay', type='http', methods=['GET'], auth='public', website=True, sitemap=False,
+        "/payment/pay", type="http", methods=["GET"], auth="public", website=True, sitemap=False
     )
     def payment_pay(
-        self, reference=None, amount=None, currency_id=None, partner_id=None, company_id=None,
-        acquirer_id=None, access_token=None, invoice_id=None, **kwargs
+        self,
+        reference=None,
+        amount=None,
+        currency_id=None,
+        partner_id=None,
+        company_id=None,
+        access_token=None,
+        **kwargs,
     ):
-        """ Display the payment form with optional filtering of payment options.
+        """Display the payment form with optional filtering of payment options.
 
         The filtering takes place on the basis of provided parameters, if any. If a parameter is
         incorrect or malformed, it is skipped to avoid preventing the user from making the payment.
 
         In addition to the desired filtering, a second one ensures that none of the following
         rules is broken:
-            - Public users are not allowed to save their payment method as a token.
-            - Payments made by public users should either *not* be made on behalf of a specific
-              partner or have an access token validating the partner, amount and currency.
-        We let access rights and security rules do their job for logged in users.
 
-        :param str reference: The custom prefix to compute the full reference
-        :param str amount: The amount to pay
-        :param str currency_id: The desired currency, as a `res.currency` id
-        :param str partner_id: The partner making the payment, as a `res.partner` id
-        :param str company_id: The related company, as a `res.company` id
-        :param str acquirer_id: The desired acquirer, as a `payment.acquirer` id
-        :param str access_token: The access token used to authenticate the partner
-        :param str invoice_id: The account move for which a payment id made, as a `account.move` id
-        :param dict kwargs: Optional data. This parameter is not used here
-        :return: The rendered checkout form
+        - Public users are not allowed to save their payment method as a token.
+        - Payments made by public users should either *not* be made on behalf of a specific partner
+          or have an access token validating the partner, amount and currency.
+
+        We let access rights and security rules do their job for logged users.
+
+        :param str reference: The custom prefix to compute the full reference.
+        :param str amount: The amount to pay.
+        :param str currency_id: The desired currency, as a `res.currency` id.
+        :param str partner_id: The partner making the payment, as a `res.partner` id.
+        :param str company_id: The related company, as a `res.company` id.
+        :param str access_token: The access token used to authenticate the partner.
+        :param dict kwargs: Optional data passed to helper methods.
+        :return: The rendered payment form.
         :rtype: str
-        :raise: werkzeug.exceptions.NotFound if the access token is invalid
+        :raise NotFound: If the access token is invalid.
         """
         # Cast numeric parameters as int or float and void them if their str value is malformed
-        currency_id, acquirer_id, partner_id, company_id, invoice_id = tuple(map(
-            self._cast_as_int, (currency_id, acquirer_id, partner_id, company_id, invoice_id)
-        ))
+        currency_id, partner_id, company_id = tuple(
+            map(self._cast_as_int, (currency_id, partner_id, company_id))
+        )
         amount = self._cast_as_float(amount)
 
         # Raise an HTTP 404 if a partner is provided with an invalid access token
         if partner_id:
             if not payment_utils.check_access_token(access_token, partner_id, amount, currency_id):
-                raise werkzeug.exceptions.NotFound  # Don't leak info about the existence of an id
+                raise NotFound  # Don't leak information about ids.
 
-        user_sudo = request.env.user
+        user_sudo = self.env.user
         logged_in = not user_sudo._is_public()
         # If the user is logged in, take their partner rather than the partner set in the params.
         # This is something that we want, since security rules are based on the partner, and created
@@ -89,111 +94,213 @@ class PaymentPortal(portal.CustomerPortal):
             partner_is_different = partner_id and partner_id != user_sudo.partner_id.id
             partner_sudo = user_sudo.partner_id
         else:
-            partner_sudo = request.env['res.partner'].sudo().browse(partner_id).exists()
+            partner_sudo = self.env["res.partner"].sudo().browse(partner_id).exists()
             if not partner_sudo:
                 return request.redirect(
                     # Escape special characters to avoid loosing original params when redirected
-                    f'/web/login?redirect={urllib.parse.quote(request.httprequest.full_path)}'
+                    f"/web/login?redirect={urllib.parse.quote(request.httprequest.full_path)}"
                 )
 
         # Instantiate transaction values to their default if not set in parameters
-        reference = reference or payment_utils.singularize_reference_prefix(prefix='tx')
+        reference = reference or payment_utils.singularize_reference_prefix(prefix="tx")
         amount = amount or 0.0  # If the amount is invalid, set it to 0 to stop the payment flow
         company_id = company_id or partner_sudo.company_id.id or user_sudo.company_id.id
-        company = request.env['res.company'].sudo().browse(company_id)
+        company = self.env["res.company"].sudo().browse(company_id)
         currency_id = currency_id or company.currency_id.id
 
         # Make sure that the currency exists and is active
-        currency = request.env['res.currency'].browse(currency_id).exists()
+        currency = self.env["res.currency"].browse(currency_id).exists()
         if not currency or not currency.active:
-            raise werkzeug.exceptions.NotFound  # The currency must exist and be active
+            raise NotFound  # The currency must exist and be active.
 
-        # Select all acquirers and tokens that match the constraints
-        acquirers_sudo = request.env['payment.acquirer'].sudo()._get_compatible_acquirers(
-            company_id, partner_sudo.id, currency_id=currency.id, **kwargs
-        )  # In sudo mode to read the fields of acquirers and partner (if not logged in)
-        if acquirer_id in acquirers_sudo.ids:  # Only keep the desired acquirer if it's suitable
-            acquirers_sudo = acquirers_sudo.browse(acquirer_id)
-        payment_tokens = request.env['payment.token'].search(
-            [('acquirer_id', 'in', acquirers_sudo.ids), ('partner_id', '=', partner_sudo.id)]
-        ) if logged_in else request.env['payment.token']
-
-        # Make sure that the partner's company matches the company passed as parameter.
-        if not PaymentPortal._can_partner_pay_in_company(partner_sudo, company):
-            acquirers_sudo = request.env['payment.acquirer'].sudo()
-            payment_tokens = request.env['payment.token']
-
-        # Compute the fees taken by acquirers supporting the feature
-        fees_by_acquirer = {
-            acq_sudo: acq_sudo._compute_fees(amount, currency, partner_sudo.country_id)
-            for acq_sudo in acquirers_sudo.filtered('fees_active')
+        # Prepare the portal page values
+        company_mismatch = not PaymentPortal._can_partner_pay_in_company(partner_sudo, company)
+        portal_page_values = {
+            "res_company": company,  # Display the correct logo in a multi-company environment
+            "company_mismatch": company_mismatch,
+            "expected_company": company,
+            "partner_is_different": partner_is_different,
         }
 
-        # Generate a new access token in case the partner id or the currency id was updated
-        access_token = payment_utils.generate_access_token(partner_sudo.id, amount, currency.id)
+        # Prepare the payment form values
+        payment_form_values = self._prepare_payment_form_values(
+            company_id, partner_sudo.id, amount, currency_id=currency.id, **kwargs
+        )
+
+        # Prepare the payment context
+        payment_context = {
+            "reference_prefix": reference,
+            "amount": amount,
+            "currency": currency,
+            "partner_id": partner_sudo.id,
+            "transaction_route": "/payment/transaction",
+            "landing_route": "/payment/confirmation",
+            "access_token": payment_utils.generate_access_token(
+                partner_sudo.id, amount, currency.id
+            ),  # Generate a new access token in case the partner id or the currency id was updated
+        }
 
         rendering_context = {
-            'acquirers': acquirers_sudo,
-            'tokens': payment_tokens,
-            'fees_by_acquirer': fees_by_acquirer,
-            'show_tokenize_input': logged_in,  # Prevent public partner from saving payment methods
-            'reference_prefix': reference,
-            'amount': amount,
-            'currency': currency,
-            'partner_id': partner_sudo.id,
-            'access_token': access_token,
-            'transaction_route': '/payment/transaction',
-            'landing_route': '/payment/confirmation',
-            'res_company': company,  # Display the correct logo in a multi-company environment
-            'partner_is_different': partner_is_different,
-            'invoice_id': invoice_id,
-            **self._get_custom_rendering_context_values(**kwargs),
+            **portal_page_values,
+            **payment_form_values,
+            **payment_context,
+            **self._get_extra_payment_form_values(
+                **payment_context, currency_id=currency.id, **kwargs
+            ),  # Pass the payment context to allow overriding modules to check document access.
         }
         return request.render(self._get_payment_page_template_xmlid(**kwargs), rendering_context)
 
-    def _get_payment_page_template_xmlid(self, **kwargs):
-        return 'payment.pay'
+    def _get_payment_page_template_xmlid(self, **_kwargs):
+        return "payment.pay"
 
-    @http.route('/my/payment_method', type='http', methods=['GET'], auth='user', website=True)
+    @http.route("/my/payment_method", type="http", methods=["GET"], auth="user", website=True)
     def payment_method(self, **kwargs):
-        """ Display the form to manage payment methods.
+        """Display the form to manage payment methods.
 
         :param dict kwargs: Optional data. This parameter is not used here
         :return: The rendered manage form
         :rtype: str
         """
-        partner = request.env.user.partner_id
-        acquirers_sudo = request.env['payment.acquirer'].sudo()._get_compatible_acquirers(
-            request.env.company.id, partner.id, force_tokenization=True, is_validation=True
+        partner_sudo = self.env.user.partner_id  # env.user is always sudoed
+
+        # Prepare the payment form values
+        payment_form_values = self._prepare_payment_form_values(
+            self.env.company.id,
+            partner_sudo.id,
+            0.0,
+            force_tokenization=True,
+            is_validation=True,
+            **kwargs,
         )
-        tokens = set(partner.payment_token_ids).union(
-            partner.commercial_partner_id.sudo().payment_token_ids
-        )  # Show all partner's tokens, regardless of which acquirer is available
-        access_token = payment_utils.generate_access_token(partner.id, None, None)
-        rendering_context = {
-            'acquirers': acquirers_sudo,
-            'tokens': tokens,
-            'reference_prefix': payment_utils.singularize_reference_prefix(prefix='validation'),
-            'partner_id': partner.id,
-            'access_token': access_token,
-            'transaction_route': '/payment/transaction',
-            'landing_route': '/my/payment_method',
-            **self._get_custom_rendering_context_values(**kwargs),
+        payment_form_values.update({
+            "mode": "validation",
+            "allow_token_selection": False,
+            "allow_token_deletion": True,
+        })
+
+        # Prepare the payment context
+        access_token = payment_utils.generate_access_token(partner_sudo.id, None, None)
+        payment_context = {
+            "reference_prefix": payment_utils.singularize_reference_prefix(prefix="V"),
+            "partner_id": partner_sudo.id,
+            "transaction_route": "/payment/transaction",
+            "landing_route": "/my/payment_method",
+            "access_token": access_token,
         }
-        return request.render('payment.payment_methods', rendering_context)
 
-    def _get_custom_rendering_context_values(self, **kwargs):
-        """ Return a dict of additional rendering context values.
+        rendering_context = {
+            **payment_form_values,
+            **payment_context,
+            **self._get_extra_payment_form_values(**kwargs),
+        }
+        return request.render("payment.payment_methods", rendering_context)
 
-        :param dict kwargs: Optional data. This parameter is not used here
-        :return: The dict of additional rendering context values
+    def _prepare_payment_form_values(
+        self,
+        company_id,
+        partner_id,
+        amount,
+        currency_id=None,
+        force_tokenization=False,
+        is_express_checkout=False,
+        is_validation=False,
+        **kwargs,
+    ):
+        """Prepare the payment form values with available payment providers, methods, and tokens.
+
+        :param int company_id: The company to which providers must belong, as a `res.company` id
+        :param int partner_id: The partner making the payment, as a `res.partner` id
+        :param float amount: The amount to pay (`0` for validation transactions)
+        :param int currency_id: The payment currency, as a `res.currency` id
+        :param bool force_tokenization: Whether providers and methods must allow tokenization
+        :param bool is_express_checkout: Whether providers and methods must allow express checkout
+        :param bool is_validation: Whether the operation is a validation
+        :param dict kwargs: Forwarded to underlying methods
+        :return: The prepared payment form values
+        :rtype: dict
+        """
+        availability_report = {}  # The report in which availability statuses are to be logged
+
+        # Find available providers
+        providers_sudo = (
+            self
+            .env["payment.provider"]
+            .sudo()
+            ._find_available_providers(
+                company_id,
+                partner_id,
+                amount,
+                currency_id=currency_id,
+                force_tokenization=force_tokenization,
+                is_express_checkout=is_express_checkout,
+                is_validation=is_validation,
+                report=availability_report,
+                **kwargs,
+            )
+        )  # In sudo mode to read the fields of providers
+
+        # Find available payment methods
+        payment_methods_sudo = providers_sudo._find_available_payment_methods(
+            partner_id,
+            currency_id=currency_id,
+            force_tokenization=force_tokenization,
+            is_express_checkout=is_express_checkout,
+            report=availability_report,
+            **kwargs,
+        )._deduplicate_by_code(report=availability_report)
+
+        # Find available tokens
+        if not is_validation:  # Payment flow
+            tokens_sudo = providers_sudo._find_available_tokens(partner_id, **kwargs)
+        else:  # Validation flow
+            # Include tokens of unpublished providers to allow managing them
+            partner_sudo = self.env["res.partner"].sudo().browse(partner_id)
+            tokens_sudo = partner_sudo._get_payment_tokens(**kwargs)
+
+        # Determine tokenization input mapping
+        show_tokenize_input_mapping = self._compute_show_tokenize_input_mapping(
+            providers_sudo, **kwargs
+        )
+
+        return {
+            "providers_sudo": providers_sudo,
+            "payment_methods_sudo": payment_methods_sudo,
+            "tokens_sudo": tokens_sudo,
+            "show_tokenize_input_mapping": show_tokenize_input_mapping,
+            "availability_report": availability_report,
+        }
+
+    @staticmethod
+    def _compute_show_tokenize_input_mapping(providers_sudo, **kwargs):
+        """Determine for each provider whether the tokenization input should be shown or not.
+
+        :param payment.provider providers_sudo: The providers for which to determine whether the
+                                                tokenization input should be shown
+        :param dict kwargs: Forwarded to underlying methods
+        :return: The mapping of the computed value for each provider id
+        :rtype: dict
+        """
+        show_tokenize_input_mapping = {}
+        for provider_sudo in providers_sudo:
+            show_tokenize_input = (
+                provider_sudo.allow_tokenization
+                and not provider_sudo._is_tokenization_required(**kwargs)
+            )
+            show_tokenize_input_mapping[provider_sudo.id] = show_tokenize_input
+        return show_tokenize_input_mapping
+
+    def _get_extra_payment_form_values(self, **_kwargs):
+        """Return a dict of extra payment form values to include in the rendering context.
+
+        :param dict _kwargs: Optional data. This parameter is not used here.
+        :return: The dict of extra payment form values.
         :rtype: dict
         """
         return {}
 
-    @http.route('/payment/transaction', type='json', auth='public')
+    @http.route("/payment/transaction", type="jsonrpc", auth="public")
     def payment_transaction(self, amount, currency_id, partner_id, access_token, **kwargs):
-        """ Create a draft transaction and return its processing values.
+        """Create a draft transaction and return its processing values.
 
         :param float|None amount: The amount to pay in the given currency.
                                   None if in a payment method validation operation
@@ -204,206 +311,209 @@ class PaymentPortal(portal.CustomerPortal):
         :param dict kwargs: Locally unused data passed to `_create_transaction`
         :return: The mandatory values for the processing of the transaction
         :rtype: dict
-        :raise: ValidationError if the access token is invalid
+        :raise Forbidden: If the access token is invalid.
         """
         # Check the access token against the transaction values
         amount = amount and float(amount)  # Cast as float in case the JS stripped the '.0'
         if not payment_utils.check_access_token(access_token, partner_id, amount, currency_id):
-            raise ValidationError(_("The access token is invalid."))
+            raise Forbidden
 
-        kwargs.pop('custom_create_values', None)  # Don't allow passing arbitrary create values
+        self._validate_transaction_kwargs(kwargs, additional_allowed_keys=("reference_prefix",))
         tx_sudo = self._create_transaction(
             amount=amount, currency_id=currency_id, partner_id=partner_id, **kwargs
         )
-        self._update_landing_route(tx_sudo, access_token)  # Add the required parameters to the route
+        self._update_landing_route(
+            tx_sudo.with_context(
+                # The transaction has just been created; no concurrent write is possible
+                payment_safe_write=True
+            ),
+            access_token,
+        )  # Add the required params to the route
         return tx_sudo._get_processing_values()
 
     def _create_transaction(
-        self, payment_option_id, reference_prefix, amount, currency_id, partner_id, flow,
-        tokenization_requested, landing_route, is_validation=False, invoice_id=None,
-        custom_create_values=None, **kwargs
+        self,
+        provider_id,
+        payment_method_id,
+        token_id,
+        amount,
+        currency_id,
+        partner_id,
+        flow,
+        tokenization_requested,
+        landing_route,
+        reference_prefix=None,
+        is_validation=False,
+        custom_create_values=None,
+        **kwargs,
     ):
-        """ Create a draft transaction based on the payment context and return it.
+        """Create a draft transaction based on the payment context and return it.
 
-        :param int payment_option_id: The payment option handling the transaction, as a
-                                      `payment.acquirer` id or a `payment.token` id
-        :param str reference_prefix: The custom prefix to compute the full reference
-        :param float|None amount: The amount to pay in the given currency.
-                                  None if in a payment method validation operation
-        :param int|None currency_id: The currency of the transaction, as a `res.currency` id.
-                                     None if in a payment method validation operation
-        :param int partner_id: The partner making the payment, as a `res.partner` id
-        :param str flow: The online payment flow of the transaction: 'redirect', 'direct' or 'token'
-        :param bool tokenization_requested: Whether the user requested that a token is created
-        :param str landing_route: The route the user is redirected to after the transaction
-        :param bool is_validation: Whether the operation is a validation
-        :param int invoice_id: The account move for which a payment id made, as an `account.move` id
-        :param dict custom_create_values: Additional create values overwriting the default ones
+        :param int provider_id: The provider of the provider payment method or token, as a
+                                `payment.provider` id.
+        :param int|None payment_method_id: The payment method, if any, as a `payment.method` id.
+        :param int|None token_id: The token, if any, as a `payment.token` id.
+        :param float|None amount: The amount to pay, or `None` if in a validation operation.
+        :param int|None currency_id: The currency of the amount, as a `res.currency` id, or `None`
+                                     if in a validation operation.
+        :param int partner_id: The partner making the payment, as a `res.partner` id.
+        :param str flow: The online payment flow of the transaction: redirect, direct or token.
+        :param bool tokenization_requested: Whether the user requested that a token is created.
+        :param str landing_route: The route the user is redirected to after the transaction.
+        :param str reference_prefix: The custom prefix to compute the full reference.
+        :param bool is_validation: Whether the operation is a validation.
+        :param dict custom_create_values: Additional create values overwriting the default ones.
         :param dict kwargs: Locally unused data passed to `_is_tokenization_required` and
-                            `_compute_reference`
-        :return: The sudoed transaction that was created
-        :rtype: recordset of `payment.transaction`
-        :raise: UserError if the flow is invalid
+                            `_compute_reference`.
+        :return: The sudoed transaction that was created.
+        :rtype: payment.transaction
         """
-        # Prepare create values
-        if flow in ['redirect', 'direct']:  # Direct payment or payment with redirection
-            acquirer_sudo = request.env['payment.acquirer'].sudo().browse(payment_option_id)
+        # Prepare the create values.
+        provider_sudo = self.env["payment.provider"].sudo().browse(provider_id)
+        if not provider_sudo.active or (
+            not provider_sudo.is_published and not self.env.user._is_internal()
+        ):
+            raise ValidationError(self.env._("This payment provider is not available."))
+        tokenize = False
+        if flow in ["redirect", "direct"]:  # Direct payment or payment with redirection
+            payment_method_sudo = self.env["payment.method"].sudo().browse(payment_method_id)
+            if payment_method_sudo.provider_id != provider_sudo:
+                raise ValidationError(self.env._("This payment method is not available."))
             token_id = None
-            tokenization_required_or_requested = acquirer_sudo._is_tokenization_required(
-                provider=acquirer_sudo.provider, **kwargs
-            ) or tokenization_requested
             tokenize = bool(
                 # Don't tokenize if the user tried to force it through the browser's developer tools
-                acquirer_sudo.allow_tokenization
+                provider_sudo.allow_tokenization
+                and payment_method_sudo.support_tokenization
                 # Token is only created if required by the flow or requested by the user
-                and tokenization_required_or_requested
+                and (provider_sudo._is_tokenization_required(**kwargs) or tokenization_requested)
             )
-        elif flow == 'token':  # Payment by token
-            token_sudo = request.env['payment.token'].sudo().browse(payment_option_id)
+        elif flow == "token":  # Payment by token
+            token_sudo = self.env["payment.token"].sudo().browse(token_id)
 
             # Prevent from paying with a token that doesn't belong to the current partner (either
             # the current user's partner if logged in, or the partner on behalf of whom the payment
             # is being made).
-            partner_sudo = request.env['res.partner'].sudo().browse(partner_id)
+            partner_sudo = self.env["res.partner"].sudo().browse(partner_id)
             if partner_sudo.commercial_partner_id != token_sudo.partner_id.commercial_partner_id:
-                raise AccessError(_("You do not have access to this payment token."))
+                raise AccessError(self.env._("You do not have access to this payment token."))
 
-            acquirer_sudo = token_sudo.acquirer_id
-            token_id = payment_option_id
-            tokenize = False
-        else:
-            raise UserError(
-                _("The payment should either be direct, with redirection, or made by a token.")
+            payment_method_id = token_sudo.payment_method_id.id
+
+        reference = self.env["payment.transaction"]._compute_reference(
+            provider_sudo.code, prefix=reference_prefix, **(custom_create_values or {}), **kwargs
+        )
+        if is_validation:  # Providers determine the amount and currency in validation operations
+            amount = provider_sudo._get_validation_amount()
+            payment_method = self.env["payment.method"].sudo().browse(payment_method_id)
+            currency_id = (
+                provider_sudo
+                .with_context(
+                    validation_pm=payment_method  # Will be converted to a kwarg in master.
+                )
+                ._get_validation_currency()
+                .id
             )
 
-        if invoice_id:
-            if custom_create_values is None:
-                custom_create_values = {}
-            custom_create_values['invoice_ids'] = [Command.set([int(invoice_id)])]
-
-        reference = request.env['payment.transaction']._compute_reference(
-            acquirer_sudo.provider,
-            prefix=reference_prefix,
-            **(custom_create_values or {}),
-            **kwargs
-        )
-        if is_validation:  # Acquirers determine the amount and currency in validation operations
-            amount = acquirer_sudo._get_validation_amount()
-            currency_id = acquirer_sudo._get_validation_currency().id
-
         # Create the transaction
-        tx_sudo = request.env['payment.transaction'].sudo().create({
-            'acquirer_id': acquirer_sudo.id,
-            'reference': reference,
-            'amount': amount,
-            'currency_id': currency_id,
-            'partner_id': partner_id,
-            'token_id': token_id,
-            'operation': f'online_{flow}' if not is_validation else 'validation',
-            'tokenize': tokenize,
-            'landing_route': landing_route,
-            **(custom_create_values or {}),
-        })  # In sudo mode to allow writing on callback fields
+        tx_sudo = (
+            self
+            .env["payment.transaction"]
+            .sudo()  # In sudo mode to write on callback fields
+            .create({
+                "provider_id": provider_sudo.id,
+                "payment_method_id": payment_method_id,
+                "reference": reference,
+                "amount": amount,
+                "currency_id": currency_id,
+                "partner_id": partner_id,
+                "token_id": token_id,
+                "operation": f"online_{flow}" if not is_validation else "validation",
+                "tokenize": tokenize,
+                "landing_route": landing_route,
+                **(custom_create_values or {}),
+            })
+        )
 
-        if flow == 'token':
-            tx_sudo._send_payment_request()  # Payments by token process transactions immediately
-        else:
-            tx_sudo._log_sent_message()
+        if flow != "token":
+            tx_sudo._log_sent_message()  # Direct/Redirect payments go through the payment form.
+        elif not self.env.context.get("delay_token_charge"):
+            tx_sudo._charge_with_token()  # Token payments are charged immediately.
 
-        # Monitor the transaction to make it available in the portal
-        PaymentPostProcessing.monitor_transactions(tx_sudo)
+        # Monitor the transaction to make it available in the portal.
+        PaymentStatus.monitor_transaction(tx_sudo)
 
         return tx_sudo
 
     @staticmethod
     def _update_landing_route(tx_sudo, access_token):
-        """ Add the mandatory parameters to the route and recompute the access token if needed.
+        """Add the mandatory parameters to the route and recompute the access token if needed.
 
         The generic landing route requires the tx id and access token to be provided since there is
         no document to rely on. The access token is recomputed in case we are dealing with a
-        validation transaction (acquirer-specific amount and currency).
+        validation transaction (provider-specific amount and currency).
 
         :param recordset tx_sudo: The transaction whose landing routes to update, as a
                                   `payment.transaction` record.
         :param str access_token: The access token used to authenticate the partner
         :return: None
         """
-        if tx_sudo.operation == 'validation':
+        if tx_sudo.operation == "validation":
             access_token = payment_utils.generate_access_token(
                 tx_sudo.partner_id.id, tx_sudo.amount, tx_sudo.currency_id.id
             )
-        tx_sudo.landing_route = f'{tx_sudo.landing_route}' \
-                                f'?tx_id={tx_sudo.id}&access_token={access_token}'
+        tx_sudo.landing_route = (
+            f"{tx_sudo.landing_route}?tx_id={tx_sudo.id}&access_token={access_token}"
+        )
 
-    @http.route('/payment/confirmation', type='http', methods=['GET'], auth='public', website=True)
-    def payment_confirm(self, tx_id, access_token, **kwargs):
-        """ Display the payment confirmation page with the appropriate status message to the user.
+    @http.route("/payment/confirmation", type="http", methods=["GET"], auth="public", website=True)
+    def payment_confirm(self, tx_id, access_token, **_kwargs):
+        """Display the payment confirmation page to the user.
 
         :param str tx_id: The transaction to confirm, as a `payment.transaction` id
         :param str access_token: The access token used to verify the user
-        :param dict kwargs: Optional data. This parameter is not used here
-        :raise: werkzeug.exceptions.NotFound if the access token is invalid
+        :param dict _kwargs: Optional data. This parameter is not used here
+        :raise NotFound: If the access token is invalid.
         """
         tx_id = self._cast_as_int(tx_id)
         if tx_id:
-            tx_sudo = request.env['payment.transaction'].sudo().browse(tx_id)
+            tx_sudo = self.env["payment.transaction"].sudo().browse(tx_id)
 
             # Raise an HTTP 404 if the access token is invalid
             if not payment_utils.check_access_token(
                 access_token, tx_sudo.partner_id.id, tx_sudo.amount, tx_sudo.currency_id.id
             ):
-                raise werkzeug.exceptions.NotFound  # Don't leak info about existence of an id
-
-            # Fetch the appropriate status message configured on the acquirer
-            if tx_sudo.state == 'draft':
-                status = 'info'
-                message = tx_sudo.state_message \
-                          or _("This payment has not been processed yet.")
-            elif tx_sudo.state == 'pending':
-                status = 'warning'
-                message = tx_sudo.acquirer_id.pending_msg
-            elif tx_sudo.state in ('authorized', 'done'):
-                status = 'success'
-                message = tx_sudo.acquirer_id.done_msg
-            elif tx_sudo.state == 'cancel':
-                status = 'danger'
-                message = tx_sudo.acquirer_id.cancel_msg
-            else:
-                status = 'danger'
-                message = tx_sudo.state_message \
-                          or _("An error occurred during the processing of this payment.")
+                raise NotFound  # Don't leak information about ids.
 
             # Display the payment confirmation page to the user
-            PaymentPostProcessing.remove_transactions(tx_sudo)
-            render_values = {
-                'tx': tx_sudo,
-                'status': status,
-                'message': message
-            }
-            return request.render('payment.confirm', render_values)
-        else:
-            # Display the portal homepage to the user
-            return request.redirect('/my/home')
+            return request.render("payment.confirm", qcontext={"tx": tx_sudo})
 
-    @http.route('/payment/archive_token', type='json', auth='user')
+        # Display the portal homepage to the user
+        return request.redirect("/my/home")
+
+    @http.route("/payment/archive_token", type="jsonrpc", auth="user")
     def archive_token(self, token_id):
-        """ Check that a user has write access on a token and archive the token if so.
+        """Check that a user has write access on a token and archive the token if so.
 
         :param int token_id: The token to archive, as a `payment.token` id
         :return: None
         """
-        partner_sudo = request.env.user.partner_id
-        token_sudo = request.env['payment.token'].sudo().search([
-            ('id', '=', token_id),
-            # Check that the user owns the token before letting them archive anything
-            ('partner_id', 'in', [partner_sudo.id, partner_sudo.commercial_partner_id.id])
-        ])
+        partner_sudo = self.env.user.partner_id
+        token_sudo = (
+            self
+            .env["payment.token"]
+            .sudo()
+            .search([
+                ("id", "=", token_id),
+                # Check that the user owns the token before letting them archive anything
+                ("partner_id", "in", [partner_sudo.id, partner_sudo.commercial_partner_id.id]),
+            ])
+        )
         if token_sudo:
             token_sudo.active = False
 
     @staticmethod
     def _cast_as_int(str_value):
-        """ Cast a string as an `int` and return it.
+        """Cast a string as an `int` and return it.
 
         If the conversion fails, `None` is returned instead.
 
@@ -418,7 +528,7 @@ class PaymentPortal(portal.CustomerPortal):
 
     @staticmethod
     def _cast_as_float(str_value):
-        """ Cast a string as a `float` and return it.
+        """Cast a string as a `float` and return it.
 
         If the conversion fails, `None` is returned instead.
 
@@ -433,7 +543,7 @@ class PaymentPortal(portal.CustomerPortal):
 
     @staticmethod
     def _can_partner_pay_in_company(partner, document_company):
-        """ Return whether the provided partner can pay in the provided company.
+        """Return whether the provided partner can pay in the provided company.
 
         The payment is allowed either if the partner's company is not set or if the companies match.
 
@@ -445,3 +555,38 @@ class PaymentPortal(portal.CustomerPortal):
         :rtype: str
         """
         return not partner.company_id or partner.company_id == document_company
+
+    @staticmethod
+    def _validate_transaction_kwargs(kwargs, additional_allowed_keys=()):
+        """Verify that the keys of a transaction route's kwargs are all whitelisted.
+
+        The whitelist consists of all the keys that are expected to be passed to a transaction
+        route, plus optional contextually allowed keys.
+
+        This method must be called in all transaction routes to ensure that no undesired kwarg can
+        be passed as param and then injected in the create values of the transaction.
+
+        :param dict kwargs: The transaction route's kwargs to verify.
+        :param tuple additional_allowed_keys: The keys of kwargs that are contextually allowed.
+        :return: None
+        :raise BadRequest: If some kwargs keys are rejected.
+        """
+        whitelist = {
+            "provider_id",
+            "payment_method_id",
+            "token_id",
+            "amount",
+            "flow",
+            "tokenization_requested",
+            "landing_route",
+            "is_validation",
+            "csrf_token",
+        }
+        whitelist.update(additional_allowed_keys)
+        rejected_keys = set(kwargs.keys()) - whitelist
+        if rejected_keys:
+            raise BadRequest(
+                request.env._(
+                    "The following kwargs are not whitelisted: %s", ", ".join(rejected_keys)
+                )
+            )

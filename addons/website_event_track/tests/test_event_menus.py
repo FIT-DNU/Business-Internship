@@ -4,14 +4,14 @@
 from datetime import datetime, timedelta
 
 from odoo import fields
-from odoo.addons.website_event.tests.common import TestWebsiteEventCommon
-from odoo.tests.common import users
+from odoo.addons.website_event.tests.common import OnlineEventCase
+from odoo.tests.common import tagged, users
 
 
-class TestEventWebsiteTrack(TestWebsiteEventCommon):
+class TestEventWebsiteTrack(OnlineEventCase):
 
     def _get_menus(self):
-        return super(TestEventWebsiteTrack, self)._get_menus() | set(['Talks', 'Agenda', 'Talk Proposals'])
+        return super(TestEventWebsiteTrack, self)._get_menus() | set(['Talks', 'Agenda', 'Propose a talk'])
 
     @users('user_eventmanager')
     def test_create_menu(self):
@@ -35,7 +35,7 @@ class TestEventWebsiteTrack(TestWebsiteEventCommon):
             'website_track': False,
             'website_track_proposal': False,
         })
-        self._assert_website_menus(event, ['Introduction', 'Location', 'Register', 'Community'], menus_out=['Talks', 'Agenda', 'Talk Proposals'])
+        self._assert_website_menus(event, ['Home', 'Rooms', 'Practical'], menus_out=['Talks', 'Agenda', 'Propose a talk'])
 
     @users('user_event_web_manager')
     def test_menu_management_frontend(self):
@@ -53,28 +53,29 @@ class TestEventWebsiteTrack(TestWebsiteEventCommon):
         self.assertTrue(event.website_track_proposal)
         self._assert_website_menus(event, self._get_menus())
 
-        introduction_menu = event.menu_id.child_id.filtered(lambda menu: menu.name == 'Introduction')
-        introduction_menu.unlink()
-        self._assert_website_menus(event, ['Location', 'Register', 'Community', 'Talks', 'Agenda', 'Talk Proposals'], menus_out=["Introduction"])
+        menus = event.menu_id.child_id
+        home_menu = menus.filtered(lambda menu: menu.name == 'Home')
+        home_menu.unlink()
+        self._assert_website_menus(event, ['Talks', 'Agenda', 'Propose a talk', 'Rooms', 'Practical'], menus_out=['Home'])
 
-        menus = event.menu_id.child_id.filtered(lambda menu: menu.name in ['Agenda', 'Talk Proposals'])
-        menus.unlink()
+        sub_menus = menus.child_id.filtered(lambda menu: menu.name in ['Agenda', 'Propose a talk'])
+        sub_menus.unlink()
         self.assertTrue(event.website_track)
         self.assertFalse(event.website_track_proposal)
 
-        menus = event.menu_id.child_id.filtered(lambda menu: menu.name in ['Talks'])
-        menus.unlink()
+        talks_menu = menus.child_id.filtered(lambda menu: menu.name == 'Talks')
+        talks_menu.unlink()
         self.assertFalse(event.website_track)
         self.assertFalse(event.website_track_proposal)
 
-        self._assert_website_menus(event, ['Location', 'Register', 'Community'], menus_out=["Introduction", "Talks", "Agenda", "Talk Proposals"])
-
-        event.write({'website_track_proposal': True})
-        self.assertFalse(event.website_track)
-        self.assertTrue(event.website_track_proposal)
-        self._assert_website_menus(event, ['Location', 'Register', 'Community', 'Talk Proposals'], menus_out=["Introduction", "Talks", "Agenda"])
+        self._assert_website_menus(event, ['Practical', 'Rooms'], menus_out=['Home', 'Talks', 'Agenda', 'Propose a talk'])
 
         event.write({'website_track': True})
         self.assertTrue(event.website_track)
         self.assertTrue(event.website_track_proposal)
-        self._assert_website_menus(event, ['Location', 'Register', 'Community', 'Talks', 'Agenda', 'Talk Proposals'], menus_out=["Introduction"])
+        self._assert_website_menus(event, ['Practical', 'Rooms', 'Talks', 'Agenda', 'Propose a talk'], menus_out=['Home'])
+
+        event.write({'website_track_proposal': False})
+        self.assertTrue(event.website_track)
+        self.assertFalse(event.website_track_proposal)
+        self._assert_website_menus(event, ['Practical', 'Rooms', 'Talks', 'Agenda'], menus_out=['Home', 'Propose a talk'])

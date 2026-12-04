@@ -7,16 +7,32 @@
     }
     &.o_grid {
         &.o_spc-none div.row {
-            margin-bottom: 0px;
+            margin-bottom: 0;
+
+            & > div {
+                padding: 0;
+            }
         }
+
         &.o_spc-small div.row > div {
-            margin-bottom: $spacer;
+            margin-bottom: $grid-gutter-width * .5;
+            padding: 0 $grid-gutter-width * .25;
         }
+
         &.o_spc-medium div.row > div {
-            margin-bottom: $spacer * 2;
+            margin-bottom: $grid-gutter-width;
+            padding: 0 $grid-gutter-width * .5;
         }
+
         &.o_spc-big div.row > div {
-            margin-bottom: $spacer * 3;
+            margin-bottom: $grid-gutter-width * 2;
+            padding: 0 $grid-gutter-width;
+        }
+
+        .img {
+            height: 100%;
+            object-fit: cover;
+            object-position: center center;
         }
     }
     &.o_masonry {
@@ -147,47 +163,72 @@
         }
         &.s_image_gallery_indicators_arrows_boxed, &.s_image_gallery_indicators_arrows_rounded {
             .carousel {
-                .carousel-control-prev .fa,
-                .carousel-control-next .fa {
-                    text-shadow: none;
+                .carousel-control-prev,
+                .carousel-control-next {
+                    // Directional icons replaced by oi but keeping fa here, it
+                    // is still used by already dropped snippet
+                    .oi, .oi {
+                        text-shadow: none;
+                    }
                 }
             }
         }
         &.s_image_gallery_indicators_arrows_boxed {
             .carousel {
-                .carousel-control-prev .fa:before {
-                    content: "\f104";
-                    padding-right: 2px;
+                .carousel-control-prev {
+                    .oi:before {
+                        content: "keyboard_arrow_left";
+                    }
+                    .oi:before, .oi:before {
+                        padding-right: 2px;
+                    }
                 }
-                .carousel-control-next .fa:before {
-                    content: "\f105";
-                    padding-left: 2px;
+                .carousel-control-next {
+                    .oi:before {
+                        content: "keyboard_arrow_right";
+                    }
+                    .oi:before, .oi:before {
+                        padding-left: 2px;
+                    }
                 }
-                .carousel-control-prev .fa:before,
-                .carousel-control-next .fa:before {
-                    display: block;
-                    width: 3rem;
-                    height: 3rem;
-                    line-height: 3rem;
-                    color: black;
-                    background: white;
-                    font-size: 1.25rem;
-                    border: 1px solid $gray-500;
+                .carousel-control-prev,
+                .carousel-control-next {
+                    .oi:before, .oi:before {
+                            display: block;
+                            width: 3rem;
+                            height: 3rem;
+                            line-height: 3rem;
+                            color: black;
+                            background: white;
+                            border: 1px solid $gray-500;
+                    }
+                    .oi:before {
+                        @include font-size(1.25rem);
+                    }
+                    .oi:before {
+                        @include font-size(0.75rem);
+                    }
                 }
             }
         }
         &.s_image_gallery_indicators_arrows_rounded {
             .carousel {
-                .carousel-control-prev .fa:before { content: "\f060"; }
-                .carousel-control-next .fa:before { content: "\f061"; }
-                .carousel-control-prev .fa:before,
-                .carousel-control-next .fa:before {
-                    color: black;
-                    background: white;
-                    font-size: 1.25rem;
-                    border-radius: 50%;
-                    padding: 1.25rem;
-                    border: 1px solid $gray-500;
+                .carousel-control-prev {
+                    .oi:before { content: "arrow_back"; }
+                }
+                .carousel-control-next {
+                    .oi:before { content: "arrow_forward"; }
+                }
+                .carousel-control-prev,
+                .carousel-control-next {
+                    .oi:before, .oi:before {
+                            color: black;
+                            background: white;
+                            @include font-size(1.25rem);
+                            border-radius: 50%;
+                            padding: 1.25rem;
+                            border: 1px solid $gray-500;
+                    }
                 }
             }
         }
@@ -227,10 +268,7 @@
     }
 }
 
-.s_gallery_lightbox {
-    .close {
-        font-size: 2rem;
-    }
+.o_image_lightbox {
     .modal-dialog {
         height: 100%;
         background-color: rgba(0,0,0,0.7);
@@ -279,9 +317,11 @@
             align-items: center;
             height: 100%;
         }
-        .carousel-control-next .fa,
-        .carousel-control-prev .fa {
-            text-shadow: 0px 0px 3px $gray-800;
+        .carousel-control-next,
+        .carousel-control-prev {
+             .oi, .oi {
+                text-shadow: 0px 0px 3px $gray-800;
+            }
         }
     }
 }

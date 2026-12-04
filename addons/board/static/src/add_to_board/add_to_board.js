@@ -1,11 +1,11 @@
-/** @odoo-module **/
-
+import { _t } from "@web/core/l10n/translation";
+import { Dropdown } from "@web/core/dropdown/dropdown";
+import { rpc, rpcBus } from "@web/core/network/rpc";
 import { registry } from "@web/core/registry";
 import { useAutofocus, useService } from "@web/core/utils/hooks";
-import { sprintf } from "@web/core/utils/strings";
+import { Component, proxy, signal } from "@odoo/owl";
 
-const { Component, useState } = owl;
-const favoriteMenuRegistry = registry.category("favoriteMenu");
+const cogMenuRegistry = registry.category("cogMenu");
 
 /**
  * 'Add to board' menu
@@ -21,12 +21,16 @@ const favoriteMenuRegistry = registry.category("favoriteMenu");
  * @extends Component
  */
 export class AddToBoard extends Component {
+    static template = "board.AddToBoard";
+    static components = { Dropdown };
+
+    autofocusRef = signal.ref();
+
     setup() {
         this.notification = useService("notification");
-        this.rpc = useService("rpc");
-        this.state = useState({ name: this.env.config.displayName });
+        this.state = proxy({ name: this.env.config.getDisplayName() });
 
-        useAutofocus();
+        useAutofocus({ ref: this.autofocusRef });
     }
 
     //---------------------------------------------------------------------
@@ -35,15 +39,20 @@ export class AddToBoard extends Component {
 
     async addToBoard() {
         const { domain, globalContext } = this.env.searchModel;
-        const { context } = this.env.searchModel.getIrFilterValues();
+        const { context, groupBys, orderBy } = this.env.searchModel.getPreFavoriteValues();
         const contextToSave = {
-            ...globalContext,
+            ...Object.fromEntries(
+                Object.entries(globalContext).filter(
+                    (entry) => !entry[0].startsWith("search_default_")
+                )
+            ),
             ...context,
-            orderedBy: this.env.searchModel.orderBy,
+            orderedBy: orderBy,
+            group_by: groupBys,
             dashboard_merge_domains_contexts: false,
         };
 
-        const result = await this.rpc("/board/add_to_dashboard", {
+        const result = await rpc("/board/add_to_dashboard", {
             action_id: this.env.config.actionId || false,
             context_to_save: contextToSave,
             domain,
@@ -52,16 +61,13 @@ export class AddToBoard extends Component {
         });
 
         if (result) {
-            this.notification.add(
-                this.env._t("Please refresh your browser for the changes to take effect."),
-                {
-                    title: sprintf(this.env._t(`"%s" added to dashboard`), this.state.name),
-                    type: "warning",
-                }
-            );
-            this.state.name = this.env.config.displayName;
+            rpcBus.trigger("CLEAR-CACHES", "get_views");
+            this.notification.add(_t("“%s” added to dashboard", this.state.name), {
+                type: "success",
+            });
+            this.state.name = this.env.config.getDisplayName();
         } else {
-            this.notification.add(this.env._t("Could not add filter to dashboard"), {
+            this.notification.add(_t("Could not add filter to dashboard"), {
                 type: "danger",
             });
         }
@@ -82,12 +88,13 @@ export class AddToBoard extends Component {
     }
 }
 
-AddToBoard.template = "board.AddToBoard";
-
 export const addToBoardItem = {
     Component: AddToBoard,
-    groupNumber: 4,
-    isDisplayed: ({ config }) => config.actionType === "ir.actions.act_window" && config.actionId,
+    groupNumber: 10,
+    isDisplayed: ({ config }) => {
+        const { actionType, actionId, viewType } = config;
+        return actionType === "ir.actions.act_window" && actionId && viewType !== "form";
+    },
 };
 
-favoriteMenuRegistry.add("add-to-board", addToBoardItem, { sequence: 10 });
+cogMenuRegistry.add("add-to-board", addToBoardItem, { sequence: 10 });

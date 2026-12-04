@@ -1,29 +1,42 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* pos_adyen
-# 
+# * pos_adyen
+#
 # Translators:
-# Martin Trigaux, 2021
+# Maksym <ms@myodoo.pl>, 2022
+# Martin Trigaux, 2022
 # Tadeusz Karpiński <tadeuszkarpinski@gmail.com>, 2023
-# 
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Marta (wacm)" <wacm@odoo.com>, 2025, 2026.
+# Weblate <noreply-mt-weblate@weblate.org>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server 16.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-11-16 13:18+0000\n"
-"PO-Revision-Date: 2021-09-14 12:24+0000\n"
-"Last-Translator: Tadeusz Karpiński <tadeuszkarpinski@gmail.com>, 2023\n"
-"Language-Team: Polish (https://app.transifex.com/odoo/teams/41243/pl/)\n"
+"POT-Creation-Date: 2026-08-28 17:41+0000\n"
+"PO-Revision-Date: 2026-11-26 10:08+0000\n"
+"Last-Translator: \"Marta (wacm)\" <wacm@odoo.com>\n"
+"Language-Team: Polish <https://translate.odoo.com/projects/odoo-20/pos_adyen/"
+"pl/>\n"
+"Language: pl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: pl\n"
-"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);\n"
+"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && "
+"(n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && "
+"n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);\n"
+"X-Generator: Weblate 2026.11.2\n"
 
 #. module: pos_adyen
-#: model_terms:ir.ui.view,arch_db:pos_adyen.pos_config_view_form
+#: model_terms:ir.ui.view,arch_db:pos_adyen.res_config_settings_view_form
 msgid "Add tip through payment terminal (Adyen)"
 msgstr "Dodaj napiwek przez terminal płatniczy (Adyen)"
+
+#. module: pos_adyen
+#: model_terms:ir.ui.view,arch_db:pos_adyen.pos_payment_method_view_form_inherit_pos_adyen
+#, fuzzy
+msgid "Adyen"
+msgstr "Adyen"
 
 #. module: pos_adyen
 #: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_api_key
@@ -31,21 +44,20 @@ msgid "Adyen API key"
 msgstr "Klucz API Adyen"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "Adyen Error"
 msgstr "Błąd Adyen"
-
-#. module: pos_adyen
-#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_latest_diagnosis
-msgid "Adyen Latest Diagnosis"
-msgstr "Najnowsza diagnoza Adyen"
 
 #. module: pos_adyen
 #: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_latest_response
 msgid "Adyen Latest Response"
 msgstr "Najnowsza odpowiedź Adyen"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_merchant_account
+msgid "Adyen Merchant Account"
+msgstr "Konto handlowe Adyen"
 
 #. module: pos_adyen
 #: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_terminal_identifier
@@ -58,9 +70,8 @@ msgid "Adyen Test Mode"
 msgstr "Tryb testowy Adyen"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "An unexpected error occurred. Message from Adyen: %s"
 msgstr "Wystąpił nieoczekiwany błąd. Wiadomość od Adyen:  %s"
 
@@ -70,36 +81,39 @@ msgid "Ask Customers For Tip"
 msgstr "Poproś klientów o napiwek"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "Authentication failed. Please check your Adyen credentials."
 msgstr ""
 "Uwierzytelnianie nie powiodło się. Sprawdź swoje dane uwierzytelniające "
 "Adyen."
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid ""
 "Cancelling the payment failed. Please cancel it manually on the payment "
 "terminal."
 msgstr ""
-"Anulowanie płatności nie powiodło się. Prosimy o ręczne anulowanie płatności"
-" na terminalu płatniczym."
+"Anulowanie płatności nie powiodło się. Prosimy o ręczne anulowanie płatności "
+"na terminalu płatniczym."
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
-msgid "Cannot process transactions with negative amount."
-msgstr "Nie można przetwarzać transakcji z ujemną kwotą."
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
+msgid "Cannot refund non-Adyen transactions via Adyen."
+msgstr ""
+"Nie można zwrócić kosztów transakcji nieprzeprowadzonych przez Adyen za "
+"pośrednictwem Adyen."
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#: model:ir.model,name:pos_adyen.model_res_config_settings
+msgid "Config Settings"
+msgstr "Ustawienia konfiguracji"
+
+#. module: pos_adyen
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid ""
 "Could not connect to the Odoo server, please check your internet connection "
 "and try again."
@@ -108,15 +122,53 @@ msgstr ""
 "spróbuj ponownie."
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_config__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_order__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_res_config_settings__display_name
+msgid "Display Name"
+msgstr "Nazwa wyświetlana"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_event_url
+msgid "Event URL"
+msgstr "Adres URL wydarzenia"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_config__id
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_order__id
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment__id
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__id
+#: model:ir.model.fields,field_description:pos_adyen.field_res_config_settings__id
+msgid "ID"
+msgstr "ID"
+
+#. module: pos_adyen
+#: model:ir.module.module,summary:base.module_pos_adyen
+msgid "Integrate your POS with an Adyen payment terminal"
+msgstr "Integracja POS z terminalem płatniczym Adyen"
+
+#. module: pos_adyen
+#. odoo-python
+#: code:addons/pos_adyen/models/pos_payment_method.py:0
+msgid "Invalid Adyen request"
+msgstr "Nieprawidłowe żądanie Adyen"
+
+#. module: pos_adyen
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "Message from Adyen: %s"
 msgstr "Wiadomość od Adyen:  %s"
 
 #. module: pos_adyen
+#: model:ir.module.module,shortdesc:base.module_pos_adyen
+msgid "POS Adyen"
+msgstr "POS Adyen"
+
+#. module: pos_adyen
+#. odoo-python
 #: code:addons/pos_adyen/models/pos_config.py:0
-#, python-format
 msgid ""
 "Please configure a tip product for POS %s to support tipping with Adyen."
 msgstr ""
@@ -128,14 +180,24 @@ msgid "Point of Sale Configuration"
 msgstr "Konfiguracja punktu sprzedaży"
 
 #. module: pos_adyen
-#: model:ir.model,name:pos_adyen.model_pos_payment_method
-msgid "Point of Sale Payment Methods"
-msgstr "Metody płatności punktu sprzedaży"
+#: model:ir.model,name:pos_adyen.model_pos_order
+msgid "Point of Sale Order"
+msgstr "Zamówienie Punktu Sprzedaży"
 
 #. module: pos_adyen
-#: model:ir.model.fields,help:pos_adyen.field_pos_config__adyen_ask_customer_for_tip
-msgid "Prompt the customer to tip."
-msgstr ""
+#: model:ir.model,name:pos_adyen.model_pos_payment
+msgid "Point of Sale Payment"
+msgstr "Płatność Punktu Sprzedaży"
+
+#. module: pos_adyen
+#: model:ir.model,name:pos_adyen.model_pos_payment_method
+msgid "Point of Sale Payment Method"
+msgstr "Metoda płatności Punktu Sprzedaży"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_res_config_settings__pos_adyen_ask_customer_for_tip
+msgid "Pos Adyen Ask Customer For Tip"
+msgstr "Pos Adyen poproś klienta o napiwek"
 
 #. module: pos_adyen
 #: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_test_mode
@@ -143,46 +205,42 @@ msgid "Run transactions in the test environment."
 msgstr "Uruchom transakcje w środowisku testowym."
 
 #. module: pos_adyen
-#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_latest_response
-msgid ""
-"Technical field used to buffer the latest asynchronous notification from "
-"Adyen."
-msgstr ""
-
-#. module: pos_adyen
-#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_latest_diagnosis
-msgid "Technical field used to determine if the terminal is still connected."
-msgstr ""
-
-#. module: pos_adyen
+#. odoo-python
 #: code:addons/pos_adyen/models/pos_payment_method.py:0
-#, python-format
-msgid "Terminal %s is already used on payment method %s."
-msgstr "Terminal %s jest już używany do metody płatności %s."
-
-#. module: pos_adyen
-#: code:addons/pos_adyen/models/pos_payment_method.py:0
-#, python-format
-msgid "Terminal %s is already used in company %s on payment method %s."
-msgstr "Terminal %s jest już używany w firmie %s do metody płatności %s."
-
-#. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
 msgid ""
-"The connection to your payment terminal failed. Please check if it is still "
-"connected to the internet."
+"Terminal %(terminal)s is already used in company %(company)s on payment "
+"method %(payment_method)s."
 msgstr ""
+"Terminal %(terminal)s jest już używany w firmie %(company)s do metody "
+"płatności %(payment_method)s."
+
+#. module: pos_adyen
+#. odoo-python
+#: code:addons/pos_adyen/models/pos_payment_method.py:0
+msgid ""
+"Terminal %(terminal)s is already used on payment method %(payment_method)s."
+msgstr ""
+"Terminal %(terminal)s jest już używany do metody płatności %"
+"(payment_method)s."
+
+#. module: pos_adyen
+#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_merchant_account
+msgid "The POS merchant account code used in Adyen"
+msgstr "Kod konta handlowego POS używany w Adyen"
+
+#. module: pos_adyen
+#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_event_url
+msgid "This URL needs to be pasted on Adyen's portal terminal settings."
+msgstr "Ten adres URL należy wkleić w ustawieniach terminala na portalu Adyen."
 
 #. module: pos_adyen
 #: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_api_key
 msgid ""
-"Used when connecting to Adyen: https://docs.adyen.com/user-management/how-"
-"to-get-the-api-key/#description"
+"Used when connecting to Adyen: https://docs.adyen.com/user-management/how-to-"
+"get-the-api-key/#description"
 msgstr ""
-"Używany podczas łączenia się z Adyen: https://docs.adyen.com/user-"
-"management/how-to-get-the-api-key/#description"
+"Używany podczas łączenia się z Adyen: https://docs.adyen.com/user-management/"
+"how-to-get-the-api-key/#description"
 
 #. module: pos_adyen
 #: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_terminal_identifier

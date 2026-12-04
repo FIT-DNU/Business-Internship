@@ -1,9 +1,8 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
-from odoo.tools import transpile_javascript
+from odoo.tools.js_transpiler import transpile_javascript
 
 
 @tagged('post_install', '-at_install')
@@ -14,14 +13,14 @@ class TestJsTranspiler(TransactionCase):
         input_content = """/** @odoo-module alias=test_assetsbundle.Alias **/"""
         result = transpile_javascript("/test_assetsbundle/static/src/alias.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/alias', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/alias', [], function (require) {
 'use strict';
 let __exports = {};
 /** @odoo-module alias=test_assetsbundle.Alias **/
 return __exports;
 });
 
-odoo.define(`test_assetsbundle.Alias`, async function(require) {
+odoo.define(`test_assetsbundle.Alias`, ['@test_assetsbundle/alias'], function (require) {
                         return require('@test_assetsbundle/alias')[Symbol.for("default")];
                         });
 """
@@ -32,14 +31,14 @@ odoo.define(`test_assetsbundle.Alias`, async function(require) {
         input_content = """/** @odoo-module alias=test_assetsbundle.Alias default=False **/"""
         result = transpile_javascript("/test_assetsbundle/static/src/alias.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/alias', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/alias', [], function (require) {
 'use strict';
 let __exports = {};
 /** @odoo-module alias=test_assetsbundle.Alias default=False **/
 return __exports;
 });
 
-odoo.define(`test_assetsbundle.Alias`, async function(require) {
+odoo.define(`test_assetsbundle.Alias`, ['@test_assetsbundle/alias'], function (require) {
                         return require('@test_assetsbundle/alias');
                         });
 """
@@ -49,14 +48,14 @@ odoo.define(`test_assetsbundle.Alias`, async function(require) {
         input_content = """/** @odoo-module alias=test_assetsbundle.Alias default=0 **/"""
         result = transpile_javascript("/test_assetsbundle/static/src/alias.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/alias', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/alias', [], function (require) {
 'use strict';
 let __exports = {};
 /** @odoo-module alias=test_assetsbundle.Alias default=0 **/
 return __exports;
 });
 
-odoo.define(`test_assetsbundle.Alias`, async function(require) {
+odoo.define(`test_assetsbundle.Alias`, ['@test_assetsbundle/alias'], function (require) {
                         return require('@test_assetsbundle/alias');
                         });
 """
@@ -66,14 +65,14 @@ odoo.define(`test_assetsbundle.Alias`, async function(require) {
         input_content = """/** @odoo-module alias=test_assetsbundle.Alias default=false **/"""
         result = transpile_javascript("/test_assetsbundle/static/src/alias.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/alias', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/alias', [], function (require) {
 'use strict';
 let __exports = {};
 /** @odoo-module alias=test_assetsbundle.Alias default=false **/
 return __exports;
 });
 
-odoo.define(`test_assetsbundle.Alias`, async function(require) {
+odoo.define(`test_assetsbundle.Alias`, ['@test_assetsbundle/alias'], function (require) {
                         return require('@test_assetsbundle/alias');
                         });
 """
@@ -93,7 +92,7 @@ export const Ferrari = class Ferrari extends Car {};
 """
         result = transpile_javascript("/test_assetsbundle/static/src/classes.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/classes', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/classes', [], function (require) {
 'use strict';
 let __exports = {};
 const Nice = __exports[Symbol.for("default")] = class Nice {}
@@ -146,7 +145,7 @@ const aaa = "keep!";
 """
         result = transpile_javascript("/test_assetsbundle/static/src/comments.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/comments', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/comments', [], function (require) {
 'use strict';
 let __exports = {};
 /**
@@ -206,7 +205,7 @@ export default function sayHelloDefault() {
 """
         result = transpile_javascript("/test_assetsbundle/static/src/functions.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/functions', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/functions', [], function (require) {
 'use strict';
 let __exports = {};
 __exports.sayHello = sayHello; function sayHello() {
@@ -249,6 +248,12 @@ import Line9  from "test.Dialog";
 import  { Line10, Notification }  from 'test.Dialog2';
 
 import * as Line11 from "test.Dialog";
+import Default1, { Named1 } from "legacy.module";
+import Default1, { Named1 } from "@new_module/file";
+import Default1, {
+    Named1,
+} from "@new_module/file";
+import Default2, * as Star1 from "test.Dialog";
 import "test.Dialog";
 
 import Line12  from "@test.Dialog"; //HELLO
@@ -262,7 +267,7 @@ import Line16 from "test.Dialog.error";
 """
         result = transpile_javascript("/test_assetsbundle/static/src/import.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/import', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/import', ['@test_assetsbundle/Dialog', 'Dialog', '@tests/Dialog', 'test.Dialog', 'test.Dialog2', 'legacy.module', '@new_module/file', '@test.Dialog', 'test/Dialog', 'test.Dialog.error'], function (require) {
 'use strict';
 let __exports = {};
 /**
@@ -281,6 +286,14 @@ const Line9 = require("test.Dialog");
 const { Line10, Notification } = require('test.Dialog2');
 
 const Line11 = require("test.Dialog");
+const Default1 = require("legacy.module");
+const { Named1 } = Default1;
+const { [Symbol.for("default")]: Default1, Named1 } = require("@new_module/file");
+const { [Symbol.for("default")]: Default1,
+    Named1,
+} = require("@new_module/file");
+const Star1 = require("test.Dialog");
+const Default2 = Star1[Symbol.for("default")];
 require("test.Dialog");
 
 const Line12 = require("@test.Dialog")[Symbol.for("default")]; //HELLO
@@ -308,7 +321,7 @@ import c from "@tests/dir/index/";
 import d from "@tests";"""
         result = transpile_javascript("/test_assetsbundle/static/src/index.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle', ['@tests/dir', '@tests'], function (require) {
 'use strict';
 let __exports = {};
 const a = __exports.a = 5;
@@ -350,7 +363,7 @@ export * from "@tests/Dialog";
 """
         result = transpile_javascript("/test_assetsbundle/static/src/list.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/list', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/list', ['@tests/Dialog', '@test_assetsbundle/Dialog'], function (require) {
 'use strict';
 let __exports = {};
 Object.assign(__exports, {a,  b});
@@ -387,9 +400,9 @@ return __exports;
         input_content = """export const v = 5;
 
 const a = 12;
-const b = 15;
+const $b = 15;
 
-export { a, b };
+export { a, $b };
 
 export default 100;
 
@@ -397,15 +410,15 @@ export default a;
 """
         result = transpile_javascript("/test_assetsbundle/static/src/variables.js", input_content)
 
-        expected_result = """odoo.define('@test_assetsbundle/variables', async function (require) {
+        expected_result = """odoo.define('@test_assetsbundle/variables', [], function (require) {
 'use strict';
 let __exports = {};
 const v = __exports.v = 5;
 
 const a = 12;
-const b = 15;
+const $b = 15;
 
-Object.assign(__exports, { a,  b });
+Object.assign(__exports, { a,  $b });
 
 __exports[Symbol.for("default")] = 100;
 
@@ -415,4 +428,72 @@ return __exports;
 });
 """
 
+        self.assertEqual(result, expected_result)
+
+    def test_13_require_comment(self):
+        input_content = """
+require("@test/Dialog")
+const dialog = require("@test/Dialog2")
+
+// require("@test/Comment")
+// const comment = require("@test/Comment")
+
+/*require("@test/Comment")*/
+/* const comment = require("@test/Comment") */
+
+/**
+*require("@test/Comment")
+*/
+/**
+* const comment = require("@test/Comment")
+*/
+"""
+
+        result = transpile_javascript("/test_assetsbundle/static/src/alias.js", input_content)
+
+        expected_result = """odoo.define('@test_assetsbundle/alias', ['@test/Dialog', '@test/Dialog2'], function (require) {
+'use strict';
+let __exports = {};
+
+require("@test/Dialog")
+const dialog = require("@test/Dialog2")
+
+// require("@test/Comment")
+// const comment = require("@test/Comment")
+
+/*require("@test/Comment")*/
+/* const comment = require("@test/Comment") */
+
+/**
+*require("@test/Comment")
+*/
+/**
+* const comment = require("@test/Comment")
+*/
+
+return __exports;
+});
+"""
+
+        self.assertEqual(result, expected_result)
+
+    def test_14_unnamed_import(self):
+        input_content = """
+// first line
+
+import "@test_assetsbundle/some_file";
+"""
+
+        result = transpile_javascript("/test_assetsbundle/static/src/a.js", input_content)
+        expected_result = """odoo.define('@test_assetsbundle/a', ['@test_assetsbundle/some_file'], function (require) {
+'use strict';
+let __exports = {};
+
+// first line
+
+require("@test_assetsbundle/some_file");
+
+return __exports;
+});
+"""
         self.assertEqual(result, expected_result)

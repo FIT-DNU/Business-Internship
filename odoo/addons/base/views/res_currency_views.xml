@@ -12,17 +12,18 @@
         </record>
 
         <record id="view_currency_rate_tree" model="ir.ui.view">
-            <field name="name">res.currency.rate.tree</field>
+            <field name="name">res.currency.rate.list</field>
             <field name="model">res.currency.rate</field>
             <field name="arch" type="xml">
-                <tree string="Currency Rates" editable="bottom">
+                <list string="Currency Rates" editable="bottom">
                     <field name="name"/>
+                    <field name="currency_id" column_invisible="True"/> <!-- needed for default_currency_id and the rate computes on new lines -->
                     <field name="company_id" groups="base.group_multi_company"/>
                     <field name="company_rate" digits="[12,12]"/>
                     <field name="inverse_company_rate" digits="[12,12]"/>
                     <field name="rate" digits="[12,12]" optional="hide"/>
                     <field name="write_date" optional="hide"/>
-                </tree>
+                </list>
             </field>
         </record>
 
@@ -52,7 +53,7 @@
         <record id="act_view_currency_rates" model="ir.actions.act_window">
             <field name="name">Show Currency Rates</field>
             <field name="res_model">res.currency.rate</field>
-            <field name='view_mode'>tree,form</field>
+            <field name='view_mode'>list,form</field>
             <field name='view_id' ref='view_currency_rate_tree'/>
             <field name="domain">[('currency_id','=', active_id)]</field>
             <field name="context">{'default_currency_id': active_id}</field>
@@ -66,7 +67,13 @@
             <field name="model">res.currency</field>
             <field name="arch" type="xml">
                 <search string="Currencies">
-                    <field name="name" string="Currency"/>
+                    <field name="name" string="Currency" filter_domain="('|','|','|','|',
+                                                                        ('name', 'ilike', self),
+                                                                        ('full_name', 'ilike', self),
+                                                                        ('symbol', 'ilike', self),
+                                                                        ('currency_unit_label', 'ilike', self),
+                                                                        ('currency_subunit_label', 'ilike', self),
+                                                                        )"/>
                     <filter name="active" string="Active" domain="[('active','=',True)]" help="Show active currencies"/>
                     <filter name="inactive" string="Inactive" domain="[('active','=',False)]" help="Show inactive currencies"/>
                 </search>
@@ -74,18 +81,18 @@
         </record>
 
         <record id="view_currency_tree" model="ir.ui.view">
-            <field name="name">res.currency.tree</field>
+            <field name="name">res.currency.list</field>
             <field name="model">res.currency</field>
             <field name="arch" type="xml">
-                <tree string="Currencies" decoration-muted="(not active)">
+                <list string="Currencies" decoration-muted="(not active)">
                     <field name="name"/>
                     <field name="symbol"/>
                     <field name="full_name" string="Name" optional="show"/>
-                    <field name="date" string="Last Update"/>
+                    <field name="rate_date"/>
                     <field name="rate" digits="[12,6]"/>
                     <field name="inverse_rate" digits="[12,6]" optional="hide"/>
                     <field name="active" widget="boolean_toggle"/>
-                </tree>
+                </list>
             </field>
         </record>
 
@@ -94,31 +101,26 @@
             <field name="model">res.currency</field>
             <field name="arch" type="xml">
                 <kanban class="o_kanban_mobile">
-                    <field name="name"/>
-                    <field name="symbol"/>
-                    <field name="full_name"/>
                     <field name="active"/>
                     <templates>
-                        <t t-name="kanban-box">
-                            <div t-attf-class="oe_kanban_global_click">
+                        <t t-name="card">
                                 <div class="row mb4">
-                                    <div class="col-2">
-                                        <h3><t t-esc="record.name.value"/></h3>
+                                    <div class="col-2 text-nowrap">
+                                        <field class="fw-bold fs-3" name="name"/>
                                     </div>
                                     <div class="col-5">
-                                        <span class="badge badge-pill"><t t-esc="record.symbol.value"/></span>
+                                        <span class="badge rounded-pill"><field name="symbol"/></span>
                                     </div>
-                                    <div class="col-5 text-right">
-                                        <t t-if="! record.active.raw_value"><span class="badge badge-pill bg-light border">inactive</span></t>
+                                    <div class="col-5 text-end">
+                                        <t t-if="! record.active.raw_value"><span class="badge rounded-pill bg-light border">inactive</span></t>
                                     </div>
                                 </div>
                                 <div class="row">
                                     <div class="col-12">
                                         <div><field name="rate_string"/></div>
-                                        <t t-if="record.date.raw_value"><div>Last update: <field name="date"/></div></t>
+                                        <t t-if="record.rate_date.raw_value"><div>Last update: <field name="rate_date"/></div></t>
                                     </div>
                                 </div>
-                            </div>
                         </t>
                     </templates>
                 </kanban>
@@ -130,12 +132,7 @@
             <field name="model">res.currency</field>
             <field name="arch" type="xml">
                 <form string="Currency">
-                    <field name="is_current_company_currency" invisible="1"/>
-                    <div class="oe_edit_only alert alert-info text-center" role="alert" groups="base.group_no_one">
-                        You cannot reduce the number of decimal places of a currency already used on an accounting entry.
-                    </div>
-
-                    <div class="alert alert-info text-center" role="alert" attrs="{'invisible': [('is_current_company_currency','=',False)]}">
+                    <div class="alert alert-info text-center" role="alert" invisible="not is_current_company_currency">
                         This is your company's currency.
                     </div>
                     <sheet>
@@ -146,8 +143,10 @@
                                 <field name="active" widget="boolean_toggle"/>
                             </group>
                             <group>
+                                <field name="symbol"/>
                                 <field name="currency_unit_label"/>
                                 <field name="currency_subunit_label"/>
+                                <field name="position"/>
                             </group>
                         </group>
 
@@ -156,23 +155,19 @@
                                 <field name="rounding"/>
                                 <field name="decimal_places"/>
                             </group>
-
-                            <group string="Display">
-                                <field name="symbol"/>
-                                <field name="position"/>
-                            </group>
                         </group>
-                        <notebook class="o_currency_rate_list" attrs="{'invisible': [('is_current_company_currency','=',True)]}">
+                        <notebook class="o_currency_rate_list" invisible="is_current_company_currency">
                             <page string="Rates" name="rates">
                                 <field name="rate_ids" widget="one2many">
-                                    <tree string="Rates"  editable="top" limit="25">
+                                    <list string="Rates"  editable="top" limit="25">
                                         <field name="name"/>
-                                        <field name="company_id" groups="base.group_multi_company"/>
-                                        <field name="company_rate" digits="[12,12]"/>
-                                        <field name="inverse_company_rate" digits="[12,12]"/>
+                                        <field name="company_id" groups="base.group_multi_company" placeholder="Visible to all"/>
+                                        <field name="company_currency_id" string="Base Currency"/>
+                                        <field name="company_rate" width="120" digits="[12,12]" string="Unit/Base"/>
+                                        <field name="inverse_company_rate" width="120" digits="[12,12]" string="Base/Unit"/>
                                         <field name="rate" digits="[12,12]" optional="hide"/>
                                         <field name="write_date" optional="hide"/>
-                                    </tree>
+                                    </list>
                                 </field>
                             </page>
                         </notebook>
@@ -184,7 +179,8 @@
         <record id="action_currency_form" model="ir.actions.act_window">
             <field name="name">Currencies</field>
             <field name="res_model">res.currency</field>
-            <field name="view_mode">tree,kanban,form</field>
+            <field name="path">currencies</field>
+            <field name="view_mode">list,kanban,form</field>
             <field name="search_view_id" ref="view_currency_search"/>
             <field name="context">{'active_test': False}</field>
         </record>

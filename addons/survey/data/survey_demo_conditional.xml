@@ -12,9 +12,10 @@
         <field name="is_time_limited" >limited</field>
         <field name="time_limit" >10.0</field>
         <field name="questions_layout">page_per_question</field>
+        <field name="lang_ids" eval="False"/>
         <field name="description" type="html">
-            <p>Choose your favourite subject and show how good you are. Ready ?</p></field>
-        <field name="background_image" type="base64" file="survey/static/src/img/burger_quiz_background.jpg"/>
+            <p>Choose your favourite subject and show how good you are. Ready?</p></field>
+        <field name="background_image" type="bytes" file="survey/static/src/img/burger_quiz_background.webp"/>
     </record>
 
     <!-- Page 1: Start -->
@@ -67,9 +68,7 @@
         <field name="title">How long is the White Nile river?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug1"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug1'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p2_q1_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p2_q1"/>
@@ -93,12 +92,10 @@
     <record id="survey_demo_burger_quiz_p2_q2" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">120</field>
-        <field name="title">What is the biggest city in the world ?</field>
+        <field name="title">What is the biggest city in the world?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug1"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug1'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p2_q2_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p2_q2"/>
@@ -126,12 +123,10 @@
     <record id="survey_demo_burger_quiz_p2_q3" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">130</field>
-        <field name="title">Which is the highest volcano in Europe ?</field>
+        <field name="title">Which is the highest volcano in Europe?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug1"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug1'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p2_q3_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p2_q3"/>
@@ -167,12 +162,10 @@
     <record id="survey_demo_burger_quiz_p3_q1" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">210</field>
-        <field name="title">When did Genghis Khan die ?</field>
+        <field name="title">When did Genghis Khan die?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug2"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug2'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p3_q1_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p3_q1"/>
@@ -195,12 +188,10 @@
     <record id="survey_demo_burger_quiz_p3_q2" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">220</field>
-        <field name="title">Who is the architect of the Great Pyramid of Giza ?</field>
+        <field name="title">Who is the architect of the Great Pyramid of Giza?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug2"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug2'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p3_q2_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p3_q2"/>
@@ -228,12 +219,10 @@
     <record id="survey_demo_burger_quiz_p3_q3" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">230</field>
-        <field name="title">How many years did the 100 years war last ?</field>
+        <field name="title">How many years did the 100 years war last?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug2"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug2'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p3_q3_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p3_q3"/>
@@ -269,12 +258,10 @@
     <record id="survey_demo_burger_quiz_p4_q1" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">310</field>
-        <field name="title">Who received a Nobel prize in Physics for the discovery of neutrino oscillations, which shows that neutrinos have mass ?</field>
+        <field name="title">Who received a Nobel prize in Physics for the discovery of neutrino oscillations, which shows that neutrinos have mass?</field>
         <field name="question_type">multiple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug3"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug3'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p4_q1_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p4_q1"/>
@@ -304,12 +291,10 @@
     <record id="survey_demo_burger_quiz_p4_q2" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">320</field>
-        <field name="title">What is, approximately, the critical mass of plutonium-239 ?</field>
+        <field name="title">What is, approximately, the critical mass of plutonium-239?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug3"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug3'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p4_q2_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p4_q2"/>
@@ -337,12 +322,10 @@
     <record id="survey_demo_burger_quiz_p4_q3" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">330</field>
-        <field name="title">Can Humans ever directly see a photon ?</field>
+        <field name="title">Can Humans ever directly see a photon?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug3"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug3'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p4_q3_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p4_q3"/>
@@ -354,7 +337,7 @@
         <record id="survey_demo_burger_quiz_p4_q3_sug2" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p4_q3"/>
             <field name="sequence">2</field>
-            <field name="value">No, it's to small for the human eye.</field>
+            <field name="value">No, it's too small for the human eye.</field>
         </record>
 
     <!-- Page 5 : Art & Culture -->
@@ -368,12 +351,10 @@
     <record id="survey_demo_burger_quiz_p5_q1" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">410</field>
-        <field name="title">Which Musician is not in the 27th Club ?</field>
+        <field name="title">Which Musician is not in the 27th Club?</field>
         <field name="question_type">multiple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug4"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug4'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p5_q1_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q1"/>
@@ -403,25 +384,22 @@
     <record id="survey_demo_burger_quiz_p5_q2" model="survey.question">
         <field name="survey_id" ref="survey_demo_burger_quiz"/>
         <field name="sequence">420</field>
-        <field name="title">Which painting/drawing was not made by Pablo Picasso ?</field>
+        <field name="title">Which painting/drawing was not made by Pablo Picasso?</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="allow_value_image" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug4"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug4'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p5_q2_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q2"/>
             <field name="sequence">1</field>
             <field name="value"> </field>
-            <field name="value_image" type="base64" file="survey/static/src/img/burger_quiz_guernica.jpg"/>
+            <field name="value_image" type="bytes" file="survey/static/src/img/burger_quiz_guernica.jpg"/>
         </record>
         <record id="survey_demo_burger_quiz_p5_q2_sug2" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q2"/>
             <field name="sequence">2</field>
             <field name="value"> </field>
-            <field name="value_image" type="base64" file="survey/static/src/img/burger_quiz_cubism_klein.jpg"/>
+            <field name="value_image" type="bytes" file="survey/static/src/img/burger_quiz_cubism_klein.jpg"/>
             <field name="is_correct" eval="True"/>
             <field name="answer_score">10</field>
         </record>
@@ -429,13 +407,13 @@
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q2"/>
             <field name="sequence">3</field>
             <field name="value"> </field>
-            <field name="value_image" type="base64" file="survey/static/src/img/burger_quiz_don_quixote.jpg"/>
+            <field name="value_image" type="bytes" file="survey/static/src/img/burger_quiz_don_quixote.jpg"/>
         </record>
         <record id="survey_demo_burger_quiz_p5_q2_sug4" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q2"/>
             <field name="sequence">4</field>
             <field name="value"> </field>
-            <field name="value_image" type="base64" file="survey/static/src/img/burger_quiz_self_portrait.jpg"/>
+            <field name="value_image" type="bytes" file="survey/static/src/img/burger_quiz_self_portrait.jpg"/>
         </record>
 
     <record id="survey_demo_burger_quiz_p5_q3" model="survey.question">
@@ -444,9 +422,7 @@
         <field name="title">Which quote is from Jean-Claude Van Damme</field>
         <field name="question_type">simple_choice</field>
         <field name="constr_mandatory" eval="True"/>
-        <field name="is_conditional" eval="True"/>
-        <field name="triggering_question_id" ref="survey_demo_burger_quiz_p1_q1"/>
-        <field name="triggering_answer_id" ref="survey_demo_burger_quiz_p1_q1_sug4"/>
+        <field name="triggering_answer_ids" eval="[Command.link(ref('survey.survey_demo_burger_quiz_p1_q1_sug4'))]"/>
     </record>
         <record id="survey_demo_burger_quiz_p5_q3_sug1" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q3"/>
@@ -463,12 +439,119 @@
         <record id="survey_demo_burger_quiz_p5_q3_sug3" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q3"/>
             <field name="sequence">3</field>
-            <field name="value">I've been noticing gravity since I was very young !</field> <!-- Cameron Diaz -->
+            <field name="value">I've been noticing gravity since I was very young!</field> <!-- Cameron Diaz -->
         </record>
         <record id="survey_demo_burger_quiz_p5_q3_sug4" model="survey.question.answer">
             <field name="question_id" ref="survey_demo_burger_quiz_p5_q3"/>
             <field name="sequence">4</field>
             <field name="value">I actually don't like thinking. I think people think I like to think a lot. And I don't. I do not like to think at all.</field> <!-- Kanye West -->
+        </record>
+
+    <!-- Multiple triggers -->
+    <record id="survey_demo_food_preferences" model="survey.survey">
+        <field name="title">Food Preferences</field>
+        <field name="survey_type">survey</field>
+        <field name="access_token">foodpref-eren-ces1-abcd-344ca2tgb31e</field>
+        <field name="user_id" ref="base.user_demo"/>
+        <field name="access_mode">public</field>
+        <field name="questions_layout">one_page</field>
+        <field name="lang_ids" eval="False"/>
+        <field name="description" type="html">
+            <p>Please give us your preferences for this event's dinner!</p>
+        </field>
+        <field name="description_done" type="html">
+            <p>Got it!</p>
+            <p>See you soon!</p>
+        </field>
+    </record>
+
+    <record id="survey_demo_food_preferences_q1" model="survey.question">
+        <field name="survey_id" ref="survey_demo_food_preferences"/>
+        <field name="sequence">1</field>
+        <field name="title">Are you vegetarian?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="constr_mandatory" eval="True"/>
+    </record>
+        <record id="survey_demo_food_preferences_q1_sug1" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q1"/>
+            <field name="sequence">1</field>
+            <field name="value">Yes</field>
+        </record>
+        <record id="survey_demo_food_preferences_q1_sug2" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q1"/>
+            <field name="sequence">2</field>
+            <field name="value">No</field>
+        </record>
+        <record id="survey_demo_food_preferences_q1_sug3" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q1"/>
+            <field name="sequence">3</field>
+            <field name="value">It depends</field>
+        </record>
+
+    <record id="survey_demo_food_preferences_q2" model="survey.question">
+        <field name="survey_id" ref="survey_demo_food_preferences"/>
+        <field name="sequence">2</field>
+        <field name="title">Would you prefer a veggie meal if possible?</field>
+        <field name="question_type">simple_choice</field>
+        <field name="constr_mandatory" eval="True"/>
+        <field name="triggering_answer_ids" eval="[
+            Command.link(ref('survey.survey_demo_food_preferences_q1_sug3')),
+        ]"/>
+
+    </record>
+        <record id="survey_demo_food_preferences_q2_sug1" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q2"/>
+            <field name="sequence">1</field>
+            <field name="value">Yes</field>
+        </record>
+        <record id="survey_demo_food_preferences_q2_sug2" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q2"/>
+            <field name="sequence">2</field>
+            <field name="value">No</field>
+        </record>
+
+    <record id="survey_demo_food_preferences_q3" model="survey.question">
+        <field name="survey_id" ref="survey_demo_food_preferences"/>
+        <field name="sequence">3</field>
+        <field name="title">Choose your green meal</field>
+        <field name="question_type">simple_choice</field>
+        <field name="constr_mandatory" eval="True"/>
+        <field name="triggering_answer_ids" eval="[
+            Command.link(ref('survey.survey_demo_food_preferences_q1_sug1')),
+            Command.link(ref('survey.survey_demo_food_preferences_q2_sug1')),
+        ]"/>
+    </record>
+        <record id="survey_demo_food_preferences_q3_sug1" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q3"/>
+            <field name="sequence">1</field>
+            <field name="value">Vegetarian pizza</field>
+        </record>
+        <record id="survey_demo_food_preferences_q3_sug2" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q3"/>
+            <field name="sequence">2</field>
+            <field name="value">Vegetarian burger</field>
+        </record>
+
+    <record id="survey_demo_food_preferences_q4" model="survey.question">
+        <field name="survey_id" ref="survey_demo_food_preferences"/>
+        <field name="sequence">4</field>
+        <field name="title">Choose your meal</field>
+        <field name="question_type">simple_choice</field>
+        <field name="constr_mandatory" eval="True"/>
+        <field name="triggering_answer_ids" eval="[
+            Command.link(ref('survey.survey_demo_food_preferences_q1_sug2')),
+            Command.link(ref('survey.survey_demo_food_preferences_q2_sug2')),
+        ]"/>
+    </record>
+        <record id="survey_demo_food_preferences_q4_sug1" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q4"/>
+            <field name="sequence">1</field>
+            <field name="value">Steak with french fries</field>
+        </record>
+        <record id="survey_demo_food_preferences_q4_sug2" model="survey.question.answer">
+            <field name="question_id" ref="survey_demo_food_preferences_q4"/>
+            <field name="sequence">2</field>
+            <field name="value">Fish</field>
         </record>
 
 </data></odoo>

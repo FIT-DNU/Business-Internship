@@ -1,187 +1,210 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo.addons.base.tests.common import HttpCaseWithUserPortal
-from odoo.addons.sale.tests.common import TestSaleCommon
-from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tests import tagged
+from odoo import Command
+from odoo.exceptions import AccessError, UserError
+from odoo.tests import Form, tagged
+from odoo.tools import mute_logger
+
+from odoo.addons.mail.tests.common import MailCommon
+from odoo.addons.sale.tests.common import SaleCommon
 
 
-@tagged('post_install', '-at_install')
-class TestAccessRights(TestSaleCommon):
+@tagged("post_install", "-at_install")
+class TestAccessRights(SaleCommon, MailCommon):
+    _test_user_groups = (
+        'product.group_product_manager',
+        'sales_team.group_sale_manager',  # FIXME: use sales_team.group_sale_salesman
+    )
+
+    _test_user_name = 'Test Sales & Product Manager'
 
     @classmethod
-    def setUpClass(cls, chart_template_ref=None):
-        super().setUpClass(chart_template_ref=chart_template_ref)
+    def setUpClass(cls):
+        super().setUpClass()
 
-        cls.company_data['default_user_salesman_2'] = cls.env['res.users'].with_context(no_reset_password=True).create({
-            'name': 'default_user_salesman_2',
-            'login': 'default_user_salesman_2.comp%s' % cls.company_data['company'].id,
-            'email': 'default_user_salesman_2@example.com',
-            'signature': '--\nMark',
-            'notification_type': 'email',
-            'groups_id': [(6, 0, cls.env.ref('sales_team.group_sale_salesman').ids)],
-            'company_ids': [(6, 0, cls.company_data['company'].ids)],
-            'company_id': cls.company_data['company'].id,
+        cls.user_portal = cls._create_new_portal_user()
+        cls.user_internal = cls._create_new_internal_user()
+
+        cls.sale_user2 = cls.env["res.users"].sudo().create({
+            "name": "salesman_2",
+            "login": "salesman_2",
+            "email": "default_user_salesman_2@example.com",
+            "signature": "--\nMark",
+            "notification_type": "email",
+            "group_ids": [(6, 0, cls.group_sale_salesman.ids)],
         })
 
         # Create the SO with a specific salesperson
-        cls.order = cls.env['sale.order'].with_context(tracking_disable=True).create({
-            'partner_id': cls.partner_a.id,
-            'user_id': cls.company_data['default_user_salesman'].id
-        })
+        cls.sale_order.user_id = cls.sale_user
 
     def test_access_sales_manager(self):
-        """ Test sales manager's access rights """
-        SaleOrder = self.env['sale.order'].with_context(tracking_disable=True)
+        """Test sales manager's access rights."""
+        SaleOrder = self.env["sale.order"].with_user(self.sale_manager)
+        so_as_sale_manager = SaleOrder.browse(self.sale_order.id)
+
         # Manager can see the SO which is assigned to another salesperson
-        self.order.read()
+        so_as_sale_manager.read()
         # Manager can change a salesperson of the SO
-        self.order.write({'user_id': self.company_data['default_user_salesman'].id})
+        so_as_sale_manager.write({"user_id": self.sale_user2.id})
+
         # Manager can create the SO for other salesperson
-        sale_order = SaleOrder.create({
-            'partner_id': self.partner_a.id,
-            'user_id': self.company_data['default_user_salesman'].id
-        })
-        self.assertIn(sale_order.id, SaleOrder.search([]).ids, 'Sales manager should be able to create the SO of other salesperson')
+        sale_order = SaleOrder.create({"partner_id": self.partner.id, "user_id": self.sale_user.id})
+        self.assertIn(
+            sale_order.id,
+            SaleOrder.search([]).ids,
+            "Sales manager should be able to create the SO of other salesperson",
+        )
         # Manager can confirm the SO
         sale_order.action_confirm()
         # Manager can not delete confirmed SO
-        with self.assertRaises(UserError):
+        with self.assertRaises(UserError), mute_logger("odoo.models.unlink"):
             sale_order.unlink()
+
         # Manager can delete the SO of other salesperson if SO is in 'draft' or 'cancel' state
-        self.order.unlink()
-        self.assertNotIn(self.order.id, SaleOrder.search([]).ids, 'Sales manager should be able to delete the SO')
+        so_as_sale_manager.unlink()
+        self.assertNotIn(
+            so_as_sale_manager.id,
+            SaleOrder.search([]).ids,
+            "Sales manager should be able to delete the SO",
+        )
 
-        # Manager can create a Sales Team
-        india_channel = self.env['crm.team'].with_context(tracking_disable=True).create({
-            'name': 'India',
-        })
-        self.assertIn(india_channel.id, self.env['crm.team'].search([]).ids, 'Sales manager should be able to create a Sales Team')
-        # Manager can edit a Sales Team
-        india_channel.write({'name': 'new_india'})
-        self.assertEqual(india_channel.name, 'new_india', 'Sales manager should be able to edit a Sales Team')
-        # Manager can delete a Sales Team
-        india_channel.unlink()
-        self.assertNotIn(india_channel.id, self.env['crm.team'].search([]).ids, 'Sales manager should be able to delete a Sales Team')
-
+    @mute_logger('odoo.addons.base.models.ir_access')
     def test_access_sales_person(self):
-        """ Test Salesperson's access rights """
+        """Test Salesperson's access rights."""
+        SaleOrder = self.env["sale.order"].with_user(self.sale_user2)
+        so_as_salesperson = SaleOrder.browse(self.sale_order.id)
+
         # Salesperson can see only their own sales order
         with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_salesman_2']).read()
-        # Now assign the SO to themselves
-        self.order.write({'user_id': self.company_data['default_user_salesman_2'].id})
-        self.order.with_user(self.company_data['default_user_salesman_2']).read()
-        # Salesperson can change a Sales Team of SO
-        self.order.with_user(self.company_data['default_user_salesman_2']).write({'team_id': self.company_data['default_sale_team'].id})
-        # Salesperson can't create the SO of other salesperson
-        with self.assertRaises(AccessError):
-            self.env['sale.order'].with_user(self.company_data['default_user_salesman_2']).create({
-                'partner_id': self.partner_a.id,
-                'user_id': self.company_data['default_user_salesman'].id
-            })
-        # Salesperson can't delete the SO
-        with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_salesman_2']).unlink()
-        # Salesperson can confirm the SO
-        self.order.with_user(self.company_data['default_user_salesman_2']).action_confirm()
+            so_as_salesperson.read()
 
+        # Now assign the SO to themselves
+        # (using self.sale_order to do the change as superuser)
+        self.sale_order.write({"user_id": self.sale_user2.id})
+
+        # The salesperson is now able to read it
+        so_as_salesperson.read()
+        # Salesperson can change a Sales Team of SO
+        so_as_salesperson.write({"team_id": self.sale_team.id})
+
+        # Salesperson can't create a SO for other salesperson
+        with self.assertRaises(AccessError):
+            self.env["sale.order"].with_user(self.sale_user2).create({
+                "partner_id": self.partner.id,
+                "user_id": self.sale_user.id,
+            })
+
+        # Salesperson can't delete Sale Orders
+        with self.assertRaises(AccessError):
+            so_as_salesperson.unlink()
+
+        # Salesperson can confirm the SO
+        so_as_salesperson.action_confirm()
+
+        # Salesperson can't confirm the related move
+        move_as_salesperson = so_as_salesperson._create_invoices().with_user(self.sale_user2)
+        with self.assertRaises(AccessError):
+            move_as_salesperson.action_post()
+
+        move_as_salesperson.sudo().action_post()
+
+        composer = (
+            self
+            .env["account.move.send.wizard"]
+            .with_user(self.sale_user2)
+            .with_context(active_model="account.move", active_ids=move_as_salesperson.ids)
+            .create({})
+        )
+
+        # Salesperson can send & print
+        with self.mock_mail_gateway(mail_unlink_sent=False):
+            composer.action_send_and_print()
+
+    @mute_logger('odoo.addons.base.models.ir_access')
     def test_access_portal_user(self):
-        """ Test portal user's access rights """
+        """Test portal user's access rights."""
+        SaleOrder = self.env["sale.order"].with_user(self.user_portal)
+        so_as_portal_user = SaleOrder.browse(self.sale_order.id)
+
         # Portal user can see the confirmed SO for which they are assigned as a customer
         with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_portal']).read()
+            so_as_portal_user.read()
 
-        self.order.partner_id = self.company_data['default_user_portal'].partner_id
-        self.order.action_confirm()
+        self.sale_order.partner_id = self.user_portal.partner_id
+        self.sale_order.action_confirm()
         # Portal user can't edit the SO
         with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_portal']).write({'team_id': self.company_data['default_sale_team'].id})
+            so_as_portal_user.write({"team_id": self.sale_team.id})
         # Portal user can't create the SO
         with self.assertRaises(AccessError):
-            self.env['sale.order'].with_user(self.company_data['default_user_portal']).create({
-                'partner_id': self.partner_a.id,
-            })
+            SaleOrder.create({"partner_id": self.partner.id})
         # Portal user can't delete the SO which is in 'draft' or 'cancel' state
-        self.order.action_cancel()
+        self.sale_order.action_cancel()
         with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_portal']).unlink()
+            so_as_portal_user.unlink()
 
+    @mute_logger('odoo.addons.base.models.ir_access')
     def test_access_employee(self):
-        """ Test classic employee's access rights """
+        """Test classic employee's access rights."""
+        SaleOrder = self.env["sale.order"].with_user(self.user_internal)
+        so_as_internal_user = SaleOrder.browse(self.sale_order.id)
+
         # Employee can't see any SO
         with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_employee']).read()
+            so_as_internal_user.read()
         # Employee can't edit the SO
         with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_employee']).write({'team_id': self.company_data['default_sale_team'].id})
+            so_as_internal_user.write({"team_id": self.sale_team.id})
         # Employee can't create the SO
         with self.assertRaises(AccessError):
-            self.env['sale.order'].with_user(self.company_data['default_user_employee']).create({
-                'partner_id': self.partner_a.id,
-            })
+            SaleOrder.create({"partner_id": self.partner.id})
         # Employee can't delete the SO
         with self.assertRaises(AccessError):
-            self.order.with_user(self.company_data['default_user_employee']).unlink()
+            so_as_internal_user.unlink()
 
-@tagged('post_install', '-at_install')
-class TestAccessRightsControllers(HttpCaseWithUserPortal):
+    def test_demo_user_creates_sale_order_with_tracked_product(self):
+        """Verify user with product view access can create sales order with tracked product."""
+        self.product.is_storable = True
+        sale_order = (
+            self
+            .env["sale.order"]
+            .with_user(self.sale_user2)
+            .create({
+                "partner_id": self.partner.id,
+                "order_line": [Command.create({"product_id": self.product.id})],
+            })
+        )
+        sale_order.action_confirm()
+        self.assertTrue(sale_order.state == "sale")
 
-    def test_access_controller(self):
-        portal_so = self.env['sale.order'].create({
-            'partner_id': self.partner_portal.id,
-            'message_partner_ids': [(4, self.partner_portal.id)],
+    def test_access_invoice_from_sale_order(self):
+        """ Test access rights on invoices created from sale orders when the current user has no
+        accounting access rights but is the default salesperson related to the created invoice.
+
+        Cash rounding can trigger access checks on accounting records; this test ensures
+        the salesperson retains read/write access via the default user_id relation.
+        """
+        # Enable cash rounding in the settings, create one and set it as default for invoices
+        admin_user = self.env.ref('base.user_admin')
+        self.env.user.group_ids += self.env.ref('account.group_cash_rounding')
+        rounding = self.env['account.cash.rounding'].with_user(admin_user).create({
+            'name': 'rounding',
         })
-        portal_so.action_confirm()
-        portal_so._portal_ensure_token()
-        token = portal_so.access_token
-
-        private_so = self.env['sale.order'].create({
-            'partner_id': self.env['res.partner'].create({'name': 'Test Partner 2'}).id,
+        self.env['ir.default'].with_user(admin_user).set('account.move', 'invoice_cash_rounding_id', rounding.id)
+        # Create a sale order as a salesperson that has no accounting access rights
+        sale_order = self.env['sale.order'].with_user(self.sale_user).create({
+            'partner_id': self.partner.id,
+            'order_line': [
+                Command.create({
+                    'product_id': self.product.id,
+                }),
+            ],
         })
-
-        self.authenticate(None, None)
-
-        # Test public user can't print an order without a token
-        req = self.url_open(
-            url='/my/orders/%s?report_type=pdf' % portal_so.id,
-            allow_redirects=False,
-        )
-        self.assertEqual(req.status_code, 303)
-
-        # or with a random token
-        req = self.url_open(
-            url='/my/orders/%s?access_token=%s&report_type=pdf' % (
-                portal_so.id,
-                "foo",
-            ),
-            allow_redirects=False,
-        )
-        self.assertEqual(req.status_code, 303)
-
-        # but works fine with the right token
-        req = self.url_open(
-            url='/my/orders/%s?access_token=%s&report_type=pdf' % (
-                portal_so.id,
-                token,
-            ),
-            allow_redirects=False,
-        )
-        self.assertEqual(req.status_code, 200)
-
-        self.authenticate("portal", "portal")
-
-        # do not need the token when logged in
-        req = self.url_open(
-            url='/my/orders/%s?report_type=pdf' % portal_so.id,
-            allow_redirects=False,
-        )
-        self.assertEqual(req.status_code, 200)
-
-        # but still can't access another order
-        req = self.url_open(
-            url='/my/orders/%s?report_type=pdf' % private_so.id,
-            allow_redirects=False,
-        )
-        self.assertEqual(req.status_code, 303)
+        # Salesperson confirms the SO and creates the related invoice
+        sale_order.action_confirm()
+        invoice = sale_order._create_invoices().with_user(self.sale_user)
+        # Ensure cache is clear so that the user needs to access fields
+        rounding.invalidate_recordset(["strategy"])
+        # Ensure the salesperson can access the invoice even when a cash rounding is set
+        with Form(invoice) as form:
+            self.assertEqual(form.user_id, self.sale_user)

@@ -1,5 +1,7 @@
-/** @odoo-module **/
-
+import { usePlugin } from "@odoo/owl";
+import { DebugModePlugin } from "@web/core/debug_mode_plugin";
+import { rpcBus } from "@web/core/network/rpc";
+import { UPDATE_METHODS } from "@web/core/orm_plugin";
 import { registry } from "@web/core/registry";
 
 /**
@@ -13,16 +15,15 @@ import { registry } from "@web/core/registry";
  * @property {boolean} is_default
  * @property {string} model_id
  * @property {[number, string] | false} action_id
+ * @property {number | false} embedded_action_id
+ * @property {number | false} embedded_parent_res_id
  */
 
 /**
  * @typedef {Object} ViewDescription
  * @property {string} arch
- * @property {Object} fields
- * @property {string} model
- * @property {string} [name] is returned by the server ("default" or real name)
- * @property {string} type
- * @property {number} [viewId]
+ * @property {number|false} id
+ * @property {number|null} [custom_view_id]
  * @property {Object} [actionMenus] // for views other than search
  * @property {IrFilter[]} [irFilters] // for search view
  */
@@ -42,16 +43,18 @@ import { registry } from "@web/core/registry";
  */
 
 export const viewService = {
-    name: "view",
-    dependencies: ["orm"],
-    start(env, { orm }) {
-        let cache = {};
+    dependencies: ["orm", "ui"],
+    async: ["loadViews"],
+    start(env, { orm, ui }) {
+        const debugMode = usePlugin(DebugModePlugin);
 
-        env.bus.on("CLEAR-CACHES", null, () => {
-            cache = {};
-            const processedArchs = registry.category("__processed_archs__");
-            processedArchs.content = {};
-            processedArchs.trigger("UPDATE");
+        rpcBus.addEventListener("RPC:RESPONSE", (ev) => {
+            const { model, method } = ev.detail.data.params;
+            if (["ir.ui.view", "ir.filters"].includes(model) && !ev.detail.error) {
+                if (UPDATE_METHODS.includes(method)) {
+                    rpcBus.trigger("CLEAR-CACHES", "get_views");
+                }
+            }
         });
 
         /**
@@ -59,56 +62,65 @@ export const viewService = {
          * fields of the corresponding model, and optionally the filters.
          *
          * @param {LoadViewsParams} params
-         * @param {LoadViewsOptions} options
+         * @param {LoadViewsOptions} [options={}]
          * @returns {Promise<ViewDescriptions>}
          */
-        async function loadViews(params, options) {
-            const key = JSON.stringify([params.resModel, params.views, params.context, options]);
-            if (!cache[key]) {
-                cache[key] = orm
-                    .call(params.resModel, "load_views", [], {
-                        views: params.views,
-                        options: {
-                            action_id: options.actionId || false,
-                            load_filters: options.loadIrFilters || false,
-                            toolbar: options.loadActionMenus || false,
-                        },
-                        context: params.context,
-                    })
-                    .then((result) => {
-                        const viewDescriptions = {
-                            __legacy__: result,
-                        }; // for legacy purpose, keys in result are left in viewDescriptions
-                        for (const [, viewType] of params.views) {
-                            const viewDescription = JSON.parse(
-                                JSON.stringify(result.fields_views[viewType])
-                            );
-                            viewDescription.viewId = viewDescription.view_id;
-                            delete viewDescription.view_id;
-                            if (viewDescription.toolbar) {
-                                viewDescription.actionMenus = viewDescription.toolbar;
-                                delete viewDescription.toolbar;
-                            }
-                            viewDescription.fields = Object.assign(
-                                {},
-                                result.fields,
-                                viewDescription.fields
-                            ); // before a deep freeze was done.
-                            delete viewDescription.base_model; // unused
-                            delete viewDescription.field_parent; // unused
-                            if (viewType === "search" && options.loadIrFilters) {
-                                viewDescription.irFilters = result.filters;
-                            }
-                            viewDescriptions[viewType] = viewDescription;
-                        }
-                        return viewDescriptions;
-                    })
-                    .catch((error) => {
-                        delete cache[key];
-                        return Promise.reject(error);
-                    });
+        async function loadViews(params, options = {}) {
+            const { context, resModel, views } = params;
+            const loadViewsOptions = {
+                action_id: options.actionId || false,
+                embedded_action_id: options.embeddedActionId || false,
+                embedded_parent_res_id: options.embeddedParentResId || false,
+                load_filters: options.loadIrFilters || false,
+                toolbar: (!context?.disable_toolbar && options.loadActionMenus) || false,
+            };
+            for (const key in options) {
+                if (
+                    ![
+                        "actionId",
+                        "embeddedActionId",
+                        "embeddedParentResId",
+                        "loadIrFilters",
+                        "loadActionMenus",
+                    ].includes(key)
+                ) {
+                    loadViewsOptions[key] = options[key];
+                }
             }
-            return cache[key];
+            if (ui.isSmall) {
+                loadViewsOptions.mobile = true;
+            }
+            if (debugMode.isActive()) {
+                loadViewsOptions.debug = true;
+            }
+            const filteredContext = Object.fromEntries(
+                Object.entries(context || {}).filter(
+                    ([k, v]) => k == "lang" || k.endsWith("_view_ref")
+                )
+            );
+
+            const result = await orm.cache({ type: "disk" }).call(resModel, "get_views", [], {
+                context: filteredContext,
+                views,
+                options: loadViewsOptions,
+            });
+            const viewDescriptions = {
+                fields: result.models[resModel].fields,
+                relatedModels: result.models,
+                views: {},
+            };
+            for (const viewType in result.views) {
+                const { arch, toolbar, id, filters, custom_view_id } = result.views[viewType];
+                const viewDescription = { arch, id, custom_view_id };
+                if (toolbar) {
+                    viewDescription.actionMenus = toolbar;
+                }
+                if (filters) {
+                    viewDescription.irFilters = filters;
+                }
+                viewDescriptions.views[viewType] = viewDescription;
+            }
+            return viewDescriptions;
         }
         return { loadViews };
     },

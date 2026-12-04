@@ -1,39 +1,42 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* mail_bot
-# 
+# * mail_bot
+#
 # Translators:
-# Martin Trigaux, 2021
-# Duy BQ <duybq86@gmail.com>, 2021
-# Minh Nguyen <ndminh210994@gmail.com>, 2021
-# Trinh Tran Thi Phuong <trinhttp@trobz.com>, 2021
-# Trần Hà <tranthuha13590@gmail.com>, 2021
-# Vo Thanh Thuy, 2022
-# Thi Huong Nguyen, 2024
-# 
+# Martin Trigaux, 2022
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Thi Huong Nguyen (thng)" <thng@odoo.com>, 2025.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 15.5alpha1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:28+0000\n"
-"PO-Revision-Date: 2021-09-14 12:23+0000\n"
-"Last-Translator: Thi Huong Nguyen, 2024\n"
-"Language-Team: Vietnamese (https://app.transifex.com/odoo/teams/41243/vi/)\n"
+"POT-Creation-Date: 2026-08-28 17:42+0000\n"
+"PO-Revision-Date: 2026-08-31 17:08+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Vietnamese <https://translate.odoo.com/projects/odoo-s19-4/"
+"mail_bot/vi/>\n"
+"Language: vi\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: vi\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
 "Aaaaaw that's really cute but, you know, bots don't work that way. You're "
 "too human for me! Let's keep it professional ❤️"
 msgstr ""
-"Aaaaaw thật dễ thương nhưng, bạn biết đấy, bot không hoạt động theo cách đó."
-" Bạn quá con người đối với tôi! Hãy chuyên nghiệp hơn ❤️"
+"Aaaaaw thật dễ thương nhưng, bạn biết đấy, bot không hoạt động theo cách đó. "
+"Bạn quá con người đối với tôi! Hãy giữ cho nó chuyên nghiệp"
+
+#. module: mail_bot
+#: model:ir.module.module,summary:base.module_mail_bot
+msgid "Add OdooBot in discussions"
+msgstr ""
 
 #. module: mail_bot
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__disabled
@@ -41,84 +44,80 @@ msgid "Disabled"
 msgstr "Đã vô hiệu"
 
 #. module: mail_bot
-#: model:ir.model,name:mail_bot.model_mail_channel
+#: model:ir.model,name:mail_bot.model_discuss_channel
 msgid "Discussion Channel"
 msgstr "Kênh thảo luận"
 
 #. module: mail_bot
-#: model:ir.model,name:mail_bot.model_mail_thread
-msgid "Email Thread"
-msgstr "Luồng email"
+#: model:ir.model.fields,field_description:mail_bot.field_discuss_channel__display_name
+#: model:ir.model.fields,field_description:mail_bot.field_mail_bot__display_name
+#: model:ir.model.fields,field_description:mail_bot.field_res_users__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
 
 #. module: mail_bot
-#: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
-msgid ""
-"Great! 👍<br/>To access special commands, <b>start your sentence with</b> "
-"<span class=\"o_odoobot_command\">/</span>. Try getting help."
+#. odoo-python
+#: code:addons/mail_bot/models/res_users.py:0
+msgid "Go ahead - Try sending me an emoji 😊"
 msgstr ""
-"Great! 👍<br/>To access special commands, <b>start your sentence with</b> "
-"<span class=\"o_odoobot_command\">/</span>. Try getting help."
 
 #. module: mail_bot
-#: model:ir.model,name:mail_bot.model_ir_http
-msgid "HTTP Routing"
-msgstr "HTTP Routing"
-
-#. module: mail_bot
-#: code:addons/mail_bot/models/mail_channel.py:0
-#, python-format
-msgid ""
-"Hello,<br/>Odoo's chat helps employees collaborate efficiently. I'm here to "
-"help you discover its features.<br/><b>Try to send me an emoji</b> <span "
-"class=\"o_odoobot_command\">:)</span>"
-msgstr ""
-"Xin chào,<br/>Mục chat của Odoo giúp nhân viên hợp tác hiệu quả. Tôi ở đây "
-"để giúp bạn khám phá các tính năng của Odoo.<br/><b>Hãy thử gửi một biểu "
-"tượng cảm xúc emoji cho tôi</b> <span class=\"o_odoobot_command\">:)</span>"
-
-#. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
+msgid ""
+"Great! You can customize %(bold_start)scanned responses%(bold_end)s in the "
+"Discuss app settings."
+msgstr ""
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/res_users.py:0
+msgid "Hello 👋"
+msgstr ""
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
 msgid "Hmmm..."
 msgstr "Hmmm..."
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
-msgid ""
-"I am a simple bot, but if that's a dog, he is the cutest 😊 "
-"<br/>Congratulations, you finished this tour. You can now <b>close this "
-"conversation</b> or start the tour again with typing <span "
-"class=\"o_odoobot_command\">start the tour</span>. Enjoy discovering Odoo!"
-msgstr ""
-"Tôi là một robot đơn giản, nhưng tôi biết nếu đó là một chú cún thì chú cún "
-"đó thật dễ thương 😊 <br/>Xin chúc mừng, bạn đã kết thúc chuyến tham quan "
-"này. Bây giờ bạn có thể <b>đóng cuộc trò chuyện này</b> hoặc bắt đầu lại "
-"chuyến tham quan bằng cách nhập <span class=\"o_odoobot_command\">bắt đầu "
-"chuyến tham quan</span>. Hãy tận hưởng quá trình khám phá Odoo!"
-
-#. module: mail_bot
-#: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid "I'm afraid I don't understand. Sorry!"
-msgstr "Tôi sợ là mình không hiểu. Rất tiếc!"
+msgstr "Tôi e là mình không hiểu. Rất tiếc!"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
-"I'm not smart enough to answer your question.<br/>To follow my guide, ask: "
-"<span class=\"o_odoobot_command\">start the tour</span>."
+"I'm not smart enough to answer your question.%(new_line)sTo follow my guide, "
+"ask: %(command_start)sstart the tour%(command_end)s."
 msgstr ""
-"Tôi không có đủ trí thông minh để trả lời câu hỏi của bạn.<br/>Để theo hướng"
-" dẫn của tôi, hãy hỏi: <span class=\"o_odoobot_command\">bắt đầu hướng "
-"dẫn</span>."
+"Tôi không có đủ trí thông minh để trả lời câu hỏi của bạn.%(new_line)sĐể làm "
+"theo hướng dẫn của tôi, hãy hỏi: %(command_start)sbắt đầu tour%"
+"(command_end)s."
+
+#. module: mail_bot
+#: model:ir.model.fields,field_description:mail_bot.field_discuss_channel__id
+#: model:ir.model.fields,field_description:mail_bot.field_mail_bot__id
+#: model:ir.model.fields,field_description:mail_bot.field_res_users__id
+msgid "ID"
+msgstr "ID"
 
 #. module: mail_bot
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__idle
 msgid "Idle"
-msgstr "Nghỉ"
+msgstr "Rảnh rỗi"
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
+msgid ""
+"It looks like you're not sure what to do next. Please type %(command_start)s/"
+"%(command_end)s to see the suggestions, then select %(command_start)shelp%"
+"(command_end)s and press Enter."
+msgstr ""
 
 #. module: mail_bot
 #: model:ir.model,name:mail_bot.model_mail_bot
@@ -126,176 +125,218 @@ msgid "Mail Bot"
 msgstr "Mail Bot"
 
 #. module: mail_bot
-#: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
-msgid ""
-"Not exactly. To continue the tour, send an emoji: <b>type</b> <span "
-"class=\"o_odoobot_command\">:)</span> and press enter."
-msgstr ""
-"Không chính xác. Để tiếp tục hướng dẫn, hãy gửi emoji: <b>gõ</b> <span "
-"class=\"o_odoobot_command\">:)</span> và bấm enter."
-
-#. module: mail_bot
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__not_initialized
 msgid "Not initialized"
 msgstr "Không được khởi tạo"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
-"Not sure what you are doing. Please, type <span "
-"class=\"o_odoobot_command\">/</span> and wait for the propositions. Select "
-"<span class=\"o_odoobot_command\">help</span> and press enter"
+"Not quite. To continue the tour, please send an emoji by typing %"
+"(command_start)s:)%(command_end)s and pressing Enter, or by clicking the %"
+"(smile_icon)s icon to pick one."
 msgstr ""
-"Không rõ bạn đang làm gì. Vui lòng gõ <span "
-"class=\"o_odoobot_command\">/</span> và chờ đề xuất. Chọn <span "
-"class=\"o_odoobot_command\">trợ giúp</span> và bấm enter"
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
+msgid ""
+"Not sure what you're doing? Please type %(command_start)s::%(command_end)s "
+"to see canned responses. Select one and press Enter."
+msgstr ""
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/res_users.py:0
+msgid ""
+"Odoo's Discuss application helps employees collaborate efficiently. I'm here "
+"to help you explore its features."
+msgstr ""
+
+#. module: mail_bot
+#: model:ir.module.module,shortdesc:base.module_mail_bot
+msgid "OdooBot"
+msgstr ""
 
 #. module: mail_bot
 #: model:ir.model.fields,field_description:mail_bot.field_res_users__odoobot_state
 msgid "OdooBot Status"
-msgstr "Trạng thái của OdooBot"
+msgstr "Trạng thái OdooBot"
 
 #. module: mail_bot
 #: model:ir.model.fields,field_description:mail_bot.field_res_users__odoobot_failed
 msgid "Odoobot Failed"
-msgstr "Odoobot thất bại"
+msgstr "Odoobot không thành công"
 
 #. module: mail_bot
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__onboarding_attachement
-msgid "Onboarding attachement"
-msgstr "Giới thiệu đính kèm"
+msgid "Onboarding attachment"
+msgstr "Onboarding Tệp đính kèm"
+
+#. module: mail_bot
+#: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__onboarding_canned
+msgid "Onboarding canned"
+msgstr "Onboarding canned"
 
 #. module: mail_bot
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__onboarding_command
 msgid "Onboarding command"
-msgstr "Giới thiệu lệnh"
+msgstr "Onboarding Lệnh"
 
 #. module: mail_bot
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__onboarding_emoji
 msgid "Onboarding emoji"
-msgstr "Giới thiệu emoji"
+msgstr "Onboarding emoji"
 
 #. module: mail_bot
 #: model:ir.model.fields.selection,name:mail_bot.selection__res_users__odoobot_state__onboarding_ping
 msgid "Onboarding ping"
-msgstr "Giới thiệu ping"
+msgstr "Onboarding ping"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
 "Sorry I'm sleepy. Or not! Maybe I'm just trying to hide my unawareness of "
-"human language...<br/>I can show you features if you write: <span "
-"class=\"o_odoobot_command\">start the tour</span>."
+"human language...%(new_line)sI can show you features if you write: %"
+"(command_start)sstart the tour%(command_end)s."
 msgstr ""
-"Xin lỗi tôi buồn ngủ. Hoặc có thể không phải! Có lẽ tôi chỉ đang cố giấu bối"
-" rối vì không hiểu hết ngôn ngữ của con người...<br/>Tôi có thể cho bạn xem "
-"các tính năng nếu bạn viết: <span class=\"o_odoobot_command\">bắt đầu hướng "
-"dẫn</span>."
+"Xin lỗi tôi thấy buồn ngủ, mà cũng có thể không phải! Có lẽ tôi chỉ đang cố "
+"giấu sự bối rối vì không hiểu hết ngôn ngữ của con người...%(new_line)sTôi "
+"có thể đưa bạn đi xem các tính năng nếu bạn viết: %(command_start)sbắt đầu "
+"tour%(command_end)s."
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
-"Sorry, I am not listening. To get someone's attention, <b>ping him</b>. "
-"Write <span class=\"o_odoobot_command\">@OdooBot</span> and select me."
+"Sorry, I'm not listening right now. To get my attention, %"
+"(bold_start)smention me%(bold_end)s by typing %(command_start)s@OdooBot%"
+"(command_end)s and selecting me."
 msgstr ""
-"Xin lỗi tôi không chú ý nghe. Để thu hút sự chú ý của ai đó, hãy <b>ping "
-"người đó</b>. Viết <span class=\"o_odoobot_command\">@OdooBot</span> và chọn"
-" tôi."
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
+msgid "Thanks"
+msgstr "Cám ơn"
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
+msgid "Thanks for your feedback. Goodbye!"
+msgstr "Cảm ơn bạn đã phản hồi! Tạm biệt!"
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
 msgid "That's not nice! I'm a bot but I have feelings... 💔"
 msgstr "Điều đó không tốt! Tôi là một bot nhưng tôi có cảm xúc ... 💔"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
-"To <b>send an attachment</b>, click on the <i class=\"fa fa-paperclip\" "
-"aria-hidden=\"true\"></i> icon and select a file."
+"That's the end of this overview. You can %(bold_start)sclose this "
+"conversation%(bold_end)s or type %(command_start)sstart the tour%"
+"(command_end)s to see it again. Enjoy exploring Odoo!"
 msgstr ""
-"To <b>send an attachment</b>, click on the <i class=\"fa fa-paperclip\" "
-"aria-hidden=\"true\"></i> icon and select a file."
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
-msgid "To start, try to send me an emoji :)"
-msgstr "Để bắt đầu, hãy thử gửi cho tôi một biểu tượng cảm xúc emoji :)"
+msgid ""
+"To %(bold_start)ssend an attachment%(bold_end)s, first click the %"
+"(plus_icon)s icon, then select %(paperclip_icon)s Attach files."
+msgstr ""
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
-msgid ""
-"Unfortunately, I'm just a bot 😞 I don't understand! If you need help "
-"discovering our product, please check <a "
-"href=\"https://www.odoo.com/documentation\" target=\"_blank\">our "
-"documentation</a> or <a href=\"https://www.odoo.com/slides\" "
-"target=\"_blank\">our videos</a>."
+msgid "To get started, try sending me an emoji 😊"
 msgstr ""
-"Rất tiếc, tôi chỉ là bot 😞, nên hiểu biết còn hạn chế! Nếu bạn muốn được trợ"
-" giúp khám phá sản phẩm của chúng tôi, vui lòng tham khảo <a "
-"href=\"https://www.odoo.com/documentation\" target=\"_blank\">tài liệu</a> "
-"hoặc <a href=\"https://www.odoo.com/slides\" target=\"_blank\">video</a>."
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
+msgid ""
+"To use special commands, %(bold_start)sstart your message with a %"
+"(bold_end)s %(command_start)s/%(command_end)s. For example, try typing %"
+"(command_start)s/help%(command_end)s."
+msgstr ""
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
+msgid ""
+"Unfortunately, I'm just a bot 😞 I don't understand that.%(new_line)sIf you "
+"need help exploring our apps, please check out %(document_link_start)sour "
+"documentation%(document_link_end)s or %(slides_link_start)sour videos%"
+"(slides_link_end)s."
+msgstr ""
 
 #. module: mail_bot
 #: model:ir.model,name:mail_bot.model_res_users
-msgid "Users"
+msgid "User"
 msgstr "Người dùng"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
-"Wow you are a natural!<br/>Ping someone with @username to grab their "
-"attention. <b>Try to ping me using</b> <span "
-"class=\"o_odoobot_command\">@OdooBot</span> in a sentence."
+"Wonderful! 😇%(new_line)sTry typing %(command_start)s::%(command_end)s to "
+"use canned responses. I've created a temporary one just for you."
 msgstr ""
-"<br/>Nhắc đến ai đó bằng @username để thu hút sự chú ý của họ. <b>Bạn có thể"
-" thử nhắc đến tôi bằng</b> <span class=\"o_odoobot_command\">@OdooBot</span>"
-" trong một câu."
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid ""
-"Yep, I am here! 🎉 <br/>Now, try <b>sending an attachment</b>, like a picture"
-" of your cute dog..."
+"Wow, you're a natural!%(new_line)s Use @username to mention someone and grab "
+"their attention.%(new_line)s %(bold_start)sTry mentioning me by typing%"
+"(bold_end)s %(command_start)s@OdooBot%(command_end)s in your message."
 msgstr ""
-"Tôi ở đây! 🎉 <br/>Bây giờ, hãy thử <b>gửi tệp đính kèm</b>, ví dụ như ảnh "
-"chú cún đáng yêu của bạn..."
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
+msgid ""
+"Yep, I'm here! 🎉 %(new_line)sNow, try %(bold_start)ssending an attachment%"
+"(bold_end)s 📎 - maybe a picture of your cute dog... 🐕"
+msgstr ""
+
+#. module: mail_bot
+#. odoo-python
+#: code:addons/mail_bot/models/mail_bot.py:0
 msgid "fuck"
 msgstr "fuck"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid "help"
 msgstr "giúp"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid "i love you"
-msgstr "i love you"
+msgstr "tôi yêu bạn"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid "love"
-msgstr "love"
+msgstr "yêu"
 
 #. module: mail_bot
+#. odoo-python
 #: code:addons/mail_bot/models/mail_bot.py:0
-#, python-format
 msgid "start the tour"
-msgstr "bắt đầu chuyến đi tham quan"
+msgstr "bắt đầu tour"
+
+msgid "This is a temporary canned response to see how canned responses work."
+msgstr ""
+"Đây là câu trả lời soạn sẵn tạm thời để xem cách hoạt động của các câu trả "
+"lời soạn sẵn."

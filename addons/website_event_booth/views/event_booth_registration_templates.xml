@@ -3,18 +3,26 @@
 
     <template id="event_booth_registration_details" name="Event Booth Registration Details">
         <t t-call="website_event_booth.event_booth_layout">
+            <div class="d-flex flex-wrap align-items-center justify-content-between mt-3">
+                <div class="d-flex align-items-center">
+                    <a class="d-inline d-md-none btn btn-light me-2" t-attf-href="/event/#{slug(event)}/booth?#{keep_query('booth_category_id', 'booth_ids')}" title="Go back">
+                        <i class="oi" data-icon="chevron_backward" role="img"/>
+                    </a>
+                    <h1 class="my-0 h3-fs">Get A Booth</h1>
+                </div>
+                <t t-call="website_event_booth.event_booth_order_progress" step.f="STEP_DETAILS_FORM"/>
+            </div>
+            <div class="oe_structure oe_empty" id="oe_structure_website_event_booth_registration_inner_1"/>
             <form method="post"
                 id="o_wbooth_contact_details_form"
-                t-attf-action="/event/#{slug(event)}/booth/confirm"
-                class="col-12 px-5 py-2 js_website_submit_form">
+                t-att-data-event-id="event.id"
+                class="col-12 col-lg-9 col-xl-8 js_website_submit_form">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                 <input type="hidden" name="booth_category_id" t-att-value="booth_category.id"/>
                 <input type="hidden" name="event_booth_ids" t-att-value="event_booths.ids"/>
-                <div id="o_wbooth_contact_details">
-                    <h4 class="mt32">
-                        <strong>Contact Details</strong>
-                    </h4>
-                    <div class="row form-group">
+                <div id="o_wbooth_contact_details" class="pt-4">
+                    <h5 class="h5 my-3">Contact Details</h5>
+                    <div class="row mb-3">
                         <label class="col-form-label col-sm-auto">
                             <span>Name</span>
                             <span> *</span>
@@ -24,7 +32,7 @@
                                    t-att-value="default_contact.get('name', '')"/>
                         </div>
                     </div>
-                    <div class="row form-group">
+                    <div class="row mb-3">
                         <label class="col-form-label col-sm-auto">
                             <span>Email</span>
                             <span> *</span>
@@ -34,57 +42,32 @@
                                    t-att-value="default_contact.get('email', '')"/>
                         </div>
                     </div>
-                    <div class="row form-group">
+                    <div class="row mb-3">
                         <label class="col-form-label col-sm-auto">Phone</label>
                         <div class="col-sm">
                             <input type="tel" class="form-control" name="contact_phone"
                                    t-att-value="default_contact.get('phone', '')"/>
                         </div>
                     </div>
-                    <div class="row form-group">
-                        <label class="col-form-label col-sm-auto">Mobile</label>
-                        <div class="col-sm">
-                            <input type="tel" class="form-control" name="contact_mobile"
-                                   t-att-value="default_contact.get('mobile', '')"/>
-                        </div>
-                    </div>
                 </div>
-                <div class="form-group">
-                    <div class="col-sm-6 offset-sm-3 mt-5">
-                        <button type="submit" class="btn btn-primary btn-block font-weight-bold">Book my Booths</button>
+                <div class="o_wbooth_registration_error_section alert alert-danger d-none mt-4" role="alert">
+                    <i class="oi me-2" data-icon="warning" role="img" aria-label="Error" title="Error"/>
+                    <span class="o_wbooth_registration_error_message"/>
+                    <a class="o_wbooth_registration_error_signin d-none"
+                        t-attf-href="/web/login?redirect={{redirect_url}}">
+                        Please Sign In or Create an Account.
+                    </a>
+                </div>
+                <div class="row pt24 pb48">
+                    <label class="col-form-label col-sm-auto d-none d-sm-inline"/>
+                    <div class="col-sm">
+                        <button type="submit" class="btn btn-primary o_wbooth_registration_confirm">
+                            <span>Book my Booths</span>
+                        </button>
                     </div>
                 </div>
             </form>
-        </t>
-    </template>
-
-    <template id="event_booth_registration_complete" name="Event Booth Registration Complete">
-        <t t-call="website_event_booth.event_booth_layout">
-            <div class="col-12 p-5">
-                <div class="row mb-3">
-                    <div class="col-12">
-                        <h3>Booth Registration completed!</h3>
-                        <span class="h4 text-muted" t-esc="event.name"/>
-                    </div>
-                </div>
-                <div class="d-flex flex-column">
-                    <span t-if="contact_name" class="font-weight-bold">
-                        <t t-esc="contact_name"/>
-                    </span>
-                    <span t-if="contact_email">
-                        <i class="fa fa-fw fa-envelope mr-2"/>
-                        <t t-esc="contact_email"/>
-                    </span>
-                    <span t-if="contact_phone">
-                        <i class="fa fa-fw fa-phone mr-2"/>
-                        <t t-esc="contact_phone"/>
-                    </span>
-                    <span t-if="contact_mobile">
-                        <i class="fa fa-fw fa-mobile mr-2"/>
-                        <t t-esc="contact_mobile"/>
-                    </span>
-                </div>
-            </div>
+            <div class="oe_structure oe_empty" id="oe_structure_website_event_booth_registration_inner_2"/>
         </t>
     </template>
 

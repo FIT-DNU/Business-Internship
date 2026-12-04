@@ -1,45 +1,42 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 
 {
     'name': 'CRM',
-    'version': '1.6',
+    'version': '1.9',
     'category': 'Sales/CRM',
     'sequence': 15,
     'summary': 'Track leads and close opportunities',
-    'description': "",
     'website': 'https://www.odoo.com/app/crm',
     'depends': [
         'base_setup',
+        'base_install_request',
         'sales_team',
         'mail',
         'calendar',
         'resource',
-        'fetchmail',
         'utm',
         'web_tour',
-        'web_kanban_gauge',
         'contacts',
         'digest',
         'phone_validation',
     ],
     'data': [
         'security/crm_security.xml',
-        'security/ir.model.access.csv',
 
+        'data/crm_lead_merge_template.xml',
         'data/crm_lead_prediction_data.xml',
         'data/crm_lost_reason_data.xml',
         'data/crm_stage_data.xml',
         'data/crm_team_data.xml',
         'data/digest_data.xml',
-        'data/ir_action_data.xml',
         'data/ir_cron_data.xml',
-        'data/mail_data.xml',
+        'data/mail_message_subtype_data.xml',
         'data/crm_recurring_plan_data.xml',
+        'data/mail_templates.xml',
+        'data/crm_tour.xml',
 
         'wizard/crm_lead_lost_views.xml',
-        'wizard/crm_lead_to_opportunity_views.xml',
         'wizard/crm_lead_to_opportunity_mass_views.xml',
         'wizard/crm_merge_opportunities_views.xml',
         'wizard/crm_lead_pls_update_views.xml',
@@ -51,6 +48,7 @@
         'views/crm_lead_views.xml',
         'views/crm_team_member_views.xml',
         'views/digest_views.xml',
+        'views/mail_activity_plan_views.xml',
         'views/mail_activity_views.xml',
         'views/res_config_settings_views.xml',
         'views/res_partner_views.xml',
@@ -60,43 +58,52 @@
         'views/crm_team_views.xml',
         'views/crm_menu_views.xml',
         'views/crm_helper_templates.xml',
+        'views/crm_lead_templates.xml',
+        'security/ir.access.csv',
     ],
     'demo': [
         'data/crm_team_demo.xml',
+        'data/crm_stage_demo.xml',
         'data/mail_template_demo.xml',
         'data/crm_team_member_demo.xml',
-        'data/mail_activity_demo.xml',
         'data/crm_lead_demo.xml',
     ],
-    'css': ['static/src/css/crm.css'],
-    'installable': True,
     'application': True,
-    'auto_install': False,
     'assets': {
-        'web.assets_qweb': [
-            'crm/static/src/xml/forecast_kanban.xml',
+        "im_livechat.assets_embed_core": [
+            "crm/static/src/core/common/**/*",
+        ],
+        "mail.assets_public": [
+            "crm/static/src/core/common/**/*",
+        ],
+        "portal.assets_chatter_helpers": [
+            "crm/static/src/core/common/**/*",
         ],
         'web.assets_backend': [
-            'crm/static/src/js/crm_form.js',
-            'crm/static/src/js/crm_kanban.js',
-            'crm/static/src/js/forecast/*',
-            'crm/static/src/js/systray_activity_menu.js',
-            'crm/static/src/js/tours/crm.js',
-            'crm/static/src/scss/crm.scss',
-            'crm/static/src/scss/crm_team_member_views.scss',
+            'crm/static/src/**',
+            ('remove', 'crm/static/src/views/crm_activity/**'),
+            ('remove', 'crm/static/src/views/crm_graph/**'),
+            ('remove', 'crm/static/src/views/crm_pivot/**'),
+            ('remove', 'crm/static/src/views/forecast_graph/**'),
+            ('remove', 'crm/static/src/views/forecast_pivot/**'),
         ],
-        "web.assets_backend_legacy_lazy": [
-            'crm/static/src/js/*_legacy.js',
+        'web.assets_backend_lazy': [
+            'crm/static/src/views/crm_activity/**',
+            'crm/static/src/views/crm_graph/**',
+            'crm/static/src/views/crm_pivot/**',
+            'crm/static/src/views/forecast_graph/**',
+            'crm/static/src/views/forecast_pivot/**',
         ],
         'web.assets_tests': [
             'crm/static/tests/tours/**/*',
         ],
-        'web.qunit_suite_tests': [
-            'crm/static/tests/mock_server.js',
-            'crm/static/tests/forecast_kanban_tests.js',
-            'crm/static/tests/forecast_view_tests.js',
-            'crm/static/tests/crm_rainbowman_tests.js',
+        'web.assets_unit_tests': [
+            'crm/static/tests/mock_server/**/*',
+            'crm/static/tests/crm_test_helpers.js',
+            'crm/static/tests/**/*.test.js',
+            'crm/static/tests/crm_mock_server.js'
         ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

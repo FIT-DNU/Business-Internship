@@ -1,61 +1,47 @@
-/** @odoo-module **/
-
+import { _t } from "@web/core/l10n/translation";
 import { editModelDebug } from "@web/core/debug/debug_utils";
 import { registry } from "@web/core/registry";
+import { usePlugin } from "@odoo/owl";
+import { ORM } from "@web/core/orm_plugin";
+import { useService } from "@web/core/utils/hooks";
 
 const debugRegistry = registry.category("debug");
 
-function actionSeparator({ action }) {
-    if (!action.id || !action.res_model) {
-        return null;
-    }
-    return {
-        type: "separator",
-        sequence: 100,
-    };
-}
-
-function accessSeparator({ accessRights, action }) {
-    const { canSeeModelAccess, canSeeRecordRules } = accessRights;
-    if (!action.res_model || (!canSeeModelAccess && !canSeeRecordRules)) {
-        return null;
-    }
-    return {
-        type: "separator",
-        sequence: 200,
-    };
-}
-
-function editAction({ action, env }) {
+function editAction({ action }) {
+    const actionService = useService("action");
     if (!action.id) {
         return null;
     }
-    const description = env._t("Edit Action");
+    const description = _t("Action");
     return {
         type: "item",
         description,
         callback: () => {
-            editModelDebug(env, description, action.type, action.id);
+            editModelDebug(actionService, description, action.type, action.id);
         },
-        sequence: 110,
+        sequence: 220,
+        section: "ui",
     };
 }
 
-function viewFields({ action, env }) {
+function viewFields({ action }) {
+    const actionService = useService("action");
+    const orm = usePlugin(ORM);
+
     if (!action.res_model) {
         return null;
     }
-    const description = env._t("View Fields");
+    const description = _t("Fields");
     return {
         type: "item",
         description,
         callback: async () => {
             const modelId = (
-                await env.services.orm.search("ir.model", [["model", "=", action.res_model]], {
+                await orm.search("ir.model", [["model", "=", action.res_model]], {
                     limit: 1,
                 })
             )[0];
-            env.services.action.doAction({
+            actionService.doAction({
                 res_model: "ir.model.fields",
                 name: description,
                 views: [
@@ -69,21 +55,47 @@ function viewFields({ action, env }) {
                 },
             });
         },
-        sequence: 120,
+        sequence: 250,
+        section: "ui",
     };
 }
 
-function manageFilters({ action, env }) {
+function ViewModel({ action }) {
+    const actionService = useService("action");
+    const orm = usePlugin(ORM);
+
     if (!action.res_model) {
         return null;
     }
-    const description = env._t("Manage Filters");
+    const modelName = action.res_model;
+    return {
+        type: "item",
+        description: _t("Model: %s", modelName),
+        callback: async () => {
+            const modelId = (
+                await orm.search("ir.model", [["model", "=", modelName]], {
+                    limit: 1,
+                })
+            )[0];
+            editModelDebug(actionService, modelName, "ir.model", modelId);
+        },
+        sequence: 210,
+        section: "ui",
+    };
+}
+
+function manageFilters({ action }) {
+    const actionService = useService("action");
+    if (!action.res_model) {
+        return null;
+    }
+    const description = _t("Filters");
     return {
         type: "item",
         description,
         callback: () => {
             // manage_filters
-            env.services.action.doAction({
+            actionService.doAction({
                 res_model: "ir.filters",
                 name: description,
                 views: [
@@ -97,45 +109,30 @@ function manageFilters({ action, env }) {
                 },
             });
         },
-        sequence: 130,
+        sequence: 260,
+        section: "ui",
     };
 }
 
-function technicalTranslation({ action, env }) {
-    if (!action.res_model) {
-        return null;
-    }
-    return {
-        type: "item",
-        description: env._t("Technical Translation"),
-        callback: async () => {
-            const result = await env.services.orm.call(
-                "ir.translation",
-                "get_technical_translations",
-                [action.res_model]
-            );
-            env.services.action.doAction(result);
-        },
-        sequence: 140,
-    };
-}
+function viewAccessRights({ accessRights, action }) {
+    const actionService = useService("action");
+    const orm = usePlugin(ORM);
 
-function viewAccessRights({ accessRights, action, env }) {
-    if (!action.res_model || !accessRights.canSeeModelAccess) {
+    if (!action.res_model || !accessRights.canSeeAccess) {
         return null;
     }
-    const description = env._t("View Access Rights");
+    const description = _t("Access Rights");
     return {
         type: "item",
         description,
         callback: async () => {
             const modelId = (
-                await env.services.orm.search("ir.model", [["model", "=", action.res_model]], {
+                await orm.search("ir.model", [["model", "=", action.res_model]], {
                     limit: 1,
                 })
             )[0];
-            env.services.action.doAction({
-                res_model: "ir.model.access",
+            actionService.doAction({
+                res_model: "ir.access",
                 name: description,
                 views: [
                     [false, "list"],
@@ -148,49 +145,15 @@ function viewAccessRights({ accessRights, action, env }) {
                 },
             });
         },
-        sequence: 210,
-    };
-}
-
-function viewRecordRules({ accessRights, action, env }) {
-    if (!action.res_model || !accessRights.canSeeRecordRules) {
-        return null;
-    }
-    const description = env._t("Model Record Rules");
-    return {
-        type: "item",
-        description: env._t("View Record Rules"),
-        callback: async () => {
-            const modelId = (
-                await env.services.orm.search("ir.model", [["model", "=", action.res_model]], {
-                    limit: 1,
-                })
-            )[0];
-            env.services.action.doAction({
-                res_model: "ir.rule",
-                name: description,
-                views: [
-                    [false, "list"],
-                    [false, "form"],
-                ],
-                domain: [["model_id", "=", modelId]],
-                type: "ir.actions.act_window",
-                context: {
-                    default_model_id: modelId,
-                },
-            });
-        },
-        sequence: 220,
+        sequence: 350,
+        section: "security",
     };
 }
 
 debugRegistry
     .category("action")
-    .add("actionSeparator", actionSeparator)
     .add("editAction", editAction)
     .add("viewFields", viewFields)
+    .add("ViewModel", ViewModel)
     .add("manageFilters", manageFilters)
-    .add("technicalTranslation", technicalTranslation)
-    .add("accessSeparator", accessSeparator)
-    .add("viewAccessRights", viewAccessRights)
-    .add("viewRecordRules", viewRecordRules);
+    .add("viewAccessRights", viewAccessRights);

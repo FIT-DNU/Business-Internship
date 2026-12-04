@@ -7,46 +7,66 @@
         padding: 0;
     }
 
-    // Ensure width for size coherency
-    &:not(.btn-link) {
-        min-width: 100px;
+    i[data-icon="notifications"] {
+        color: $o-gray-600;
+        -webkit-text-stroke-color: $o-gray-600;
     }
 
-    i {
-        &.fa-bell {
-            color: gold;
-        }
-        &.fa-bell-o {
-            color: black;
-        }
+    &.reminder_off {
+        .o_wetrack_js_reminder_on { display: none; }
+        .o_wetrack_js_reminder_off { display: inline; }
     }
+
+    &.reminder_on {
+        .o_wetrack_js_reminder_on { display: inline; }
+        .o_wetrack_js_reminder_off { display: none; }
+    }
+
 }
-
 
 /*
  * AGENDA
  */
+
+ .o_weagenda_index {
+    hr {
+        border-color: lighten($o-wevent-bg-color-base-contrast, 50%);
+    }
+
+    .o_we_agenda_horizontal_scroller_container {
+        z-index: $zindex-toast;
+
+        .o_we_agenda_horizontal_scroller {
+            height: 1px;
+        }
+    }
+}
+
 .o_we_online_agenda {
+    $-events-spacing: map-get($spacers, 1);
+
+    border-top: $border-width solid transparent;
     overflow-x: auto;
 
     table {
         border-collapse: separate;
         border-spacing: 0em 0em;
+        font-size: .9em;
+
         tr {
             height: 15px;
             line-height: 1em;
             &.active {
                 td.active {
                     padding: 0em 0.5em;
-                    font-size: smaller;
-                    border-top: 1px solid lightgrey;
+                    font-size: 0.81em;
+                    border-top: 1px solid lighten($o-wevent-bg-color-base-contrast, 50%);
                 }
             }
         }
         th.active, td:not(.active) {
-            background-color: rgba(211, 211, 211, 0.1);
             border: 0px;
-            border-right: 1em solid white;
+            border-right: $-events-spacing solid $body-bg;
             vertical-align: middle;
             span {
                 word-break: break-word;
@@ -65,7 +85,7 @@
                 @if #{$size} != 1 {
                     &.o_location_size_#{$size} {
                         width: calc(100% / (#{$size} - 1));
-                        min-width: 150px;
+                        min-width: 220px;
                     }
                 } @else {
                     width: calc(100%);
@@ -73,11 +93,13 @@
             }
 
             &.active {
+                --bg-opacity: 0.8;
+
                 z-index: 1;
                 position: sticky;
                 left: 0;
-                min-width: 100px;
-                background-color: white;
+                white-space: nowrap;
+                backdrop-filter: blur(2px);
             }
             div.o_we_agenda_card_content {
                 height: 100%;
@@ -88,17 +110,12 @@
                     cursor: pointer;
                 }
             }
-            .badge {
-                height: fit-content;
-                max-width: 100%;
-                white-space: nowrap;
-                text-overflow: ellipsis;
-                overflow: hidden;
-                font-size: xx-small;
-                padding: 0.2em 0.5em;
-                border-radius: 1em;
-                line-height: 10px;
+
+            .o_we_agenda_card_filter_badges .badge {
+                padding: $btn-padding-y $btn-padding-x;
+                cursor: pointer;
             }
+            
             &.invisible {
                 visibility: visible !important;
                 opacity: 0.3;
@@ -114,11 +131,11 @@
             }
             &.o_we_agenda_time_slot_main > div {
                 padding: 0.3em;
-                border-top: 1px solid lightgrey;
+                border-top: 1px solid lighten($o-wevent-bg-color-base-contrast, 50%);
             }
             &.o_we_agenda_time_slot_half > div {
                 padding: 0.3em;
-                border-top: 1px dashed lightgrey;
+                border-top: 1px dashed lighten($o-wevent-bg-color-base-contrast, 50%);
             }
             &.event_track {
                 position: relative;
@@ -129,69 +146,54 @@
                     width: 100%;
                     position: absolute;
                     top: 0;
-                    border-top: 1px solid lightgrey;
+                }
+                &::after {
+                    content: "";
+                    display: block;
+                    width: 100%;
+                    position: absolute;
+                    bottom: 0;
+                    border-bottom: 1px solid lighten($o-wevent-bg-color-base-contrast, 50%);
+                    margin-bottom: -1px;
+                    z-index: 1;
                 }
                 > div {
                     padding: 0.3em;
                 }
-                // For unpublished tracks, opacity is already reduced
-                [data-publish='off'] .o_weagenda_track_badges > .o_wevent_online_badge_unpublished {
-                    opacity: unset;
-                }
-
-
-            }
-            // Remove me in master
-            &.event_color_0 {
-                background-color: rgba(211, 211, 211, 0.5);
-            }
-            &.event_color_1 {
-                background-color: rgba(240, 96, 80, 0.2);
-            }
-            &.event_color_2 {
-                background-color: rgba(244, 164, 96, 0.2);
-            }
-            &.event_color_3 {
-                background-color: rgba(247, 205, 31, 0.2);
-            }
-            &.event_color_4 {
-                background-color: rgba(108,193,237,0.2);
-            }
-            &.event_color_5 {
-                background-color: rgba(129,73,104,0.2);
-            }
-            &.event_color_6 {
-                background-color: rgba(235,126,127,0.2);
-            }
-            &.event_color_7 {
-                background-color: rgba(44,131,151,0.2);
-            }
-            &.event_color_8 {
-                background-color: rgba(71,85,119,0.2);
-            }
-            &.event_color_9 {
-                background-color: rgba(214,20,95,0.2);
-            }
-            &.event_color_10 {
-                background-color: rgba(48,195,129,0.2);
-            }
-            &.event_color_11 {
-                background-color: rgba(147,101,184,0.2);
             }
         }
     }
 }
 
-/*
- * EVENT TOOL: DATE
- */
-.o_wevent_event {
+.o_weagenda_index {
     .o_we_track_day_header {
-        & > div > span.h1 {
-            font-size: xx-large;
-        }
-        a.collapsed {
-            transform: rotate(-90deg);
-        }
+        z-index: 2;
+    }
+
+    .o_we_online_agenda_overlay {
+        @include o-position-absolute(0, 0, 63px);
+        background-image: linear-gradient(90deg, rgba($body-color, 0), rgba($body-color, 0.1), rgba($body-color, 0.3));
+        opacity: 0;
+        transition: opacity .1s ease;
+    }
+
+    .o_we_online_agenda_has_scroll {
+        border-top-color: $border-color;
+    }
+
+    .o_we_online_agenda_has_content_hidden + .o_we_online_agenda_overlay {
+        opacity: 1;
+        transition: opacity .5s ease;
+    }
+
+
+    .o_we_online_agenda_has_scroll.o_we_online_agenda_is_scrolling + .o_we_online_agenda_overlay {
+        opacity: .5;
+    }
+}
+
+.o_wevent_event {
+    .o_wesession_list li.border-bottom:has(.collapse.show) {
+        border-bottom-color: transparent !important;
     }
 }

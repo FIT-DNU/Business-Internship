@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import datetime
@@ -7,8 +6,7 @@ import logging
 import re
 from dateutil.relativedelta import relativedelta
 
-import odoo
-from odoo import api, fields, models, tools, _
+from odoo import api, fields, models, _
 from odoo.addons.iap.tools import iap_tools
 from odoo.addons.crm.models import crm_stage
 from odoo.exceptions import ValidationError
@@ -19,10 +17,13 @@ DEFAULT_ENDPOINT = 'https://iap-services.odoo.com'
 DEFAULT_REVEAL_BATCH_LIMIT = 25
 DEFAULT_REVEAL_MONTH_VALID = 6
 
-class CRMRevealRule(models.Model):
+
+class CrmRevealRule(models.Model):
     _name = 'crm.reveal.rule'
-    _description = 'CRM Lead Generation Rules'
+    _description = 'CRM Lead Generation Rule'
     _order = 'sequence'
+    _clear_cache_name = 'default'
+    _clear_cache_on_fields = {'active', 'country_ids', 'regex_url'}  # in order to recompute _get_active_rules
 
     name = fields.Char(string='Rule Name', required=True)
     active = fields.Boolean(default=True)
@@ -62,15 +63,16 @@ class CRMRevealRule(models.Model):
 
     # This limits the number of extra contact.
     # Even if more than 5 extra contacts provided service will return only 5 contacts (see service module for more)
-    _sql_constraints = [
-        ('limit_extra_contacts', 'check(extra_contacts >= 1 and extra_contacts <= 5)', 'Maximum 5 contacts are allowed!'),
-    ]
+    _limit_extra_contacts = models.Constraint(
+        'check(extra_contacts >= 1 and extra_contacts <= 5)',
+        'Maximum 5 contacts are allowed!',
+    )
 
     def _compute_lead_count(self):
-        leads = self.env['crm.lead'].read_group([
+        leads = self.env['crm.lead']._read_group([
             ('reveal_rule_id', 'in', self.ids)
-        ], fields=['reveal_rule_id', 'type'], groupby=['reveal_rule_id', 'type'], lazy=False)
-        mapping = {(lead['reveal_rule_id'][0], lead['type']): lead['__count'] for lead in leads}
+        ], groupby=['reveal_rule_id', 'type'], aggregates=['__count'])
+        mapping = {(reveal_rule.id, type_crm): count for reveal_rule, type_crm, count in leads}
         for rule in self:
             rule.lead_count = mapping.get((rule.id, 'lead'), 0)
             rule.opportunity_count = mapping.get((rule.id, 'opportunity'), 0)
@@ -83,50 +85,20 @@ class CRMRevealRule(models.Model):
         except Exception:
             raise ValidationError(_('Enter Valid Regex.'))
 
-    @api.model
-    def _assert_geoip(self):
-        if not odoo._geoip_resolver:
-            message = _('Lead Generation requires a GeoIP resolver which could not be found on your system. Please consult https://pypi.org/project/GeoIP/.')
-            self.env['bus.bus']._sendone(self.env.user.partner_id, 'simple_notification', {
-                'title': _('Missing Library'),
-                'message': message,
-                'sticky': True,
-                'warning': True,
-            })
-
-    @api.model_create_multi
-    def create(self, vals_list):
-        self.clear_caches() # Clear the cache in order to recompute _get_active_rules
-        self._assert_geoip()
-        return super().create(vals_list)
-
-    def write(self, vals):
-        fields_set = {
-            'country_ids', 'regex_url', 'active'
-        }
-        if set(vals.keys()) & fields_set:
-            self.clear_caches() # Clear the cache in order to recompute _get_active_rules
-        self._assert_geoip()
-        return super(CRMRevealRule, self).write(vals)
-
-    def unlink(self):
-        self.clear_caches() # Clear the cache in order to recompute _get_active_rules
-        return super(CRMRevealRule, self).unlink()
-
     def action_get_lead_tree_view(self):
         action = self.env["ir.actions.actions"]._for_xml_id("crm.crm_lead_all_leads")
         action['domain'] = [('id', 'in', self.lead_ids.ids), ('type', '=', 'lead')]
-        action['context'] = dict(self._context, create=False)
+        action['context'] = dict(self.env.context, create=False)
         return action
 
     def action_get_opportunity_tree_view(self):
         action = self.env["ir.actions.actions"]._for_xml_id("crm.crm_lead_opportunities")
         action['domain'] = [('id', 'in', self.lead_ids.ids), ('type', '=', 'opportunity')]
-        action['context'] = dict(self._context, create=False)
+        action['context'] = dict(self.env.context, create=False)
         return action
 
     @api.model
-    @tools.ormcache()
+    @api.ormcache()
     def _get_active_rules(self):
         """
         Returns informations about the all rules.
@@ -229,7 +201,7 @@ class CRMRevealRule(models.Model):
             enough_credit = self._perform_reveal_service(server_payload)
             if autocommit:
                 # auto-commit for batch processing
-                self._cr.commit()
+                self.env.cr.commit()
             if enough_credit:
                 reveal_views = self._get_reveal_views_to_process()
             else:
@@ -243,11 +215,7 @@ class CRMRevealRule(models.Model):
         created lead with given IP. So, we unlink crm.reveal.view with same IP
         as a already created lead.
         """
-        months_valid = self.env['ir.config_parameter'].sudo().get_param('reveal.lead_month_valid', DEFAULT_REVEAL_MONTH_VALID)
-        try:
-            months_valid = int(months_valid)
-        except ValueError:
-            months_valid = DEFAULT_REVEAL_MONTH_VALID
+        months_valid = self.env['ir.config_parameter'].sudo().get_int('reveal.lead_month_valid') or DEFAULT_REVEAL_MONTH_VALID
         domain = []
         domain.append(('reveal_ip', '!=', False))
         domain.append(('create_date', '>', fields.Datetime.to_string(datetime.date.today() - relativedelta(months=months_valid))))
@@ -297,14 +265,10 @@ class CRMRevealRule(models.Model):
         company_country = self.env.company.country_id
         rule_payload = {}
         for rule in self:
-            # accumulate all reveal_ids (separated by ',') into one list
-            # eg: 3 records with values: "175,176", "177" and "190,191"
-            # will become ['175','176','177','190','191']
-            reveal_ids = [
-                reveal_id.strip()
-                for reveal_ids in rule.mapped('industry_tag_ids.reveal_ids')
-                for reveal_id in reveal_ids.split(',')
-            ]
+            # accumulate all sic_group into one list
+            # eg: 3 records with values: 42, 54 and 1
+            # will become [42,54,1]
+            sic_groups = rule.industry_tag_ids.mapped('sic_group')
             data = {
                 'rule_id': rule.id,
                 'lead_for': rule.lead_for,
@@ -312,7 +276,7 @@ class CRMRevealRule(models.Model):
                 'filter_on_size': rule.filter_on_size,
                 'company_size_min': rule.company_size_min,
                 'company_size_max': rule.company_size_max,
-                'industry_tags': reveal_ids,
+                'industry_tags': sic_groups,
                 'user_country': company_country and company_country.code or False
             }
             if rule.lead_for == 'people':
@@ -328,9 +292,9 @@ class CRMRevealRule(models.Model):
 
     def _perform_reveal_service(self, server_payload):
         result = False
-        account_token = self.env['iap.account'].get('reveal')
+        account = self.env['iap.account'].get('reveal')
         params = {
-            'account_token': account_token.account_token,
+            'account_token': account.sudo().account_token,
             'data': server_payload
         }
         result = self._iap_contact_reveal(params, timeout=300)
@@ -344,10 +308,10 @@ class CRMRevealRule(models.Model):
             else:
                 views = self.env['crm.reveal.view'].search([('reveal_ip', '=', res['ip'])])
                 views.write({'reveal_state': 'not_found'})
-                views.flush()
+                views.flush_recordset()
 
         if result.get('credit_error'):
-            self.env['crm.iap.lead.helpers'].notify_no_more_credit('reveal', self._name, 'reveal.already_notified')
+            self.env['crm.iap.lead.helpers']._notify_no_more_credit('reveal', self._name, 'reveal.already_notified')
             return False
         else:
             # avoid loops if IAP return result is broken: otherwise some IP may create loops
@@ -355,13 +319,13 @@ class CRMRevealRule(models.Model):
                 ('reveal_ip', 'in', [ip for ip in all_ips if ip not in done_ips])
             ])
             views.write({'reveal_state': 'not_found'})
-            views.flush()
+            views.flush_recordset()
             # reset notified parameter to re-send credit notice if appears again
-            self.env['ir.config_parameter'].sudo().set_param('reveal.already_notified', False)
+            self.env['ir.config_parameter'].sudo().set_bool('reveal.already_notified', False)
         return True
 
     def _iap_contact_reveal(self, params, timeout=300):
-        endpoint = self.env['ir.config_parameter'].sudo().get_param('reveal.endpoint', DEFAULT_ENDPOINT) + '/iap/clearbit/1/reveal'
+        endpoint = (self.env['ir.config_parameter'].sudo().get_str('reveal.endpoint') or DEFAULT_ENDPOINT) + '/iap/clearbit/1/reveal'
         return iap_tools.iap_jsonrpc(endpoint, params=params, timeout=timeout)
 
     def _create_lead_from_response(self, result):
@@ -375,7 +339,7 @@ class CRMRevealRule(models.Model):
             return False
         if not result['clearbit_id']:
             return False
-        already_created_lead = self.env['crm.lead'].search([('reveal_id', '=', result['clearbit_id'])])
+        already_created_lead = self.env['crm.lead'].search_count([('reveal_id', '=', result['clearbit_id'])], limit=1)
         if already_created_lead:
             _logger.info('Existing lead for this clearbit_id [%s]', result['clearbit_id'])
             # Does not create a lead if the reveal_id is already known
@@ -389,10 +353,10 @@ class CRMRevealRule(models.Model):
             'flavor_text': _("Opportunity created by Odoo Lead Generation"),
             'people_data': result.get('people_data'),
         })
-        lead.message_post_with_view(
+        lead.message_post_with_source(
             'iap_mail.enrich_company',
-            values=template_values,
-            subtype_id=self.env.ref('mail.mt_note').id
+            render_values=template_values,
+            subtype_xmlid='mail.mt_note',
         )
 
         return lead
@@ -401,9 +365,14 @@ class CRMRevealRule(models.Model):
     def _lead_vals_from_response(self, result):
         self.ensure_one()
         company_data = result['reveal_data']
-        people_data = result.get('people_data')
-        lead_vals = self.env['crm.iap.lead.helpers'].lead_vals_from_response(self.lead_type, self.team_id.id, self.tag_ids.ids, self.user_id.id, company_data, people_data)
+        lead_vals = self.env['crm.iap.lead.helpers'].lead_vals_from_response(self.lead_type, self.team_id.id, self.tag_ids.ids, self.user_id.id, company_data)
 
+        if people_data := result.get('people_data'):
+            lead_vals.update({
+                'contact_name': people_data[0]['full_name'],
+                'email_from': people_data[0]['email'],
+                'function': people_data[0]['title'],
+            })
         lead_vals.update({
             'priority': self.priority,
             'reveal_ip': result['ip'],

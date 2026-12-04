@@ -1,82 +1,163 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import base64
-import hashlib
-import json
-
-import odoo
-from odoo import api, http, models
+from odoo import api, fields, models, release
 from odoo.http import request
-from odoo.tools import file_open, image_process, ustr
+from odoo.http.requestlib import DEFAULT_MAX_CONTENT_LENGTH
+from odoo.tools import config
+from odoo.tools.func import deprecated
+from odoo.tools.misc import hmac, str2bool
 
-from odoo.addons.web.controllers.main import HomeStaticTemplateHelpers
 
-
-class Http(models.AbstractModel):
+class IrHttp(models.AbstractModel):
     _inherit = 'ir.http'
+
+    bots = [
+        "bot", "crawl", "slurp", "spider", "curl", "wget", "facebookexternalhit",
+        "whatsapp", "trendsmapresolver", "pinterest", "instagram", "xrawler",
+        "google-pagerenderer", "preview", "google-inspectiontool", "googleother",
+        "meta-external", "meta-webindexer", "chatgpt-user", "claude-user", "perplexity-user",
+    ]
+
+    @classmethod
+    def is_a_bot(cls):
+        user_agent = request.httprequest.user_agent.string.lower()
+        # We don't use regexp and ustr voluntarily
+        # timeit has been done to check the optimum method
+        return any(bot in user_agent for bot in cls.bots)
+
+    @classmethod
+    def _sanitize_cookies(cls, cookies):
+        super()._sanitize_cookies(cookies)
+        if cids := cookies.get('cids'):
+            cookies['cids'] = '-'.join(cids.split(','))
+
+    def _get_debug_modes(self):
+        """
+        Debug mode is stored in session and should always be a string.
+        It can be activated with an URL query string `debug=<mode>` where mode
+        is either:
+        - 'tests' to load tests assets
+        - 'assets' to load assets non minified
+        - any other truthy value to enable simple debug mode (to show some
+        technical feature, to show complete traceback in frontend error..)
+        - any falsy value to disable debug mode
+
+        You can use any truthy/falsy value from `str2bool` (eg: 'on', 'f'..)
+        Multiple debug modes can be activated simultaneously, separated with a
+        comma (eg: 'tests, assets').
+        """
+        return {'', '1', 'assets', 'tests'}
+
+    @classmethod
+    def _handle_debug(cls):
+        debug = request.httprequest.args.get('debug')
+        if debug is not None:
+            request.session.debug = ','.join(
+                     mode if mode in request.env['ir.http']._get_debug_modes()
+                else '1' if str2bool(mode, mode)
+                else ''
+                for mode in (debug or '').split(',')
+            )
+
+    @classmethod
+    def _pre_dispatch(cls, rule, args):
+        super()._pre_dispatch(rule, args)
+        cls._handle_debug()
+
+    @classmethod
+    def _post_logout(cls):
+        super()._post_logout()
+        request.future_response.set_cookie('cids', max_age=0)
 
     def webclient_rendering_context(self):
         return {
-            'menu_data': request.env['ir.ui.menu'].load_menus(request.session.debug),
+            'color_scheme': self.color_scheme(),
             'session_info': self.session_info(),
         }
 
-    def session_info(self):
-        user = request.env.user
-        version_info = odoo.service.common.exp_version()
+    def color_scheme(self):
+        return "light"
 
+    @api.model
+    def lazy_session_info(self):
+        return {
+            'is_demo': bool(self.env['ir.module.module'].sudo().search_count([('demo', '=', True)])),
+        }
+
+    def session_info(self):
+        user = self.env.user
         session_uid = request.session.uid
-        user_context = request.session.get_context() if session_uid else {}
+
+        if session_uid:
+            user_context = dict(self.env['res.users'].context_get())
+            if user_context != request.session.context:
+                request.session.context = user_context
+        else:
+            user_context = {}
+
         IrConfigSudo = self.env['ir.config_parameter'].sudo()
-        max_file_upload_size = int(IrConfigSudo.get_param(
+        max_file_upload_size = IrConfigSudo.get_int(
             'web.max_file_upload_size',
-            default=128 * 1024 * 1024,  # 128MiB
-        ))
-        mods = odoo.conf.server_wide_modules or []
-        if request.db:
-            mods = list(request.registry._init_modules) + mods
-        lang = user_context.get("lang")
-        translation_hash = request.env['ir.translation'].sudo().get_web_translations_hash(mods, lang)
+            DEFAULT_MAX_CONTENT_LENGTH,
+        )
+        is_internal_user = user._is_internal()
+
+        device_salt = (
+            request.session.get('_device_salt', False)  # TODO (v20): remove backward compatibility
+            if IrConfigSudo.get_bool('base.session_check_device') and session_uid
+            else False
+        )
+
         session_info = {
             "uid": session_uid,
+            "device_salt": device_salt,
             "is_system": user._is_system() if session_uid else False,
             "is_admin": user._is_admin() if session_uid else False,
+            "is_public": user._is_public(),
+            "is_internal_user": is_internal_user,
+            "is_regular_user": user._is_regular() if session_uid else False,
             "user_context": user_context,
-            "db": request.session.db,
-            "server_version": version_info.get('server_version'),
-            "server_version_info": version_info.get('server_version_info'),
+            "db": self.env.cr.dbname,
+            "registry_hash": hmac(self.env(su=True), "webclient-cache", self.env.registry.registry_sequence),
+            "user_settings": self.env['res.users.settings']._find_or_create_for_user(user)._res_users_settings_format(),
+            "server_version": release.version,
+            "server_version_info": release.version_info,
             "support_url": "https://www.odoo.com/buy",
             "name": user.name,
             "username": user.login,
+            "quick_login": IrConfigSudo.get_bool('web.quick_login', True),
+            "partner_write_date": fields.Datetime.to_string(user.partner_id.write_date),
             "partner_display_name": user.partner_id.display_name,
-            "company_id": user.company_id.id if session_uid else None,  # YTI TODO: Remove this from the user context
             "partner_id": user.partner_id.id if session_uid and user.partner_id else None,
-            "web.base.url": IrConfigSudo.get_param('web.base.url', default=''),
-            "active_ids_limit": int(IrConfigSudo.get_param('web.active_ids_limit', default='20000')),
-            'profile_session': request.session.profile_session,
-            'profile_collectors': request.session.profile_collectors,
-            'profile_params': request.session.profile_params,
+            "web.base.url": IrConfigSudo.get_str('web.base.url'),
+            "active_ids_limit": IrConfigSudo.get_int('web.active_ids_limit') or 20000,
+            'profile_session': request.session.get('profile_session'),
+            'profile_collectors': request.session.get('profile_collectors'),
+            'profile_params': request.session.get('profile_params'),
             "max_file_upload_size": max_file_upload_size,
             "home_action_id": user.action_id.id,
-            "cache_hashes": {
-                "translations": translation_hash,
+            "currencies": self.env['res.currency'].get_all_currencies(),
+            'bundle_params': {
+                'lang': request.session.context['lang'],
             },
-            "currencies": self.sudo().get_currencies(),
+            'translation_hash': self._get_cached_web_translations_hash(
+                self._get_web_translations_modules(),
+                self._get_web_translations_lang(user_context.get('lang')),
+            ),
+            'test_mode': config['test_enable'],
+            'view_info': self.env['ir.ui.view'].get_view_info(),
+            'groups': {
+                'base.group_allow_export': user.has_group('base.group_allow_export') if session_uid else False,
+            },
         }
-        if self.env.user.has_group('base.group_user'):
-            # the following is only useful in the context of a webclient bootstrapping
-            # but is still included in some other calls (e.g. '/web/session/authenticate')
-            # to avoid access errors and unnecessary information, it is only included for users
-            # with access to the backend ('internal'-type users)
-            qweb_checksum = HomeStaticTemplateHelpers.get_qweb_templates_checksum(debug=request.session.debug, bundle="web.assets_qweb")
-            menus = request.env['ir.ui.menu'].load_menus(request.session.debug)
-            ordered_menus = {str(k): v for k, v in menus.items()}
-            menu_json_utf8 = json.dumps(ordered_menus, default=ustr, sort_keys=True).encode()
-            session_info['cache_hashes'].update({
-                "load_menus": hashlib.sha512(menu_json_utf8).hexdigest()[:64], # sha512/256
-                "qweb": qweb_checksum,
-            })
+        if request.session.debug:
+            session_info['bundle_params']['debug'] = request.session.debug
+        if is_internal_user:
+            # We need sudo since a user may not have access to ancestor companies
+            # We use `_get_company_ids` because it is cached and we sudo it because env.user return a sudo user.
+            user_companies = self.env['res.company'].browse(user._get_company_ids()).sudo()
+            disallowed_ancestor_companies_sudo = user_companies.parent_ids - user_companies
+            all_companies_in_hierarchy_sudo = disallowed_ancestor_companies_sudo + user_companies
             session_info.update({
                 # current_company should be default_company
                 "user_companies": {
@@ -86,107 +167,55 @@ class Http(models.AbstractModel):
                             'id': comp.id,
                             'name': comp.name,
                             'sequence': comp.sequence,
-                        } for comp in user.company_ids
+                            'child_ids': (comp.child_ids & all_companies_in_hierarchy_sudo).ids,
+                            'parent_id': comp.parent_id.id,
+                            'currency_id': comp.currency_id.id,
+                        } for comp in user_companies
+                    },
+                    'disallowed_ancestor_companies': {
+                        comp.id: {
+                            'id': comp.id,
+                            'name': comp.name,
+                            'sequence': comp.sequence,
+                            'child_ids': (comp.child_ids & all_companies_in_hierarchy_sudo).ids,
+                            'parent_id': comp.parent_id.id,
+                        } for comp in disallowed_ancestor_companies_sudo
                     },
                 },
                 "show_effect": True,
-                "display_switch_company_menu": user.has_group('base.group_multi_company') and len(user.company_ids) > 1,
             })
         return session_info
 
     @api.model
     def get_frontend_session_info(self):
+        user = self.env.user
+        session_uid = request.session.uid
         session_info = {
-            'is_admin': request.session.uid and self.env.user._is_admin() or False,
-            'is_system': request.session.uid and self.env.user._is_system() or False,
-            'is_website_user': request.session.uid and self.env.user._is_public() or False,
-            'user_id': request.session.uid and self.env.user.id or False,
+            'is_admin': user._is_admin() if session_uid else False,
+            'is_system': user._is_system() if session_uid else False,
+            'is_public': user._is_public(),
+            "is_internal_user": user._is_internal(),
+            'is_website_user': user._is_public() if session_uid else False,
+            'uid': session_uid,
+            "registry_hash": hmac(self.env(su=True), "webclient-cache", self.env.registry.registry_sequence),
             'is_frontend': True,
-            'profile_session': request.session.profile_session,
-            'profile_collectors': request.session.profile_collectors,
-            'profile_params': request.session.profile_params,
-            'show_effect': request.env['ir.config_parameter'].sudo().get_param('base_setup.show_effect'),
+            'profile_session': request.session.get('profile_session'),
+            'profile_collectors': request.session.get('profile_collectors'),
+            'profile_params': request.session.get('profile_params'),
+            'show_effect': request.env['ir.config_parameter'].sudo().get_bool('base_setup.show_effect'),
+            'currencies': self.env['res.currency'].get_all_currencies(),
+            'quick_login': request.env['ir.config_parameter'].sudo().get_bool('web.quick_login', True),
+            'bundle_params': {
+                'lang': request.session.context['lang'],
+            },
+            'server_version': release.version,
+            'server_version_info': release.version_info,
+            'test_mode': config['test_enable'],
         }
-        if request.session.uid:
-            version_info = odoo.service.common.exp_version()
-            session_info.update({
-                'server_version': version_info.get('server_version'),
-                'server_version_info': version_info.get('server_version_info')
-            })
+        if request.session.debug:
+            session_info['bundle_params']['debug'] = request.session.debug
         return session_info
 
+    @deprecated("Deprecated since 19.0, use get_all_currencies on 'res.currency'")
     def get_currencies(self):
-        Currency = request.env['res.currency']
-        currencies = Currency.search([]).read(['symbol', 'position', 'decimal_places'])
-        return {c['id']: {'symbol': c['symbol'], 'position': c['position'], 'digits': [69,c['decimal_places']]} for c in currencies}
-
-    @api.model
-    def _get_content_common(self, xmlid=None, model='ir.attachment', res_id=None, field='datas',
-            unique=None, filename=None, filename_field='name', download=None, mimetype=None,
-            access_token=None, token=None):
-        status, headers, content = self.binary_content(
-            xmlid=xmlid, model=model, id=res_id, field=field, unique=unique, filename=filename,
-            filename_field=filename_field, download=download, mimetype=mimetype, access_token=access_token
-        )
-        if status != 200:
-            return self._response_by_status(status, headers, content)
-        else:
-            content_base64 = base64.b64decode(content)
-            headers.append(('Content-Length', len(content_base64)))
-            response = request.make_response(content_base64, headers)
-        return response
-
-    @api.model
-    def _content_image(self, xmlid=None, model='ir.attachment', res_id=None, field='datas',
-            filename_field='name', unique=None, filename=None, mimetype=None, download=None,
-            width=0, height=0, crop=False, quality=0, access_token=None, **kwargs):
-        status, headers, image_base64 = self.binary_content(
-            xmlid=xmlid, model=model, id=res_id, field=field, unique=unique, filename=filename,
-            filename_field=filename_field, download=download, mimetype=mimetype,
-            default_mimetype='image/png', access_token=access_token
-        )
-        return self._content_image_get_response(
-            status, headers, image_base64, model=model, field=field, download=download,
-            width=width, height=height, crop=crop, quality=quality)
-
-    @api.model
-    def _content_image_get_response(self, status, headers, image_base64, model='ir.attachment',
-            field='datas', download=None, width=0, height=0, crop=False, quality=0):
-        if status in [301, 304] or (status != 200 and download):
-            return self._response_by_status(status, headers, image_base64)
-        if not image_base64:
-            placeholder_filename = False
-            if model in self.env:
-                placeholder_filename = self.env[model]._get_placeholder_filename(field)
-            placeholder_content = self._placeholder(image=placeholder_filename)
-            # Since we set a placeholder for any missing image, the status must be 200. In case one
-            # wants to configure a specific 404 page (e.g. though nginx), a 404 status will cause
-            # troubles.
-            status = 200
-            image_base64 = base64.b64encode(placeholder_content)
-            if not (width or height):
-                width, height = odoo.tools.image_guess_size_from_field_name(field)
-        try:
-            image_base64 = image_process(image_base64, size=(int(width), int(height)), crop=crop, quality=int(quality))
-        except Exception:
-            return request.not_found()
-        content = base64.b64decode(image_base64)
-        headers = http.set_safe_image_headers(headers, content)
-        response = request.make_response(content, headers)
-        response.status_code = status
-        return response
-
-    @api.model
-    def _placeholder_image_get_response(self, placeholder_base64):
-        content = base64.b64decode(placeholder_base64)
-        headers = http.set_safe_image_headers([], content)
-        response = request.make_response(content, headers)
-        response.status_code = 200
-        return response
-
-    @api.model
-    def _placeholder(self, image=False):
-        if not image:
-            image = 'web/static/img/placeholder.png'
-        with file_open(image, 'rb', filter_ext=('.png', '.jpg')) as fd:
-            return fd.read()
+        return self.env['res.currency'].get_all_currencies()

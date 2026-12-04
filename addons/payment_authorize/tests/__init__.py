@@ -1,4 +1,9 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from . import common
-from . import test_authorize
+from . import (
+    common,
+    test_authorize,
+    test_payment_transaction,
+    test_processing_flows,
+    test_refund_flows,
+)

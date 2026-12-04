@@ -6,10 +6,11 @@ from odoo.tests import common, tagged
 
 
 @tagged('mail_message')
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestMessageFormatPortal(common.TransactionCase):
 
     @mute_logger('odoo.models.unlink')
-    def test_mail_message_format(self):
+    def test_portal_message_format(self):
         """ Test the specific message formatting for the portal.
         Notably the flag that tells if the message is of subtype 'note'. """
 
@@ -39,3 +40,13 @@ class TestMessageFormatPortal(common.TransactionCase):
         formatted_result = message_note.portal_message_format()
         # subtype is note -> should return True
         self.assertTrue(formatted_result[0].get('is_message_subtype_note'))
+
+    def test_portal_message_format_without_author(self):
+        message = self.env['mail.message'].create({
+            'model': 'res.partner',
+            'res_id': self.env.user.partner_id.id,
+            'author_id': False,
+            'body': 'Hello',
+        })
+        result = message.portal_message_format()
+        self.assertEqual(result[0]['author_id'], False)

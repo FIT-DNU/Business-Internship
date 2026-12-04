@@ -5,7 +5,7 @@
         <record id="crm_case_1" model="crm.lead">
             <field name="create_date" eval="DateTime.now() - relativedelta(days=8)"/>
             <field name="type">lead</field>
-            <field name="name">Club Office Furnitures</field>
+            <field name="name">Club Office Furniture</field>
             <field name="contact_name">Jacques Dunagan</field>
             <field name="partner_name">Le Club SARL</field>
             <field name="email_from">jdunagan@leclub.example.com</field>
@@ -14,14 +14,14 @@
             <field name="city">Paris</field>
             <field name="zip">93190</field>
             <field name="street">Rue Léon Dierx 73</field>
-            <field name="phone">+33 1 25 54 45 69</field>
+            <field name="phone">+33 1 25 54 45 68</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor6')])]"/>
             <field name="priority">1</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
             <field name="date_open" eval="(DateTime.today() - relativedelta(months=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
         </record>
@@ -33,7 +33,7 @@
             <field name="email_from">jdunagan@leclub.example.com</field>
             <field name="body"><![CDATA[<p>Hello,<br />
             I am Jacques from Le Club SARL. I am interested in attending a training organized by your company.<br />
-            Can you send me the details ?</p>]]></field>
+            Can you send me the details?</p>]]></field>
             <field name="message_type">email</field>
             <field name="subtype_id" ref="mail.mt_comment"/>
         </record>
@@ -90,8 +90,7 @@
             <field name="user_id" ref="base.user_admin"/>
             <field name="date_open" eval="(DateTime.today() - relativedelta(months=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
-            <field name="medium_id" ref="utm.utm_medium_google_adwords"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_facebook"/>
         </record>
 
@@ -112,8 +111,8 @@
             <field name="user_id" ref="base.user_admin"/>
             <field name="date_open" eval="(DateTime.today() - relativedelta(months=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
-            <field name="medium_id" ref="utm.utm_medium_banner"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
+            <field name="medium_id" ref="utm.utm_medium_email"/>
             <field name="source_id" ref="utm.utm_source_newsletter"/>
         </record>
 
@@ -134,9 +133,10 @@
             <field name="priority">2</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
             <field name="description"></field>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
         </record>
@@ -173,8 +173,9 @@ Contact: +1 813 494 5005</p>]]></field>
             <field name="priority">2</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -195,8 +196,9 @@ Contact: +1 813 494 5005</p>]]></field>
             <field name="priority">0</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -216,8 +218,9 @@ Contact: +1 813 494 5005</p>]]></field>
             <field name="priority">1</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=5)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -228,7 +231,7 @@ Contact: +1 813 494 5005</p>]]></field>
             <field name="author_id" eval="False"/>
             <field name="email_from">logan_expert@gmail.example.com</field>
             <field name="body"><![CDATA[<p>Hi,<br />
-Could you send me your product catalogue please ?<br />
+Could you send me your product catalogue please?<br />
 Regards,<br />
 David Logan<br />
 ESM Expert<br />]]></field>
@@ -239,7 +242,7 @@ ESM Expert<br />]]></field>
         <record id="crm_case_9" model="crm.lead">
             <field name="create_date" eval="datetime.now() - timedelta(days=4)"/>
             <field name="type">lead</field>
-            <field name="name">Reseller: Office furnitures</field>
+            <field name="name">Reseller: Office furniture</field>
             <field name="contact_name">Delisle Albert</field>
             <field name="partner_name">Marketing Business</field>
             <field name="email_from">d.albert@marketing-business.example.com</field>
@@ -251,8 +254,9 @@ ESM Expert<br />]]></field>
             <field name="priority">2</field>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=4)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -272,8 +276,9 @@ ESM Expert<br />]]></field>
             <field name="priority">2</field>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -294,10 +299,10 @@ Andrew</p>]]></field>
         <record id="crm_case_11" model="crm.lead">
             <field name="create_date" eval="datetime.now() - timedelta(days=5)"/>
             <field name="type">lead</field>
-            <field name="name">Estimation for Office Furnitures</field>
+            <field name="name">Estimation for Office Furniture</field>
             <field name="contact_name">Thomas Passot</field>
-            <field name="partner_name">Deco Addict</field>
-            <field name="email_from">p.thomas@agrolait.com</field>
+            <field name="partner_name">Acme Corporation</field>
+            <field name="email_from">p.thomas@acme-example-company.com</field>
             <field name="partner_id" ref="base.res_partner_1"/>
             <field name="function">Functional Consultant</field>
             <field name="country_id" ref="base.be"/>
@@ -307,8 +312,9 @@ Andrew</p>]]></field>
             <field name="priority">2</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -328,9 +334,9 @@ Andrew</p>]]></field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_website"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <!-- Call Function to Cancel the leads (set as Dead) -->
@@ -353,13 +359,14 @@ Andrew</p>]]></field>
             <field name="street">Kensington Road 189</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor1')])]"/>
             <field name="priority">1</field>
-            <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=4)).strftime('%Y-%m-%d %H:%M')"/>
+            <field name="date_deadline" eval="(DateTime.today() + relativedelta(months=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=3)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_14" model="crm.lead">
@@ -369,23 +376,18 @@ Andrew</p>]]></field>
             <field name="color">7</field>
             <field name="expected_revenue">24000</field>
             <field name="probability">10.0</field>
-            <field name="partner_name">Deco Addict</field>
             <field name="email_from">info@agrolait.com</field>
             <field name="partner_id" ref="base.res_partner_2"/>
-            <field name="country_id" ref="base.be"/>
-            <field name="city">Wavre</field>
-            <field name="zip">1300</field>
-            <field name="street">Rue de Namur 69</field>
-            <field name="phone">+32 10 588 558</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor2')])]"/>
             <field name="priority">2</field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(months=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_website"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_15" model="crm.lead">
@@ -396,22 +398,19 @@ Andrew</p>]]></field>
             <field name="probability">30.0</field>
             <field name="partner_id" ref="base.res_partner_2"/>
             <field name="email_from">virginie@agrolait.com</field>
-            <field name="country_id" ref="base.be"/>
-            <field name="city">Wavre</field>
-            <field name="street">Rue de Namur 69</field>
-            <field name="phone">+32 10 588 558</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor1')])]"/>
             <field name="priority">1</field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(months=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_direct"/>
         </record>
         <record id="msg_case15_attach1" model="ir.attachment">
-            <field name="datas">bWlncmF0aW9uIHRlc3Q=</field>
+            <field name="raw">bWlncmF0aW9uIHRlc3Q=</field>
             <field name="name">YourCompany2012.doc</field>
             <field name="res_model">crm.lead</field>
             <field name="res_id" ref="crm_case_15"/>
@@ -443,10 +442,6 @@ Andrew</p>]]></field>
             <field name="message_type">comment</field>
             <field name="subtype_id" ref="mail.mt_comment"/>
             <field name="attachment_ids" eval="[(6, 0, [ref('msg_case15_attach1')])]"/>
-        </record>
-        <!--Main attachment is usually registered by message_post, so here we must set it manually-->
-        <record id="crm_case_15" model="crm.lead">
-            <field name="message_main_attachment_id" ref="msg_case15_attach1"/>
         </record>
         <record id="msg_case15_3" model="mail.message">
             <field name="subject">Re: Plan to buy RedHat servers</field>
@@ -483,7 +478,7 @@ Andrew</p>]]></field>
         <record id="crm_case_16" model="crm.lead">
             <field name="create_date" eval="datetime.now() - timedelta(days=2)"/>
             <field name="type">opportunity</field>
-            <field name="name">Global Solutions: Furnitures</field>
+            <field name="name">Global Solutions: Furniture</field>
             <field name="expected_revenue">3800</field>
             <field name="probability">90.0</field>
             <field name="contact_name">Robin Smith</field>
@@ -498,8 +493,9 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="DateTime.today().strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -523,10 +519,11 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(months=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_website"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
         <record id="msg_case17_1" model="mail.message">
             <field name="subject">Catalog to send</field>
@@ -556,9 +553,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(months=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(weeks=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead2"/>
             <field eval="1" name="active"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="source_id" ref="utm.utm_source_newsletter"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -606,8 +604,9 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=5)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -630,8 +629,9 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="DateTime.today().strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=5)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
         </record>
@@ -650,16 +650,18 @@ Andrew</p>]]></field>
             <field name="priority">2</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=5)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="medium_id" ref="utm.utm_medium_phone"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_22" model="crm.lead">
             <field name="create_date" eval="datetime.now() - timedelta(days=8)"/>
             <field name="type">opportunity</field>
             <field name="name">5 VP Chairs</field>
+            <field name="date_last_stage_update" eval="datetime.now() - timedelta(days=6)"/>
             <field name="expected_revenue">5600</field>
             <field name="probability">30.0</field>
             <field name="contact_name">Benjamin Flores</field>
@@ -669,10 +671,11 @@ Andrew</p>]]></field>
             <field name="priority">1</field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=3)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_23" model="crm.lead">
@@ -687,8 +690,9 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="DateTime.today().strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=3)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_fall_drive"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="medium_id" ref="utm.utm_medium_direct"/>
             <field name="source_id" ref="utm.utm_source_newsletter"/>
         </record>
@@ -707,10 +711,11 @@ Andrew</p>]]></field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor7')])]"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=3)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_website"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_25" model="crm.lead">
@@ -731,10 +736,11 @@ Andrew</p>]]></field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor4')])]"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="medium_id" ref="utm.utm_medium_phone"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_26" model="crm.lead">
@@ -743,21 +749,17 @@ Andrew</p>]]></field>
             <field name="name">Open Space Design</field>
             <field name="expected_revenue">11000</field>
             <field name="probability">45</field>
-            <field name="partner_name">Deco Addict</field>
             <field name="email_from">info@agrolait.com</field>
             <field name="partner_id" ref="base.res_partner_2"/>
-            <field name="street">Rue de Namur 69</field>
-            <field name="country_id" ref="base.be"/>
-            <field name="city">Wavre</field>
-            <field name="zip">1300</field>
             <field name="priority">2</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor2')])]"/>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
+            <field name="date_open" eval="(DateTime.today() - relativedelta(days=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_website"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_27" model="crm.lead">
@@ -766,20 +768,15 @@ Andrew</p>]]></field>
             <field name="name">Interest in your products</field>
             <field name="expected_revenue">2000</field>
             <field name="probability">80</field>
-            <field name="partner_name">Deco Addict</field>
             <field name="email_from">info@agrolait.com</field>
             <field name="partner_id" ref="base.res_partner_2"/>
-            <field name="country_id" ref="base.be"/>
-            <field name="city">Wavre</field>
-            <field name="zip">1300</field>
-            <field name="street">Rue de Namur 69</field>
             <field name="priority">2</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor2')])]"/>
             <field name="date_deadline" eval="DateTime.today().strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.crm_team_1"/>
             <field name="user_id" ref="base.user_demo"/>
             <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
         </record>
@@ -790,13 +787,8 @@ Andrew</p>]]></field>
             <field name="name">Furnish a 60m² office</field>
             <field name="expected_revenue">7500</field>
             <field name="probability">20</field>
-            <field name="partner_name">Deco Addict</field>
             <field name="email_from">info@agrolait.com</field>
             <field name="partner_id" ref="base.res_partner_2"/>
-            <field name="country_id" ref="base.be"/>
-            <field name="city">Wavre</field>
-            <field name="zip">1300</field>
-            <field name="street">Rue de Namur 69</field>
             <field name="priority">0</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor1'), ref('sales_team.categ_oppor5')])]"/>
             <field name="date_deadline" eval="DateTime.today() + relativedelta(days=12)"/>
@@ -817,14 +809,14 @@ Andrew</p>]]></field>
             <field name="city">Paris</field>
             <field name="zip">93190</field>
             <field name="street">Rue Léon Dierx 73</field>
-            <field name="phone">+33 1 25 54 45 69</field>
+            <field name="phone">+33 1 25 54 45 68</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor6')])]"/>
             <field name="priority">1</field>
-            <field name="date_open" eval="(DateTime.today() - relativedelta(months=2)).strftime('%Y-%m-%d %H:%M')"/>
+            <field name="date_open" eval="False"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
         </record>
@@ -832,7 +824,7 @@ Andrew</p>]]></field>
         <record id="crm_case_30" model="crm.lead">
             <field name="create_date" eval="DateTime.now() - relativedelta(months=2)"/>
             <field name="type">lead</field>
-            <field name="name">Acadia College Furnitures</field>
+            <field name="name">Acadia College Furniture</field>
             <field name="contact_name">Gaston Rochon</field>
             <field name="partner_name">Acadia College</field>
             <field name="email_from">GastonRochon@example.com</field>
@@ -844,11 +836,11 @@ Andrew</p>]]></field>
             <field name="phone">+32 22 33 54 07</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor6')])]"/>
             <field name="priority">1</field>
-            <field name="date_open" eval="(DateTime.today() - relativedelta(months=2)).strftime('%Y-%m-%d %H:%M')"/>
+            <field name="date_open" eval="False"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
             <field name="stage_id" ref="stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
             <field name="source_id" ref="utm.utm_source_mailing"/>
         </record>
@@ -856,23 +848,54 @@ Andrew</p>]]></field>
         <record id="crm_case_31" model="crm.lead">
             <field name="create_date" eval="datetime.now() - relativedelta(months=1)"/>
             <field name="type">opportunity</field>
-            <field name="name">Quote for 150 carpets</field>
+            <field name="name">Devis pour 150 tapis</field>
+            <field name="partner_id" ref="base.res_partner_5"/>
             <field name="expected_revenue">40000</field>
             <field name="probability">10.0</field>
             <field name="contact_name">Erik N. French</field>
             <field name="email_from">ErikNFrench@armyspy.com</field>
-            <field name="country_id" ref="base.au"/>
-            <field name="city">Chevy Chase</field>
-            <field name="street">1920 Del Dew Drive</field>
             <field name="tag_ids" eval="[(6, 0, [ref('sales_team.categ_oppor1')])]"/>
             <field name="priority">1</field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(months=1)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
             <field name="stage_id" ref="crm.stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
+        </record>
+
+        <record id="msg_case31_1" model="mail.message">
+            <field name="author_id" ref="base.res_partner_5"/>
+            <field name="body" type="html"><p>Bonjour,</p>
+                <p>J'ai eu le plaisir de découvrir votre catalogue et je dois dire que vos produits m'ont vraiment impressionné.</p>
+                <p>Pourriez-vous me fournir un devis pour une commande de 150 tapis de différentes couleurs?</p>
+                <p>Merci de m'envoyer cela avant la fin de la semaine car nous sommes en phase finale de nos travaux de rénovation
+                    et prévoyons d'emménager dans nos nouveaux locaux dans 15 jours.</p>
+                <p>Je vous remercie par avance pour votre réactivité et vous souhaite une agréable fin de journée.</p>
+                <p>Cordialement,</p></field>
+            <field name="incoming_email_cc">openwood.cc@example.com</field>
+            <field name="incoming_email_to">openwood.to@exampel.com</field>
+            <field name="partner_ids" eval="[(4, ref('base.res_partner_4'))]"/>
+            <field name="message_type">email</field>
+            <field name="model">crm.lead</field>
+            <field name="res_id" ref="crm_case_31"/>
+            <field name="subtype_id" ref="mail.mt_comment"/>
+        </record>
+
+        <record id="msg_case31_2" model="mail.message">
+            <field name="author_id" eval="False"/>
+            <field name="body" type="html"><p>Bonjour,</p>
+                <p>Petite précision par rapport au précédent message: il s'agit bien des tapis Jama.</p>
+                <p>Cordialement,</p></field>
+            <field name="email_from">openwood.josianne@example.com</field>
+            <field name="incoming_email_cc">openwood.cc@example.com</field>
+            <field name="incoming_email_to">openwood.to@exampel.com</field>
+            <field name="partner_ids" eval="[(4, ref('base.res_partner_4'))]"/>
+            <field name="message_type">email</field>
+            <field name="model">crm.lead</field>
+            <field name="res_id" ref="crm_case_31"/>
+            <field name="subtype_id" ref="mail.mt_comment"/>
         </record>
 
         <record id="crm_case_32" model="crm.lead">
@@ -892,9 +915,9 @@ Andrew</p>]]></field>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
             <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_1" model="crm.lead">
@@ -912,10 +935,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_2" model="crm.lead">
@@ -934,10 +957,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_3" model="crm.lead">
@@ -956,10 +979,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_4" model="crm.lead">
@@ -977,10 +1000,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_5" model="crm.lead">
@@ -999,10 +1022,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_6" model="crm.lead">
@@ -1021,10 +1044,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_7" model="crm.lead">
@@ -1044,9 +1067,9 @@ Andrew</p>]]></field>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
             <field name="stage_id" ref="crm.stage_lead1"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_services"/>
+            <field name="campaign_id" ref="utm.utm_campaign_black_friday"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_8" model="crm.lead">
@@ -1065,10 +1088,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" ref="sales_team.team_sales_department"/>
             <field name="user_id" ref="base.user_admin"/>
-            <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_9" model="crm.lead">
@@ -1087,16 +1110,16 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_10" model="crm.lead">
             <field name="create_date" eval="datetime.now() - relativedelta(days=18)"/>
             <field name="type">lead</field>
-            <field name="name">Furnitures for new location</field>
+            <field name="name">Furniture for new location</field>
             <field name="expected_revenue">22500</field>
             <field name="probability">20</field>
             <field name="contact_name">Napoleon Grabert</field>
@@ -1109,10 +1132,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead2"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_11" model="crm.lead">
@@ -1131,10 +1154,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
         <record id="crm_case_graph_12" model="crm.lead">
@@ -1153,10 +1176,10 @@ Andrew</p>]]></field>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(weeks=2)).strftime('%Y-%m-%d %H:%M')"/>
             <field name="team_id" eval="False"/>
             <field name="user_id" eval="False"/>
-            <field name="stage_id" ref="crm.stage_lead3"/>
-            <field name="campaign_id" ref="utm.utm_campaign_email_campaign_products"/>
+            <field name="stage_id" ref="crm.stage_lead1"/>
+            <field name="campaign_id" ref="utm.utm_campaign_christmas_special"/>
             <field name="medium_id" ref="utm.utm_medium_email"/>
-            <field name="source_id" ref="utm.utm_source_search_engine"/>
+            <field name="source_id" ref="utm.utm_source_google"/>
         </record>
 
 
@@ -1239,18 +1262,21 @@ Andrew</p>]]></field>
             <field name="res_model_id" ref="crm.model_crm_lead"/>
             <field name="activity_type_id" ref="mail.mail_activity_data_call"/>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(days=1)).strftime('%Y-%m-%d %H:%M')" />
+            <field name="summary">Call to renew service contract</field>
         </record>
         <record id="activity_9" model="mail.activity">
             <field name="res_id" ref="crm.crm_case_21" />
             <field name="res_model_id" ref="crm.model_crm_lead"/>
             <field name="activity_type_id" ref="mail.mail_activity_data_call"/>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(days=4)).strftime('%Y-%m-%d %H:%M')" />
+            <field name="summary">Discuss project progress by phone</field>
         </record>
         <record id="activity_10" model="mail.activity">
             <field name="res_id" ref="crm.crm_case_22" />
             <field name="res_model_id" ref="crm.model_crm_lead"/>
             <field name="activity_type_id" ref="mail.mail_activity_data_email"/>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(days=-2)).strftime('%Y-%m-%d %H:%M')" />
+            <field name="summary">Email invoice to customer</field>
             <field name="create_uid" ref="base.user_admin"/>
             <field name="user_id" ref="base.user_admin"/>
         </record>
@@ -1259,6 +1285,7 @@ Andrew</p>]]></field>
             <field name="res_model_id" ref="crm.model_crm_lead"/>
             <field name="activity_type_id" ref="mail.mail_activity_data_email"/>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(days=1)).strftime('%Y-%m-%d %H:%M')" />
+            <field name="summary">Send welcome email to customer</field>
             <field name="create_uid" ref="base.user_admin"/>
             <field name="user_id" ref="base.user_admin"/>
         </record>
@@ -1267,6 +1294,7 @@ Andrew</p>]]></field>
             <field name="res_model_id" ref="crm.model_crm_lead"/>
             <field name="activity_type_id" ref="mail.mail_activity_data_email"/>
             <field name="date_deadline" eval="(DateTime.today() + relativedelta(days=2)).strftime('%Y-%m-%d %H:%M')" />
+            <field name="summary">Confirm order by email</field>
             <field name="create_uid" ref="base.user_admin"/>
             <field name="user_id" ref="base.user_admin"/>
         </record>

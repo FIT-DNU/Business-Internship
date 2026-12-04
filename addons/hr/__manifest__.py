@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 {
@@ -7,69 +6,96 @@
     'category': 'Human Resources/Employees',
     'sequence': 95,
     'summary': 'Centralize employee information',
-    'description': "",
     'website': 'https://www.odoo.com/app/employees',
     'images': [
-        'images/hr_department.jpeg',
-        'images/hr_employee.jpeg',
-        'images/hr_job_position.jpeg',
         'static/src/img/default_image.png',
     ],
     'depends': [
+        'auth_signup',
         'base_setup',
-        'mail',
-        'resource',
-        'web',
+        'digest',
+        'phone_validation',
+        'resource_mail',
+        'web_hierarchy',
     ],
     'data': [
         'security/hr_security.xml',
-        'security/ir.model.access.csv',
-        'wizard/hr_plan_wizard_views.xml',
-        'wizard/hr_departure_wizard_views.xml',
+        'data/digest_data.xml',
+        'data/report_paperformat.xml',
+        'wizard/mail_activity_schedule_views.xml',
+        'wizard/hr_bank_account_allocation_wizard.xml',
+        'wizard/hr_bank_account_allocation_wizard_line.xml',
+        'wizard/hr_employee_create_version_wizard.xml',
+        'views/mail_activity_plan_views.xml',
+        'views/hr_version_views.xml',
+        'views/hr_contract_template_views.xml',
         'views/hr_departure_reason_views.xml',
+        'views/hr_employee_type_views.xml',
         'views/hr_job_views.xml',
-        'views/hr_plan_views.xml',
         'views/hr_employee_category_views.xml',
         'views/hr_employee_public_views.xml',
         'report/hr_employee_badge.xml',
         'views/hr_employee_views.xml',
+        'views/hr_employee_departure_views.xml',
         'views/hr_department_views.xml',
         'views/hr_work_location_views.xml',
         'views/hr_views.xml',
         'views/res_config_settings_views.xml',
-        'views/mail_channel_views.xml',
-        'views/res_users.xml',
         'views/res_partner_views.xml',
+        'views/res_partner_bank_views.xml',
+        'views/discuss_channel_views.xml',
+        'views/res_users.xml',
+        'views/hr_templates.xml',
+        'views/resource_resource_views.xml',
+        'views/resource_calendar_views.xml',
         'data/hr_data.xml',
+        'data/ir_cron_data.xml',
+        'data/hr_employee_type_data.xml',
+        'security/ir.access.csv',
     ],
     'demo': [
-        'data/hr_demo.xml'
+        'data/hr_demo.xml',
     ],
-    'installable': True,
+    'other_files': [
+        'data/scenarios/hr_scenario.xml',
+    ],
     'application': True,
-    'auto_install': False,
     'assets': {
-        'mail.assets_discuss_public': [
-            'hr/static/src/models/*/*.js',
+        'web._assets_primary_variables': [
+            'hr/static/src/scss/variables.scss',
         ],
         'web.assets_backend': [
-            'hr/static/src/scss/hr.scss',
-            'hr/static/src/js/chat_mixin.js',
-            'hr/static/src/js/hr_employee.js',
-            'hr/static/src/js/language.js',
-            'hr/static/src/js/m2x_avatar_employee.js',
-            'hr/static/src/js/standalone_m2o_avatar_employee.js',
-            'hr/static/src/js/user_menu.js',
-            'hr/static/src/models/*/*.js',
+            "hr/static/src/core/common/**/*",
+            "hr/static/src/core/web/**/*",
+            'hr/static/src/**/*',
+            ('remove', 'hr/static/src/views/hr_employee_hierarchy/*'),
         ],
-        'web.qunit_suite_tests': [
-            'hr/static/tests/helpers/mock_models.js',
-            'hr/static/tests/m2x_avatar_employee_tests.js',
-            'hr/static/tests/standalone_m2o_avatar_employee_tests.js',
+        'web.assets_backend_lazy': [
+            'hr/static/src/views/hr_employee_hierarchy/*',
         ],
-        'web.assets_qweb': [
-            'hr/static/src/xml/hr_templates.xml',
+        'im_livechat.assets_embed_core': [
+            'hr/static/src/core/common/**/*',
+        ],
+        'im_livechat.embed_assets_unit_tests_setup': [
+            "hr/static/tests/hr_test_helpers.js",
+            "hr/static/tests/mock_server/**/*",
+        ],
+        'mail.assets_public': [
+            'hr/static/src/core/common/**/*',
+        ],
+        'portal.assets_chatter_helpers': [
+            'hr/static/src/core/common/**/*',
+        ],
+        'web.assets_unit_tests': [
+            'hr/static/tests/**/*',
+            ('remove', 'hr/static/tests/tours/**/*'),
+            ('remove', 'hr/static/tests/legacy/**/*'),
+        ],
+        'web.assets_tests': [
+            'hr/static/tests/tours/**/*',
         ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
+    'uninstall_hook': 'uninstall_hook',
 }

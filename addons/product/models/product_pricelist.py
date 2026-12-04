@@ -1,82 +1,363 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from itertools import chain
+from collections import defaultdict
 
-from odoo import api, fields, models, tools, _
-from odoo.exceptions import UserError, ValidationError
-from odoo.tools import format_datetime
-from odoo.tools.misc import formatLang, get_lang
+from odoo import api, fields, models
+from odoo.exceptions import UserError
+from odoo.fields import Domain
 
 
-class Pricelist(models.Model):
-    _name = "product.pricelist"
+class ProductPricelist(models.Model):
+    _name = 'product.pricelist'
+    _inherit = ['mail.thread', 'mail.activity.mixin']
     _description = "Pricelist"
-    _order = "sequence asc, id desc"
+    _rec_names_search = ('name', 'currency_id')  # TODO check if should be removed
+    _order = "sequence, id, name"
 
-    def _get_default_currency_id(self):
+    def _default_currency_id(self):
         return self.env.company.currency_id.id
 
-    name = fields.Char('Pricelist Name', required=True, translate=True)
-    active = fields.Boolean('Active', default=True, help="If unchecked, it will allow you to hide the pricelist without removing it.")
-    item_ids = fields.One2many(
-        'product.pricelist.item', 'pricelist_id', 'Pricelist Rules',
-        copy=True)
-    currency_id = fields.Many2one('res.currency', 'Currency', default=_get_default_currency_id, required=True)
-    company_id = fields.Many2one('res.company', 'Company')
+    def _domain_item_ids(self):
+        return [
+            '|', ('product_tmpl_id', '=', False), ('product_tmpl_id.active', '=', True),
+            '|', ('product_id', '=', False), ('product_id.active', '=', True),
+        ]
 
+    name = fields.Char(string="Pricelist Name", required=True, translate=True)
+
+    active = fields.Boolean(
+        string="Active",
+        default=True,
+        help="If unchecked, it will allow you to hide the pricelist without removing it.")
     sequence = fields.Integer(default=16)
-    country_group_ids = fields.Many2many('res.country.group', 'res_country_group_pricelist_rel',
-                                         'pricelist_id', 'res_country_group_id', string='Country Groups')
 
-    discount_policy = fields.Selection([
-        ('with_discount', 'Discount included in the price'),
-        ('without_discount', 'Show public price & discount to the customer')],
-        default='with_discount', required=True)
+    currency_id = fields.Many2one(
+        comodel_name='res.currency',
+        default=_default_currency_id,
+        required=True,
+        tracking=1,
+    )
 
-    def name_get(self):
-        return [(pricelist.id, '%s (%s)' % (pricelist.name, pricelist.currency_id.name)) for pricelist in self]
+    company_id = fields.Many2one(
+        comodel_name='res.company',
+        tracking=5,
+        default=lambda self: self.env.company,
+    )
 
-    @api.model
-    def _name_search(self, name, args=None, operator='ilike', limit=100, name_get_uid=None):
-        if name and operator == '=' and not args:
-            # search on the name of the pricelist and its currency, opposite of name_get(),
-            # Used by the magic context filter in the product search view.
-            query_args = {'name': name, 'limit': limit, 'lang': get_lang(self.env).code}
-            query = """SELECT p.id
-                       FROM ((
-                                SELECT pr.id, pr.name
-                                FROM product_pricelist pr JOIN
-                                     res_currency cur ON
-                                         (pr.currency_id = cur.id)
-                                WHERE pr.name || ' (' || cur.name || ')' = %(name)s
-                            )
-                            UNION (
-                                SELECT tr.res_id as id, tr.value as name
-                                FROM ir_translation tr JOIN
-                                     product_pricelist pr ON (
-                                        pr.id = tr.res_id AND
-                                        tr.type = 'model' AND
-                                        tr.name = 'product.pricelist,name' AND
-                                        tr.lang = %(lang)s
-                                     ) JOIN
-                                     res_currency cur ON
-                                         (pr.currency_id = cur.id)
-                                WHERE tr.value || ' (' || cur.name || ')' = %(name)s
-                            )
-                        ) p
-                       ORDER BY p.name"""
-            if limit:
-                query += " LIMIT %(limit)s"
-            self._cr.execute(query, query_args)
-            ids = [r[0] for r in self._cr.fetchall()]
-            # regular search() to apply ACLs - may limit results below limit in some cases
-            pricelist_ids = self._search([('id', 'in', ids)], limit=limit, access_rights_uid=name_get_uid)
-            if pricelist_ids:
-                return pricelist_ids
-        return super(Pricelist, self)._name_search(name, args, operator=operator, limit=limit, name_get_uid=name_get_uid)
+    country_group_ids = fields.Many2many(
+        comodel_name='res.country.group',
+        relation='res_country_group_pricelist_rel',
+        column1='pricelist_id',
+        column2='res_country_group_id',
+        string="Country Groups",
+        tracking=10,
+    )
 
-    def _compute_price_rule_multi(self, products_qty_partner, date=False, uom_id=False):
+    item_ids = fields.One2many(
+        comodel_name='product.pricelist.item',
+        inverse_name='pricelist_id',
+        string="Pricelist Rules",
+        # must be given as lambda for overrides to work
+        domain=lambda self: self._domain_item_ids(),
+        copy=True)
+
+    @api.depends('currency_id')
+    def _compute_display_name(self):
+        for pricelist in self:
+            pricelist_name = pricelist.name and pricelist.name or pricelist.env._('New')
+            pricelist.display_name = f'{pricelist_name} ({pricelist.currency_id.name})'
+
+    def write(self, vals):
+        res = super().write(vals)
+
+        # Make sure that there is no multi-company issue in the existing rules after the company
+        # change.
+        if 'company_id' in vals and len(self) == 1:
+            self.item_ids._check_company()
+
+        return res
+
+    def _get_products_price(self, products, *args, **kwargs):
+        """Compute the pricelist prices for the specified products, quantity & uom.
+
+        Note: self and self.ensure_one()
+
+        :param products: recordset of products (product.product/product.template)
+        :param float quantity: quantity of products requested (in given uom)
+        :param currency: record of currency (res.currency) (optional)
+        :param uom: unit of measure (uom.uom record) (optional)
+            If not specified, prices returned are expressed in product uoms
+        :param date: date to use for price computation and currency conversions (optional)
+        :type date: date or datetime
+
+        :returns: {product_id: product price}, considering the current pricelist if any
+        :rtype: dict(int, float)
+        """
+        self and self.ensure_one()  # self is at most one record
+        return {
+            product_id: res_tuple[0]
+            for product_id, res_tuple in self._compute_price_rule(products, *args, **kwargs).items()
+        }
+
+    def _get_product_price(self, product, *args, **kwargs):
+        """Compute the pricelist price for the specified product, qty & uom.
+
+        Note: self and self.ensure_one()
+
+        :param product: product record (product.product/product.template)
+        :param float quantity: quantity of products requested (in given uom)
+        :param currency: record of currency (res.currency) (optional)
+        :param uom: unit of measure (uom.uom record) (optional)
+            If not specified, prices returned are expressed in product uoms
+        :param date: date to use for price computation and currency conversions (optional)
+        :type date: date or datetime
+
+        :returns: unit price of the product, considering pricelist rules if any
+        :rtype: float
+        """
+        self and self.ensure_one()  # self is at most one record
+        return self._compute_price_rule(product, *args, **kwargs)[product.id][0]
+
+    def _get_product_price_rule(self, product, *args, **kwargs):
+        """Compute the pricelist price & rule for the specified product, qty & uom.
+
+        Note: self and self.ensure_one()
+
+        :param product: product record (product.product/product.template)
+        :param float quantity: quantity of products requested (in given uom)
+        :param currency: record of currency (res.currency) (optional)
+        :param uom: unit of measure (uom.uom record) (optional)
+            If not specified, prices returned are expressed in product uoms
+        :param date: date to use for price computation and currency conversions (optional)
+        :type date: date or datetime
+
+        :returns: (product unit price, applied pricelist rule id)
+        :rtype: tuple(float, int)
+        """
+        self and self.ensure_one()  # self is at most one record
+        return self._compute_price_rule(product, *args, **kwargs)[product.id]
+
+    def _get_product_rule(self, product, *args, **kwargs):
+        """Compute the pricelist price & rule for the specified product, qty & uom.
+
+        Note: self and self.ensure_one()
+
+        :param product: product record (product.product/product.template)
+        :param float quantity: quantity of products requested (in given uom)
+        :param currency: record of currency (res.currency) (optional)
+        :param uom: unit of measure (uom.uom record) (optional)
+            If not specified, prices returned are expressed in product uoms
+        :param date: date to use for price computation and currency conversions (optional)
+        :type date: date or datetime
+
+        :returns: applied pricelist rule id
+        :rtype: int or False
+        """
+        self and self.ensure_one()  # self is at most one record
+        return self._compute_price_rule(product, *args, compute_price=False, **kwargs)[product.id][1]
+
+    def _compute_price_rule(
+        self, products, quantity, *, currency=None, uom=None, date=False, compute_price=True,
+        **kwargs
+    ):
+        """Low-level method - Mono pricelist, multi products.
+
+        Returns: dict{product_id: (price, suitable_rule) for the given pricelist}
+
+        Note: self and self.ensure_one()
+
+        :param products: recordset of products (product.product/product.template)
+        :param float quantity: quantity of products requested (in given uom)
+        :param currency: record of currency (res.currency)
+                         note: currency.ensure_one()
+        :param uom: unit of measure (uom.uom record)
+            If not specified, prices returned are expressed in product uoms
+        :param date: date to use for price computation and currency conversions
+        :type date: date or datetime
+        :param bool compute_price: whether the price should be computed (default: True)
+
+        :returns: product_id: (price, pricelist_rule)
+        :rtype: dict
+        """
+        self and self.ensure_one()  # self is at most one record
+
+        currency = currency or self.currency_id or self.env.company.currency_id
+        currency.ensure_one()
+
+        if not products:
+            return {}
+
+        if not date:
+            # Used to fetch pricelist rules and currency rates
+            date = fields.Datetime.now()
+
+        # Fetch all rules potentially matching specified products/templates/categories/uom and date
+        rules = self._get_applicable_rules(products, quantity, date=date, uom=uom, **kwargs)
+
+        return self._resolve_applicable_rule_and_price(
+            rules,
+            products,
+            quantity,
+            date,
+            currency=currency,
+            uom=uom,
+            compute_price=compute_price,
+            **kwargs,
+        )
+
+    def _resolve_applicable_rule_and_price(
+        self,
+        rule_candidates,
+        products,
+        quantity,
+        date,
+        *,
+        currency=None,
+        uom=None,
+        compute_price=True,
+        depth=0,
+        **kwargs,
+    ):
+        """Pick the first applicable rule per product and optionally compute its price.
+
+        :param product.pricelist.item rule_candidates: Candidate rules, already pre-filtered and
+            ordered by precedence.
+        :param product.product|product.template products: Products/templates to price.
+        :param float quantity: Quantity to evaluate against rule's ``min_quantity`` conditions.
+        :param datetime date: Pricing/conversion reference date.
+        :param res.currency|None currency: Currency used for price computation.
+        :param uom.uom|None uom: UoM used for applicability checks and pricing.
+            Falls back to each product main UoM when not provided.
+        :param bool compute_price: Whether to compute the price, or only resolve the matching rule.
+        :param dict kwargs: Extra arguments forwarded to rule applicability and price computation
+            hooks.
+        :return: Mapping ``product_id -> (price, rule_id)``.
+        :rtype: dict[int, tuple[float, int]]
+        """
+        results = {}
+        products_by_rule = defaultdict(list)
+        for product in products:
+            suitable_rule = self.env['product.pricelist.item']
+
+            # If no uom is specified, fallback on the product uom
+            quantity_uom = uom or product._get_main_uom()
+
+            for rule in rule_candidates:
+                if rule._is_applicable_for(product, quantity, uom=quantity_uom, **kwargs):
+                    suitable_rule = rule
+                    break
+
+            price = 0.0
+            if compute_price:
+                products_by_rule[suitable_rule].append(product.id)
+
+            results[product.id] = (price, suitable_rule.id)
+
+        for rule, product_ids in products_by_rule.items():
+            products_for_rule = products.browse(product_ids).with_prefetch(
+                products._prefetch_ids
+            )
+
+            base_prices = None
+            if rule.base == 'pricelist' and rule.base_pricelist_id:
+                base_prices = rule.base_pricelist_id._get_products_price(
+                    products_for_rule, quantity, uom=uom, date=date, depth=depth + 1, **kwargs
+                )
+
+            for product in products_for_rule:
+                price = rule._compute_price(
+                    product,
+                    quantity,
+                    uom,
+                    date=date,
+                    currency=currency,
+                    base_prices=base_prices,
+                    depth=depth,
+                    **kwargs,
+                )
+
+                results[product.id] = (price, rule.id)
+
+        return results
+
+    # Split methods to ease (community) overrides
+    def _get_applicable_rules(self, products, quantity, date, *, uom=None, **kwargs):
+        self and self.ensure_one()  # self is at most one record
+        if not self:
+            return self.env['product.pricelist.item']
+
+        return self.env['product.pricelist.item'].search(
+            self._get_applicable_rules_domain(
+                products, date=date, quantity=quantity, uom=uom, **kwargs
+            )
+        )
+
+    def _get_applicable_rules_domain(
+        self, products, *, date=None, quantity=None, uom=None, **_kwargs
+    ):
+        """Build the base domain used to fetch candidate pricelist rules.
+
+        This method only builds a SQL/search domain. Final applicability checks that require
+        conversions or extra business logic are done later by
+        ``product.pricelist.item._is_applicable_for``.
+
+        Note: ``self and self.ensure_one()`` self is at most one record
+
+        :param product.product|product.template products: Products/templates for which candidate
+            rules are fetched.
+        :param datetime|None date: Optional reference date used to pre-filter rules by their period
+            of validity.
+        :param float|None quantity: Optional quantity used to pre-filter ``min_quantity`` only when
+            ``uom`` is not provided (quantity is then expected in product main UoM).
+        :param uom.uom|None uom: Optional requested UoM. When provided, only rules for that UoM (or
+            no UoM restriction) are kept.
+        :param dict _kwargs: Extra keyword arguments forwarded by callers and optional module
+            overrides.
+        :return: Domain matching rules potentially applicable to the inputs.
+        :rtype: Domain
+        """
+        self and self.ensure_one()  # self is at most one record
+
+        if not products:
+            return Domain(False)
+
+        if products._name == "product.template":
+            templates_domain = Domain("product_tmpl_id", "in", products.ids)
+            products_domain = Domain("product_id.product_tmpl_id", "in", products.ids)
+        else:
+            templates_domain = Domain("product_tmpl_id", "in", products.product_tmpl_id.ids)
+            products_domain = Domain("product_id", "in", products.ids)
+
+        domain = Domain.AND([
+            Domain("pricelist_id", "=", self.id),
+            Domain("categ_id", "=", False) | Domain("categ_id", "parent_of", products.categ_id.ids),
+            Domain("product_tmpl_id", "=", False) | templates_domain,
+            Domain("product_id", "=", False) | products_domain,
+        ])
+
+        if date:
+            domain &= Domain.AND([
+                Domain("date_start", "=", False) | Domain("date_start", "<=", date),
+                Domain("date_end", "=", False) | Domain("date_end", ">=", date),
+            ])
+
+        if uom:
+            domain &= Domain("uom_id", "=", False) | Domain("uom_id", "=", uom.id)
+        elif quantity:
+            # ONLY if no uom is given, pre-handle min_qty check as quantity will be in product uom
+            # already.
+            domain &= Domain("min_quantity", "=", 0) | Domain("min_quantity", "<=", quantity)
+
+        return domain
+
+    # Multi pricelists price|rule computation
+    def _price_get(self, product, quantity, **kwargs):
+        """ Multi pricelist, mono product - returns price per pricelist """
+        return {
+            key: price[0]
+            for key, price in self._compute_price_rule_multi(product, quantity, **kwargs)[product.id].items()}
+
+    def _compute_price_rule_multi(self, products, quantity, uom=None, date=False, **kwargs):
         """ Low-level method - Multi pricelist, multi products
         Returns: dict{product_id: dict{pricelist_id: (price, suitable_rule)} }"""
         if not self.ids:
@@ -85,183 +366,98 @@ class Pricelist(models.Model):
             pricelists = self
         results = {}
         for pricelist in pricelists:
-            subres = pricelist._compute_price_rule(products_qty_partner, date=date, uom_id=uom_id)
+            subres = pricelist._compute_price_rule(products, quantity, uom=uom, date=date, **kwargs)
             for product_id, price in subres.items():
                 results.setdefault(product_id, {})
                 results[product_id][pricelist.id] = price
         return results
 
-    def _compute_price_rule_get_items(self, products_qty_partner, date, uom_id, prod_tmpl_ids, prod_ids, categ_ids):
-        self.ensure_one()
-        # Load all rules
-        self.env['product.pricelist.item'].flush(['price', 'currency_id', 'company_id', 'active'])
-        self.env.cr.execute(
-            """
-            SELECT
-                item.id
-            FROM
-                product_pricelist_item AS item
-            LEFT JOIN product_category AS categ ON item.categ_id = categ.id
-            WHERE
-                (item.product_tmpl_id IS NULL OR item.product_tmpl_id = any(%s))
-                AND (item.product_id IS NULL OR item.product_id = any(%s))
-                AND (item.categ_id IS NULL OR item.categ_id = any(%s))
-                AND (item.pricelist_id = %s)
-                AND (item.date_start IS NULL OR item.date_start<=%s)
-                AND (item.date_end IS NULL OR item.date_end>=%s)
-                AND (item.active = TRUE)
-            ORDER BY
-                item.applied_on, item.min_quantity desc, categ.complete_name desc, item.id desc
-            """,
-            (prod_tmpl_ids, prod_ids, categ_ids, self.id, date, date))
-        # NOTE: if you change `order by` on that query, make sure it matches
-        # _order from model to avoid inconstencies and undeterministic issues.
+    def _get_country_pricelist_multi(self, country_ids):
+        """ Retrieve the default pricelist for the given countries.
 
-        item_ids = [x[0] for x in self.env.cr.fetchall()]
-        return self.env['product.pricelist.item'].browse(item_ids)
-
-    def _compute_price_rule(self, products_qty_partner, date=False, uom_id=False):
-        """ Low-level method - Mono pricelist, multi products
-        Returns: dict{product_id: (price, suitable_rule) for the given pricelist}
-
-        Date in context can be a date, datetime, ...
-
-            :param products_qty_partner: list of typles products, quantity, partner
-            :param datetime date: validity date
-            :param ID uom_id: intermediate unit of measure
+        :param list country_ids: list of country ids
+        :return: a dict {country_id: pricelist}
         """
-        self.ensure_one()
-        if not date:
-            date = self._context.get('date') or fields.Datetime.now()
-        if not uom_id and self._context.get('uom'):
-            uom_id = self._context['uom']
-        if uom_id:
-            # rebrowse with uom if given
-            products = [item[0].with_context(uom=uom_id) for item in products_qty_partner]
-            products_qty_partner = [(products[index], data_struct[1], data_struct[2]) for index, data_struct in enumerate(products_qty_partner)]
+        company_id = self.env.company.id
+        pl_domain = self._get_partner_pricelist_multi_search_domain_hook(company_id)
+
+        # check `country_code` context value if we want to default to a country-specific pricelist
+        if ctx_code := self.env.context.get('country_code'):
+            ctx_country = self.env['res.country'].search([('code', '=', ctx_code)], limit=1)
+            if ctx_country and ctx_country.id not in country_ids:
+                country_ids = [ctx_country.id, *country_ids]
         else:
-            products = [item[0] for item in products_qty_partner]
+            ctx_country = False
 
-        if not products:
-            return {}
+        # get fallback pricelist when no pricelist for a given country
+        fallback_domain = Domain.AND([pl_domain, [('country_group_ids', '=', False)]])
+        if not (pl_fallback := self.search(fallback_domain, limit=1)):
+            # save data in ir.config_parameter instead of ir.default for
+            # res.partner.property_product_pricelist
+            # otherwise the data will become the default value while
+            # creating without specifying the property_product_pricelist
+            # however if the property_product_pricelist is not specified
+            # the result of the previous line should have high priority
+            # when computing
+            get_icp_id = self.env['ir.config_parameter'].sudo().get_int
+            pl_fallback = (
+                self.browse(get_icp_id(f'res.partner.property_product_pricelist_{company_id}'))
+                or self.browse(get_icp_id('res.partner.property_product_pricelist'))
+                or self.search(pl_domain, limit=1)
+            )
 
-        categ_ids = {}
-        for p in products:
-            categ = p.categ_id
-            while categ:
-                categ_ids[categ.id] = True
-                categ = categ.parent_id
-        categ_ids = list(categ_ids)
+        result = {}
+        for country_id in country_ids:
+            pl = self.search(Domain.AND([
+                pl_domain,
+                [('country_group_ids.country_ids', '=', country_id)],
+            ]), limit=1)
+            result[country_id] = pl or pl_fallback
+        result[False] = result[ctx_country.id] if ctx_country else pl_fallback
+        return result
 
-        is_product_template = products[0]._name == "product.template"
-        if is_product_template:
-            prod_tmpl_ids = [tmpl.id for tmpl in products]
-            # all variants of all products
-            prod_ids = [p.id for p in
-                        list(chain.from_iterable([t.product_variant_ids for t in products]))]
-        else:
-            prod_ids = [product.id for product in products]
-            prod_tmpl_ids = [product.product_tmpl_id.id for product in products]
-
-        items = self._compute_price_rule_get_items(products_qty_partner, date, uom_id, prod_tmpl_ids, prod_ids, categ_ids)
-
-        results = {}
-        for product, qty, partner in products_qty_partner:
-            results[product.id] = 0.0
-            suitable_rule = False
-
-            # Final unit price is computed according to `qty` in the `qty_uom_id` UoM.
-            # An intermediary unit price may be computed according to a different UoM, in
-            # which case the price_uom_id contains that UoM.
-            # The final price will be converted to match `qty_uom_id`.
-            qty_uom_id = self._context.get('uom') or product.uom_id.id
-            qty_in_product_uom = qty
-            if qty_uom_id != product.uom_id.id:
-                try:
-                    qty_in_product_uom = self.env['uom.uom'].browse([self._context['uom']])._compute_quantity(qty, product.uom_id)
-                except UserError:
-                    # Ignored - incompatible UoM in context, use default product UoM
-                    pass
-
-            # if Public user try to access standard price from website sale, need to call price_compute.
-            # TDE SURPRISE: product can actually be a template
-            price = product.price_compute('list_price')[product.id]
-
-            price_uom = self.env['uom.uom'].browse([qty_uom_id])
-            for rule in items:
-                if not rule._is_applicable_for(product, qty_in_product_uom):
-                    continue
-                if rule.base == 'pricelist' and rule.base_pricelist_id:
-                    price = rule.base_pricelist_id._compute_price_rule([(product, qty, partner)], date, uom_id)[product.id][0]  # TDE: 0 = price, 1 = rule
-                    src_currency = rule.base_pricelist_id.currency_id
-                else:
-                    # if base option is public price take sale price else cost price of product
-                    # price_compute returns the price in the context UoM, i.e. qty_uom_id
-                    price = product.price_compute(rule.base)[product.id]
-                    if rule.base == 'standard_price':
-                        src_currency = product.cost_currency_id
-                    else:
-                        src_currency = product.currency_id
-
-                if src_currency != self.currency_id:
-                    price = src_currency._convert(
-                        price, self.currency_id, self.env.company, date, round=False)
-
-                if price is not False:
-                    price = rule._compute_price(price, price_uom, product, quantity=qty, partner=partner)
-                    suitable_rule = rule
-                break
-
-            if not suitable_rule:
-                cur = product.currency_id
-                price = cur._convert(price, self.currency_id, self.env.company, date, round=False)
-
-            results[product.id] = (price, suitable_rule and suitable_rule.id or False)
-
-        return results
-
-    # New methods: product based
-    def get_products_price(self, products, quantities, partners, date=False, uom_id=False):
-        """ For a given pricelist, return price for products
-        Returns: dict{product_id: product price}, in the given pricelist """
-        self.ensure_one()
-        return {
-            product_id: res_tuple[0]
-            for product_id, res_tuple in self._compute_price_rule(
-                list(zip(products, quantities, partners)),
-                date=date,
-                uom_id=uom_id
-            ).items()
-        }
-
-    def get_product_price(self, product, quantity, partner, date=False, uom_id=False):
-        """ For a given pricelist, return price for a given product """
-        self.ensure_one()
-        return self._compute_price_rule([(product, quantity, partner)], date=date, uom_id=uom_id)[product.id][0]
-
-    def get_product_price_rule(self, product, quantity, partner, date=False, uom_id=False):
-        """ For a given pricelist, return price and rule for a given product """
-        self.ensure_one()
-        return self._compute_price_rule([(product, quantity, partner)], date=date, uom_id=uom_id)[product.id]
-
-    def price_get(self, prod_id, qty, partner=None):
-        """ Multi pricelist, mono product - returns price per pricelist """
-        return {key: price[0] for key, price in self.price_rule_get(prod_id, qty, partner=partner).items()}
-
-    def price_rule_get_multi(self, products_by_qty_by_partner):
-        """ Multi pricelist, multi product  - return tuple """
-        return self._compute_price_rule_multi(products_by_qty_by_partner)
-
-    def price_rule_get(self, prod_id, qty, partner=None):
-        """ Multi pricelist, mono product - return tuple """
-        product = self.env['product.product'].browse([prod_id])
-        return self._compute_price_rule_multi([(product, qty, partner)])[prod_id]
-
+    # res.partner.property_product_pricelist field computation
     @api.model
-    def _price_get_multi(self, pricelist, products_by_qty_by_partner):
-        """ Mono pricelist, multi product - return price per product """
-        return pricelist.get_products_price(
-            list(zip(**products_by_qty_by_partner)))
+    def _get_partner_pricelist_multi(self, partner_ids):
+        """ Retrieve the applicable pricelist for the given partners.
+
+        It will return the first found pricelist in this order:
+        First, the pricelist of the specific property (res_id set), this one
+                is created when saving a pricelist on the partner form view.
+        Else, it will return the pricelist of the partner country group
+        Else, it will return the generic property (res_id not set)
+        Else, it will return the first available pricelist if any
+
+        :return: a dict {partner_id: pricelist}
+        """
+        if not self.env['res.groups']._is_feature_enabled('product.group_product_pricelist'):
+            # Skip pricelist computation if pricelists are disabled.
+            return dict.fromkeys(partner_ids, self.env['product.pricelist'])
+
+        # `partner_ids` might be ID from inactive users. We should use active_test
+        # as we will do a search() later (real case for website public user).
+        Partner = self.env['res.partner'].with_context(active_test=False)
+
+        # if no specific property, try to find a fitting pricelist
+        result = {}
+        remaining_partner_ids = []
+        for partner in Partner.browse(partner_ids):
+            if partner.specific_property_product_pricelist._get_partner_pricelist_multi_filter_hook():
+                result[partner.id] = partner.specific_property_product_pricelist
+            else:
+                remaining_partner_ids.append(partner.id)
+
+        if remaining_partner_ids:
+            # group partners by country, and find a pricelist for each country
+            remaining_partners = self.env['res.partner'].browse(remaining_partner_ids)
+            partners_by_country = remaining_partners.grouped('country_id')
+            country_ids = remaining_partners.country_id.ids
+            pricelists_by_country_id = self._get_country_pricelist_multi(country_ids)
+            for country, partners in partners_by_country.items():
+                pl = pricelists_by_country_id[country.id]
+                result.update(dict.fromkeys(partners._ids, pl))
+
+        return result
 
     def _get_partner_pricelist_multi_search_domain_hook(self, company_id):
         return [
@@ -272,405 +468,66 @@ class Pricelist(models.Model):
     def _get_partner_pricelist_multi_filter_hook(self):
         return self.filtered('active')
 
-    def _get_partner_pricelist_multi(self, partner_ids, company_id=None):
-        """ Retrieve the applicable pricelist for given partners in a given company.
-
-            It will return the first found pricelist in this order:
-            First, the pricelist of the specific property (res_id set), this one
-                   is created when saving a pricelist on the partner form view.
-            Else, it will return the pricelist of the partner country group
-            Else, it will return the generic property (res_id not set), this one
-                  is created on the company creation.
-            Else, it will return the first available pricelist
-
-            :param company_id: if passed, used for looking up properties,
-                instead of current user's company
-            :return: a dict {partner_id: pricelist}
-        """
-        # `partner_ids` might be ID from inactive uers. We should use active_test
-        # as we will do a search() later (real case for website public user).
-        Partner = self.env['res.partner'].with_context(active_test=False)
-        company_id = company_id or self.env.company.id
-
-        Property = self.env['ir.property'].with_company(company_id)
-        Pricelist = self.env['product.pricelist']
-        pl_domain = self._get_partner_pricelist_multi_search_domain_hook(company_id)
-
-        # if no specific property, try to find a fitting pricelist
-        result = Property._get_multi('property_product_pricelist', Partner._name, partner_ids)
-
-        remaining_partner_ids = [pid for pid, val in result.items() if not val or
-                                 not val._get_partner_pricelist_multi_filter_hook()]
-        if remaining_partner_ids:
-            # get fallback pricelist when no pricelist for a given country
-            pl_fallback = (
-                Pricelist.search(pl_domain + [('country_group_ids', '=', False)], limit=1) or
-                Property._get('property_product_pricelist', 'res.partner') or
-                Pricelist.search(pl_domain, limit=1)
-            )
-            # group partners by country, and find a pricelist for each country
-            domain = [('id', 'in', remaining_partner_ids)]
-            groups = Partner.read_group(domain, ['country_id'], ['country_id'])
-            for group in groups:
-                country_id = group['country_id'] and group['country_id'][0]
-                pl = Pricelist.search(pl_domain + [('country_group_ids.country_ids', '=', country_id)], limit=1)
-                pl = pl or pl_fallback
-                for pid in Partner.search(group['__domain']).ids:
-                    result[pid] = pl
-
-        return result
-
     @api.model
     def get_import_templates(self):
         return [{
-            'label': _('Import Template for Pricelists'),
+            'label': self.env._('Template for Pricelists'),
             'template': '/product/static/xls/product_pricelist.xls'
         }]
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_used_as_rule_base(self):
-        linked_items = self.env['product.pricelist.item'].sudo().with_context(active_test=False).search([
+        linked_items = self.env['product.pricelist.item'].sudo().search([
             ('base', '=', 'pricelist'),
             ('base_pricelist_id', 'in', self.ids),
             ('pricelist_id', 'not in', self.ids),
         ])
         if linked_items:
-            raise UserError(_(
-                'You cannot delete those pricelist(s):\n(%s)\n, they are used in other pricelist(s):\n%s',
-                '\n'.join(linked_items.base_pricelist_id.mapped('display_name')),
-                '\n'.join(linked_items.pricelist_id.mapped('display_name'))
+            raise UserError(self.env._(
+                'You cannot delete pricelist(s):\n(%(pricelists)s)\nThey are used within pricelist(s):\n%(other_pricelists)s',
+                pricelists='\n'.join(linked_items.base_pricelist_id.mapped('display_name')),
+                other_pricelists='\n'.join(linked_items.pricelist_id.mapped('display_name')),
             ))
 
-
-class ResCountryGroup(models.Model):
-    _inherit = 'res.country.group'
-
-    pricelist_ids = fields.Many2many('product.pricelist', 'res_country_group_pricelist_rel',
-                                     'res_country_group_id', 'pricelist_id', string='Pricelists')
-
-
-class PricelistItem(models.Model):
-    _name = "product.pricelist.item"
-    _description = "Pricelist Rule"
-    _order = "applied_on, min_quantity desc, categ_id desc, id desc"
-    _check_company_auto = True
-    # NOTE: if you change _order on this model, make sure it matches the SQL
-    # query built in _compute_price_rule() above in this file to avoid
-    # inconstencies and undeterministic issues.
-
-    def _default_pricelist_id(self):
-        return self.env['product.pricelist'].search([
-            '|', ('company_id', '=', False),
-            ('company_id', '=', self.env.company.id)], limit=1)
-
-    product_tmpl_id = fields.Many2one(
-        'product.template', 'Product', ondelete='cascade', check_company=True,
-        help="Specify a template if this rule only applies to one product template. Keep empty otherwise.")
-    product_id = fields.Many2one(
-        'product.product', 'Product Variant', ondelete='cascade', check_company=True,
-        help="Specify a product if this rule only applies to one product. Keep empty otherwise.")
-    categ_id = fields.Many2one(
-        'product.category', 'Product Category', ondelete='cascade',
-        help="Specify a product category if this rule only applies to products belonging to this category or its children categories. Keep empty otherwise.")
-    min_quantity = fields.Float(
-        'Min. Quantity', default=0, digits="Product Unit Of Measure",
-        help="For the rule to apply, bought/sold quantity must be greater "
-             "than or equal to the minimum quantity specified in this field.\n"
-             "Expressed in the default unit of measure of the product.")
-    applied_on = fields.Selection([
-        ('3_global', 'All Products'),
-        ('2_product_category', 'Product Category'),
-        ('1_product', 'Product'),
-        ('0_product_variant', 'Product Variant')], "Apply On",
-        default='3_global', required=True,
-        help='Pricelist Item applicable on selected option')
-    base = fields.Selection([
-        ('list_price', 'Sales Price'),
-        ('standard_price', 'Cost'),
-        ('pricelist', 'Other Pricelist')], "Based on",
-        default='list_price', required=True,
-        help='Base price for computation.\n'
-             'Sales Price: The base price will be the Sales Price.\n'
-             'Cost Price : The base price will be the cost price.\n'
-             'Other Pricelist : Computation of the base price based on another Pricelist.')
-    base_pricelist_id = fields.Many2one('product.pricelist', 'Other Pricelist', check_company=True)
-    pricelist_id = fields.Many2one('product.pricelist', 'Pricelist', index=True, ondelete='cascade', required=True, default=_default_pricelist_id)
-    price_surcharge = fields.Float(
-        'Price Surcharge', digits='Product Price',
-        help='Specify the fixed amount to add or subtract(if negative) to the amount calculated with the discount.')
-    price_discount = fields.Float(
-        'Price Discount', default=0, digits=(16, 2),
-        help="You can apply a mark-up by setting a negative discount.")
-    price_round = fields.Float(
-        'Price Rounding', digits='Product Price',
-        help="Sets the price so that it is a multiple of this value.\n"
-             "Rounding is applied after the discount and before the surcharge.\n"
-             "To have prices that end in 9.99, set rounding 10, surcharge -0.01")
-    price_min_margin = fields.Float(
-        'Min. Price Margin', digits='Product Price',
-        help='Specify the minimum amount of margin over the base price.')
-    price_max_margin = fields.Float(
-        'Max. Price Margin', digits='Product Price',
-        help='Specify the maximum amount of margin over the base price.')
-    company_id = fields.Many2one(
-        'res.company', 'Company',
-        readonly=True, related='pricelist_id.company_id', store=True)
-    currency_id = fields.Many2one(
-        'res.currency', 'Currency',
-        readonly=True, related='pricelist_id.currency_id', store=True)
-    active = fields.Boolean(
-        readonly=True, related="pricelist_id.active", store=True)
-    date_start = fields.Datetime('Start Date', help="Starting datetime for the pricelist item validation\n"
-                                                "The displayed value depends on the timezone set in your preferences.")
-    date_end = fields.Datetime('End Date', help="Ending datetime for the pricelist item validation\n"
-                                                "The displayed value depends on the timezone set in your preferences.")
-    compute_price = fields.Selection([
-        ('fixed', 'Fixed Price'),
-        ('percentage', 'Discount'),
-        ('formula', 'Formula')], index=True, default='fixed', required=True)
-    fixed_price = fields.Float('Fixed Price', digits='Product Price')
-    percent_price = fields.Float(
-        'Percentage Price',
-        help="You can apply a mark-up by setting a negative discount.")
-    # functional fields used for usability purposes
-    name = fields.Char(
-        'Name', compute='_get_pricelist_item_name_price',
-        help="Explicit rule name for this pricelist line.")
-    price = fields.Char(
-        'Price', compute='_get_pricelist_item_name_price',
-        help="Explicit rule name for this pricelist line.")
-    rule_tip = fields.Char(compute='_compute_rule_tip')
-
-    @api.constrains('base_pricelist_id', 'pricelist_id', 'base')
-    def _check_recursion(self):
-        if any(item.base == 'pricelist' and item.pricelist_id and item.pricelist_id == item.base_pricelist_id for item in self):
-            raise ValidationError(_('You cannot assign the Main Pricelist as Other Pricelist in PriceList Item'))
-
-    @api.constrains('date_start', 'date_end')
-    def _check_date_range(self):
-        for item in self:
-            if item.date_start and item.date_end and item.date_start >= item.date_end:
-                raise ValidationError(_('%s : end date (%s) should be greater than start date (%s)', item.display_name, format_datetime(self.env, item.date_end), format_datetime(self.env, item.date_start)))
-        return True
-
-    @api.constrains('price_min_margin', 'price_max_margin')
-    def _check_margin(self):
-        if any(item.price_min_margin > item.price_max_margin for item in self):
-            raise ValidationError(_('The minimum margin should be lower than the maximum margin.'))
-
-    @api.constrains('product_id', 'product_tmpl_id', 'categ_id')
-    def _check_product_consistency(self):
-        for item in self:
-            if item.applied_on == "2_product_category" and not item.categ_id:
-                raise ValidationError(_("Please specify the category for which this rule should be applied"))
-            elif item.applied_on == "1_product" and not item.product_tmpl_id:
-                raise ValidationError(_("Please specify the product for which this rule should be applied"))
-            elif item.applied_on == "0_product_variant" and not item.product_id:
-                raise ValidationError(_("Please specify the product variant for which this rule should be applied"))
-
-    @api.depends('applied_on', 'categ_id', 'product_tmpl_id', 'product_id', 'compute_price', 'fixed_price', \
-        'pricelist_id', 'percent_price', 'price_discount', 'price_surcharge')
-    def _get_pricelist_item_name_price(self):
-        for item in self:
-            if item.categ_id and item.applied_on == '2_product_category':
-                item.name = _("Category: %s") % (item.categ_id.display_name)
-            elif item.product_tmpl_id and item.applied_on == '1_product':
-                item.name = _("Product: %s") % (item.product_tmpl_id.display_name)
-            elif item.product_id and item.applied_on == '0_product_variant':
-                item.name = _("Variant: %s") % (item.product_id.with_context(display_default_code=False).display_name)
-            else:
-                item.name = _("All Products")
-
-            if item.compute_price == 'fixed':
-                item.price = formatLang(item.env, item.fixed_price, monetary=True, dp="Product Price", currency_obj=item.currency_id)
-            elif item.compute_price == 'percentage':
-                item.price = _("%s %% discount", item.percent_price)
-            else:
-                item.price = _("%(percentage)s %% discount and %(price)s surcharge", percentage=item.price_discount, price=item.price_surcharge)
-
-    @api.depends_context('lang')
-    @api.depends('compute_price', 'price_discount', 'price_surcharge', 'base', 'price_round')
-    def _compute_rule_tip(self):
-        base_selection_vals = {elem[0]: elem[1] for elem in self._fields['base']._description_selection(self.env)}
-        self.rule_tip = False
-        for item in self:
-            if item.compute_price != 'formula':
-                continue
-            base_amount = 100
-            discount_factor = (100 - item.price_discount) / 100
-            discounted_price = base_amount * discount_factor
-            if item.price_round:
-                discounted_price = tools.float_round(discounted_price, precision_rounding=item.price_round)
-            surcharge = tools.format_amount(item.env, item.price_surcharge, item.currency_id)
-            item.rule_tip = _(
-                "%(base)s with a %(discount)s %% discount and %(surcharge)s extra fee\n"
-                "Example: %(amount)s * %(discount_charge)s + %(price_surcharge)s → %(total_amount)s",
-                base=base_selection_vals[item.base],
-                discount=item.price_discount,
-                surcharge=surcharge,
-                amount=tools.format_amount(item.env, 100, item.currency_id),
-                discount_charge=discount_factor,
-                price_surcharge=surcharge,
-                total_amount=tools.format_amount(
-                    item.env, discounted_price + item.price_surcharge, item.currency_id),
-            )
-
-    @api.onchange('compute_price')
-    def _onchange_compute_price(self):
-        if self.compute_price != 'fixed':
-            self.fixed_price = 0.0
-        if self.compute_price != 'percentage':
-            self.percent_price = 0.0
-        if self.compute_price != 'formula':
-            self.update({
-                'base': 'list_price',
-                'price_discount': 0.0,
-                'price_surcharge': 0.0,
-                'price_round': 0.0,
-                'price_min_margin': 0.0,
-                'price_max_margin': 0.0,
-            })
-
-    @api.onchange('product_id')
-    def _onchange_product_id(self):
-        has_product_id = self.filtered('product_id')
-        for item in has_product_id:
-            item.product_tmpl_id = item.product_id.product_tmpl_id
-        if self.env.context.get('default_applied_on', False) == '1_product':
-            # If a product variant is specified, apply on variants instead
-            # Reset if product variant is removed
-            has_product_id.update({'applied_on': '0_product_variant'})
-            (self - has_product_id).update({'applied_on': '1_product'})
-
-    @api.onchange('product_tmpl_id')
-    def _onchange_product_tmpl_id(self):
-        has_tmpl_id = self.filtered('product_tmpl_id')
-        for item in has_tmpl_id:
-            if item.product_id and item.product_id.product_tmpl_id != item.product_tmpl_id:
-                item.product_id = None
-
-    @api.onchange('product_id', 'product_tmpl_id', 'categ_id')
-    def _onchane_rule_content(self):
-        if not self.user_has_groups('product.group_sale_pricelist') and not self.env.context.get('default_applied_on', False):
-            # If advanced pricelists are disabled (applied_on field is not visible)
-            # AND we aren't coming from a specific product template/variant.
-            variants_rules = self.filtered('product_id')
-            template_rules = (self-variants_rules).filtered('product_tmpl_id')
-            variants_rules.update({'applied_on': '0_product_variant'})
-            template_rules.update({'applied_on': '1_product'})
-            (self-variants_rules-template_rules).update({'applied_on': '3_global'})
-
-    @api.onchange('price_round')
-    def _onchange_price_round(self):
-        if any(item.price_round and item.price_round < 0.0 for item in self):
-            raise ValidationError(_("The rounding method must be strictly positive."))
-
-    @api.model_create_multi
-    def create(self, vals_list):
-        for values in vals_list:
-            if values.get('applied_on', False):
-                # Ensure item consistency for later searches.
-                applied_on = values['applied_on']
-                if applied_on == '3_global':
-                    values.update(dict(product_id=None, product_tmpl_id=None, categ_id=None))
-                elif applied_on == '2_product_category':
-                    values.update(dict(product_id=None, product_tmpl_id=None))
-                elif applied_on == '1_product':
-                    values.update(dict(product_id=None, categ_id=None))
-                elif applied_on == '0_product_variant':
-                    values.update(dict(categ_id=None))
-        return super(PricelistItem, self).create(vals_list)
-
-    def write(self, values):
-        if values.get('applied_on', False):
-            # Ensure item consistency for later searches.
-            applied_on = values['applied_on']
-            if applied_on == '3_global':
-                values.update(dict(product_id=None, product_tmpl_id=None, categ_id=None))
-            elif applied_on == '2_product_category':
-                values.update(dict(product_id=None, product_tmpl_id=None))
-            elif applied_on == '1_product':
-                values.update(dict(product_id=None, categ_id=None))
-            elif applied_on == '0_product_variant':
-                values.update(dict(categ_id=None))
-        res = super(PricelistItem, self).write(values)
-        # When the pricelist changes we need the product.template price
-        # to be invalided and recomputed.
-        self.env['product.template'].invalidate_cache(['price'])
-        self.env['product.product'].invalidate_cache(['price'])
-        return res
-
-    def toggle_active(self):
-        raise ValidationError(_("You cannot disable a pricelist rule, please delete it or archive its pricelist instead."))
-
-    def _is_applicable_for(self, product, qty_in_product_uom):
-        """Check whether the current rule is valid for the given product & qty.
-        Note: self.ensure_one()
-        :param product: product record (product.product/product.template)
-        :param float qty_in_product_uom: quantity, expressed in product UoM
-        :returns: Whether rules is valid or not
-        :rtype: bool
-        """
+    @api.readonly
+    def action_open_pricelist_report(self):
         self.ensure_one()
-        product.ensure_one()
-        res = True
+        return {
+            'name': self.env._("Pricelist Report Preview"),
+            'type': 'ir.actions.client',
+            'tag': 'generate_pricelist_report',
+        }
 
-        is_product_template = product._name == 'product.template'
-        if self.min_quantity and qty_in_product_uom < self.min_quantity:
-            res = False
+    def _get_related_uoms(self, product):
+        """Return UoMs from applicable pricelist rules for the given product.
 
-        elif self.applied_on == "2_product_category":
-            if (
-                product.categ_id != self.categ_id
-                and not product.categ_id.parent_path.startswith(self.categ_id.parent_path)
-            ):
-                res = False
-        else:
-            # Applied on a specific product template/variant
-            if is_product_template:
-                if self.applied_on == "1_product" and product.id != self.product_tmpl_id.id:
-                    res = False
-                elif self.applied_on == "0_product_variant" and not (
-                    product.product_variant_count == 1
-                    and product.product_variant_id.id == self.product_id.id
-                ):
-                    # product self acceptable on template if has only one variant
-                    res = False
-            else:
-                if self.applied_on == "1_product" and product.product_tmpl_id.id != self.product_tmpl_id.id:
-                    res = False
-                elif self.applied_on == "0_product_variant" and product.id != self.product_id.id:
-                    res = False
+        The method retrieves pricelist items matching the product and current date
+        using ``_get_applicable_rules_domain``, then filters out rules without a UoM.
 
-        return res
-
-    def _compute_price(self, price, price_uom, product, quantity=1.0, partner=False):
-        """Compute the unit price of a product in the context of a pricelist application.
-           The unused parameters are there to make the full context available for overrides.
+        :param product: Product template or product variant.
+        :return: UoMs defined on matching pricelist items.
+        :rtype: uom.uom
         """
+        domain = self._get_applicable_rules_domain(product, date=fields.Datetime.now())
+        # filter out pricelist items without UoM
+        domain += [('uom_id', '!=', False)]
+        return self.env['product.pricelist.item'].search_fetch(domain, ['uom_id']).uom_id
+
+    def action_open_daily_rates(self):
         self.ensure_one()
-        convert_to_price_uom = (lambda price: product.uom_id._compute_price(price, price_uom))
-        if self.compute_price == 'fixed':
-            price = convert_to_price_uom(self.fixed_price)
-        elif self.compute_price == 'percentage':
-            price = (price - (price * (self.percent_price / 100))) or 0.0
-        else:
-            # complete formula
-            price_limit = price
-            price = (price - (price * (self.price_discount / 100))) or 0.0
-
-            if self.price_round:
-                price = tools.float_round(price, precision_rounding=self.price_round)
-
-            if self.price_surcharge:
-                price += convert_to_price_uom(self.price_surcharge)
-
-            if self.price_min_margin:
-                price_min_margin = convert_to_price_uom(self.price_min_margin)
-                price = max(price, price_limit + price_min_margin)
-
-            if self.price_max_margin:
-                price_max_margin = convert_to_price_uom(self.price_max_margin)
-                price = min(price, price_limit + price_max_margin)
-
-        return price
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Daily Rates"),
+            "res_model": "product.pricelist.item",
+            "view_mode": "calendar,form",
+            "views": [
+                (self.env.ref('product.product_pricelist_item_calendar').id, 'calendar'),
+                (False, 'form'),
+            ],
+            "domain": [
+                ("pricelist_id", "=", self.id),
+                ("date_start", "!=", False),
+                ("date_end", "!=", False),
+            ],
+            "context": {"default_pricelist_id": self.id},
+        }

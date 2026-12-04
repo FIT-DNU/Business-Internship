@@ -1,6 +1,4 @@
-/** @odoo-module */
-
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener("DOMContentLoaded", () => {
     const htmlEl = document.documentElement;
     const editTranslations = !!htmlEl.dataset.edit_translations;
     // Hack: on translation editor, textareas with translatable text content
@@ -10,9 +8,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // with attribute translation on CSS). But here, we need to hide the text
     // on JS until the editor's code sets the right values on textareas.
     if (editTranslations) {
-        [...document.querySelectorAll('textarea')].map(textarea => {
-            if (textarea.value.indexOf('data-oe-translation-id') !== -1) {
-                textarea.classList.add('o_text_content_invisible');
+        [...document.querySelectorAll("textarea")].map((textarea) => {
+            if (textarea.value.indexOf("data-oe-translation-source-sha") !== -1) {
+                textarea.classList.add("o_text_content_invisible");
             }
         });
     }

@@ -1,13 +1,12 @@
-# -*- coding: utf-8 -*-
+from odoo import api, fields, models
+from odoo.models import TableSQL
+from odoo.tools import SQL
 
-from odoo import models, fields, api
 from odoo.addons.account.models.account_move import PAYMENT_STATE_SELECTION
-
-from functools import lru_cache
 
 
 class AccountInvoiceReport(models.Model):
-    _name = "account.invoice.report"
+    _name = 'account.invoice.report'
     _description = "Invoices Statistics"
     _auto = False
     _rec_name = 'invoice_date'
@@ -19,7 +18,7 @@ class AccountInvoiceReport(models.Model):
     company_id = fields.Many2one('res.company', string='Company', readonly=True)
     company_currency_id = fields.Many2one('res.currency', string='Company Currency', readonly=True)
     partner_id = fields.Many2one('res.partner', string='Partner', readonly=True)
-    commercial_partner_id = fields.Many2one('res.partner', string='Partner Company', help="Commercial Entity")
+    commercial_partner_id = fields.Many2one('res.partner', string='Main Partner')
     country_id = fields.Many2one('res.country', string="Country")
     invoice_user_id = fields.Many2one('res.users', string='Salesperson', readonly=True)
     move_type = fields.Selection([
@@ -27,6 +26,8 @@ class AccountInvoiceReport(models.Model):
         ('in_invoice', 'Vendor Bill'),
         ('out_refund', 'Customer Credit Note'),
         ('in_refund', 'Vendor Credit Note'),
+        ('out_receipt', 'Sales Receipt'),
+        ('in_receipt', 'Purchase Receipt'),
         ], readonly=True)
     state = fields.Selection([
         ('draft', 'Draft'),
@@ -40,98 +41,121 @@ class AccountInvoiceReport(models.Model):
     # ==== Invoice line fields ====
     quantity = fields.Float(string='Product Quantity', readonly=True)
     product_id = fields.Many2one('product.product', string='Product', readonly=True)
-    product_uom_id = fields.Many2one('uom.uom', string='Unit of Measure', readonly=True)
+    product_uom_id = fields.Many2one('uom.uom', string='Unit', readonly=True)
     product_categ_id = fields.Many2one('product.category', string='Product Category', readonly=True)
     invoice_date_due = fields.Date(string='Due Date', readonly=True)
-    account_id = fields.Many2one('account.account', string='Revenue/Expense Account', readonly=True, domain=[('deprecated', '=', False)])
-    analytic_account_id = fields.Many2one('account.analytic.account', string='Analytic Account', groups="analytic.group_analytic_accounting")
-    price_subtotal = fields.Float(string='Untaxed Total', readonly=True)
-    price_average = fields.Float(string='Average Price', readonly=True, group_operator="avg")
-
-    _depends = {
-        'account.move': [
-            'name', 'state', 'move_type', 'partner_id', 'invoice_user_id', 'fiscal_position_id',
-            'invoice_date', 'invoice_date_due', 'invoice_payment_term_id', 'partner_bank_id',
-        ],
-        'account.move.line': [
-            'quantity', 'price_subtotal', 'amount_residual', 'balance', 'amount_currency',
-            'move_id', 'product_id', 'product_uom_id', 'account_id', 'analytic_account_id',
-            'journal_id', 'company_id', 'currency_id', 'partner_id',
-        ],
-        'product.product': ['product_tmpl_id'],
-        'product.template': ['categ_id'],
-        'uom.uom': ['category_id', 'factor', 'name', 'uom_type'],
-        'res.currency.rate': ['currency_id', 'name'],
-        'res.partner': ['country_id'],
-    }
+    account_id = fields.Many2one('account.account', string='Revenue/Expense Account', readonly=True)
+    price_subtotal_currency = fields.Monetary(string='Untaxed Amount in Currency', readonly=True, currency_field='currency_id')
+    price_subtotal = fields.Monetary(
+        string='Untaxed Amount',
+        readonly=True,
+        currency_field='company_currency_id',
+        aggregator='sum_currency',
+    )
+    price_total = fields.Monetary(
+        string='Total',
+        readonly=True,
+        currency_field='company_currency_id',
+        aggregator='sum_currency',
+    )
+    price_total_currency = fields.Monetary(string='Total in Currency', readonly=True, currency_field='currency_id')
+    price_average = fields.Monetary(
+        string='Average Price',
+        readonly=True,
+        currency_field='company_currency_id',
+        aggregator="avg_currency",
+    )
+    price_margin = fields.Monetary(
+        string='Margin',
+        readonly=True,
+        currency_field='company_currency_id',
+        aggregator='sum_currency',
+    )
+    inventory_value = fields.Monetary(
+        string='Inventory Value',
+        readonly=True,
+        currency_field='company_currency_id',
+        aggregator='sum_currency',
+    )
+    currency_id = fields.Many2one('res.currency', string='Currency', readonly=True)
 
     @property
-    def _table_query(self):
-        return '%s %s %s' % (self._select(), self._from(), self._where())
+    def _table_sql(self) -> SQL:
+        today = fields.Date.context_today(self)
+        self.env['account.move.line'].check_access('read')
+        query = self.env['account.move.line'].sudo().with_context(date_to=today)._search([
+            ('move_type', 'in', self._fields['move_type'].get_values(self.env)),
+            ('account_id', '!=', False),
+            ('display_type', '=', 'product'),
+        ])
+        query.add_where(SQL("%s = %s", query.table._sudo().move_id.company_id, query.table.company_id))
+        return query.subselect(*self._select_list(query.table))
 
-    @api.model
-    def _select(self):
-        return '''
-            SELECT
-                line.id,
-                line.move_id,
-                line.product_id,
-                line.account_id,
-                line.analytic_account_id,
-                line.journal_id,
-                line.company_id,
-                line.company_currency_id,
-                line.partner_id AS commercial_partner_id,
-                move.state,
-                move.move_type,
-                move.partner_id,
-                move.invoice_user_id,
-                move.fiscal_position_id,
-                move.payment_state,
-                move.invoice_date,
-                move.invoice_date_due,
-                uom_template.id                                             AS product_uom_id,
-                template.categ_id                                           AS product_categ_id,
-                line.quantity / NULLIF(COALESCE(uom_line.factor, 1) / COALESCE(uom_template.factor, 1), 0.0) * (CASE WHEN move.move_type IN ('in_invoice','out_refund','in_receipt') THEN -1 ELSE 1 END)
-                                                                            AS quantity,
-                -line.balance * currency_table.rate                         AS price_subtotal,
-                -COALESCE(
-                   -- Average line price
-                   (line.balance / NULLIF(line.quantity, 0.0)) * (CASE WHEN move.move_type IN ('in_invoice','out_refund','in_receipt') THEN -1 ELSE 1 END)
-                   -- convert to template uom
-                   * (NULLIF(COALESCE(uom_line.factor, 1), 0.0) / NULLIF(COALESCE(uom_template.factor, 1), 0.0)),
-                   0.0) * currency_table.rate                               AS price_average,
-                COALESCE(partner.country_id, commercial_partner.country_id) AS country_id
-        '''
+    def _select_list(self, table: TableSQL):
+        in_out_sign = SQL("CASE WHEN %s IN ('in_invoice','out_refund','in_receipt') THEN -1 ELSE 1 END", table.move_id.move_type)
+        uom_ratio = SQL("(COALESCE(%s, 1) / NULLIF(COALESCE(%s, 1), 0.0))", table.product_uom_id.factor, table.product_id.uom_id.factor)
+        quantity = SQL("%s * %s", table.quantity, uom_ratio)
+        table_with_company = table._with_model(table._model.with_context(sql_company_id=table.company_id))
+        return [
+            table.id,
+            table.move_id,
+            table.product_id,
+            table.account_id,
+            table.journal_id,
+            table.company_id,
+            table.currency_id,
+            table.company_currency_id,
+            SQL("%s AS commercial_partner_id", table.partner_id),
+            table.move_id.state,
+            table.move_id.move_type,
+            table.move_id.partner_id,
+            table.move_id.invoice_user_id,
+            table.move_id.fiscal_position_id,
+            table.move_id.payment_state,
+            table.move_id.invoice_date,
+            table.move_id.invoice_date_due,
+            table.partner_id.country_id,
+            SQL("%s AS product_uom_id", table.product_id.uom_id),
+            SQL("%s AS product_categ_id", table.product_id.categ_id),
+            SQL("%s * %s AS quantity", quantity, in_out_sign),
+            SQL("%s * %s AS price_subtotal_currency", table.price_subtotal, in_out_sign),
+            SQL("-%s AS price_subtotal", table.balance),
+            SQL("%s * %s / %s AS price_total", table.price_total, in_out_sign, table.move_id.invoice_currency_rate),
+            SQL("%s * %s AS price_total_currency", table.price_total, in_out_sign),
+            SQL(
+                "-COALESCE((%s / NULLIF(%s, 0.0)) * %s, 0.0) AS price_average",
+                table.balance, quantity, in_out_sign,
+            ),
+            SQL(
+                """
+                CASE
+                    WHEN %s NOT IN ('out_invoice', 'out_receipt', 'out_refund') THEN 0.0
+                    WHEN %s = 'out_refund' THEN -%s + %s * COALESCE(%s, 0.0)
+                    ELSE -%s - %s * COALESCE(%s, 0.0)
+                END AS price_margin
+                """,
+                table.move_type,
+                table.move_type, table.balance, quantity, table_with_company.product_id.standard_price,
+                table.balance, quantity, table_with_company.product_id.standard_price,
+            ),
+            SQL(
+                "-%s * %s * COALESCE(%s, 0.0) AS inventory_value",
+                quantity, in_out_sign, table_with_company.product_id.standard_price,
+            ),
+        ]
 
-    @api.model
-    def _from(self):
-        return '''
-            FROM account_move_line line
-                LEFT JOIN res_partner partner ON partner.id = line.partner_id
-                LEFT JOIN product_product product ON product.id = line.product_id
-                LEFT JOIN account_account account ON account.id = line.account_id
-                LEFT JOIN account_account_type user_type ON user_type.id = account.user_type_id
-                LEFT JOIN product_template template ON template.id = product.product_tmpl_id
-                LEFT JOIN uom_uom uom_line ON uom_line.id = line.product_uom_id
-                LEFT JOIN uom_uom uom_template ON uom_template.id = template.uom_id
-                INNER JOIN account_move move ON move.id = line.move_id
-                LEFT JOIN res_partner commercial_partner ON commercial_partner.id = move.commercial_partner_id
-                JOIN {currency_table} ON currency_table.company_id = line.company_id
-        '''.format(
-            currency_table=self.env['res.currency']._get_query_currency_table({'multi_company': True, 'date': {'date_to': fields.Date.today()}}),
+    def _read_group_select(self, table: TableSQL, aggregate_spec: str) -> SQL:
+        """Calculate the average price as a quantity-weighted average in company currency."""
+        if aggregate_spec != 'price_average:avg_currency':
+            return super()._read_group_select(table, aggregate_spec)
+        return SQL(
+            'COALESCE(%s / NULLIF(SUM(%s), 0.0), 0)',
+            super()._read_group_select(table, 'price_subtotal:sum_currency'),
+            table.quantity,
         )
 
-    @api.model
-    def _where(self):
-        return '''
-            WHERE move.move_type IN ('out_invoice', 'out_refund', 'in_invoice', 'in_refund', 'out_receipt', 'in_receipt')
-                AND line.account_id IS NOT NULL
-                AND NOT line.exclude_from_invoice_tab
-        '''
 
-
-class ReportInvoiceWithoutPayment(models.AbstractModel):
+class ReportAccountReport_Invoice(models.AbstractModel):
     _name = 'report.account.report_invoice'
     _description = 'Account report without payment lines'
 
@@ -142,7 +166,7 @@ class ReportInvoiceWithoutPayment(models.AbstractModel):
         qr_code_urls = {}
         for invoice in docs:
             if invoice.display_qr_code:
-                new_code_url = invoice.generate_qr_code()
+                new_code_url = invoice._generate_qr_code(silent_errors=data['report_type'] == 'html')
                 if new_code_url:
                     qr_code_urls[invoice.id] = new_code_url
 
@@ -153,10 +177,11 @@ class ReportInvoiceWithoutPayment(models.AbstractModel):
             'qr_code_urls': qr_code_urls,
         }
 
-class ReportInvoiceWithPayment(models.AbstractModel):
+
+class ReportAccountReport_Invoice_With_Payments(models.AbstractModel):
     _name = 'report.account.report_invoice_with_payments'
     _description = 'Account report with payment lines'
-    _inherit = 'report.account.report_invoice'
+    _inherit = ['report.account.report_invoice']
 
     @api.model
     def _get_report_values(self, docids, data=None):

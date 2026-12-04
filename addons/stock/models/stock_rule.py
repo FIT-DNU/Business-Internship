@@ -1,22 +1,23 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
+import datetime
 import logging
-from collections import defaultdict, namedtuple
-
+from ast import literal_eval
+from collections import defaultdict, OrderedDict
 from dateutil.relativedelta import relativedelta
+from typing import NamedTuple
+from functools import partial
 
-from odoo import SUPERUSER_ID, _, api, fields, models, registry
-from odoo.exceptions import UserError
-from odoo.osv import expression
-from odoo.tools import float_compare, float_is_zero, html_escape
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Command, Domain
 from odoo.tools.misc import split_every
 
 _logger = logging.getLogger(__name__)
 
 
 class ProcurementException(Exception):
-    """An exception raised by ProcurementGroup `run` containing all the faulty
+    """An exception raised by StockRule `run` containing all the faulty
     procurements.
     """
     def __init__(self, procurement_exceptions):
@@ -27,6 +28,17 @@ class ProcurementException(Exception):
         self.procurement_exceptions = procurement_exceptions
 
 
+class Procurement(NamedTuple):
+    product_id: fields.Many2one
+    product_qty: fields.Float
+    uom_id: fields.Many2one
+    location_id: fields.Many2one
+    name: fields.Char
+    origin: fields.Char
+    company_id: fields.Many2one
+    values: dict
+
+
 class StockRule(models.Model):
     """ A rule describe what a procurement should do; produce, buy, move, ... """
     _name = 'stock.rule'
@@ -35,33 +47,34 @@ class StockRule(models.Model):
     _check_company_auto = True
 
     @api.model
-    def default_get(self, fields_list):
-        res = super().default_get(fields_list)
-        if 'company_id' in fields_list and not res['company_id']:
+    def default_get(self, fields):
+        res = super().default_get(fields)
+        if 'company_id' in fields and not res['company_id']:
             res['company_id'] = self.env.company.id
         return res
 
+    Procurement = Procurement
     name = fields.Char(
         'Name', required=True, translate=True,
-        help="This field will fill the packing origin and the name of its moves")
+        help="This field will fill the packing origin and the name of its moves",
+    )
     active = fields.Boolean(
         'Active', default=True,
         help="If unchecked, it will allow you to hide the rule without removing it.")
-    group_propagation_option = fields.Selection([
-        ('none', 'Leave Empty'),
-        ('propagate', 'Propagate'),
-        ('fixed', 'Fixed')], string="Propagation of Procurement Group", default='propagate')
-    group_id = fields.Many2one('procurement.group', 'Fixed Procurement Group')
     action = fields.Selection(
         selection=[('pull', 'Pull From'), ('push', 'Push To'), ('pull_push', 'Pull & Push')], string='Action',
-        required=True, index=True)
+        default='pull', required=True, index=True)
     sequence = fields.Integer('Sequence', default=20)
     company_id = fields.Many2one('res.company', 'Company',
         default=lambda self: self.env.company,
         domain="[('id', '=?', route_company_id)]", index=True)
-    location_id = fields.Many2one('stock.location', 'Destination Location', required=True, check_company=True, index=True)
-    location_src_id = fields.Many2one('stock.location', 'Source Location', check_company=True)
-    route_id = fields.Many2one('stock.location.route', 'Route', required=True, ondelete='cascade', index=True)
+    location_dest_id = fields.Many2one('stock.location', 'Destination Location', required=True, check_company=True, index=True)
+    location_src_id = fields.Many2one('stock.location', 'Source Location', check_company=True, index=True)
+    location_dest_from_rule = fields.Boolean(
+        "Destination location origin from rule", default=False,
+        help="When set to True the destination location of the stock.move will be the rule."
+        "Otherwise, it takes it from the picking type.")
+    route_id = fields.Many2one('stock.route', 'Route', required=True, ondelete='cascade', index=True)
     route_company_id = fields.Many2one(related='route_id.company_id', string='Route Company')
     procure_method = fields.Selection([
         ('make_to_stock', 'Take From Stock'),
@@ -75,8 +88,8 @@ class StockRule(models.Model):
     picking_type_id = fields.Many2one(
         'stock.picking.type', 'Operation Type',
         required=True, check_company=True,
-        domain="[('code', '=?', picking_type_code_domain)]")
-    picking_type_code_domain = fields.Char(compute='_compute_picking_type_code_domain')
+        domain="[('code', 'in', picking_type_code_domain)] if picking_type_code_domain else []")
+    picking_type_code_domain = fields.Json(compute='_compute_picking_type_code_domain')
     delay = fields.Integer('Lead Time', default=0, help="The expected date of the created transfer will be computed based on this lead time.")
     partner_address_id = fields.Many2one(
         'res.partner', 'Partner Address',
@@ -87,11 +100,8 @@ class StockRule(models.Model):
         help="When ticked, if the move created by this rule is cancelled, the next move will be cancelled too.")
     propagate_carrier = fields.Boolean(
         'Propagation of carrier', default=False,
-        help="When ticked, carrier of shipment will be propgated.")
+        help="When ticked, carrier of shipment will be propagated.")
     warehouse_id = fields.Many2one('stock.warehouse', 'Warehouse', check_company=True, index=True)
-    propagate_warehouse_id = fields.Many2one(
-        'stock.warehouse', 'Warehouse to Propagate',
-        help="The warehouse to propagate on the created move/procurement, which can be different of the warehouse this rule is for (e.g for resupplying rules from another warehouse)")
     auto = fields.Selection([
         ('manual', 'Manual Operation'),
         ('transparent', 'Automatic No Step Added')], string='Automatic Move',
@@ -99,6 +109,19 @@ class StockRule(models.Model):
         help="The 'Manual Operation' value will create a stock move after the current one. "
              "With 'Automatic No Step Added', the location is replaced in the original move.")
     rule_message = fields.Html(compute='_compute_action_message')
+    push_domain = fields.Char('Push Applicability')
+
+    @api.constrains('company_id')
+    def _check_company_consistency(self):
+        for rule in self:
+            route = rule.route_id
+            if route.company_id and route.company_id not in rule.company_id.parent_ids:
+                raise ValidationError(_(
+                    "Rule %(rule)s belongs to %(rule_company)s while the route belongs to %(route_company)s.",
+                    rule=rule.display_name,
+                    rule_company=rule.company_id.display_name,
+                    route_company=route.company_id.display_name,
+                ))
 
     @api.onchange('picking_type_id')
     def _onchange_picking_type(self):
@@ -107,7 +130,7 @@ class StockRule(models.Model):
         Enable the delay alert if the picking type is a delivery
         """
         self.location_src_id = self.picking_type_id.default_location_src_id.id
-        self.location_id = self.picking_type_id.default_location_dest_id.id
+        self.location_dest_id = self.picking_type_id.default_location_dest_id.id
 
     @api.onchange('route_id', 'company_id')
     def _onchange_route(self):
@@ -123,9 +146,10 @@ class StockRule(models.Model):
         _get_message_dict functions since it often requires those data.
         """
         source = self.location_src_id and self.location_src_id.display_name or _('Source Location')
-        destination = self.location_id and self.location_id.display_name or _('Destination Location')
+        destination = self.location_dest_id and self.location_dest_id.display_name or _('Destination Location')
+        direct_destination = self.picking_type_id and self.picking_type_id.default_location_dest_id != self.location_dest_id and self.picking_type_id.default_location_dest_id.display_name
         operation = self.picking_type_id and self.picking_type_id.name or _('Operation Type')
-        return source, destination, operation
+        return source, destination, direct_destination, operation
 
     def _get_message_dict(self):
         """ Return a dict with the different possible message used for the
@@ -134,20 +158,33 @@ class StockRule(models.Model):
         purchase_stock in order to complete the dictionary.
         """
         message_dict = {}
-        source, destination, operation = self._get_message_values()
+        source, destination, direct_destination, operation = self._get_message_values()
         if self.action in ('push', 'pull', 'pull_push'):
             suffix = ""
+            if self.action in ('pull', 'pull_push') and direct_destination and not self.location_dest_from_rule:
+                suffix = _("<br>The products will be moved towards <b>%(destination)s</b>, <br/> as specified from <b>%(operation)s</b> destination.", destination=direct_destination, operation=operation)
             if self.procure_method == 'make_to_order' and self.location_src_id:
-                suffix = _("<br>A need is created in <b>%s</b> and a rule will be triggered to fulfill it.", source)
+                suffix += _("<br>A need is created in <b>%s</b> and a rule will be triggered to fulfill it.", source)
             if self.procure_method == 'mts_else_mto' and self.location_src_id:
-                suffix = _("<br>If the products are not available in <b>%s</b>, a rule will be triggered to bring products in this location.", source)
+                suffix += _("<br>If the products are not available in <b>%s</b>, a rule will be triggered to bring the missing quantity in this location.", source)
             message_dict = {
-                'pull': _('When products are needed in <b>%s</b>, <br/> <b>%s</b> are created from <b>%s</b> to fulfill the need.', destination, operation, source) + suffix,
-                'push': _('When products arrive in <b>%s</b>, <br/> <b>%s</b> are created to send them in <b>%s</b>.', source, operation, destination)
+                'pull': _(
+                    'When products are needed in <b>%(destination)s</b>, <br> <b>%(operation)s</b> are created from <b>%(source_location)s</b> to fulfill the need. %(suffix)s',
+                    destination=destination,
+                    operation=operation,
+                    source_location=source,
+                    suffix=suffix,
+                ),
+                'push': _(
+                    'When products arrive in <b>%(source_location)s</b>, <br> <b>%(operation)s</b> are created to send them to <b>%(destination)s</b>.',
+                    source_location=source,
+                    operation=operation,
+                    destination=destination,
+                ),
             }
         return message_dict
 
-    @api.depends('action', 'location_id', 'location_src_id', 'picking_type_id', 'procure_method')
+    @api.depends('action', 'location_dest_id', 'location_src_id', 'picking_type_id', 'procure_method', 'location_dest_from_rule')
     def _compute_action_message(self):
         """ Generate dynamicaly a message that describe the rule purpose to the
         end user.
@@ -163,62 +200,67 @@ class StockRule(models.Model):
 
     @api.depends('action')
     def _compute_picking_type_code_domain(self):
-        self.picking_type_code_domain = False
+        self.picking_type_code_domain = []
 
-    def _run_push(self, move):
-        """ Apply a push rule on a move.
-        If the rule is 'no step added' it will modify the destination location
-        on the move.
-        If the rule is 'manual operation' it will generate a new move in order
-        to complete the section define by the rule.
-        Care this function is not call by method run. It is called explicitely
-        in stock_move.py inside the method _push_apply
+    def _create_mto_rule_if_not_exist(self, vals):
+        route_exists = self.env['stock.rule'].search_count([
+            ('route_id', '=', vals.get('route_id', False)),
+            ('location_src_id', '=', vals.get('location_src_id', False)),
+            ('location_dest_id', '=', vals.get('location_dest_id', False)),
+            ('picking_type_id', '=', vals.get('picking_type_id', False)),
+            ('procure_method', '=', vals.get('procure_method', False)),
+        ], limit=1)
+        if not route_exists:
+            self.env['stock.rule'].create(vals)
+
+    def _get_push_new_date(self, move):
+        """ Get the new date for a push rule.
+
+        :param move: The stock move being processed
+        :type move: stock.move
+        :return: The new date as a string
+        :rtype: str
         """
-        self.ensure_one()
-        new_date = fields.Datetime.to_string(move.date + relativedelta(days=self.delay))
-        if self.auto == 'transparent':
-            old_dest_location = move.location_dest_id
-            move.write({'date': new_date, 'location_dest_id': self.location_id.id})
-            # make sure the location_dest_id is consistent with the move line location dest
-            if move.move_line_ids:
-                move.move_line_ids.location_dest_id = move.location_dest_id._get_putaway_strategy(move.product_id) or move.location_dest_id
+        return fields.Datetime.to_string(move.date + relativedelta(days=self.delay))
 
-            # avoid looping if a push rule is not well configured; otherwise call again push_apply to see if a next step is defined
-            if self.location_id != old_dest_location:
-                # TDE FIXME: should probably be done in the move model IMO
-                return move._push_apply()[:1]
-        else:
-            new_move_vals = self._push_prepare_move_copy_values(move, new_date)
-            new_move = move.sudo().copy(new_move_vals)
-            if new_move._should_bypass_reservation():
-                new_move.write({'procure_method': 'make_to_stock'})
-            if not new_move.location_id.should_bypass_reservation():
-                move.write({'move_dest_ids': [(4, new_move.id)]})
-            return new_move
-
-    def _push_prepare_move_copy_values(self, move_to_copy, new_date):
+    def _push_prepare_move_copy_values(self, move_to_copy):
         company_id = self.company_id.id
         if not company_id:
             company_id = self.sudo().warehouse_id and self.sudo().warehouse_id.company_id.id or self.sudo().picking_type_id.warehouse_id.company_id.id
+        final_location_id = False
+        location_id = self.location_src_id.id
+        location_dest_id = self.location_dest_id.id
+        if move_to_copy.location_dest_id and move_to_copy.location_dest_id._child_of(self.location_src_id):
+            location_id = move_to_copy.location_dest_id.id
+        if move_to_copy.forecasted_location_id and not move_to_copy.location_dest_id._child_of(move_to_copy.forecasted_location_id):
+            final_location_id = move_to_copy.forecasted_location_id.id
+        if move_to_copy.forecasted_location_id and move_to_copy.forecasted_location_id._child_of(self.location_dest_id):
+            location_dest_id = move_to_copy.forecasted_location_id.id
+        elif move_to_copy.partner_id and self.location_dest_id.usage == 'customer':
+            location_dest_id = move_to_copy.partner_id.property_stock_customer.id
         new_move_vals = {
             'origin': move_to_copy.origin or move_to_copy.picking_id.name or "/",
-            'location_id': move_to_copy.location_dest_id.id,
-            'location_dest_id': self.location_id.id,
+            'location_id': location_id,
+            'location_dest_id': location_dest_id,
+            'forecasted_location_id': final_location_id,
             'rule_id': self.id,
-            'date': new_date,
+            'date': self._get_push_new_date(move_to_copy),
+            'date_deadline': move_to_copy.date_deadline,
             'company_id': company_id,
             'picking_id': False,
             'picking_type_id': self.picking_type_id.id,
             'propagate_cancel': self.propagate_cancel,
-            'warehouse_id': self.warehouse_id.id,
+            'warehouse_id': self.warehouse_id.id or move_to_copy.location_dest_id.warehouse_id.id,
             'procure_method': 'make_to_order',
+            'move_orig_ids': [Command.link(move_to_copy.id)],
+            'move_dest_ids': [Command.link(move_dest.id) for move_dest in move_to_copy.move_dest_ids],
+            'partner_id': self.partner_address_id.id or move_to_copy.partner_id.id,
         }
         return new_move_vals
 
     @api.model
     def _run_pull(self, procurements):
         moves_values_by_company = defaultdict(list)
-        mtso_products_by_locations = defaultdict(list)
 
         # To handle the `mts_else_mto` procure method, we do a preliminary loop to
         # isolate the products we would need to read the forecasted quantity,
@@ -226,37 +268,15 @@ class StockRule(models.Model):
         # `location_src_id` field.
         for procurement, rule in procurements:
             if not rule.location_src_id:
-                msg = _('No source location defined on stock rule: %s!') % (rule.name, )
+                msg = _('No source location defined on stock rule: %s!', rule.name)
                 raise ProcurementException([(procurement, msg)])
 
-            if rule.procure_method == 'mts_else_mto':
-                mtso_products_by_locations[rule.location_src_id].append(procurement.product_id.id)
-
-        # Get the forecasted quantity for the `mts_else_mto` procurement.
-        forecasted_qties_by_loc = {}
-        for location, product_ids in mtso_products_by_locations.items():
-            products = self.env['product.product'].browse(product_ids).with_context(location=location.id)
-            forecasted_qties_by_loc[location] = {product.id: product.free_qty for product in products}
-
         # Prepare the move values, adapt the `procure_method` if needed.
-        procurements = sorted(procurements, key=lambda proc: float_compare(proc[0].product_qty, 0.0, precision_rounding=proc[0].product_uom.rounding) > 0)
+        procurements = sorted(procurements, key=lambda proc: proc[0].uom_id.compare(proc[0].product_qty, 0.0) > 0)
         for procurement, rule in procurements:
             procure_method = rule.procure_method
             if rule.procure_method == 'mts_else_mto':
-                qty_needed = procurement.product_uom._compute_quantity(procurement.product_qty, procurement.product_id.uom_id)
-                if float_compare(qty_needed, 0, precision_rounding=procurement.product_id.uom_id.rounding) <= 0:
-                    procure_method = 'make_to_order'
-                    for move in procurement.values.get('group_id', self.env['procurement.group']).stock_move_ids:
-                        if move.rule_id == rule and float_compare(move.product_uom_qty, 0, precision_rounding=move.product_uom.rounding) > 0:
-                            procure_method = move.procure_method
-                            break
-                    forecasted_qties_by_loc[rule.location_src_id][procurement.product_id.id] -= qty_needed
-                elif float_compare(qty_needed, forecasted_qties_by_loc[rule.location_src_id][procurement.product_id.id],
-                                   precision_rounding=procurement.product_id.uom_id.rounding) > 0:
-                    procure_method = 'make_to_order'
-                else:
-                    forecasted_qties_by_loc[rule.location_src_id][procurement.product_id.id] -= qty_needed
-                    procure_method = 'make_to_stock'
+                procure_method = 'make_to_stock'
 
             move_values = rule._get_stock_move_values(*procurement)
             move_values['procure_method'] = procure_method
@@ -264,7 +284,7 @@ class StockRule(models.Model):
 
         for company_id, moves_values in moves_values_by_company.items():
             # create the move as SUPERUSER because the current user may not have the rights to do it (mto product launched by a sale for example)
-            moves = self.env['stock.move'].with_user(SUPERUSER_ID).sudo().with_company(company_id).create(moves_values)
+            moves = self.env['stock.move'].sudo().with_company(company_id).create(moves_values)
             # Since action_confirm launch following procurement_group we should activate it.
             moves._action_confirm()
         return True
@@ -275,141 +295,134 @@ class StockRule(models.Model):
         """
         return []
 
-    def _get_stock_move_values(self, product_id, product_qty, product_uom, location_id, name, origin, company_id, values):
+    def _get_stock_move_values(self, product_id, product_qty, uom_id, location_dest_id, name, origin, company_id, values):
         ''' Returns a dictionary of values that will be used to create a stock move from a procurement.
         This function assumes that the given procurement has a rule (action == 'pull' or 'pull_push') set on it.
 
-        :param procurement: browse record
         :rtype: dictionary
         '''
-        group_id = False
-        if self.group_propagation_option == 'propagate':
-            group_id = values.get('group_id', False) and values['group_id'].id
-        elif self.group_propagation_option == 'fixed':
-            group_id = self.group_id.id
 
         date_scheduled = fields.Datetime.to_string(
             fields.Datetime.from_string(values['date_planned']) - relativedelta(days=self.delay or 0)
         )
         date_deadline = values.get('date_deadline') and (fields.Datetime.to_datetime(values['date_deadline']) - relativedelta(days=self.delay or 0)) or False
-        partner = self.partner_address_id or (values.get('group_id', False) and values['group_id'].partner_id)
-        if partner:
-            product_id = product_id.with_context(lang=partner.lang or self.env.user.lang)
-        picking_description = product_id._get_description(self.picking_type_id)
-        if values.get('product_description_variants'):
-            picking_description += values['product_description_variants']
+        partner = self.partner_address_id.id or values.get('partner_id', False)
         # it is possible that we've already got some move done, so check for the done qty and create
         # a new move with the correct qty
         qty_left = product_qty
 
-        move_dest_ids = []
-        if not self.location_id.should_bypass_reservation():
-            move_dest_ids = values.get('move_dest_ids', False) and [(4, x.id) for x in values['move_dest_ids']] or []
+        move_dest_ids = values.get('move_dest_ids') and [(4, x.id) for x in values['move_dest_ids']] or []
 
         # when create chained moves for inter-warehouse transfers, set the warehouses as partners
-        if not partner and move_dest_ids:
+        if move_dest_ids:
             move_dest = values['move_dest_ids']
-            if location_id == company_id.internal_transit_location_id:
-                partners = move_dest.location_dest_id.warehouse_id.partner_id
-                if len(partners) == 1:
-                    partner = partners
+            if location_dest_id == company_id.internal_transit_location_id:
+                if not partner:
+                    partners = move_dest.location_dest_id.warehouse_id.partner_id
+                    if len(partners) == 1:
+                        partner = partners.id
                 move_dest.partner_id = self.location_src_id.warehouse_id.partner_id or self.company_id.partner_id
 
+        # Set partner as `values` to avoid being overwritten in _get_custom_move_fields
+        values['partner_id'] = partner
+
+        # If the quantity is negative the move should be considered as a refund
+        if uom_id.compare(product_qty, 0.0) < 0:
+            values['to_refund'] = True
+
         move_values = {
-            'name': name[:2000],
-            'company_id': self.company_id.id or self.location_src_id.company_id.id or self.location_id.company_id.id or company_id.id,
+            'company_id': self.company_id.id or self.location_src_id.company_id.id or self.location_dest_id.company_id.id or company_id.id,
             'product_id': product_id.id,
-            'product_uom': product_uom.id,
+            'uom_id': uom_id.id,
             'product_uom_qty': qty_left,
-            'partner_id': partner.id if partner else False,
+            'partner_id': partner,
             'location_id': self.location_src_id.id,
-            'location_dest_id': location_id.id,
+            'forecasted_location_id': location_dest_id.id,
             'move_dest_ids': move_dest_ids,
             'rule_id': self.id,
+            'reference_ids': [Command.set(values.get('reference_ids', self.env['stock.reference']).ids)],
             'procure_method': self.procure_method,
             'origin': origin,
             'picking_type_id': self.picking_type_id.id,
-            'group_id': group_id,
-            'route_ids': [(4, route.id) for route in values.get('route_ids', [])],
-            'warehouse_id': self.propagate_warehouse_id.id or self.warehouse_id.id,
+            'procurement_values': self._serialize_procurement_values(values),
+            'route_ids': [Command.clear()] + [Command.link(route.id) for route in values.get('route_ids', [])],
+            'never_product_template_attribute_value_ids': values.get('never_product_template_attribute_value_ids'),
+            'warehouse_id': self.warehouse_id.id,
             'date': date_scheduled,
-            'date_deadline': False if self.group_propagation_option == 'fixed' else date_deadline,
+            'date_deadline': date_deadline,
             'propagate_cancel': self.propagate_cancel,
-            'description_picking': picking_description,
             'priority': values.get('priority', "0"),
             'orderpoint_id': values.get('orderpoint_id') and values['orderpoint_id'].id,
-            'product_packaging_id': values.get('product_packaging_id') and values['product_packaging_id'].id,
         }
+        if self.location_dest_from_rule:
+            move_values['location_dest_id'] = self.location_dest_id.id
         for field in self._get_custom_move_fields():
             if field in values:
-                move_values[field] = values.get(field)
+                value = values[field]
+                move_values[field] = value.id if isinstance(value, models.BaseModel) else value
         return move_values
 
-    def _get_lead_days(self, product, **values):
+    def _serialize_procurement_values(self, values):
+        """Helper method to serialize procurement values for storage.
+
+        This method handles the serialization of different types of values:
+        - BaseModel instances are converted to their IDs
+        - Datetime and Date fields are converted to strings
+        - Other values are kept as is
+
+        :param values: Dictionary of procurement values
+        :return: Dictionary with serialized values
+        """
+        serialized = {}
+        for key, value in values.items():
+            if isinstance(value, models.BaseModel):
+                serialized[key] = value.ids
+            elif isinstance(value, (datetime.datetime, datetime.date)):
+                serialized[key] = value.isoformat()
+            elif isinstance(value, (fields.Datetime, fields.Date)):
+                serialized[key] = fields.Datetime.to_string(value) if isinstance(value, fields.Datetime) else fields.Date.to_string(value)
+            else:
+                serialized[key] = value
+        return serialized
+
+    def _get_lead_days(self, product, bypass_delay_description=False, **values):
         """Returns the cumulative delay and its description encountered by a
         procurement going through the rules in `self`.
 
         :param product: the product of the procurement
         :type product: :class:`~odoo.addons.product.models.product.ProductProduct`
         :return: the cumulative delay and cumulative delay's description
-        :rtype: tuple[int, list[str, str]]
+        :rtype: tuple[defaultdict(float), list[str, str]]
         """
-        delay = sum(self.filtered(lambda r: r.action in ['pull', 'pull_push']).mapped('delay'))
-        global_visibility_days = self.env['ir.config_parameter'].sudo().get_param('stock.visibility_days')
-        if global_visibility_days:
-            delay += int(global_visibility_days)
-        if self.env.context.get('bypass_delay_description'):
-            delay_description = []
-        else:
-            delay_description = [
-                (_('Delay on %s', rule.name), _('+ %d day(s)', rule.delay))
-                for rule in self
-                if rule.action in ['pull', 'pull_push'] and rule.delay
-            ]
-        if global_visibility_days:
-            delay_description.append((_('Global Visibility Days'), _('+ %d day(s)') % int(global_visibility_days)))
-        return delay, delay_description
+        # FIXME : ensure one product or make the method work with multiple products
+        _ = self.env._
+        delays = defaultdict(float)
+        delay_description = []
+        # Check if the rules have lead time
+        delaying_rules = self.filtered(lambda r: r.action in ['pull', 'pull_push'] and r.delay)
+        if delaying_rules:
+            delays['total_delay'] += sum(delaying_rules.mapped('delay'))
+            if not bypass_delay_description:
+                delay_description = [
+                    (_('Delay on %s', rule.name), _('+ %d days', rule.delay))
+                    for rule in delaying_rules
+                ]
+        # Check if there's a horizon set
+        bypass_global_horizon_days = self.env.context.get('bypass_global_horizon_days')
+        if bypass_global_horizon_days:
+            return delays, delay_description
+        orderpoint = values.get('orderpoint_id') or self.env['stock.warehouse.orderpoint']
+        # keep the rules' context: mrp sets global_horizon_days=0 on pre-production rules
+        global_horizon_days = orderpoint.with_context(self.env.context).get_horizon_days()
+        if global_horizon_days:
+            delays['horizon_time'] += global_horizon_days
+            if not bypass_delay_description:
+                delay_description.append((_('Time Horizon'), _('+ %d days', global_horizon_days)))
+        return delays, delay_description
 
-
-class ProcurementGroup(models.Model):
-    """
-    The procurement group class is used to group products together
-    when computing procurements. (tasks, physical products, ...)
-
-    The goal is that when you have one sales order of several products
-    and the products are pulled from the same or several location(s), to keep
-    having the moves grouped into pickings that represent the sales order.
-
-    Used in: sales order (to group delivery order lines like the so), pull/push
-    rules (to pack like the delivery order), on orderpoints (e.g. for wave picking
-    all the similar products together).
-
-    Grouping is made only if the source and the destination is the same.
-    Suppose you have 4 lines on a picking from Output where 2 lines will need
-    to come from Input (crossdock) and 2 lines coming from Stock -> Output As
-    the four will have the same group ids from the SO, the move from input will
-    have a stock.picking with 2 grouped lines and the move from stock will have
-    2 grouped lines also.
-
-    The name is usually the name of the original document (sales order) or a
-    sequence computed if created manually.
-    """
-    _name = 'procurement.group'
-    _description = 'Procurement Group'
-    _order = "id desc"
-
-    Procurement = namedtuple('Procurement', ['product_id', 'product_qty',
-        'product_uom', 'location_id', 'name', 'origin', 'company_id', 'values'])
-    partner_id = fields.Many2one('res.partner', 'Partner')
-    name = fields.Char(
-        'Reference',
-        default=lambda self: self.env['ir.sequence'].next_by_code('procurement.group') or '',
-        required=True)
-    move_type = fields.Selection([
-        ('direct', 'Partial'),
-        ('one', 'All at once')], string='Delivery Type', default='direct',
-        required=True)
-    stock_move_ids = fields.One2many('stock.move', 'group_id', string="Related Stock Moves")
+    @api.model
+    def _skip_procurement(self, procurement):
+        return procurement.product_id.type != "consu" or procurement.uom_id.is_zero(procurement.product_qty)
 
     @api.model
     def run(self, procurements, raise_user_error=True):
@@ -421,7 +434,7 @@ class ProcurementGroup(models.Model):
         type of documents).
 
         :param procurements: the description of the procurement
-        :type list: list of `~odoo.addons.stock.models.stock_rule.ProcurementGroup.Procurement`
+        :type procurements: list of `~odoo.addons.stock.models.stock_rule.ProcurementGroup.Procurement`
         :param raise_user_error: will raise either an UserError or a ProcurementException
         :type raise_user_error: boolan, optional
         :raises UserError: if `raise_user_error` is True and a procurement isn't fulfillable
@@ -434,22 +447,18 @@ class ProcurementGroup(models.Model):
                 raise UserError('\n'.join(errors))
             else:
                 raise ProcurementException(procurement_errors)
-
         actions_to_run = defaultdict(list)
         procurement_errors = []
         for procurement in procurements:
             procurement.values.setdefault('company_id', procurement.location_id.company_id)
             procurement.values.setdefault('priority', '0')
-            procurement.values.setdefault('date_planned', fields.Datetime.now())
-            if (
-                procurement.product_id.type not in ('consu', 'product') or
-                float_is_zero(procurement.product_qty, precision_rounding=procurement.product_uom.rounding)
-            ):
+            procurement.values.setdefault('date_planned', procurement.values.get('date_planned', False) or fields.Datetime.now())
+            if self._skip_procurement(procurement):
                 continue
             rule = self._get_rule(procurement.product_id, procurement.location_id, procurement.values)
             if not rule:
-                error = _('No rule has been found to replenish "%s" in "%s".\nVerify the routes configuration on the product.') %\
-                    (procurement.product_id.display_name, procurement.location_id.display_name)
+                error = _('No rule has been found to replenish "%(product)s" in "%(location)s".\nVerify the routes configuration on the product.',
+                    product=procurement.product_id.display_name, location=procurement.location_id.display_name)
                 procurement_errors.append((procurement, error))
             else:
                 action = 'pull' if rule.action == 'pull_push' else rule.action
@@ -472,29 +481,67 @@ class ProcurementGroup(models.Model):
         return True
 
     @api.model
-    def _search_rule(self, route_ids, packaging_id, product_id, warehouse_id, domain):
+    def _search_rule_for_warehouses(self, route_ids, packaging_uom_id, product_id, warehouse_ids, company_id, domain):
+        domain = Domain(domain)
+        if warehouse_ids:
+            domain &= Domain('warehouse_id', 'in', [False, *warehouse_ids.ids])
+        valid_route_ids = set()
+        if route_ids:
+            valid_route_ids |= set(route_ids.ids)
+        if packaging_uom_id:
+            packaging_routes = packaging_uom_id.package_type_id.route_ids
+            valid_route_ids |= set(packaging_routes.ids)
+        valid_route_ids |= set((product_id.route_ids | product_id.categ_id.total_route_ids).ids)
+        if warehouse_ids:
+            filter_function = partial(self._filter_warehouse_routes, product_id, warehouse_ids)
+            valid_route_ids |= set(warehouse_ids.route_ids.filtered(filter_function).ids)
+        if valid_route_ids:
+            domain &= Domain('route_id', 'in', list(valid_route_ids))
+        res = self.env["stock.rule"].sudo()._read_group(  # sudo() needed for cross company warehouse usage
+            domain,
+            groupby=["location_dest_id", "warehouse_id", "route_id"],
+            aggregates=["id:recordset"],
+            order="route_sequence:min, sequence:min",
+        )
+        rule_dict = defaultdict(OrderedDict)
+        for group in res:
+            rules = group[3]
+            if filtered_rules := rules.filtered(lambda r: company_id and r.company_id == company_id):
+                rules = filtered_rules
+
+            rule_dict[group[0].id, group[2].id][group[1].id] = rules.sorted(lambda rule: (rule.route_sequence, rule.sequence))[0]
+        return rule_dict
+
+    def _filter_warehouse_routes(self, product, warehouses, route):
+        return route
+
+    def _search_rule(self, route_ids, packaging_uom_id, product_id, warehouse_id, domain):
         """ First find a rule among the ones defined on the procurement
         group, then try on the routes defined for the product, finally fallback
         on the default behavior
         """
-        if warehouse_id:
-            domain = expression.AND([['|', ('warehouse_id', '=', warehouse_id.id), ('warehouse_id', '=', False)], domain])
         Rule = self.env['stock.rule']
         res = self.env['stock.rule']
+        domain = Domain(domain)
+        if warehouse_id:
+            domain &= Domain('warehouse_id', 'in', [False, warehouse_id.id])
+        domain = domain.optimize(Rule)
         if route_ids:
-            res = Rule.search(expression.AND([[('route_id', 'in', route_ids.ids)], domain]), order='route_sequence, sequence', limit=1)
-        if not res and packaging_id:
-            packaging_routes = packaging_id.route_ids
+            res = Rule.search(Domain('route_id', 'in', route_ids.ids) & domain, order='route_sequence, sequence', limit=1)
+        if not res and packaging_uom_id:
+            packaging_routes = packaging_uom_id.package_type_id.route_ids
             if packaging_routes:
-                res = Rule.search(expression.AND([[('route_id', 'in', packaging_routes.ids)], domain]), order='route_sequence, sequence', limit=1)
+                res = Rule.search(Domain('route_id', 'in', packaging_routes.ids) & domain, order='route_sequence, sequence', limit=1)
         if not res:
             product_routes = product_id.route_ids | product_id.categ_id.total_route_ids
             if product_routes:
-                res = Rule.search(expression.AND([[('route_id', 'in', product_routes.ids)], domain]), order='route_sequence, sequence', limit=1)
+                res = Rule.search(Domain('route_id', 'in', product_routes.ids) & domain, order='route_sequence, sequence', limit=1)
         if not res and warehouse_id:
             warehouse_routes = warehouse_id.route_ids
             if warehouse_routes:
-                res = Rule.search(expression.AND([[('route_id', 'in', warehouse_routes.ids)], domain]), order='route_sequence, sequence', limit=1)
+                res = Rule.search(Domain('route_id', 'in', warehouse_routes.ids) & domain, order='route_sequence, sequence', limit=1)
+        elif not res and not warehouse_id:
+            res = Rule.search(domain, order='route_sequence, sequence', limit=1)
         return res
 
     @api.model
@@ -503,45 +550,150 @@ class ProcurementGroup(models.Model):
         locations if it could not be found.
         """
         result = self.env['stock.rule']
+        if not location_id:
+            return result
+        locations = location_id
+        # Get the location hierarchy, starting from location_id up to its root location.
+        while locations[-1].location_id:
+            locations |= locations[-1].location_id
+        domain = self._get_rule_domain(locations, values)
+        routes_with_no_warehouse = self.env['stock.route']._get_routes_with_no_warehouse()
+        explicit_routes = values.get('route_ids') or self.env['stock.route']
+        routes = explicit_routes | routes_with_no_warehouse
+        # Get a mapping (location_id, route_id) -> warehouse_id -> rule_id
+        rule_dict = self._search_rule_for_warehouses(
+            routes,
+            values.get("packaging_uom_id", False),
+            product_id,
+            values.get("warehouse_id", locations.warehouse_id),
+            values.get("company_id", False),
+            domain,
+        )
+
+        def extract_rule(rule_dict, route_ids, warehouse_id, location_dest_id):
+            rule = self.env['stock.rule']
+            for route_id in sorted(route_ids, key=lambda r: (r not in explicit_routes, r not in product_id.route_ids, r.sequence)):
+                sub_dict = rule_dict.get((location_dest_id.id, route_id.id))
+                if not sub_dict:
+                    continue
+                if not warehouse_id:
+                    rule = sub_dict[next(iter(sub_dict))]
+                else:
+                    rule = sub_dict.get(warehouse_id.id)
+                    rule = rule or sub_dict[False]
+                if rule:
+                    break
+            return rule
+
+        def get_rule_for_routes(rule_dict, route_ids, packaging_uom_id, product_id, warehouse_id, location_dest_id):
+            res = self.env['stock.rule']
+            if route_ids:
+                res = extract_rule(rule_dict, route_ids, warehouse_id, location_dest_id)
+            if not res and packaging_uom_id:
+                res = extract_rule(rule_dict, packaging_uom_id.package_type_id.route_ids, warehouse_id, location_dest_id)
+            if not res:
+                res = extract_rule(rule_dict, product_id.route_ids | product_id.categ_id.total_route_ids, warehouse_id, location_dest_id)
+            if not res and warehouse_id:
+                res = extract_rule(rule_dict, warehouse_id.route_ids, warehouse_id, location_dest_id)
+            return res
+
         location = location_id
+        # Go through the location hierarchy again, this time breaking at the first valid stock.rule found
+        # in rules_by_location.
+        inter_comp_location_checked = False
         while (not result) and location:
-            domain = self._get_rule_domain(location, values)
-            result = self._search_rule(values.get('route_ids', False), values.get('product_packaging_id', False), product_id, values.get('warehouse_id', False), domain)
-            location = location.location_id
+            candidate_locations = location
+            if not inter_comp_location_checked and self._check_intercomp_location(location):
+                # Add the intercomp location to candidate_locations as the intercomp domain was added
+                # above in the call to _get_rule_domain.
+                inter_comp_location = self.env.ref('stock.stock_location_customers', raise_if_not_found=False)
+                candidate_locations |= inter_comp_location
+                inter_comp_location_checked = True
+            for candidate_location in candidate_locations:
+                result = get_rule_for_routes(
+                    rule_dict,
+                    routes,
+                    values.get("packaging_uom_id", self.env['uom.uom']),
+                    product_id,
+                    values.get("warehouse_id", candidate_location.warehouse_id),
+                    candidate_location,
+                )
+                if result:
+                    break
+            else:
+                location = location.location_id
         return result
 
     @api.model
-    def _get_rule_domain(self, location, values):
-        domain = ['&', ('location_id', '=', location.id), ('action', '!=', 'push')]
+    def _check_intercomp_location(self, locations):
+        if locations.filtered(lambda location: location.usage == 'transit'):
+            inter_comp_location = self.env.ref('stock.stock_location_inter_company', raise_if_not_found=False)
+            return inter_comp_location and inter_comp_location.id in locations.ids
+
+    @api.model
+    def _get_rule_domain(self, locations, values):
+        location_ids = locations.ids
+        # If the method is called to find rules towards the Inter-company location, also add the 'Customer' location in the domain.
+        # This is to avoid having to duplicate every rules that deliver to Customer to have the Inter-company part.
+        if self._check_intercomp_location(locations):
+            location_ids.append(self.env.ref('stock.stock_location_customers', raise_if_not_found=False).id)
+        domain = Domain('location_dest_id', 'in', location_ids) & Domain('action', '!=', 'push')
         # In case the method is called by the superuser, we need to restrict the rules to the
         # ones of the company. This is not useful as a regular user since there is a record
         # rule to filter out the rules based on the company.
         if self.env.su and values.get('company_id'):
-            domain_company = ['|', ('company_id', '=', False), ('company_id', 'child_of', values['company_id'].ids)]
-            domain = expression.AND([domain, domain_company])
+            company_ids = set(values.get('company_id').ids)
+            if values.get('route_ids'):
+                company_ids |= set(values['route_ids'].company_id.ids)
+            domain_company = ['|', ('company_id', '=', False), ('company_id', 'child_of', list(company_ids))]
+            domain &= Domain(domain_company)
         return domain
 
     @api.model
+    def _get_push_rule(self, move, location_dest_id, route_ids, warehouse_id, extra_domain=None):
+        """Find a push rule for the location_dest_id, with a fallback to the parent locations if none could be found."""
+        rule = self.env['stock.rule']
+        location = location_dest_id
+        product_id = move.product_id
+        packaging_uom_id = move.packaging_uom_id
+        while (not rule) and location:
+            domain = Domain('location_src_id', '=', location.id) & Domain('action', 'in', ('push', 'pull_push'))
+            if extra_domain:
+                domain &= Domain(extra_domain)
+            rule = self._search_rule(route_ids, packaging_uom_id, product_id, warehouse_id, domain)
+            excluded_rule_ids = []
+            domain &= Domain('id', 'not in', excluded_rule_ids)
+            while rule and rule.push_domain and not move.filtered_domain(literal_eval(rule.push_domain)):
+                excluded_rule_ids.append(rule.id)
+                rule = self._search_rule(route_ids, packaging_uom_id, product_id, warehouse_id, domain)
+            location = location.location_id
+        return rule
+
+    @api.model
     def _get_moves_to_assign_domain(self, company_id):
-        moves_domain = [
+        return Domain([
+            ('company_id', '=?', company_id),
             ('state', 'in', ['confirmed', 'partially_available']),
             ('product_uom_qty', '!=', 0.0),
-            ('reservation_date', '<=', fields.Date.today())
-        ]
-        if company_id:
-            moves_domain = expression.AND([[('company_id', '=', company_id)], moves_domain])
-        return moves_domain
+            '|',
+                ('reservation_date', '<=', fields.Date.today()),
+                ('picking_type_id.reservation_method', '=', 'at_confirm'),
+        ])
 
     @api.model
     def _run_scheduler_tasks(self, use_new_cursor=False, company_id=False):
+        if use_new_cursor:
+            self.env['ir.cron']._commit_progress(remaining=self._get_scheduler_tasks_to_do())
+
         # Minimum stock rules
         domain = self._get_orderpoint_domain(company_id=company_id)
         orderpoints = self.env['stock.warehouse.orderpoint'].search(domain)
-        # ensure that qty_* which depends on datetime.now() are correctly
-        # recomputed
-        orderpoints.sudo()._compute_qty_to_order()
+        orderpoints.sudo()._compute_qty_to_order_computed()
+        orderpoints.sudo()._compute_deadline_date()
+
         if use_new_cursor:
-            self._cr.commit()
+            self.env['ir.cron']._commit_progress(1)
+
         orderpoints.sudo()._procure_orderpoint_confirm(use_new_cursor=use_new_cursor, company_id=company_id, raise_user_error=False)
 
         # Search all confirmed stock_moves and try to assign them
@@ -551,15 +703,23 @@ class ProcurementGroup(models.Model):
         for moves_chunk in split_every(1000, moves_to_assign.ids):
             self.env['stock.move'].browse(moves_chunk).sudo()._action_assign()
             if use_new_cursor:
-                self._cr.commit()
+                self.env.cr.commit()
                 _logger.info("A batch of %d moves are assigned and committed", len(moves_chunk))
+
+        if use_new_cursor:
+            self.env['ir.cron']._commit_progress(1)
 
         # Merge duplicated quants
         self.env['stock.quant']._quant_tasks()
 
         if use_new_cursor:
-            self._cr.commit()
-            _logger.info("_run_scheduler_tasks is finished and committed")
+            self.env['ir.cron']._commit_progress(1)
+
+    @api.model
+    def _get_scheduler_tasks_to_do(self):
+        """ Number of task to be executed by the stock scheduler. This number will be given in log
+        message to know how many tasks succeeded."""
+        return 3
 
     @api.model
     def run_scheduler(self, use_new_cursor=False, company_id=False):
@@ -567,20 +727,10 @@ class ProcurementGroup(models.Model):
         and the availability of moves. This function is intended to be run for all the companies at the same time, so
         we run functions as SUPERUSER to avoid intercompanies and access rights issues. """
         try:
-            if use_new_cursor:
-                cr = registry(self._cr.dbname).cursor()
-                self = self.with_env(self.env(cr=cr))  # TDE FIXME
-
             self._run_scheduler_tasks(use_new_cursor=use_new_cursor, company_id=company_id)
         except Exception:
             _logger.error("Error during stock scheduler", exc_info=True)
             raise
-        finally:
-            if use_new_cursor:
-                try:
-                    self._cr.close()
-                except Exception:
-                    pass
         return {}
 
     @api.model

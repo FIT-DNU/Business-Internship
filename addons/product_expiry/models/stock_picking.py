@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
+import datetime
 
 from odoo import models, _
 
@@ -18,17 +19,22 @@ class StockPicking(models.Model):
         return res
 
     def _check_expired_lots(self):
-        expired_pickings = self.move_line_ids.filtered(lambda ml: ml.lot_id.product_expiry_alert).picking_id
+        expired_pickings = self._get_expired_move_lines().picking_id
         return expired_pickings
 
     def _action_generate_expired_wizard(self):
-        expired_lot_ids = self.move_line_ids.filtered(lambda ml: ml.lot_id.product_expiry_alert).lot_id.ids
+        expired_move_lines = self._get_expired_move_lines()
         view_id = self.env.ref('product_expiry.confirm_expiry_view').id
         context = dict(self.env.context)
+
+        expired_lot_ids = expired_move_lines.lot_id.ids
+        expired_move_line = expired_move_lines[:1]
 
         context.update({
             'default_picking_ids': [(6, 0, self.ids)],
             'default_lot_ids': [(6, 0, expired_lot_ids)],
+            'expired_product_name': expired_move_line.product_id.display_name,
+            'expired_lot_name': expired_move_line.lot_name,
         })
         return {
             'name': _('Confirmation'),
@@ -40,3 +46,9 @@ class StockPicking(models.Model):
             'target': 'new',
             'context': context,
         }
+
+    def _get_expired_move_lines(self):
+        return self.move_line_ids.filtered(lambda ml:
+            ml.picked and
+            (ml.lot_id.product_expiry_alert or (ml.removal_date and ml.removal_date <= datetime.datetime.now()))
+        )

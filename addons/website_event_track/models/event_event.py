@@ -2,10 +2,9 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models, _
-from odoo.addons.http_routing.models.ir_http import slug
 
 
-class Event(models.Model):
+class EventEvent(models.Model):
     _inherit = "event.event"
 
     track_ids = fields.One2many('event.track', 'event_id', 'Tracks')
@@ -22,10 +21,17 @@ class Event(models.Model):
     tracks_tag_ids = fields.Many2many(
         'event.track.tag', relation='event_track_tags_rel', string='Track Tags',
         compute='_compute_tracks_tag_ids', store=True)
+    location_display_background = fields.Image("Location Display Background")
+    location_display_upcoming_track_count = fields.Selection(
+        selection=[('2', "2"), ('3', "3"), ('4', "4"), ('5', "5")],
+        string="Coming Up Sessions",
+        default='3',
+        required=True,
+    )
 
     def _compute_track_count(self):
-        data = self.env['event.track'].read_group([('stage_id.is_cancel', '!=', True)], ['event_id'], ['event_id'])
-        result = dict((data['event_id'][0], data['event_id_count']) for data in data)
+        data = self.env['event.track']._read_group([('stage_id.is_cancel', '!=', True)], ['event_id'], ['__count'])
+        result = {event.id: count for event, count in data}
         for event in self:
             event.track_count = result.get(event.id, 0)
 
@@ -57,6 +63,41 @@ class Event(models.Model):
             event.tracks_tag_ids = event.track_ids.mapped('tag_ids').filtered(lambda tag: tag.color != 0).ids
 
     # ------------------------------------------------------------
+    # BUSINESS METHODS
+    # ------------------------------------------------------------
+
+    def action_view_track_locations(self):
+        self.ensure_one()
+        action = self.env['ir.actions.actions']._for_xml_id('website_event_track.action_event_track_location')
+        action.update({
+            'name': self.env._("Track Locations"),
+            'domain': [('id', 'in', self.track_ids.location_id.ids)],
+        })
+        return action
+
+    def _has_published_track(self):
+        self.ensure_one()
+        return bool(self.track_ids.filtered('is_published'))
+
+    def _prepare_jsonld_vals(self):
+        vals = super()._prepare_jsonld_vals()
+        if not vals:
+            return vals
+        performers = {
+            # sudo only reads is_company to pick the schema type; the displayed
+            # name comes from the track's own partner_name, never the partner.
+            track.partner_name: 'Organization' if track.partner_id.sudo().is_company else 'Person'
+            for track in self.track_ids
+            if track.is_published and track.partner_name
+        }
+        if performers:
+            vals['performer'] = [
+                {'@type': schema_type, 'name': name}
+                for name, schema_type in performers.items()
+            ]
+        return vals
+
+    # ------------------------------------------------------------
     # WEBSITE MENU MANAGEMENT
     # ------------------------------------------------------------
 
@@ -66,11 +107,16 @@ class Event(models.Model):
     def toggle_website_track_proposal(self, val):
         self.website_track_proposal = val
 
+    def copy_event_menus(self, old_events):
+        super().copy_event_menus(old_events)
+        for new_event in self:
+            (new_event.track_menu_ids + new_event.track_proposal_menu_ids).menu_id.parent_id = new_event.menu_id
+
     def _get_menu_update_fields(self):
-        return super(Event, self)._get_menu_update_fields() + ['website_track', 'website_track_proposal']
+        return super()._get_menu_update_fields() + ['website_track', 'website_track_proposal']
 
     def _update_website_menus(self, menus_update_by_field=None):
-        super(Event, self)._update_website_menus(menus_update_by_field=menus_update_by_field)
+        super()._update_website_menus(menus_update_by_field=menus_update_by_field)
         for event in self:
             if event.menu_id and (not menus_update_by_field or event in menus_update_by_field.get('website_track')):
                 event._update_website_menu_entry('website_track', 'track_menu_ids', 'track')
@@ -78,14 +124,15 @@ class Event(models.Model):
                 event._update_website_menu_entry('website_track_proposal', 'track_proposal_menu_ids', 'track_proposal')
 
     def _get_menu_type_field_matching(self):
-        res = super(Event, self)._get_menu_type_field_matching()
+        res = super()._get_menu_type_field_matching()
         res['track_proposal'] = 'website_track_proposal'
         return res
 
     def _get_website_menu_entries(self):
         self.ensure_one()
-        return super(Event, self)._get_website_menu_entries() + [
-            (_('Talks'), '/event/%s/track' % slug(self), False, 10, 'track'),
-            (_('Agenda'), '/event/%s/agenda' % slug(self), False, 70, 'track'),
-            (_('Talk Proposals'), '/event/%s/track_proposal' % slug(self), False, 15, 'track_proposal')
+        return super()._get_website_menu_entries() + [
+            (_('Talks'), '#', False, 10, 'track', False),
+            (_('Talks'), '/event/%s/track' % self.env['ir.http']._slug(self), False, 10, 'track', 'track'),
+            (_('Agenda'), '/event/%s/agenda' % self.env['ir.http']._slug(self), False, 15, 'track', 'track'),
+            (_('Propose a talk'), '/event/%s/track_proposal' % self.env['ir.http']._slug(self), False, 20, 'track_proposal', 'track')
         ]

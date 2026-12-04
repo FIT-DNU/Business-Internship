@@ -11,7 +11,7 @@ const MAX_CACHE_QUOTA = 0.5;
 // eslint-disable-next-line no-undef
 const CDN_URL = __ODOO_CDN_URL__; // {string|undefined} the cdn_url configured for the website if activated
 
-const { Store, set, get, del } = idbKeyval;
+const { Store, set, get } = idbKeyval;
 const pendingRequestsQueueName = `${PREFIX}-pending-requests`;
 const cacheName = `${PREFIX}-cache`;
 const syncStore = new Store(`${PREFIX}-sync-db`, `${PREFIX}-sync-store`);
@@ -241,10 +241,11 @@ const matchCache = async (request) => {
 
 /**
  *
- * @param {FetchEvent} param0
+ * @param {Request} request
+ * @param {object} [options]
  * @returns {Promise<Response>}
  */
-const processFetchRequest = async ({ request }) => {
+const processFetchRequest = async (request, options) => {
     const requestCopy = request.clone();
     let response;
     try {
@@ -313,7 +314,7 @@ const prefetchUrls = async (urls = []) => {
             continue;
         }
         try {
-            await processFetchRequest({ request: new Request(url) });
+            await processFetchRequest(new Request(url));
         } catch (error) {
             console.error(`fail to prefetch ${url} : ${error}`);
         }
@@ -352,7 +353,14 @@ const processMessage = (data) => {
 };
 
 self.addEventListener("fetch", (event) => {
-    event.respondWith(processFetchRequest(event));
+    // let the browser handle form submissions itself: the worker has nothing to
+    // offer them, and a response coming from it is not kept in the history, so
+    // going back to the page would fail (or ask to resubmit the form)
+    if (event.request.mode === "navigate" && !isGET(event.request)) {
+        return;
+    }
+
+    event.respondWith(processFetchRequest(event.request));
 });
 
 self.addEventListener("sync", (event) => {

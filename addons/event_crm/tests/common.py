@@ -1,16 +1,18 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import tools
+from datetime import datetime, timedelta
+
+from odoo import fields, tools
 from odoo.addons.crm.tests.common import TestCrmCommon
-from odoo.addons.event.tests.common import TestEventCommon
+from odoo.addons.event.tests.common import EventCase
 
 
-class TestEventCrmCommon(TestCrmCommon, TestEventCommon):
+class EventCrmCase(TestCrmCommon, EventCase):
 
     @classmethod
     def setUpClass(cls):
-        super(TestEventCrmCommon, cls).setUpClass()
+        super(EventCrmCase, cls).setUpClass()
 
         # avoid clash with existing rules
         cls.env['event.lead.rule'].search([]).write({'active': False})
@@ -21,7 +23,6 @@ class TestEventCrmCommon(TestCrmCommon, TestEventCommon):
             'name': 'Rule Attendee',
             'lead_creation_basis': 'attendee',
             'lead_creation_trigger': 'create',
-            'event_id': cls.event_0.id,
             'event_registration_filter': [['email', 'ilike', '@test.example.com']],
             'lead_type': 'lead',
             'lead_user_id': cls.user_sales_salesman.id,
@@ -32,7 +33,6 @@ class TestEventCrmCommon(TestCrmCommon, TestEventCommon):
             'name': 'Rule Order',
             'lead_creation_basis': 'order',
             'lead_creation_trigger': 'create',
-            'event_id': cls.event_0.id,
             'event_registration_filter': [['email', 'ilike', '@test.example.com']],
             'lead_type': 'opportunity',
             'lead_user_id': cls.user_sales_leads.id,
@@ -81,28 +81,28 @@ class TestEventCrmCommon(TestCrmCommon, TestEventCommon):
 
         if partner is None:
             partner = self.env['res.partner']
+        registration_company = registrations._find_first_notnull('company_name')
         expected_reg_name = partner.name or registrations._find_first_notnull('name') or registrations._find_first_notnull('email')
         if partner:
             expected_contact_name = partner.name if not partner.is_company else False
-            expected_partner_name = partner.name if partner.is_company else False
+            expected_partner_name = (partner.is_company and partner.name) or partner.parent_name or registration_company
         else:
             expected_contact_name = registrations._find_first_notnull('name')
-            expected_partner_name = False
+            expected_partner_name = registration_company
 
         # event information
         self.assertEqual(lead.event_id, event)
-        self.assertEqual(lead.referred, event.name)
+        self.assertEqual(lead.utm_reference, event)
 
         # registration information
+        registration_phone = registrations._find_first_notnull('phone')
         self.assertEqual(lead.partner_id, partner)
         self.assertEqual(lead.name, '%s - %s' % (event.name, expected_reg_name))
         self.assertNotIn('False', lead.name)  # avoid a "Dear False" like construct ^^ (this assert is serious and intended)
-
         self.assertEqual(lead.contact_name, expected_contact_name)
         self.assertEqual(lead.partner_name, expected_partner_name)
         self.assertEqual(lead.email_from, partner.email if partner and partner.email else registrations._find_first_notnull('email'))
-        self.assertEqual(lead.phone, partner.phone if partner and partner.phone else registrations._find_first_notnull('phone'))
-        self.assertEqual(lead.mobile, partner.mobile if partner and partner.mobile else registrations._find_first_notnull('mobile'))
+        self.assertEqual(lead.phone, partner.phone if partner and partner.phone else registration_phone)
 
         # description: to improve
         self.assertNotIn('False', lead.description)  # avoid a "Dear False" like construct ^^ (this assert is serious and intended)
@@ -124,3 +124,20 @@ class TestEventCrmCommon(TestCrmCommon, TestEventCommon):
         self.assertEqual(lead.user_id, rule.lead_user_id)
         self.assertEqual(lead.team_id, rule.lead_sales_team_id)
         self.assertEqual(lead.tag_ids, rule.lead_tag_ids)
+
+
+class TestEventCrmCommon(EventCrmCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super(TestEventCrmCommon, cls).setUpClass()
+
+        cls.event_0 = cls.env['event.event'].create({
+            'name': 'TestEvent',
+            'date_begin': fields.Datetime.to_string(datetime.today() + timedelta(days=1)),
+            'date_end': fields.Datetime.to_string(datetime.today() + timedelta(days=15)),
+            'date_tz': 'Europe/Brussels',
+        })
+
+        cls.test_rule_attendee.event_id = cls.event_0.id
+        cls.test_rule_order.event_id = cls.event_0.id

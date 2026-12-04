@@ -1,12 +1,10 @@
-/** @odoo-module **/
-
 import { makeContext } from "@web/core/context";
-import { _lt } from "@web/core/l10n/translation";
-import { evaluateExpr } from "@web/core/py_js/py";
-import { XMLParser } from "@web/core/utils/xml";
-import { DEFAULT_INTERVAL, DEFAULT_PERIOD } from "@web/search/utils/dates";
+import { _t } from "@web/core/l10n/translation";
+import { evaluateBooleanExpr, evaluateExpr } from "@web/core/py_js/py";
+import { visitXML } from "@web/core/utils/xml";
+import { DEFAULT_INTERVAL, RELATIVE_FILTER_OPTIONS } from "@web/search/utils/dates";
 
-const ALL = _lt("All");
+const ALL = _t("All");
 const DEFAULT_LIMIT = 200;
 const DEFAULT_VIEWS_WITH_SEARCH_PANEL = ["kanban", "list"];
 
@@ -17,16 +15,16 @@ const DEFAULT_VIEWS_WITH_SEARCH_PANEL = ["kanban", "list"];
  * @param {string} context
  * @returns {string[]}
  */
-const getContextGroubBy = (context) => {
+function getContextGroupBy(context) {
     try {
-        return makeContext([context]).group_by.split(":");
-    } catch (err) {
+        return makeContext([context]).group_by?.split(":") || [];
+    } catch {
         return [];
     }
-};
+}
 
 function reduceType(type) {
-    if (type === "dateFilter") {
+    if (type === "dateFilter" || type === "parentFilter") {
         return "filter";
     }
     if (type === "dateGroupBy") {
@@ -35,11 +33,9 @@ function reduceType(type) {
     return type;
 }
 
-export class SearchArchParser extends XMLParser {
-    constructor(searchViewDescription, searchDefaults = {}, searchPanelDefaults = {}) {
-        super();
-
-        const { fields, irFilters, arch } = searchViewDescription;
+export class SearchArchParser {
+    constructor(searchViewDescription, fields, searchDefaults = {}, searchPanelDefaults = {}) {
+        const { irFilters, arch } = searchViewDescription;
 
         this.fields = fields || {};
         this.irFilters = irFilters || [];
@@ -60,10 +56,12 @@ export class SearchArchParser extends XMLParser {
         this.currentTag = null;
         this.groupNumber = 0;
         this.pregroupOfGroupBys = [];
+
+        this.optionsParams = null;
     }
 
     parse() {
-        this.visitXML(this.arch, (node, visitChildren) => {
+        visitXML(this.arch, (node, visitChildren) => {
             switch (node.tagName) {
                 case "search":
                     this.visitSearch(node, visitChildren);
@@ -77,10 +75,18 @@ export class SearchArchParser extends XMLParser {
                     this.visitSeparator();
                     break;
                 case "field":
-                    this.visitField(node);
+                    if (this.optionsParams) {
+                        this.visitInnerField(node);
+                    } else {
+                        this.visitField(node);
+                    }
                     break;
                 case "filter":
-                    this.visitFilter(node);
+                    if (this.optionsParams) {
+                        this.visitInnerFilter(node);
+                    } else {
+                        this.visitFilter(node, visitChildren);
+                    }
                     break;
             }
         });
@@ -109,11 +115,8 @@ export class SearchArchParser extends XMLParser {
     visitField(node) {
         this.pushGroup("field");
         const preField = { type: "field" };
-        if (node.hasAttribute("modifiers")) {
-            const modifiers = JSON.parse(node.getAttribute("modifiers"));
-            if (modifiers.invisible) {
-                preField.invisible = true;
-            }
+        if (node.hasAttribute("invisible")) {
+            preField.invisible = node.getAttribute("invisible");
         }
         if (node.hasAttribute("domain")) {
             preField.domain = node.getAttribute("domain");
@@ -128,15 +131,19 @@ export class SearchArchParser extends XMLParser {
         }
         if (node.hasAttribute("name")) {
             const name = node.getAttribute("name");
+            if (!this.fields[name]) {
+                throw Error(`Unknown field ${name}`);
+            }
+            const fieldType = this.fields[name].type;
             preField.fieldName = name;
-            preField.fieldType = this.fields[name].type;
-            if (name in this.searchDefaults) {
+            preField.fieldType = fieldType;
+            if (fieldType !== "properties" && name in this.searchDefaults) {
                 preField.isDefault = true;
-                let value = this.searchDefaults[name];
-                value = Array.isArray(value) ? value[0] : value;
+                const val = this.searchDefaults[name];
+                const value = Array.isArray(val) ? val[0] : val;
                 let operator = preField.operator;
                 if (!operator) {
-                    let type = preField.fieldType;
+                    let type = fieldType;
                     if (node.hasAttribute("widget")) {
                         type = node.getAttribute("widget");
                     }
@@ -150,9 +157,8 @@ export class SearchArchParser extends XMLParser {
                     }
                 }
                 preField.defaultRank = -10;
-                const { fieldType, fieldName } = preField;
-                const { selection, context, relation } = this.fields[fieldName];
-                preField.defaultAutocompleteValue = { label: value, operator, value };
+                const { selection, context, relation } = this.fields[name];
+                preField.defaultAutocompleteValue = { label: `${value}`, operator, value };
                 if (fieldType === "selection") {
                     const option = selection.find((sel) => sel[0] === value);
                     if (!option) {
@@ -160,11 +166,40 @@ export class SearchArchParser extends XMLParser {
                     }
                     preField.defaultAutocompleteValue.label = option[1];
                 } else if (fieldType === "many2one") {
-                    this.labels.push((orm) => {
-                        return orm.call(relation, "name_get", [value], { context }).then((results) => {
-                            preField.defaultAutocompleteValue.label = results[0][1];
-                        });
-                    });
+                    this.labels.push((orm) =>
+                        orm
+                            .call(relation, "read", [value, ["display_name"]], { context })
+                            .then((results) => {
+                                if (!results.length) {
+                                    console.error(
+                                        _t(
+                                            "The autocomplete value for %(field)s has not been found: the record with id %(id)s doesn't seem to exist",
+                                            { field: preField.fieldName, id: value }
+                                        )
+                                    );
+                                    preField.isDefault = false;
+                                    return;
+                                }
+                                preField.defaultAutocompleteValue.label =
+                                    results[0]["display_name"];
+                            })
+                    );
+                } else if (
+                    ["many2many", "one2many"].includes(fieldType) &&
+                    Array.isArray(val) &&
+                    val.every((v) => Number.isInteger(v) && v > 0)
+                ) {
+                    preField.defaultAutocompleteValue.operator = "in";
+                    preField.defaultAutocompleteValue.value = val;
+                    this.labels.push((orm) =>
+                        orm
+                            .call(relation, "read", [val, ["display_name"]], { context })
+                            .then((results) => {
+                                preField.defaultAutocompleteValue.label = `${results
+                                    .map((r) => r["display_name"])
+                                    .join(" or ")}`;
+                            })
+                    );
                 }
             }
         } else {
@@ -180,11 +215,11 @@ export class SearchArchParser extends XMLParser {
         this.currentGroup.push(preField);
     }
 
-    visitFilter(node) {
+    visitFilter(node, visitChildren) {
         const preSearchItem = { type: "filter" };
         if (node.hasAttribute("context")) {
             const context = node.getAttribute("context");
-            const [fieldName, defaultInterval] = getContextGroubBy(context);
+            const [fieldName, defaultInterval] = getContextGroupBy(context);
             const groupByField = this.fields[fieldName];
             if (groupByField) {
                 preSearchItem.type = "groupBy";
@@ -202,47 +237,84 @@ export class SearchArchParser extends XMLParser {
             this.pushGroup(reduceType(preSearchItem.type));
         }
         if (preSearchItem.type === "filter") {
+            let optionsParams;
             if (node.hasAttribute("date")) {
                 const fieldName = node.getAttribute("date");
                 preSearchItem.type = "dateFilter";
                 preSearchItem.fieldName = fieldName;
                 preSearchItem.fieldType = this.fields[fieldName].type;
-                preSearchItem.defaultGeneratorId = DEFAULT_PERIOD;
+                if (node.hasAttribute("end_date")) {
+                    // The filter spans two fields: it matches the records whose
+                    // [fieldName, endFieldName] range overlaps the searched period.
+                    preSearchItem.endFieldName = node.getAttribute("end_date");
+                    preSearchItem.endFieldType = this.fields[preSearchItem.endFieldName].type;
+                }
+                optionsParams = {
+                    customOptions: [],
+                };
+                preSearchItem.defaultGeneratorIds = ["month"];
                 if (node.hasAttribute("default_period")) {
-                    preSearchItem.defaultGeneratorId = node.getAttribute("default_period");
+                    preSearchItem.defaultGeneratorIds = node
+                        .getAttribute("default_period")
+                        .split(",");
                 }
-            } else {
-                let stringRepr = "[]";
-                if (node.hasAttribute("domain")) {
-                    stringRepr = node.getAttribute("domain");
-                }
-                preSearchItem.domain = stringRepr;
+            } else if (node.childElementCount) {
+                preSearchItem.type = "parentFilter";
+                optionsParams = { customOptions: [] };
             }
-        }
-        if (node.hasAttribute("modifiers")) {
-            const modifiers = JSON.parse(node.getAttribute("modifiers"));
-            if (modifiers.invisible) {
-                preSearchItem.invisible = true;
-                let fieldName = preSearchItem.fieldName;
-                if (fieldName && !this.fields[fieldName]) {
-                    // In some case when a field is limited to specific groups
-                    // on the model, we need to ensure to discard related filter
-                    // as it may still be present in the view (in 'invisible' state)
-                    return;
+            if (optionsParams) {
+                this.optionsParams = optionsParams;
+                visitChildren();
+                if (optionsParams.defaultGeneratorIds) {
+                    preSearchItem.defaultGeneratorIds = optionsParams.defaultGeneratorIds;
+                    preSearchItem.isDefault = true;
+                    preSearchItem.defaultRank = -5;
+                    delete optionsParams.defaultGeneratorIds;
                 }
+                preSearchItem.optionsParams = optionsParams;
+                this.optionsParams = null;
+            }
+
+            preSearchItem.domain = node.getAttribute("domain") || "[]";
+        }
+        if (node.hasAttribute("invisible")) {
+            preSearchItem.invisible = node.getAttribute("invisible");
+            const fieldName = preSearchItem.fieldName;
+            if (fieldName && !this.fields[fieldName]) {
+                // In some case when a field is limited to specific groups
+                // on the model, we need to ensure to discard related filter
+                // as it may still be present in the view (in 'invisible' state)
+                return;
             }
         }
         preSearchItem.groupNumber = this.groupNumber;
         if (node.hasAttribute("name")) {
             const name = node.getAttribute("name");
+            preSearchItem.name = name;
             if (name in this.searchDefaults) {
                 preSearchItem.isDefault = true;
+                const value = this.searchDefaults[name];
                 if (["groupBy", "dateGroupBy"].includes(preSearchItem.type)) {
-                    const value = this.searchDefaults[name];
                     preSearchItem.defaultRank = typeof value === "number" ? value : 100;
                 } else {
                     preSearchItem.defaultRank = -5;
                 }
+                if (
+                    preSearchItem.type === "dateFilter" &&
+                    typeof value === "string" &&
+                    !/^(true|1)$/i.test(value)
+                ) {
+                    preSearchItem.defaultGeneratorIds = value.split(",");
+                }
+            }
+        }
+        if (preSearchItem.type === "dateFilter") {
+            const relativeOptionId = preSearchItem.defaultGeneratorIds.find((id) =>
+                Object.hasOwn(RELATIVE_FILTER_OPTIONS, id)
+            );
+            if (relativeOptionId) {
+                preSearchItem.defaultRelativeOptionId = relativeOptionId;
+                preSearchItem.defaultGeneratorIds = [];
             }
         }
         if (node.hasAttribute("string")) {
@@ -257,6 +329,39 @@ export class SearchArchParser extends XMLParser {
             preSearchItem.description = "Ω";
         }
         this.currentGroup.push(preSearchItem);
+    }
+
+    visitInnerFilter(node) {
+        const preInnerFilterOption = { type: "innerFilter" };
+        for (const attribute of ["name", "string", "domain"]) {
+            if (!node.getAttribute(attribute)) {
+                throw new Error(`Attribute "${attribute}" is missing.`);
+            }
+        }
+        preInnerFilterOption.id = `custom_${node.getAttribute("name")}`;
+        preInnerFilterOption.description = node.getAttribute("string");
+        preInnerFilterOption.domain = node.getAttribute("domain");
+        this.optionsParams.customOptions.push(preInnerFilterOption);
+        if (node.getAttribute("name") in this.searchDefaults) {
+            this.optionsParams.defaultGeneratorIds ||= [];
+            this.optionsParams.defaultGeneratorIds.push(preInnerFilterOption.id);
+        }
+    }
+
+    visitInnerField(node) {
+        this.optionsParams.toBeLoaded = true;
+        this.optionsParams.fieldName = node.getAttribute("name");
+        this.optionsParams.domain = node.getAttribute("domain") || [];
+        this.optionsParams.fieldType = this.fields[this.optionsParams.fieldName]?.type;
+        this.optionsParams.customOptions = [];
+        if (
+            !this.optionsParams.fieldType ||
+            !["many2many", "many2one", "selection"].includes(this.optionsParams.fieldType)
+        ) {
+            throw new Error(
+                `Inner field should only consist in a many2one, many2many or selection field`
+            );
+        }
     }
 
     visitGroup(node, visitChildren) {
@@ -289,8 +394,10 @@ export class SearchArchParser extends XMLParser {
             if (node.nodeType !== 1 || node.tagName !== "field") {
                 continue;
             }
-            const isInvisible = Boolean(evaluateExpr(node.getAttribute("invisible") || "0"));
-            if (isInvisible) {
+            if (
+                node.getAttribute("invisible") === "True" ||
+                node.getAttribute("invisible") === "1"
+            ) {
                 continue;
             }
             const attrs = {};
@@ -302,10 +409,11 @@ export class SearchArchParser extends XMLParser {
             const section = {
                 color: attrs.color || null,
                 description: attrs.string || this.fields[attrs.name].string,
-                enableCounters: Boolean(evaluateExpr(attrs.enable_counters || "0")),
-                expand: Boolean(evaluateExpr(attrs.expand || "0")),
+                enableCounters: evaluateBooleanExpr(attrs.enable_counters),
+                expand: evaluateBooleanExpr(attrs.expand),
                 fieldName: attrs.name,
                 icon: attrs.icon || null,
+                iconClass: attrs.icon_class || null,
                 id: nextSectionId++,
                 limit: evaluateExpr(attrs.limit || String(DEFAULT_LIMIT)),
                 type,
@@ -313,8 +421,10 @@ export class SearchArchParser extends XMLParser {
             };
             if (type === "category") {
                 section.activeValueId = this.searchPanelDefaults[attrs.name];
-                section.icon = section.icon || "fa-folder";
-                section.hierarchize = Boolean(evaluateExpr(attrs.hierarchize || "1"));
+                section.icon = section.icon || "folder";
+                section.iconClass = section.iconClass || "oi-filled";
+                section.hierarchize = evaluateBooleanExpr(attrs.hierarchize || "1");
+                section.depth = attrs.depth ? parseInt(attrs.depth) : 0;
                 section.values.set(false, {
                     childrenIds: [],
                     display_name: ALL.toString(),
@@ -326,7 +436,8 @@ export class SearchArchParser extends XMLParser {
             } else {
                 section.domain = attrs.domain || "[]";
                 section.groupBy = attrs.groupby || null;
-                section.icon = section.icon || "fa-filter";
+                section.icon = section.icon || "filter_alt";
+                section.iconClass = section.iconClass || "oi-filled";
                 hasFilterWithDomain = hasFilterWithDomain || section.domain !== "[]";
             }
             this.sections.push([section.id, section]);

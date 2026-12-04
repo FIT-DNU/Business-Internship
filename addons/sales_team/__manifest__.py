@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 {
@@ -14,24 +13,25 @@ Using this application you can manage Sales Teams with CRM and/or Sales
     'depends': ['base', 'mail'],
     'data': [
         'security/sales_team_security.xml',
-        'security/ir.model.access.csv',
         'data/crm_team_data.xml',
         'views/crm_tag_views.xml',
         'views/crm_team_views.xml',
         'views/crm_team_member_views.xml',
         'views/mail_activity_views.xml',
-        'views/res_partner_views.xml',
+        'security/ir.access.csv',
         ],
     'demo': [
         'data/crm_team_demo.xml',
         'data/crm_tag_demo.xml',
     ],
-    'installable': True,
-    'auto_install': False,
     'assets': {
         'web.assets_backend': [
-            'sales_team/static/**/*',
+            'sales_team/static/src/**/*',
+        ],
+        'web.assets_unit_tests': [
+            'sales_team/static/tests/**/*',
         ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

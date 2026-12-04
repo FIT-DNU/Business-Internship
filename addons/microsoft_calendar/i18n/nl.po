@@ -1,60 +1,52 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* microsoft_calendar
-# 
-# Translators:
-# Martin Trigaux, 2021
-# Yenthe Van Ginneken <yenthespam@gmail.com>, 2021
-# Erwin van der Ploeg <erwin@odooexperts.nl>, 2021
-# 
+# * microsoft_calendar
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# Bren Driesen <brdri@odoo.com>, 2025, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:28+0000\n"
-"PO-Revision-Date: 2021-09-14 12:24+0000\n"
-"Last-Translator: Erwin van der Ploeg <erwin@odooexperts.nl>, 2021\n"
-"Language-Team: Dutch (https://app.transifex.com/odoo/teams/41243/nl/)\n"
+"POT-Creation-Date: 2026-10-23 17:41+0000\n"
+"PO-Revision-Date: 2026-10-26 11:08+0000\n"
+"Last-Translator: Bren Driesen <brdri@odoo.com>\n"
+"Language-Team: Dutch <https://translate.odoo.com/projects/odoo-20/"
+"microsoft_calendar/nl/>\n"
+"Language: nl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: nl\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
 msgid "%(reminder_type)s - %(duration)s Days"
 msgstr "%(reminder_type)s - %(duration)s Dagen"
 
 #. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
 msgid "%(reminder_type)s - %(duration)s Hours"
 msgstr "%(reminder_type)s - %(duration)s Uren"
 
 #. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
 msgid "%(reminder_type)s - %(duration)s Minutes"
 msgstr "%(reminder_type)s - %(duration)s Minuten"
 
 #. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
 msgid "%s - At time of event"
 msgstr "%s - Op het moment van de afspraak"
 
 #. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/xml/base_calendar.xml:0
-#, python-format
-msgid "&nbsp;Outlook"
-msgstr "&nbsp;Outlook"
-
-#. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
 msgid "(No title)"
 msgstr "(Geen titel)"
 
@@ -66,9 +58,8 @@ msgid "Active"
 msgstr "Actief"
 
 #. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/microsoft_calendar/static/src/views/microsoft_calendar/microsoft_calendar_controller.js:0
 msgid ""
 "An administrator needs to configure Outlook Synchronization before you can "
 "use it!"
@@ -77,11 +68,11 @@ msgstr ""
 "gebruiken!"
 
 #. module: microsoft_calendar
+#. odoo-python
 #: code:addons/microsoft_calendar/models/res_users.py:0
-#, python-format
 msgid ""
-"An error occurred while generating the token. Your authorization code may be"
-" invalid or has already expired [%s]. You should check your Client ID and "
+"An error occurred while generating the token. Your authorization code may be "
+"invalid or has already expired [%s]. You should check your Client ID and "
 "secret on the Microsoft Azure portal or try to stop and restart your "
 "calendar synchronisation."
 msgstr ""
@@ -89,13 +80,6 @@ msgstr ""
 "autorisatiecode is mogelijk ongeldig of is al verlopen [%s]. Je moet de "
 "client-ID en geheim controleren op de Microsoft Azure-portal of proberen je "
 "agendasynchronisatie te stoppen en opnieuw te starten."
-
-#. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
-msgid "Are you sure you want to delete this record ?"
-msgstr "Weet je zeker dat je dit record wilt verwijderen?"
 
 #. module: microsoft_calendar
 #: model:ir.model,name:microsoft_calendar.model_calendar_attendee
@@ -108,44 +92,37 @@ msgid "Calendar Event"
 msgstr "Agenda-afspraak"
 
 #. module: microsoft_calendar
-#: model_terms:ir.ui.view,arch_db:microsoft_calendar.microsoft_calendar_reset_account_view_form
-msgid "Cancel"
-msgstr "Annuleren"
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
+msgid "Calendar Event imported from Outlook"
+msgstr "Agenda-afspraak geïmporteerd uit Outlook"
 
 #. module: microsoft_calendar
 #: model_terms:ir.ui.view,arch_db:microsoft_calendar.res_config_settings_view_form
 msgid "Client ID"
-msgstr "Client ID"
-
-#. module: microsoft_calendar
-#: model_terms:ir.ui.view,arch_db:microsoft_calendar.res_config_settings_view_form
-msgid "Client Secret"
-msgstr "Client Secret"
+msgstr "Client-ID"
 
 #. module: microsoft_calendar
 #: model:ir.model,name:microsoft_calendar.model_res_config_settings
 msgid "Config Settings"
-msgstr "Configuratie instellingen"
+msgstr "Configuratie-instellingen"
 
 #. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/microsoft_calendar/static/src/views/microsoft_calendar/microsoft_calendar_controller.js:0
 msgid "Configuration"
 msgstr "Configuratie"
 
 #. module: microsoft_calendar
-#: model_terms:ir.ui.view,arch_db:microsoft_calendar.microsoft_calendar_reset_account_view_form
-msgid "Confirm"
-msgstr "Bevestigen"
+#. odoo-javascript
+#: code:addons/microsoft_calendar/static/src/views/microsoft_calendar/microsoft_calendar_controller.js:0
+msgid "Configure"
+msgstr "Configureren"
 
 #. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
-msgid "Confirmation"
-msgstr "Bevestiging"
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.microsoft_calendar_reset_account_view_form
+msgid "Continue"
+msgstr "Doorgaan"
 
 #. module: microsoft_calendar
 #: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__create_uid
@@ -158,31 +135,66 @@ msgid "Created on"
 msgstr "Aangemaakt op"
 
 #. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/xml/microsoft_calendar_popover.xml:0
-#, python-format
-msgid "Delete"
-msgstr "Verwijderen"
+#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__delete_events
+msgid "Delete synced events from Odoo"
+msgstr "Gesynchroniseerde evenementen van Odoo verwijderen"
 
 #. module: microsoft_calendar
-#: model:ir.model.fields.selection,name:microsoft_calendar.selection__microsoft_calendar_account_reset__delete_policy__delete_odoo
-msgid "Delete from Odoo"
-msgstr "Verwijderen van Odoo"
+#: model:ir.actions.act_window,name:microsoft_calendar.microsoft_calendar_reset_account_action
+msgid "Disconnect Outlook Calendar"
+msgstr "Outlook Agenda loskoppelen"
 
 #. module: microsoft_calendar
-#: model:ir.model.fields.selection,name:microsoft_calendar.selection__microsoft_calendar_account_reset__delete_policy__delete_both
-msgid "Delete from both"
-msgstr "Verwijderen van beide"
-
-#. module: microsoft_calendar
-#: model:ir.model.fields.selection,name:microsoft_calendar.selection__microsoft_calendar_account_reset__delete_policy__delete_microsoft
-msgid "Delete from the current Microsoft Calendar account"
-msgstr "Verwijderen uit het huidige Microsoft Agenda-account."
-
-#. module: microsoft_calendar
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_alarm_manager__display_name
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_attendee__display_name
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__display_name
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_recurrence__display_name
 #: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__display_name
+#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_sync__display_name
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_config_settings__display_name
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users__display_name
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users_settings__display_name
 msgid "Display Name"
 msgstr "Schermnaam"
+
+#. module: microsoft_calendar
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
+msgid ""
+"Due to an Outlook Calendar limitation, recurrence updates must be done "
+"directly in Outlook Calendar."
+msgstr ""
+"Door een beperking van Outlook Calendar moeten herhalingsupdates "
+"rechtstreeks in Outlook Calendar worden uitgevoerd."
+
+#. module: microsoft_calendar
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
+msgid ""
+"Due to an Outlook Calendar limitation, recurrence updates must be done "
+"directly in Outlook Calendar.\n"
+"If this recurrence is not shown in Outlook Calendar, you must delete it in "
+"Odoo Calendar and recreate it in Outlook Calendar."
+msgstr ""
+"Door een beperking van Outlook Calendar moeten herhalingsupdates "
+"rechtstreeks in Outlook Calendar worden uitgevoerd.\n"
+"Als deze herhaling niet wordt getoond in Outlook Agenda, dan moet je deze "
+"verwijderen in Odoo Kalender en opnieuw aanmaken in Outlook Calendar."
+
+#. module: microsoft_calendar
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
+msgid ""
+"Due to an Outlook Calendar limitation, recurrent events must be created "
+"directly in Outlook Calendar."
+msgstr ""
+"Door een beperking van Outlook Agenda moeten terugkerende afspraken "
+"rechtstreeks worden aangemaakt in Outlook Agenda."
+
+#. module: microsoft_calendar
+#: model:ir.model,name:microsoft_calendar.model_calendar_alarm_manager
+msgid "Event Alarm Manager"
+msgstr "Afspraak alarm manager"
 
 #. module: microsoft_calendar
 #: model:ir.model,name:microsoft_calendar.model_calendar_recurrence
@@ -190,19 +202,43 @@ msgid "Event Recurrence Rule"
 msgstr "Afspraak terugkeerpatroon"
 
 #. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
 msgid ""
-"For a correct synchronization between Odoo and Outlook Calendar, all attendees must have an email address. However, some events do not respect this condition. As long as the events are incorrect, the calendars will not be synchronized.\n"
-"Either update the events/attendees or archive these events %s:\n"
-"%s"
+"For a correct synchronization between Odoo and Outlook Calendar, all "
+"attendees must have an email address. However, some events do not respect "
+"this condition. As long as the events are incorrect, the calendars will not "
+"be synchronized.\n"
+"Either update the events/attendees or archive these events %(details)s:\n"
+"%(invalid_events)s"
 msgstr ""
-"Voor een correcte synchronisatie tussen Odoo en Outlook-agenda moeten alle aanwezigen een e-mailadres hebben. Bij sommige afspraken wordt deze voorwaarde echter niet gerespecteerd. Zolang deze afspraken niet kloppen, worden de agenda's niet gesynchroniseerd.\n"
-"Werk de afspraken / deelnemers bij of archiveer deze afspraken %s:\n"
-"%s"
+"Voor een correcte synchronisatie tussen Odoo en Outlook-agenda moeten alle "
+"aanwezigen een e-mailadres hebben. Bij sommige afspraken wordt deze "
+"voorwaarde echter niet gerespecteerd. Zolang deze afspraken niet kloppen, "
+"worden de agenda's niet gesynchroniseerd.\n"
+"Werk de afspraken / deelnemers bij of archiveer deze afspraken %(details)s:\n"
+"%(invalid_events)s"
 
 #. module: microsoft_calendar
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
+msgid ""
+"For having a different organizer in your event, it is necessary that the "
+"organizer have its Odoo Calendar synced with Outlook Calendar."
+msgstr ""
+"Om een andere organisator van de afspraak te hebben, moet de Odoo agenda van "
+"de organisator gesynchroniseerd zijn met Outlook Agenda."
+
+#. module: microsoft_calendar
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_alarm_manager__id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_attendee__id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_recurrence__id
 #: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_sync__id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_config_settings__id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users__id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users_settings__id
 msgid "ID"
 msgstr "ID"
 
@@ -213,12 +249,34 @@ msgid ""
 "alarm information without removing it."
 msgstr ""
 "Als het actief veld niet is aangevinkt, heb je de mogelijkheid om het "
-"afspraak alarm te verbergen zonder deze te verwijderen."
+"afspraakalarm te verbergen zonder deze te verwijderen."
 
 #. module: microsoft_calendar
-#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset____last_update
-msgid "Last Modified on"
-msgstr "Laatst gewijzigd op"
+#: model:ir.model.fields,help:microsoft_calendar.field_res_config_settings__cal_microsoft_sync_paused
+msgid "Indicates if synchronization with Outlook Calendar is paused or not."
+msgstr ""
+"Geeft aan of de synchronisatie met Outlook Agenda al dan niet is onderbroken."
+
+#. module: microsoft_calendar
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
+msgid ""
+"It is necessary adding the proposed organizer as attendee before saving the "
+"event."
+msgstr ""
+"De voorgestelde organisator moet worden toegevoegd als deelnemer voordat de "
+"afspraak wordt opgeslagen."
+
+#. module: microsoft_calendar
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users__microsoft_last_sync_date
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users_settings__microsoft_last_sync_date
+msgid "Last Sync Date"
+msgstr "Laatste synchronisatiedatum"
+
+#. module: microsoft_calendar
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_users_form
+msgid "Last Sync Time"
+msgstr "Laatste synchronisatietijd"
 
 #. module: microsoft_calendar
 #: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__write_uid
@@ -231,30 +289,21 @@ msgid "Last Updated on"
 msgstr "Laatst bijgewerkt op"
 
 #. module: microsoft_calendar
-#: model:ir.model.fields.selection,name:microsoft_calendar.selection__microsoft_calendar_account_reset__delete_policy__dont_delete
-msgid "Leave them untouched"
-msgstr "Laat onaangeraakt"
+#: model:ir.model.fields,help:microsoft_calendar.field_res_users__microsoft_last_sync_date
+#: model:ir.model.fields,help:microsoft_calendar.field_res_users_settings__microsoft_last_sync_date
+msgid "Last synchronization date with Outlook Calendar"
+msgstr "Laatste synchronisatiedatum met Outlook Agenda"
 
 #. module: microsoft_calendar
-#: model:ir.actions.act_window,name:microsoft_calendar.microsoft_calendar_reset_account_action
 #: model:ir.model,name:microsoft_calendar.model_microsoft_calendar_account_reset
 msgid "Microsoft Calendar Account Reset"
 msgstr "Microsoft Agenda-account opnieuw instellen."
 
 #. module: microsoft_calendar
-#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__microsoft_id
-msgid "Microsoft Calendar Event Id"
-msgstr "Id voor Microsoft Agenda-afspraak."
-
-#. module: microsoft_calendar
-#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_sync__microsoft_id
-msgid "Microsoft Calendar Id"
-msgstr "Microsoft agenda Id"
-
-#. module: microsoft_calendar
-#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_recurrence__microsoft_id
-msgid "Microsoft Calendar Recurrence Id"
-msgstr "Herhaling-ID voor Microsoft-agenda."
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users__microsoft_account_email
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users_settings__microsoft_account_email
+msgid "Microsoft Calendar Email"
+msgstr "Microsoft Agenda E-mail"
 
 #. module: microsoft_calendar
 #: model:ir.model.fields,field_description:microsoft_calendar.field_res_config_settings__cal_microsoft_client_id
@@ -268,8 +317,9 @@ msgstr "Microsoft Client_key"
 
 #. module: microsoft_calendar
 #: model:ir.model.fields,field_description:microsoft_calendar.field_res_users__microsoft_calendar_sync_token
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users_settings__microsoft_calendar_sync_token
 msgid "Microsoft Next Sync Token"
-msgstr "Microsoft Next Sync-token"
+msgstr "Microsoft Volgende Sync-token"
 
 #. module: microsoft_calendar
 #: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__microsoft_recurrence_master_id
@@ -277,17 +327,21 @@ msgid "Microsoft Recurrence Master Id"
 msgstr "Hoofd-ID voor Microsoft-terugkeerpatroon"
 
 #. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
-msgid "Modified occurrence is crossing or overlapping adjacent occurrence."
-msgstr "Aangepaste afspraak kruist of overlapt een aangrenzende afspraak."
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__microsoft_sync_active
+msgid "Microsoft Sync Active"
+msgstr "Microsoft Synchronisatie Actief"
+
+#. module: microsoft_calendar
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_config_settings__cal_microsoft_sync_paused
+msgid "Microsoft Synchronization Paused"
+msgstr "Synchronisatie Microsoft onderbroken"
 
 #. module: microsoft_calendar
 #: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__need_sync_m
 #: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_recurrence__need_sync_m
 #: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_sync__need_sync_m
 msgid "Need Sync M"
-msgstr "Need Sync M"
+msgstr "Sync M nodig"
 
 #. module: microsoft_calendar
 #: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_users_form
@@ -295,46 +349,74 @@ msgid "Next Sync Token"
 msgstr "Volgende synchronisatietoken"
 
 #. module: microsoft_calendar
-#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__sync_policy
-msgid "Next Synchronization"
-msgstr "Volgende synchronisatie"
-
-#. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/calendar.py:0
-#, python-format
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
 msgid "Notification"
 msgstr "Melding"
 
 #. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/xml/base_calendar.xml:0
-#, python-format
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__microsoft_id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_recurrence__microsoft_id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_sync__microsoft_id
+msgid "Organizer event Id"
+msgstr "Organisator afspraak ID"
+
+#. module: microsoft_calendar
+#. odoo-javascript
+#: code:addons/microsoft_calendar/static/src/views/microsoft_calendar/microsoft_calendar_controller.xml:0
 msgid "Outlook"
 msgstr "Outlook"
 
 #. module: microsoft_calendar
+#: model:ir.module.module,shortdesc:base.module_microsoft_calendar
 #: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_users_form
 msgid "Outlook Calendar"
 msgstr "Outlook Agenda"
 
 #. module: microsoft_calendar
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.calendar_calendar_view_form_inherit_microsoft_calendar
+msgid "Outlook Sync"
+msgstr "Outlooksynchronisatie"
+
+#. module: microsoft_calendar
 #: model:ir.model.fields,field_description:microsoft_calendar.field_res_users__microsoft_synchronization_stopped
+#: model:ir.model.fields,field_description:microsoft_calendar.field_res_users_settings__microsoft_synchronization_stopped
 msgid "Outlook Synchronization stopped"
 msgstr "Outlook-synchronisatie gestopt"
 
 #. module: microsoft_calendar
+#. odoo-python
+#: code:addons/microsoft_calendar/models/calendar_event.py:0
+msgid ""
+"Outlook limitation: in a recurrence, an event cannot be moved to or before "
+"the day of the previous event, and cannot be moved to or after the day of "
+"the following event."
+msgstr ""
+"Outlook-beperking: in een herhaling kan een afspraak niet worden verplaatst "
+"naar of vóór de dag van de vorige afspraak, en kan niet worden verplaatst "
+"naar of na de dag van de volgende afspraak."
+
+#. module: microsoft_calendar
 #: model:ir.actions.server,name:microsoft_calendar.ir_cron_sync_all_cals_ir_actions_server
-#: model:ir.cron,cron_name:microsoft_calendar.ir_cron_sync_all_cals
-#: model:ir.cron,name:microsoft_calendar.ir_cron_sync_all_cals
 msgid "Outlook: synchronization"
 msgstr "Outlook: synchronisatie"
 
 #. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
-msgid "Redirection"
-msgstr "Doorverwijzing"
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.res_config_settings_view_form
+msgid "Pause Synchronization"
+msgstr "Synchronisatie onderbreken"
+
+#. module: microsoft_calendar
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_microsoft_calendar_event_form
+msgid "Recurring events can only be edited from Outlook."
+msgstr "Terugkerende afspraken kunnen alleen vanuit Outlook worden bewerkt."
+
+#. module: microsoft_calendar
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_microsoft_calendar_event_form
+msgid "Recurring events must be created directly in Outlook Calendar."
+msgstr ""
+"Terugkerende afspraken moeten rechtstreeks in Outlook Calendar worden "
+"aangemaakt."
 
 #. module: microsoft_calendar
 #: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_users_form
@@ -347,62 +429,25 @@ msgid "Reset Account"
 msgstr "Account opnieuw instellen"
 
 #. module: microsoft_calendar
-#: model_terms:ir.ui.view,arch_db:microsoft_calendar.microsoft_calendar_reset_account_view_form
-msgid "Reset Outlook Calendar Account"
-msgstr "Reset Outlook Agenda-account"
-
-#. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
-msgid "Success"
-msgstr "Succes"
-
-#. module: microsoft_calendar
 #: model:ir.model,name:microsoft_calendar.model_microsoft_calendar_sync
 msgid "Synchronize a record with Microsoft Calendar"
 msgstr "Synchroniseer een record met Microsoft Agenda."
 
 #. module: microsoft_calendar
-#: model:ir.model.fields.selection,name:microsoft_calendar.selection__microsoft_calendar_account_reset__sync_policy__all
-msgid "Synchronize all existing events"
-msgstr "Synchroniseer alle bestaande afspraken."
-
-#. module: microsoft_calendar
-#: model:ir.model.fields.selection,name:microsoft_calendar.selection__microsoft_calendar_account_reset__sync_policy__new
-msgid "Synchronize only new events"
-msgstr "Synchroniseer alleen nieuwe afspraken."
-
-#. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/microsoft_calendar/static/src/views/microsoft_calendar/microsoft_calendar_controller.js:0
 msgid ""
-"The Outlook Synchronization needs to be configured before you can use it, do"
-" you want to do it now?"
+"The Outlook Synchronization needs to be configured before you can use it, do "
+"you want to do it now?"
 msgstr ""
 "De Outlook synchronisatie moet geconfigureerd worden voordat je deze kan "
 "gebruiken. Wil je dit nu doen?"
 
 #. module: microsoft_calendar
-#: code:addons/microsoft_calendar/models/res_users.py:0
-#, python-format
-msgid "The account for the Outlook Calendar service is not configured."
-msgstr "Het account voor de Outlook-agendaservice is niet geconfigureerd."
-
-#. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
-msgid "The synchronization with Outlook calendar was successfully stopped."
-msgstr "De synchronisatie met Outlook-agenda is succesvol gestopt."
-
-#. module: microsoft_calendar
-#: model:ir.model.fields,help:microsoft_calendar.field_microsoft_calendar_account_reset__delete_policy
+#: model:ir.model.fields,help:microsoft_calendar.field_microsoft_calendar_account_reset__delete_events
 msgid "This will only affect events for which the user is the owner"
 msgstr ""
-"Dit heeft alleen gevolgen voor afspraken waarvan de gebruiker de eigenaar "
-"is."
+"Dit heeft alleen gevolgen voor afspraken waarvan de gebruiker de eigenaar is."
 
 #. module: microsoft_calendar
 #: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_users_form
@@ -410,9 +455,22 @@ msgid "Token Validity"
 msgstr "Geldigheid token"
 
 #. module: microsoft_calendar
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_event__ms_universal_event_id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_calendar_recurrence__ms_universal_event_id
+#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_sync__ms_universal_event_id
+msgid "Universal event Id"
+msgstr "Universele afspraak ID"
+
+#. module: microsoft_calendar
+#: model:ir.model,name:microsoft_calendar.model_res_users
 #: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__user_id
 msgid "User"
 msgstr "Gebruiker"
+
+#. module: microsoft_calendar
+#: model:ir.model,name:microsoft_calendar.model_res_users_settings
+msgid "User Settings"
+msgstr "Gebruikersinstellingen"
 
 #. module: microsoft_calendar
 #: model_terms:ir.ui.view,arch_db:microsoft_calendar.view_users_form
@@ -420,32 +478,44 @@ msgid "User Token"
 msgstr "Gebruikerstoken"
 
 #. module: microsoft_calendar
-#: model:ir.model.fields,field_description:microsoft_calendar.field_microsoft_calendar_account_reset__delete_policy
-msgid "User's Existing Events"
-msgstr "Bestaande afspraken van de gebruiker."
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.res_config_settings_view_form
+msgid "Value"
+msgstr "Waarde"
 
 #. module: microsoft_calendar
-#: model:ir.model,name:microsoft_calendar.model_res_users
-msgid "Users"
-msgstr "Gebruikers"
+#: model_terms:ir.ui.view,arch_db:microsoft_calendar.microsoft_calendar_reset_account_view_form
+msgid "What should happen to previously synced events?"
+msgstr "Wat moet er gebeuren met eerder gesynchroniseerde afspraken?"
 
-#. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
-msgid ""
-"You are about to stop the synchronization of your calendar with Outlook. Are"
-" you sure you want to continue?"
-msgstr ""
-"Je staat op het punt de synchronisatie van je agenda met Outlook te stoppen."
-" Weet je zeker dat je door wilt gaan?"
+#~ msgid "Client Secret"
+#~ msgstr "Clientgeheim"
 
-#. module: microsoft_calendar
-#. openerp-web
-#: code:addons/microsoft_calendar/static/src/js/microsoft_calendar.js:0
-#, python-format
-msgid ""
-"You will be redirected to Outlook to authorize the access to your calendar."
-msgstr ""
-"Je wordt doorgestuurd naar Outlook om de toegang tot je agenda te "
-"autoriseren."
+#~ msgid "Confirm"
+#~ msgstr "Bevestigen"
+
+#~ msgid "Delete from Odoo"
+#~ msgstr "Verwijderen van Odoo"
+
+#~ msgid "Delete from both"
+#~ msgstr "Verwijderen van beide"
+
+#~ msgid "Delete from the current Microsoft Calendar account"
+#~ msgstr "Verwijderen uit het huidige Microsoft Agenda-account."
+
+#~ msgid "Leave them untouched"
+#~ msgstr "Laat onaangeraakt"
+
+#~ msgid "Next Synchronization"
+#~ msgstr "Volgende synchronisatie"
+
+#~ msgid "Reset Outlook Calendar Account"
+#~ msgstr "Reset Outlook Agenda-account"
+
+#~ msgid "Synchronize all existing events"
+#~ msgstr "Synchroniseer alle bestaande afspraken."
+
+#~ msgid "Synchronize only new events"
+#~ msgstr "Synchroniseer alleen nieuwe afspraken."
+
+#~ msgid "User's Existing Events"
+#~ msgstr "Bestaande afspraken van de gebruiker."

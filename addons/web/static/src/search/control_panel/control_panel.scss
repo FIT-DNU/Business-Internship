@@ -1,98 +1,97 @@
-
 .o_control_panel {
-    border-bottom: 1px solid $border-color;
-    @include o-webclient-padding($top: 5px, $bottom: 5px);
+    border-bottom: var(--ControlPanel-border-bottom, #{$o-control-panel-border-bottom});
+    padding-bottom: var(--ControlPanel-padding-bottom, #{map-get($spacers, 2)});
     background-color: $o-control-panel-background-color;
-
-    > div {
-        display: flex;
-        min-height: 30px;
-        margin: 5px 0px;
-    }
-
-    @include media-breakpoint-up(md) {
-        .o_cp_top_left, .o_cp_top_right,
-        .o_cp_bottom_left, .o_cp_bottom_right {
-            width: 50%;
+    @include media-only(screen) {
+        .o_control_panel_breadcrumbs {
+            --#{$variable-prefix}breadcrumb-font-size: #{$small-font-size};
+            // Let a long record name be truncated instead of pushing the
+            // other sections (button box, pager) out of the control panel.
+            min-width: 0;
         }
-    }
 
-    .breadcrumb {
-        font-size: 18px;
-
-        > li {
-            @include o-text-overflow($max-width: 90%);
+        @include media-breakpoint-down(md) {
+            &.o_mobile_sticky {
+                @include o-position-sticky();
+                z-index: 10;
+            }
         }
-    }
 
-    .o_cp_top_right {
-        min-height: $o-cp-breadcrumb-height;
-    }
-
-    .o_cp_bottom_left {
-        display: flex;
-        flex-wrap: wrap;
-        gap: map-get($spacers, 3) map-get($spacers, 2);
-
-        > .o_cp_action_menus {
-            margin-left: auto;
-            padding-right: 10px;
-
-            .o_hidden_input_file {
-                position: relative;
-                input.o_input_file {
-                    position: absolute;
-                    top: 1px;
-                    opacity: 0;
-                    width: 100%;
-                    height: 26px;
-                }
-                .o_form_binary_form span {
-                    padding: 3px 25px;
-                    color: $o-brand-primary;
-                }
-                .o_form_binary_form:hover {
-                    background-color: $table-hover-bg;
-                }
+        @include media-breakpoint-up(lg) {
+            .o_control_panel_breadcrumbs, .o_control_panel_navigation {
+                flex: 1;
             }
-            .o_sidebar_delete_attachment {
-                padding: 0px;
-                position: absolute;
-                top: 5px;
-                right: 10px;
+
+            .o_control_panel_actions {
+                min-width: MIN(500px, 33%);
             }
-            .dropdown-toggle {
-                margin-right: 15px;
+        }
+
+        @include media-breakpoint-up(xl) {
+            .o_control_panel_actions {
+                min-width: MIN(600px, 33%);
             }
         }
     }
 
-    .o_cp_bottom_right {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        column-gap: $o-horizontal-padding;
+    // ------------------------------------------------------------------
+    // Print
+    // ------------------------------------------------------------------
+    @include media-only(print) {
+        padding: 0 0 map-get($spacers, 2) !important; // The @page margin will be used instead.
+        margin-bottom: 1rem;
 
-        > .o_cp_pager {
-            margin: auto 0 auto auto;
-            padding-left: 5px;
+        &, .o_facet_value {
+            font-weight: bold;
+        }
+
+        .o_control_panel_main {
+            align-items: center !important;
+        }
+
+        .o_searchview_facet_label > i {
+            font-size: $font-size-sm !important;
+        }
+
+        .o_facet_value {
+            padding-right: map-get($spacers, 2);
+        }
+
+        .o_breadcrumb {
+            flex-direction: row !important;
+            align-items: start;
+            font-family: $o-font-family-monospace;
+
+            a {
+                font-weight: bold !important;
+                color: inherit;
+            }
+
+            .btn.btn-light {
+                border: 0;
+                padding-right: 0 !important;
+                background: transparent;
+                color: inherit;
+            }
+        }
+
+        .o_back_button a, .o_last_breadcrumb_item {
+            font-weight: bold !important;
+            font-size: $font-size-base !important;
+            padding-left: $breadcrumb-item-padding-x;
+        }
+
+        .o_back_button a::after {
+            float: right;
+            padding-left: $breadcrumb-item-padding-x;
+            color: $text-muted;
+            content: var(--breadcrumb-divider, "/");
+        }
+
+        .o_pager_counter > span:nth-child(2) {
+            width: 1em;
+            display: inline-block;
             text-align: center;
-            user-select: none;
-
-            .o_pager {
-                display: flex;
-                align-items: center;
-
-                .o_pager_counter {
-                    min-width: $o-statbutton-height;
-                }
-            }
-        }
-
-        > .o_cp_switch_buttons {
-            .dropdown-menu {
-                right: 0;
-            }
         }
     }
 }
@@ -104,12 +103,6 @@
     .o_cp_buttons {
         display: flex;
         margin-right: auto;
-        > div {
-            margin-top: 5px;
-        }
-        .o-kanban-button-new {
-            margin-left: $o-kanban-record-margin;
-        }
     }
     .o_cp_pager {
         display: flex;
@@ -117,24 +110,62 @@
     }
 }
 
-.o_pager_value {
-    display: inline-block;
-}
-
-span.o_pager_value {
-    border-bottom: 1px solid transparent;
-}
-
-input.o_pager_value {
-    text-align: right;
-    width: 60px;
-    &:focus {
-        outline: none;
+@include media-breakpoint-down(md) {
+    .o_rtl .o_control_panel .o_back_button:before {
+        transform: rotate(180deg);
     }
 }
 
-@media print {
-    .o_control_panel {
-        display: none;
+/* Simple button place-holder */
+%-custom-button {
+    $-value: map-get($o-btns-bs-override, 'secondary');
+    @include button-variant(
+            o-safe-get($-value, background),
+            o-safe-get($-value, border),
+            o-safe-get($-value, color),
+            o-safe-get($-value, hover-background),
+            o-safe-get($-value, hover-border),
+            o-safe-get($-value, hover-color),
+            o-safe-get($-value, active-background),
+            o-safe-get($-value, active-border),
+            o-safe-get($-value, active-color),
+    );
+    --#{$prefix}btn-border-width: var(--border-width);
+    --#{$prefix}btn-border-radius: #{$btn-border-radius};
+
+    background-color: var(--#{$prefix}btn-bg);
+    border: var(--#{$prefix}btn-border-width) solid var(--#{$prefix}btn-border-color);
+    @include border-radius(var(--#{$prefix}btn-border-radius));
+
+    &.selected {
+        color: var(--#{$prefix}btn-active-color);
+        background-color: var(--#{$prefix}btn-active-bg);
+        border-color: var(--#{$prefix}btn-active-border-color);
+        box-shadow: var(--#{$prefix}btn-active-shadow);
+    }
+}
+
+.o_bottom_sheet .o_cp_switch_buttons {
+    display: grid;
+    gap: map-get($spacers, 2);
+    grid-template-columns: repeat(3, 1fr);
+
+    .o-dropdown-item {
+        @extend %-custom-button;
+
+        display: grid;
+        justify-items: center;
+        gap: map-get($spacers, 2);
+        padding: map-get($spacers, 3) map-get($spacers, 2);
+
+        &.selected::before {
+            content: none !important;
+        }
+
+        > span {
+            @include text-truncate();
+            max-width: 100%;
+            margin-left: 0 !important; // Counter BS rule ms-1
+        }
     }
 }

@@ -11,18 +11,22 @@
                 <field name="email"/>
                 <field name="mass_mailing_id"/>
                 <filter string="Scheduled" name="filter_scheduled" domain="[('trace_status', '=', 'outgoing')]"/>
-                <filter string="Canceled" name="filter_canceled" domain="[('trace_status', '=', 'cancel')]"/>
+                <filter string="Cancelled" name="filter_canceled" domain="[('trace_status', '=', 'cancel')]"/>
+                <filter string="Processing" name="filter_process" domain="[('trace_status', '=', 'process')]"/>
                 <filter string="Sent" name="filter_sent" domain="[('sent_datetime', '!=', False)]"/>
                 <filter string="Clicked" name="filter_clicked" domain="[('links_click_datetime', '!=', False)]"/>
-                <filter string="Delivered" name="filter_delivered" domain="[('sent_datetime', '!=', False), ('trace_status', 'not in', ['error', 'cancel'])]"/>
+                <filter string="Delivered" name="filter_delivered" domain="[('sent_datetime', '!=', False), ('trace_status', 'not in', ['error', 'cancel', 'process', 'pending'])]"/>
                 <filter string="Opened" name="filter_opened" domain="[('trace_status', 'in', ['open', 'reply'])]"/>
                 <filter string="Replied" name="filter_replied" domain="[('trace_status', '=', 'reply')]"/>
                 <filter string="Bounced" name="filter_bounced" domain="[('trace_status', '=', 'bounce')]"/>
-                <filter string="Failed" name="filter_failed" domain="[('trace_status', '=', 'error')]"/>
-                <group expand="0" string="Group By">
+                <filter string="Exception" name="filter_error" domain="[('trace_status', '=', 'error')]"/>
+                <filter string="Test Traces" name="filter_is_test_trace" domain="[('is_test_trace', '=', True)]"/>
+                <group>
                     <filter string="State" name="state" domain="[]" context="{'group_by': 'trace_status'}"/>
-                    <filter string="Open Date" name="group_open_date" domain="[('trace_status', 'in', ['open', 'reply'])]" context="{'group_by': 'open_datetime:day'}"/>
-                    <filter string="Reply Date" name="group_reply_date" domain="[('trace_status', '=', 'reply')]" context="{'group_by': 'reply_datetime:day'}"/>
+                    <filter string="Opened On" name="group_open_date" domain="[('trace_status', 'in', ['open', 'reply'])]" context="{'group_by': 'open_datetime:day'}"/>
+                    <filter string="Delivered On" name="group_sent_date" domain="[('trace_status', 'in', ['sent', 'open', 'reply'])]" context="{'group_by': 'sent_datetime:day'}"/>
+                    <filter string="Clicked On" name="group_click_date" domain="[('links_click_datetime', '!=', False)]" context="{'group_by': 'links_click_datetime:month'}"/>
+                    <filter string="Replied On" name="group_reply_date" domain="[('trace_status', '=', 'reply')]" context="{'group_by': 'reply_datetime:day'}"/>
                     <filter string="Last State Update" name="state_update" domain="[]" context="{'group_by': 'write_date'}"/>
                     <filter string="Mass Mailing" name="mass_mailing" domain="[]" context="{'group_by': 'mass_mailing_id'}"/>
                 </group>
@@ -31,43 +35,46 @@
     </record>
 
     <record id="mailing_trace_view_tree" model="ir.ui.view">
-        <field name="name">mailing.trace.view.tree</field>
+        <field name="name">mailing.trace.view.list</field>
         <field name="model">mailing.trace</field>
         <field name="arch" type="xml">
-            <tree string="Mailing Traces" create="0">
-                <field name="mass_mailing_id"/>
+            <list string="Mailing Traces" create="0" action="action_view_contact" type="object">
+                <field name="mass_mailing_id" optional="show"/>
                 <field name="email"/>
                 <field name="message_id"/>
-                <field name="sent_datetime"/>
-                <field name="links_click_datetime"/>
                 <field name="trace_status" widget="badge"/>
-                <field name="failure_type" optional="show"/>
+                <field name="sent_datetime"/>
                 <field name="open_datetime" optional="hide"/>
+                <field name="links_click_datetime"/>
                 <field name="reply_datetime" optional="hide"/>
-                <button name="action_view_contact" type="object"
-                        string="Open Recipient" icon="fa-user"/>
-            </tree>
+                <field name="failure_type" optional="show"/>
+                <field name="is_test_trace" optional="hide"/>
+            </list>
         </field>
     </record>
 
     <record id="mailing_trace_view_tree_mail" model="ir.ui.view">
-        <field name="name">mailing.trace.view.tree.mail</field>
+        <field name="name">mailing.trace.view.list.mail</field>
         <field name="model">mailing.trace</field>
         <field name="priority">20</field>
         <field name="arch" type="xml">
-            <tree string="Mail Traces" create="0">
-                <field name="mass_mailing_id"/>
+            <list string="Mail Traces" create="0" action="action_view_contact" type="object">
+                <header>
+                    <button name="action_retry_failed" string="Retry" type="object"/>
+                </header>
+                <field name="mass_mailing_id" optional="hide"/>
+                <field name="model" column_invisible="True"/>
+                <field name="res_id" string="Recipient" widget="many2one_reference" options="{'no_open': True}"/>
                 <field name="email"/>
                 <field name="message_id" optional="hide"/>
                 <field name="sent_datetime"/>
-                <field name="links_click_datetime"/>
                 <field name="trace_status" widget="badge"/>
                 <field name="failure_type" optional="show"/>
-                <field name="open_datetime" optional="hide"/>
-                <field name="reply_datetime" optional="hide"/>
-                <button name="action_view_contact" type="object"
-                        string="Open Recipient" icon="fa-user"/>
-            </tree>
+                <field name="open_datetime" optional="show"/>
+                <field name="links_click_datetime"/>
+                <field name="reply_datetime" optional="show"/>
+                <field name="is_test_trace" optional="hide"/>
+            </list>
         </field>
     </record>
 
@@ -76,21 +83,30 @@
         <field name="model">mailing.trace</field>
         <field name="arch" type="xml">
             <form string="Mail Statistics" create="0" edit="0">
+                <header>
+                    <field name="trace_status" widget="statusbar" statusbar_visible="outgoing,sent,error"/>
+                </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_contact"
-                                type="object" icon="fa-user" class="oe_stat_button">
-                            <span widget="statinfo">Open Recipient</span>
+                                type="object" icon="person" icon_class="oi-filled" class="oe_stat_button">
+                                <div class="o_field_widget o_stat_info">
+                                    <span class="o_stat_text">Open Recipient</span>
+                                </div>
                         </button>
                     </div>
+                    <field name="is_test_trace" invisible="1"/>
+                    <widget name="web_ribbon" title="Test" bg_color="text-bg-danger" invisible="is_test_trace != True"/>
                     <group>
                         <group string="Status">
-                            <field name="trace_status"/>
-                            <field name="failure_type" attrs="{'invisible' : [('failure_type', '=', False)]}"/>
-                            <field name="sent_datetime" attrs="{'invisible' : [('sent_datetime', '=', False)]}"/>
-                            <field name="links_click_datetime" attrs="{'invisible' : [('links_click_datetime', '=', False)]}"/>
-                            <field name="open_datetime" attrs="{'invisible' : [('open_datetime', '=', False)]}"/>
-                            <field name="reply_datetime" attrs="{'invisible' : [('reply_datetime', '=', False)]}"/>
+                            <field name="failure_type" invisible="not failure_type"/>
+                            <field name="sent_datetime" invisible="not sent_datetime"/>
+                            <field name="links_click_datetime" invisible="not links_click_datetime"/>
+                            <field name="open_datetime" invisible="not open_datetime"/>
+                            <field name="failure_reason"
+                                invisible="not failure_reason"
+                                class="o_text_overflow"/>
+                            <field name="reply_datetime" invisible="not reply_datetime"/>
                         </group>
                         <group string="Mailing">
                             <field name="trace_type" invisible="1"/>
@@ -117,6 +133,7 @@
             <graph string="Mail Statistics" sample="1">
                 <field name="write_date" interval="day"/>
                 <field name="trace_status"/>
+                <field name="mail_mail_id_int" invisible="1"/> <!-- Hide it from the graph view's measures -->
             </graph>
         </field>
     </record>
@@ -124,14 +141,14 @@
     <record id="mailing_trace_action" model="ir.actions.act_window">
         <field name="name">Mailing Traces</field>
         <field name="res_model">mailing.trace</field>
-        <field name="view_mode">tree,form,graph,pivot</field>
+        <field name="view_mode">list,form,graph,pivot</field>
         <field name="domain">[]</field>
     </record>
 
     <record id="action_view_mail_mail_statistics_mailing" model="ir.actions.act_window">
         <field name="name">Mail Statistics</field>
         <field name="res_model">mailing.trace</field>
-        <field name="view_mode">graph,tree,form,pivot</field>
+        <field name="view_mode">graph,list,form,pivot</field>
         <field name="domain">[]</field>
         <field name="context">{'search_default_mass_mailing_id': active_id}</field>
         <field name="help" type="html">
@@ -140,10 +157,4 @@
             </p>
         </field>
     </record>
-
-    <!-- Add in Technical/Email -->
-    <menuitem id="menu_email_statistics"
-        name="Mailing Traces"
-        parent="mass_mailing.mailing_mailing_menu_technical" sequence="2"
-        action="mailing_trace_action"/>
 </odoo>

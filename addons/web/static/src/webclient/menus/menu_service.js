@@ -1,86 +1,107 @@
-/** @odoo-module **/
-
-import { browser } from "../../core/browser/browser";
-import { registry } from "../../core/registry";
+import { computed, signal, t, usePlugin } from "@odoo/owl";
+import { DebugModePlugin } from "@web/core/debug_mode_plugin";
+import { registry } from "@web/core/registry";
+import { IndexedDB } from "@web/core/utils/indexed_db";
 import { session } from "@web/session";
 
-const loadMenusUrl = `/web/webclient/load_menus`;
-
-function makeFetchLoadMenus() {
-    const cacheHashes = session.cache_hashes;
-    let loadMenusHash = cacheHashes.load_menus || new Date().getTime().toString();
-    return async function fetchLoadMenus(reload) {
-        if (reload) {
-            loadMenusHash = new Date().getTime().toString();
-        } else if (odoo.loadMenusPromise) {
-            return odoo.loadMenusPromise;
-        }
-        const res = await browser.fetch(`${loadMenusUrl}/${loadMenusHash}`);
-        if (!res.ok) {
-            throw new Error("Error while fetching menus");
-        }
-        return res.json();
-    };
-}
-
-function makeMenus(env, menusData, fetchLoadMenus) {
-    let currentAppId;
-    return {
-        getAll() {
-            return Object.values(menusData);
-        },
-        getApps() {
-            return this.getMenu("root").children.map((mid) => this.getMenu(mid));
-        },
-        getMenu(menuID) {
-            return menusData[menuID];
-        },
-        getCurrentApp() {
-            if (!currentAppId) {
-                return;
-            }
-            return this.getMenu(currentAppId);
-        },
-        getMenuAsTree(menuID) {
-            const menu = this.getMenu(menuID);
-            if (!menu.childrenTree) {
-                menu.childrenTree = menu.children.map((mid) => this.getMenuAsTree(mid));
-            }
-            return menu;
-        },
-        async selectMenu(menu) {
-            menu = typeof menu === "number" ? this.getMenu(menu) : menu;
-            if (!menu.actionID) {
-                return;
-            }
-            await env.services.action.doAction(menu.actionID, { clearBreadcrumbs: true });
-            this.setCurrentMenu(menu);
-        },
-        setCurrentMenu(menu) {
-            menu = typeof menu === "number" ? this.getMenu(menu) : menu;
-            if (menu && menu.appID !== currentAppId) {
-                currentAppId = menu.appID;
-                env.bus.trigger("MENUS:APP-CHANGED");
-                // FIXME: lock API: maybe do something like
-                // pushState({menu_id: ...}, { lock: true}); ?
-                env.services.router.pushState({ menu_id: menu.id }, { lock: true });
-            }
-        },
-        async reload() {
-            if (fetchLoadMenus) {
-                menusData = await fetchLoadMenus(true);
-                env.bus.trigger("MENUS:APP-CHANGED");
-            }
-        },
-    };
-}
-
 export const menuService = {
-    dependencies: ["action", "router"],
-    async start(env) {
-        const fetchLoadMenus = makeFetchLoadMenus();
-        const menusData = await fetchLoadMenus();
-        return makeMenus(env, menusData, fetchLoadMenus);
+    dependencies: ["action"],
+    async start(env, { action }) {
+        /**
+         * @param {boolean} [reload=false]
+         */
+        async function fetchMenus(reload) {
+            if (!reload && odoo.loadMenusPromise) {
+                return odoo.loadMenusPromise;
+            }
+            const res = await fetch(loadMenusUrl, { cache: "no-store" });
+            if (!res.ok) {
+                throw new Error("Error while fetching menus");
+            }
+            return res.json();
+        }
+
+        /**
+         * @param {string | number} menuId
+         */
+        function getMenu(menuId) {
+            return menusData()[menuId];
+        }
+
+        /**
+         * @param {string | number | Record<string, any>} menu
+         */
+        function setCurrentMenu(menu) {
+            menu = typeof menu === "number" ? getMenu(menu) : menu;
+            if (menu && menu.appID !== currentAppId()) {
+                currentAppId.set(menu.appID ?? null);
+                sessionStorage.setItem("menu_id", menu.appID);
+                env.bus.trigger("MENUS:APP-CHANGED");
+            }
+        }
+
+        const currentAppId = signal(null, {
+            type: t.or([t.string(), t.number(), t.literal(null)]),
+        });
+        const menusData = signal(null, { type: t.record(t.string()) });
+
+        const menuDB = new IndexedDB("webclient_menu", session.registry_hash);
+        const table = "menu";
+        const debugMode = usePlugin(DebugModePlugin);
+        const key = JSON.stringify({ debug: debugMode.isActive() });
+        const loadMenusUrl = `/web/webclient/load_menus`;
+
+        const storedMenus = await menuDB.read(table, key);
+        if (storedMenus) {
+            fetchMenus().then((res) => {
+                if (res) {
+                    const fetchedMenus = JSON.stringify(res);
+                    if (fetchedMenus !== storedMenus) {
+                        menuDB.write(table, key, fetchedMenus);
+                        menusData.set(res);
+                        env.bus.trigger("MENUS:APP-CHANGED");
+                    }
+                }
+            });
+            menusData.set(JSON.parse(storedMenus));
+        } else {
+            const fetchedMenus = await fetchMenus();
+            menusData.set(fetchedMenus);
+            if (fetchedMenus) {
+                menuDB.write(table, key, JSON.stringify(fetchedMenus));
+            }
+        }
+
+        return {
+            getAll: computed(() => Object.values(menusData())),
+            getApps: computed(() => getMenu("root").children.map(getMenu)),
+            getCurrentApp: computed(() => currentAppId() && getMenu(currentAppId())),
+            getMenu,
+            getMenuAsTree(menuID) {
+                const menu = getMenu(menuID);
+                if (!menu.childrenTree) {
+                    menu.childrenTree = menu.children.map((mid) => this.getMenuAsTree(mid));
+                }
+                return menu;
+            },
+            async reload() {
+                menusData.set(await fetchMenus(true));
+                env.bus.trigger("MENUS:APP-CHANGED");
+            },
+            async selectMenu(menu) {
+                menu = typeof menu === "number" ? getMenu(menu) : menu;
+                if (!menu.actionID) {
+                    return;
+                }
+                await action.doAction(menu.actionID, {
+                    clearBreadcrumbs: true,
+                    onActionReady: () => {
+                        setCurrentMenu(menu);
+                    },
+                });
+            },
+            setCurrentMenu,
+        };
     },
 };
 

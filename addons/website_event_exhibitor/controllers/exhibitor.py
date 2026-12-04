@@ -1,15 +1,14 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from ast import literal_eval
 from collections import OrderedDict
 from random import randint, sample
-from werkzeug.exceptions import NotFound, Forbidden
+from werkzeug.exceptions import Forbidden
 
-from odoo import exceptions, http
+from odoo import http
 from odoo.addons.website_event.controllers.main import WebsiteEventController
+from odoo.fields import Domain
 from odoo.http import request
-from odoo.osv import expression
 from odoo.tools import format_duration
 
 
@@ -21,7 +20,7 @@ class ExhibitorController(WebsiteEventController):
             ('exhibitor_type', 'in', ['exhibitor', 'online']),
         ]
         if not request.env.user.has_group('event.group_event_registration_desk'):
-            search_domain_base = expression.AND([search_domain_base, [('is_published', '=', True)]])
+            search_domain_base = Domain.AND([search_domain_base, [('is_published', '=', True)]])
         return search_domain_base
 
     # ------------------------------------------------------------
@@ -37,7 +36,7 @@ class ExhibitorController(WebsiteEventController):
     def event_exhibitors(self, event, **searches):
         return request.render(
             "website_event_exhibitor.event_exhibitors",
-            self._event_exhibitors_get_values(event, **searches)
+            self._event_exhibitors_get_values(event, **searches) | {'seo_object': event.exhibitor_menu_ids}
         )
 
     def _event_exhibitors_get_values(self, event, **searches):
@@ -50,7 +49,7 @@ class ExhibitorController(WebsiteEventController):
 
         # search on content
         if searches.get('search'):
-            search_domain = expression.AND([
+            search_domain = Domain.AND([
                 search_domain,
                 ['|', ('name', 'ilike', searches['search']), ('website_description', 'ilike', searches['search'])]
             ])
@@ -58,7 +57,7 @@ class ExhibitorController(WebsiteEventController):
         # search on countries
         search_countries = self._get_search_countries(searches['countries'])
         if search_countries:
-            search_domain = expression.AND([
+            search_domain = Domain.AND([
                 search_domain,
                 [('partner_id.country_id', 'in', search_countries.ids)]
             ])
@@ -66,14 +65,14 @@ class ExhibitorController(WebsiteEventController):
         # search on sponsor types
         search_sponsorships = self._get_search_sponsorships(searches['sponsorships'])
         if search_sponsorships:
-            search_domain = expression.AND([
+            search_domain = Domain.AND([
                 search_domain,
                 [('sponsor_type_id', 'in', search_sponsorships.ids)]
             ])
 
         # fetch data to display; use sudo to allow reading partner info, be sure domain is correct
         event = event.with_context(tz=event.date_tz or 'UTC')
-        sponsors = request.env['event.sponsor'].sudo().search(
+        sorted_sponsors = request.env['event.sponsor'].sudo().search(
             search_domain
         ).sorted(lambda sponsor: (sponsor.sponsor_type_id.sequence, sponsor.sequence))
         sponsors_all = request.env['event.sponsor'].sudo().search(search_domain_base)
@@ -83,7 +82,7 @@ class ExhibitorController(WebsiteEventController):
         sponsor_categories_dict = OrderedDict()
         sponsor_categories = []
         is_event_user = request.env.user.has_group('event.group_event_registration_desk')
-        for sponsor in sponsors:
+        for sponsor in sorted_sponsors:
             if not sponsor_categories_dict.get(sponsor.sponsor_type_id):
                 sponsor_categories_dict[sponsor.sponsor_type_id] = request.env['event.sponsor'].sudo()
             sponsor_categories_dict[sponsor.sponsor_type_id] |= sponsor
@@ -106,10 +105,12 @@ class ExhibitorController(WebsiteEventController):
             # event information
             'event': event,
             'main_object': event,
+            'structured_data': sorted_sponsors._render_jsonld(),
             'sponsor_categories': sponsor_categories,
             'hide_sponsors': True,
             # search information
             'searches': searches,
+            'search_count': len(sorted_sponsors),
             'search_key': searches['search'],
             'search_countries': search_countries,
             'search_sponsorships': search_sponsorships,
@@ -127,14 +128,9 @@ class ExhibitorController(WebsiteEventController):
     @http.route(['''/event/<model("event.event", "[('exhibitor_menu', '=', True)]"):event>/exhibitor/<model("event.sponsor", "[('event_id', '=', event.id)]"):sponsor>'''],
                 type='http', auth="public", website=True, sitemap=True)
     def event_exhibitor(self, event, sponsor, **options):
-        try:
-            sponsor.check_access_rule('read')
-        except exceptions.AccessError:
+        if not sponsor.has_access('read'):
             raise Forbidden()
         sponsor = sponsor.sudo()
-
-        if 'widescreen' not in options and sponsor.chat_room_id and sponsor.is_in_opening_hours:
-            options['widescreen'] = True
 
         return request.render(
             "website_event_exhibitor.event_exhibitor_main",
@@ -144,7 +140,7 @@ class ExhibitorController(WebsiteEventController):
     def _event_exhibitor_get_values(self, event, sponsor, **options):
         # search for exhibitor list
         search_domain_base = self._get_event_sponsors_base_domain(event)
-        search_domain_base = expression.AND([
+        search_domain_base = Domain.AND([
             search_domain_base,
             [('id', '!=', sponsor.id)]
         ])
@@ -167,6 +163,7 @@ class ExhibitorController(WebsiteEventController):
             'event': event,
             'main_object': sponsor,
             'sponsor': sponsor,
+            'structured_data': sponsor._render_jsonld(is_detail_page=True),
             'hide_sponsors': True,
             # sidebar
             'sponsors_other': sponsors_other[:30],
@@ -176,13 +173,14 @@ class ExhibitorController(WebsiteEventController):
             # environment
             'hostname': request.httprequest.host.split(':')[0],
             'is_event_user': request.env.user.has_group('event.group_event_registration_desk'),
+            'website_visitor_timezone': request.env['website.visitor']._get_visitor_timezone(),
         }
 
     # ------------------------------------------------------------
     # BUSINESS / MISC
     # ------------------------------------------------------------
 
-    @http.route('/event_sponsor/<int:sponsor_id>/read', type='json', auth='public', website=True)
+    @http.route('/event_sponsor/<int:sponsor_id>/read', type='jsonrpc', auth='public', website=True)
     def event_sponsor_read(self, sponsor_id):
         """ Marshmalling data for "event not started / sponsor not available" modal """
         sponsor = request.env['event.sponsor'].browse(sponsor_id)
@@ -199,19 +197,16 @@ class ExhibitorController(WebsiteEventController):
         else:
             sponsor_data['country_name'] = False
             sponsor_data['country_id'] = False
-        if sponsor.sponsor_type_id:
-            sponsor_data['sponsor_type_name'] = sponsor.sponsor_type_id.name
-            sponsor_data['sponsor_type_id'] = sponsor.sponsor_type_id.id
-        else:
-            sponsor_data['sponsor_type_name'] = False
-            sponsor_data['sponsor_type_id'] = False
+        # needs sudo access as public users can't read the model
+        sponsor_type_sudo = sponsor.sponsor_type_id.sudo()
+        sponsor_data['sponsor_type_name'] = sponsor_type_sudo.name
+        sponsor_data['sponsor_type_id'] = sponsor_type_sudo.id
         sponsor_data['event_name'] = sponsor.event_id.name
         sponsor_data['event_is_ongoing'] = sponsor.event_id.is_ongoing
         sponsor_data['event_is_done'] = sponsor.event_id.is_done
         sponsor_data['event_start_today'] = sponsor.event_id.start_today
         sponsor_data['event_start_remaining'] = sponsor.event_id.start_remaining
-        sponsor_data['event_date_begin_located'] = sponsor.event_id.date_begin_located
-        sponsor_data['event_date_end_located'] = sponsor.event_id.date_end_located
+        sponsor_data['event_date_begin'] = sponsor.event_id.date_begin
         sponsor_data['hour_from_str'] = format_duration(sponsor_data['hour_from'])
         sponsor_data['hour_to_str'] = format_duration(sponsor_data['hour_to'])
 

@@ -1,9 +1,11 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import odoo
+from dateutil.relativedelta import relativedelta
 
-from odoo import tools
+import odoo
+from odoo import Command, fields
+from odoo.exceptions import UserError, ValidationError
+
 from odoo.addons.point_of_sale.tests.common import TestPoSCommon
 
 
@@ -14,6 +16,7 @@ class TestPoSBasicConfig(TestPoSCommon):
     The tests contain base scenarios in using pos.
     More specialized cases are tested in other tests.
     """
+    _test_user_groups = None  # FIXME list needed groups
 
     def setUp(self):
         super(TestPoSBasicConfig, self).setUp()
@@ -24,841 +27,574 @@ class TestPoSBasicConfig(TestPoSCommon):
         self.product3 = self.create_product('Product 3', self.categ_basic, 30.0, 15)
         self.product4 = self.create_product('Product_4', self.categ_basic, 9.96, 4.98)
         self.product99 = self.create_product('Product_99', self.categ_basic, 99, 50)
-        self.adjust_inventory([self.product1, self.product2, self.product3], [100, 50, 50])
+        self.product_multi_tax = self.create_product('Multi-tax product', self.categ_basic, 100, 100, (self.taxes['tax8'] | self.taxes['tax9']).ids)
+        self.company_data_2 = self.setup_other_company()
 
-    def test_orders_no_invoiced(self):
-        """ Test for orders without invoice
+    def test_pos_session_name_sequencing(self):
+        """ This test check if the session name is correctly set according to the sequence """
 
-        3 orders
-        - first 2 orders with cash payment
-        - last order with bank payment
+        sequence = self.env['ir.sequence'].search([('code', '=', 'pos.session')])
+        sequence.prefix = '/'
+        sequence.write({'number_next_actual': 1000})
+        name = self.config.name
 
-        Orders
-        ======
-        +---------+----------+-----------+----------+-----+-------+
-        | order   | payments | invoiced? | product  | qty | total |
-        +---------+----------+-----------+----------+-----+-------+
-        | order 1 | cash     | no        | product1 |  10 |   100 |
-        |         |          |           | product2 |   5 |   100 |
-        +---------+----------+-----------+----------+-----+-------+
-        | order 2 | cash     | no        | product2 |   7 |   140 |
-        |         |          |           | product3 |   1 |    30 |
-        +---------+----------+-----------+----------+-----+-------+
-        | order 3 | bank     | no        | product1 |   1 |    10 |
-        |         |          |           | product2 |   3 |    60 |
-        |         |          |           | product3 |   5 |   150 |
-        +---------+----------+-----------+----------+-----+-------+
+        self.open_new_session(0)
+        self.assertEqual(self.pos_session.name, name + '/01000')
 
-        Expected Result
-        ===============
-        +---------------------+---------+
-        | account             | balance |
-        +---------------------+---------+
-        | sale                |    -590 |
-        | pos receivable cash |     370 |
-        | pos receivable bank |     220 |
-        +---------------------+---------+
-        | Total balance       |     0.0 |
-        +---------------------+---------+
+        self.pos_session.close_session_from_ui()
+
+        sequence.prefix = 'TEST/'
+
+        self.open_new_session(0)
+        self.assertEqual(self.pos_session.name, 'TEST/01001')
+
+    def test_load_data_should_not_fail(self):
+        """load_data shouldn't fail
+
+        (Include test conditions here if possible)
+
+        - When there are partners that belong to different company
         """
-        start_qty_available = {
-            self.product1: self.product1.qty_available,
-            self.product2: self.product2.qty_available,
-            self.product3: self.product3.qty_available,
-        }
 
-        def _before_closing_cb():
-            # check values before closing the session
-            self.assertEqual(3, self.pos_session.order_count)
-            orders_total = sum(order.amount_total for order in self.pos_session.order_ids)
-            self.assertAlmostEqual(orders_total, self.pos_session.total_payments_amount, msg='Total order amount should be equal to the total payment amount.')
-
-            # check product qty_available after syncing the order
-            self.assertEqual(
-                self.product1.qty_available + 11,
-                start_qty_available[self.product1],
-            )
-            self.assertEqual(
-                self.product2.qty_available + 15,
-                start_qty_available[self.product2],
-            )
-            self.assertEqual(
-                self.product3.qty_available + 6,
-                start_qty_available[self.product3],
-            )
-
-            # picking and stock moves should be in done state
-            for order in self.pos_session.order_ids:
-                self.assertEqual(
-                    order.picking_ids[0].state,
-                    'done',
-                    'Picking should be in done state.'
-                )
-                move_lines = order.picking_ids[0].move_lines
-                self.assertEqual(
-                    move_lines.mapped('state'),
-                    ['done'] * len(move_lines),
-                    'Move Lines should be in done state.'
-                )
-
-        self._run_test({
-            'payment_methods': self.cash_pm1 | self.bank_pm1,
-            'orders': [
-                {'pos_order_lines_ui_args': [(self.product1, 10), (self.product2, 5)], 'uid': '00100-010-0001'},
-                {'pos_order_lines_ui_args': [(self.product2, 7), (self.product3, 1)], 'uid': '00100-010-0002'},
-                {'pos_order_lines_ui_args': [(self.product1, 1), (self.product3, 5), (self.product2, 3)], 'payments': [(self.bank_pm1, 220)], 'uid': '00100-010-0003'},
-            ],
-            'before_closing_cb': _before_closing_cb,
-            'journal_entries_before_closing': {},
-            'journal_entries_after_closing': {
-                'session_journal_entry': {
-                    'line_ids': [
-                        {'account_id': self.sales_account.id, 'partner_id': False, 'debit': 0, 'credit': 590, 'reconciled': False},
-                        {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 220, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.cash_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 370, 'credit': 0, 'reconciled': True},
-                    ],
-                },
-                'cash_statement': [
-                    ((370, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_pm1.journal_id.default_account_id.id, 'partner_id': False, 'debit': 370, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.cash_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 370, 'reconciled': True},
-                        ]
-                    }),
-                ],
-                'bank_payments': [
-                    ((220, ), {
-                        'line_ids': [
-                            {'account_id': self.bank_pm1.outstanding_account_id.id, 'partner_id': False, 'debit': 220, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 220, 'reconciled': True},
-                        ]
-                    }),
-                ],
-            },
-        })
-
-    def test_orders_with_invoiced(self):
-        """ Test for orders: one with invoice
-
-        3 orders
-        - order 1, paid by cash
-        - order 2, paid by bank
-        - order 3, paid by bank, invoiced
-
-        Orders
-        ======
-        +---------+----------+---------------+----------+-----+-------+
-        | order   | payments | invoiced?     | product  | qty | total |
-        +---------+----------+---------------+----------+-----+-------+
-        | order 1 | cash     | no            | product1 |   6 |    60 |
-        |         |          |               | product2 |   3 |    60 |
-        |         |          |               | product3 |   1 |    30 |
-        +---------+----------+---------------+----------+-----+-------+
-        | order 2 | bank     | no            | product1 |   1 |    10 |
-        |         |          |               | product2 |  20 |   400 |
-        +---------+----------+---------------+----------+-----+-------+
-        | order 3 | bank     | yes, customer | product1 |  10 |   100 |
-        |         |          |               | product3 |   1 |    30 |
-        +---------+----------+---------------+----------+-----+-------+
-
-        Expected Result
-        ===============
-        +---------------------+---------+
-        | account             | balance |
-        +---------------------+---------+
-        | sale                |    -560 |
-        | pos receivable cash |     150 |
-        | pos receivable bank |     540 |
-        | receivable          |    -130 |
-        +---------------------+---------+
-        | Total balance       |     0.0 |
-        +---------------------+---------+
-        """
-        start_qty_available = {
-            self.product1: self.product1.qty_available,
-            self.product2: self.product2.qty_available,
-            self.product3: self.product3.qty_available,
-        }
-
-        def _before_closing_cb():
-            # check values before closing the session
-            self.assertEqual(3, self.pos_session.order_count)
-            orders_total = sum(order.amount_total for order in self.pos_session.order_ids)
-            self.assertAlmostEqual(orders_total, self.pos_session.total_payments_amount, msg='Total order amount should be equal to the total payment amount.')
-
-            # check product qty_available after syncing the order
-            self.assertEqual(
-                self.product1.qty_available + 17,
-                start_qty_available[self.product1],
-            )
-            self.assertEqual(
-                self.product2.qty_available + 23,
-                start_qty_available[self.product2],
-            )
-            self.assertEqual(
-                self.product3.qty_available + 2,
-                start_qty_available[self.product3],
-            )
-
-            # picking and stock moves should be in done state
-            # no exception for invoiced orders
-            for order in self.pos_session.order_ids:
-                self.assertEqual(
-                    order.picking_ids[0].state,
-                    'done',
-                    'Picking should be in done state.'
-                )
-                move_lines = order.picking_ids[0].move_lines
-                self.assertEqual(
-                    move_lines.mapped('state'),
-                    ['done'] * len(move_lines),
-                    'Move Lines should be in done state.'
-                )
-
-            # check account move in the invoiced order
-            invoiced_order = self.pos_session.order_ids.filtered(lambda order: order.account_move)
-            self.assertEqual(1, len(invoiced_order), 'Only one order is invoiced in this test.')
-
-            # check state of orders before validating the session.
-            self.assertEqual('invoiced', invoiced_order.state, msg="state should be 'invoiced' for invoiced orders.")
-            uninvoiced_orders = self.pos_session.order_ids - invoiced_order
-            self.assertTrue(
-                all([order.state == 'paid' for order in uninvoiced_orders]),
-                msg="state should be 'paid' for uninvoiced orders before validating the session."
-            )
-
-        def _after_closing_cb():
-            # check state of orders after validating the session.
-            uninvoiced_orders = self.pos_session.order_ids.filtered(lambda order: not order.is_invoiced)
-            self.assertTrue(
-                all([order.state == 'done' for order in uninvoiced_orders]),
-                msg="State should be 'done' for uninvoiced orders after validating the session."
-            )
-
-        self._run_test({
-            'payment_methods': self.cash_pm1 | self.bank_pm1,
-            'orders': [
-                {'pos_order_lines_ui_args': [(self.product1, 6), (self.product2, 3), (self.product3, 1), ], 'payments': [(self.cash_pm1, 150)], 'uid': '00100-010-0001'},
-                {'pos_order_lines_ui_args': [(self.product1, 1), (self.product2, 20), ], 'payments': [(self.bank_pm1, 410)], 'uid': '00100-010-0002'},
-                {'pos_order_lines_ui_args': [(self.product1, 10), (self.product3, 1), ], 'payments': [(self.bank_pm1, 130)], 'is_invoiced': True, 'customer': self.customer, 'uid': '00100-010-0003'},
-            ],
-            'before_closing_cb': _before_closing_cb,
-            'journal_entries_before_closing': {
-                '00100-010-0003': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 30, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 130, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.bank_pm1, 130), {
-                            'line_ids': [
-                                {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 130, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 130, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                }
-            },
-            'after_closing_cb': _after_closing_cb,
-            'journal_entries_after_closing': {
-                'session_journal_entry': {
-                    'line_ids': [
-                        {'account_id': self.sales_account.id, 'partner_id': False, 'debit': 0, 'credit': 560, 'reconciled': False},
-                        {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 540, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.cash_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 150, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 0, 'credit': 130, 'reconciled': True},
-                    ],
-                },
-                'cash_statement': [
-                    ((150, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_pm1.journal_id.default_account_id.id, 'partner_id': False, 'debit': 150, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.cash_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 150, 'reconciled': True},
-                        ]
-                    }),
-                ],
-                'bank_payments': [
-                    ((540, ), {
-                        'line_ids': [
-                            {'account_id': self.bank_pm1.outstanding_account_id.id, 'partner_id': False, 'debit': 540, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 540, 'reconciled': True},
-                        ]
-                    }),
-                ],
-            },
-        })
-
-    def test_orders_with_zero_valued_invoiced(self):
-        """One invoiced order but with zero receivable line balance."""
-        self._run_test({
-            'payment_methods': self.cash_pm1 | self.bank_pm1,
-            'orders': [
-                {'pos_order_lines_ui_args': [(self.product0, 1)], 'payments': [(self.bank_pm1, 0)], 'customer': self.customer, 'is_invoiced': True, 'uid': '00100-010-0001'},
-            ],
-            'journal_entries_before_closing': {
-                '00100-010-0001': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 0, 'reconciled': False},
-                        ]
-                    },
-                    'payments': [
-                        ((self.bank_pm1, 0), False),
-                    ],
-                }
-            },
-            'journal_entries_after_closing': {
-                'session_journal_entry': False,
-                'cash_statement': [],
-                'bank_payments': [],
-            },
-        })
-
-    def test_return_order_invoiced(self):
-
-        def _before_closing_cb():
-            order = self.pos_session.order_ids.filtered(lambda order: '666-666-666' in order.pos_reference)
-
-            # refund
-            order.refund()
-            refund_order = self.pos_session.order_ids.filtered(lambda order: order.state == 'draft')
-
-            # pay the refund
-            context_make_payment = {"active_ids": [refund_order.id], "active_id": refund_order.id}
-            make_payment = self.env['pos.make.payment'].with_context(context_make_payment).create({
-                'payment_method_id': self.cash_pm1.id,
-                'amount': -100,
-            })
-            make_payment.check()
-
-            # invoice refund
-            refund_order.action_pos_order_invoice()
-
-        self._run_test({
-            'payment_methods': self.cash_pm1 | self.bank_pm1,
-            'orders': [
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments': [(self.cash_pm1, 100)], 'customer': self.customer, 'is_invoiced': True, 'uid': '666-666-666'},
-            ],
-            'before_closing_cb': _before_closing_cb,
-            'journal_entries_before_closing': {
-                '666-666-666': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.cash_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                }
-            },
-            'journal_entries_after_closing': {
-                'session_journal_entry': {
-                    'line_ids': [
-                        {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 0, 'credit': 0, 'reconciled': True},
-                    ],
-                },
-                'cash_statement': [],
-                'bank_payments': [],
-            },
-        })
-
-    def test_return_order(self):
-        """ Test return order
-
-        2 orders
-        - 2nd order is returned
-
-        Orders
-        ======
-        +------------------+----------+-----------+----------+-----+-------+
-        | order            | payments | invoiced? | product  | qty | total |
-        +------------------+----------+-----------+----------+-----+-------+
-        | order 1          | bank     | no        | product1 |   1 |    10 |
-        |                  |          |           | product2 |   5 |   100 |
-        +------------------+----------+-----------+----------+-----+-------+
-        | order 2          | cash     | no        | product1 |   3 |    30 |
-        |                  |          |           | product2 |   2 |    40 |
-        |                  |          |           | product3 |   1 |    30 |
-        +------------------+----------+-----------+----------+-----+-------+
-        | order 3 (return) | cash     | no        | product1 |  -3 |   -30 |
-        |                  |          |           | product2 |  -2 |   -40 |
-        |                  |          |           | product3 |  -1 |   -30 |
-        +------------------+----------+-----------+----------+-----+-------+
-
-        Expected Result
-        ===============
-        +---------------------+---------+
-        | account             | balance |
-        +---------------------+---------+
-        | sale (sales)        |    -210 |
-        | sale (refund)       |     100 |
-        | pos receivable bank |     110 |
-        +---------------------+---------+
-        | Total balance       |     0.0 |
-        +---------------------+---------+
-        """
-        start_qty_available = {
-            self.product1: self.product1.qty_available,
-            self.product2: self.product2.qty_available,
-            self.product3: self.product3.qty_available,
-        }
-
-        def _before_closing_cb():
-            # check values before closing the session
-            self.assertEqual(2, self.pos_session.order_count)
-            orders_total = sum(order.amount_total for order in self.pos_session.order_ids)
-            self.assertAlmostEqual(orders_total, self.pos_session.total_payments_amount, msg='Total order amount should be equal to the total payment amount.')
-
-            # return order
-            order_to_return = self.pos_session.order_ids.filtered(lambda order: '12345-123-1234' in order.pos_reference)
-            order_to_return.refund()
-            refund_order = self.pos_session.order_ids.filtered(lambda order: order.state == 'draft')
-
-            # check if amount to pay
-            self.assertAlmostEqual(refund_order.amount_total - refund_order.amount_paid, -100)
-
-            # pay the refund
-            context_make_payment = {"active_ids": [refund_order.id], "active_id": refund_order.id}
-            make_payment = self.env['pos.make.payment'].with_context(context_make_payment).create({
-                'payment_method_id': self.cash_pm1.id,
-                'amount': -100,
-            })
-            make_payment.check()
-            self.assertEqual(refund_order.state, 'paid', 'Payment is registered, order should be paid.')
-            self.assertAlmostEqual(refund_order.amount_paid, -100.0, msg='Amount paid for return order should be negative.')
-
-            # check product qty_available after syncing the order
-            self.assertEqual(
-                self.product1.qty_available + 1,
-                start_qty_available[self.product1],
-            )
-            self.assertEqual(
-                self.product2.qty_available + 5,
-                start_qty_available[self.product2],
-            )
-            self.assertEqual(
-                self.product3.qty_available,
-                start_qty_available[self.product3],
-            )
-
-            # picking and stock moves should be in done state
-            # no exception of return orders
-            for order in self.pos_session.order_ids:
-                self.assertEqual(
-                    order.picking_ids[0].state,
-                    'done',
-                    'Picking should be in done state.'
-                )
-                move_lines = order.picking_ids[0].move_lines
-                self.assertEqual(
-                    move_lines.mapped('state'),
-                    ['done'] * len(move_lines),
-                    'Move Lines should be in done state.'
-                )
-
-        self._run_test({
-            'payment_methods': self.cash_pm1 | self.bank_pm1,
-            'orders': [
-                {'pos_order_lines_ui_args': [(self.product1, 1), (self.product2, 5)], 'payments': [(self.bank_pm1, 110)], 'uid': '00100-010-0001'},
-                {'pos_order_lines_ui_args': [(self.product1, 3), (self.product2, 2), (self.product3, 1)], 'payments': [(self.cash_pm1, 100)], 'uid': '12345-123-1234'},
-            ],
-            'before_closing_cb': _before_closing_cb,
-            'journal_entries_before_closing': {},
-            'journal_entries_after_closing': {
-                'session_journal_entry': {
-                    'line_ids': [
-                        {'account_id': self.sales_account.id, 'partner_id': False, 'debit': 0, 'credit': 210, 'reconciled': False},
-                        {'account_id': self.sales_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                        {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 110, 'credit': 0, 'reconciled': True},
-                    ],
-                },
-                'cash_statement': [],
-                'bank_payments': [
-                    ((110, ), {
-                        'line_ids': [
-                            {'account_id': self.bank_pm1.outstanding_account_id.id, 'partner_id': False, 'debit': 110, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 110, 'reconciled': True},
-                        ]
-                    }),
-                ],
-            },
-        })
-
-    def test_split_cash_payments(self):
-        self._run_test({
-            'payment_methods': self.cash_split_pm1 | self.bank_pm1,
-            'orders': [
-                {'pos_order_lines_ui_args': [(self.product1, 10), (self.product2, 5)], 'payments': [(self.cash_split_pm1, 100), (self.bank_pm1, 100)], 'customer': self.customer, 'is_invoiced': False, 'uid': '00100-010-0001'},
-                {'pos_order_lines_ui_args': [(self.product2, 7), (self.product3, 1)], 'payments': [(self.cash_split_pm1, 70), (self.bank_pm1, 100)], 'customer': self.customer, 'is_invoiced': False, 'uid': '00100-010-0002'},
-                {'pos_order_lines_ui_args': [(self.product1, 1), (self.product3, 5), (self.product2, 3)], 'payments': [(self.cash_split_pm1, 120), (self.bank_pm1, 100)], 'customer': self.customer, 'is_invoiced': False, 'uid': '00100-010-0003'},
-            ],
-            'journal_entries_before_closing': {},
-            'journal_entries_after_closing': {
-                'session_journal_entry': {
-                    'line_ids': [
-                        {'account_id': self.sales_account.id, 'partner_id': False, 'debit': 0, 'credit': 590, 'reconciled': False},
-                        {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 300, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 70, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 120, 'credit': 0, 'reconciled': True},
-                    ],
-                },
-                'cash_statement': [
-                    ((100, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_split_pm1.journal_id.default_account_id.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                        ]
-                    }),
-                    ((70, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_split_pm1.journal_id.default_account_id.id, 'partner_id': self.customer.id, 'debit': 70, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 70, 'reconciled': True},
-                        ]
-                    }),
-                    ((120, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_split_pm1.journal_id.default_account_id.id, 'partner_id': self.customer.id, 'debit': 120, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 120, 'reconciled': True},
-                        ]
-                    }),
-                ],
-                'bank_payments': [
-                    ((300, ), {
-                        'line_ids': [
-                            {'account_id': self.bank_pm1.outstanding_account_id.id, 'partner_id': False, 'debit': 300, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 300, 'reconciled': True},
-                        ]
-                    })
-                ],
-            },
-        })
-
-    def test_rounding_method(self):
-        # set the cash rounding method
-        self.config.cash_rounding = True
-        self.config.rounding_method = self.env['account.cash.rounding'].create({
-            'name': 'add_invoice_line',
-            'rounding': 0.05,
-            'strategy': 'add_invoice_line',
-            'profit_account_id': self.company['default_cash_difference_income_account_id'].copy().id,
-            'loss_account_id': self.company['default_cash_difference_expense_account_id'].copy().id,
-            'rounding_method': 'HALF-UP',
+        # create a partner that belongs to different company
+        company2 = self.company_data_2['company']
+        self.env['res.partner'].create({
+            'name': 'Test',
+            'company_id': company2.id,
         })
 
         self.open_new_session()
 
-        """ Test for orders: one with invoice
+        # calling load_data should not raise an error
+        self.pos_session.load_data()
 
-        3 orders
-        - order 1, paid by cash
-        - order 2, paid by bank
-        - order 3, paid by bank, invoiced
+    def test_load_data_picks_the_company_website_domain(self):
+        if self.env['ir.module.module']._get('website').state != 'installed':
+            self.skipTest("website module is required for this test")
 
-        Orders
-        ======
-        +---------+----------+---------------+----------+-----+-------+
-        | order   | payments | invoiced?     | product  | qty | total |
-        +---------+----------+---------------+----------+-----+-------+
-        | order 1 | bank     | no            | product1 |   6 |    60 |
-        |         |          |               | product4 |   4 | 39.84 |
-        +---------+----------+---------------+----------+-----+-------+
-        | order 2 | bank     | yes           | product4 |   3 | 29.88 |
-        |         |          |               | product2 |  20 |   400 |
-        +---------+----------+---------------+----------+-----+-------+
+        company_website = self.config.company_id.website_id
 
-        Expected Result
-        ===============
-        +---------------------+---------+
-        | account             | balance |
-        +---------------------+---------+
-        | sale                | -596,56 |
-        | pos receivable bank |  516,64 |
-        | Rounding applied    |   -0,01 |
-        +---------------------+---------+
-        | Total balance       |     0.0 |
-        +---------------------+---------+
+        if company_website:
+            company_website.write({'domain': 'https://custom.test.domain.com'})
+            self.open_new_session()
+            response = self.pos_session.load_data({'only_records': True})
+
+            self.assertEqual(response['pos.config'][0]['_base_url'], company_website.domain)
+
+    def _get_loaded_product_ids(self, session):
+        data = session.load_data()
+        special_product = session.config_id._get_special_products().ids
+        return [p['product_variant_ids'][0] for p in data['product.template']['records']
+                if p['active'] and p['product_variant_ids'][0] not in special_product]
+
+    def test_limited_products_loading(self):
         """
+        This test makes sure that the limited products loading feature loads
+        at most `point_of_sale.limited_product_count` product templates,
+        regardless of which specific criteria decides which ones make the
+        cut. That ordering is a separate concern which can be overridden by
+        other modules.
+        """
+        # Restrict the loaded-product domain to our own POS category so any
+        # other available_in_pos product (demo data, combos, setUp fixtures)
+        # never competes for the limited slots.
+        test_categ = self.env['pos.category'].create({'name': 'Limited Loading Test Category'})
+        self.config.write({
+            'limit_categories': True,
+            'iface_available_categ_ids': [(6, 0, test_categ.ids)],
+        })
+        products = self.env['product.product']
+        for i in range(5):
+            products |= self.create_product(f'Count Product {i}', self.categ_basic, 10)
+        products.product_tmpl_id.write({'pos_categ_ids': [(6, 0, test_categ.ids)]})
+        self.env['ir.config_parameter'].sudo().set_int('point_of_sale.limited_product_count', 3)
+        self.env.flush_all()
+        session = self.open_new_session(0)
 
-        # create orders
-        orders = []
+        self.assertEqual(len(self._get_loaded_product_ids(session)), 3)
 
+    def test_limited_products_loading_priority(self):
+        """
+        This test makes sure that our limited products loading feature
+        prioritizes product templates in this order, with ties being broken
+        by the next trait:
+        1st. "Favorited" products (is_favorite)
+        2nd. "Service" type products (type)
+        3rd. Recently written to products (write_date)
+        """
+        if 'pos_stock' in self.env['ir.module.module']._installed():
+            self.skipTest(
+                "The module pos_stock is installed and defines a conflicting ordering.")
+        # Restrict the loaded-product domain to our own POS category so any
+        # other available_in_pos product (demo data, combos, setUp fixtures)
+        # never competes for the limited spots.
+        test_categ = self.env['pos.category'].create({'name': 'Priority Test Category'})
+        self.config.write({
+            'limit_categories': True,
+            'iface_available_categ_ids': [(6, 0, test_categ.ids)],
+        })
+        product0 = self.create_product('Priority Product 0', self.categ_basic, 10)
+        product1 = self.create_product('Priority Product 1', self.categ_basic, 10)
+        product2 = self.create_product('Priority Product 2', self.categ_basic, 10)
+        product3 = self.create_product('Priority Product 3', self.categ_basic, 10)
+        product4 = self.create_product('Priority Product 4', self.categ_basic, 10)
+        (product0 | product1 | product2 | product3 | product4).product_tmpl_id.write({
+            'pos_categ_ids': [(6, 0, test_categ.ids)],
+        })
+        product2.product_tmpl_id.write({"is_favorite": True, "type": "consu"})
+        product3.product_tmpl_id.write({"is_favorite": False, "type": "service"})
+        product4.product_tmpl_id.write({"is_favorite": False, "type": "consu"})
+
+        # product0 and product1 are tied on (is_favorite, type); only
+        # write_date should decide between them.
+        now = fields.Datetime.now()
+        self.patch(self.env.cr, 'now', lambda: now - relativedelta(minutes=1))
+        product1.product_tmpl_id.write({"is_favorite": True, "type": "service"})
+        self.env.flush_all()
+        self.patch(self.env.cr, 'now', lambda: now)
+        product0.product_tmpl_id.write({"is_favorite": True, "type": "service"})
+        self.env.flush_all()
+
+        session = self.open_new_session(0)
+
+        def loaded_ids(limit):
+            self.env['ir.config_parameter'].sudo().set_int('point_of_sale.limited_product_count', limit)
+            return self._get_loaded_product_ids(session)
+
+        # write_date breaks the tie between product0 and product1.
+        self.assertCountEqual(loaded_ids(1), [product0.id])
+        # is_favorite outranks type: both favorited products beat any non-favorite.
+        self.assertCountEqual(loaded_ids(3), [product0.id, product1.id, product2.id])
+        # type breaks ties among non-favorited products too.
+        self.assertCountEqual(loaded_ids(4), [product0.id, product1.id, product2.id, product3.id])
+
+    def test_limited_partners_loading_skips_archived(self):
+        session = self.open_new_session(0)
+        self.env['res.partner'].create([{'name': f'000 Archived {i}', 'active': False} for i in range(5)])
+        self.env['res.partner'].create([{'name': f'001 Active {i}'} for i in range(5)])
+        # The limit fits every active partner exactly, archived ones must not use any of it
+        active_partners = self.env['res.partner'].search([('company_id', 'in', [self.config.company_id.id, False])])
+        self.env['ir.config_parameter'].sudo().set_int('point_of_sale.limited_customer_count', len(active_partners))
+
+        loaded_ids = {p['id'] for p in session.load_data({'only_records': True})['res.partner']}
+        self.assertEqual(set(active_partners.ids) - loaded_ids, set())
+        # Also used to load the next partners
+        limited_partner_ids = {row[0] for row in self.config.get_limited_partners_loading()}
+        self.assertEqual(set(active_partners.ids) - limited_partner_ids, set())
+
+    def test_pos_payment_method_copy(self):
+        """
+        Test POS payment method copy:
+            - Create two payment methods in which one of the payment method's journal type be cash
+            - Copy multiple payment methods
+            - Check the duplicated cash payment method journal should be empty
+        """
+        pm_1 = self.cash_pm1
+        pm_2 = self.bank_pm1
+        pm_3, pm_4 = (pm_1 + pm_2).copy()
+
+        self.assertTrue(pm_3)
+        self.assertFalse(pm_3.journal_id)
+        self.assertTrue(pm_4)
+        self.assertEqual(pm_4.journal_id.type, "bank")
+
+    def test_single_config_global_invoice(self):
+        """For a single POS config, create multiple orders and consolidate them into a single invoice"""
+        self.open_new_session()
         # create orders
         orders = []
         orders.append(self.create_ui_order_data(
-            [(self.product4, 3), (self.product2, 20)],
-            payments=[(self.bank_pm1, 429.90)]
+            [(self.product1, 2), (self.product4, 3)],
+            payments=[(self.bank_pm1, 49.88)]
         ))
-
         orders.append(self.create_ui_order_data(
-            [(self.product1, 6), (self.product4, 4)],
-            payments=[(self.bank_pm1, 99.85)]
+            [(self.product4, 1), (self.product2, 5)],
+            payments=[(self.bank_pm1, 109.96)]
         ))
 
         # sync orders
-        order = self.env['pos.order'].create_from_ui(orders)
-
-        self.assertEqual(orders[0]['data']['amount_return'], 0, msg='The amount return should be 0')
-        self.assertEqual(orders[1]['data']['amount_return'], 0, msg='The amount return should be 0')
-
+        self.env['pos.order'].sync_from_ui(orders)
         # close the session
-        self.pos_session.action_pos_session_validate()
+        self.pos_session.close_session_from_ui()
 
-        # check values after the session is closed
-        session_account_move = self.pos_session.move_id
+        pos_orders = self.env['pos.order'].search([])
+        # set customer for the orders
+        pos_orders.write({'partner_id': self.customer.id})
 
-        rounding_line = session_account_move.line_ids.filtered(lambda line: line.name == 'Rounding line')
-        self.assertAlmostEqual(rounding_line.credit, 0.03, msg='The credit should be equals to 0.03')
+        # create consolidated invoice
+        self.env['pos.make.invoice'].create({
+            "consolidated_billing": True,
+        }).with_context({
+            "active_ids": pos_orders.ids,
+        }).action_create_invoices()
+        # check if have single invoice
+        self.assertEqual(len(pos_orders), 2)
+        self.assertEqual(len(pos_orders.account_move), 1)
+        self.assertEqual(pos_orders.account_move.partner_id, self.customer)
+        self.assertEqual(pos_orders.account_move.amount_total, sum(pos_orders.mapped('amount_total')))
+        self.assertEqual(pos_orders.account_move.payment_state, 'paid')
+        self.assertEqual(pos_orders.account_move.state, 'posted')
+        self.assertEqual(pos_orders.account_move.amount_residual, 0)
 
-    def test_correct_partner_on_invoice_receivables(self):
-        self._run_test({
-            'payment_methods': self.cash_pm1 | self.cash_split_pm1 | self.bank_pm1 | self.bank_split_pm1,
-            'orders': [
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.cash_pm1, 100)], 'customer': self.customer, 'is_invoiced': True, 'uid': '00100-010-0001'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.bank_pm1, 100)], 'customer': self.customer, 'is_invoiced': True, 'uid': '00100-010-0002'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.cash_split_pm1, 100)], 'customer': self.customer, 'is_invoiced': True, 'uid': '00100-010-0003'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.bank_split_pm1, 100)], 'customer': self.customer, 'is_invoiced': True, 'uid': '00100-010-0004'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.cash_pm1, 100)], 'customer': self.customer, 'is_invoiced': False, 'uid': '00100-010-0005'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.bank_pm1, 100)], 'customer': self.customer, 'is_invoiced': False, 'uid': '00100-010-0006'},
-                {'pos_order_lines_ui_args': [(self.product99, 1)], 'payments':[(self.cash_split_pm1, 99)], 'customer': self.customer, 'is_invoiced': False, 'uid': '00100-010-0007'},
-                {'pos_order_lines_ui_args': [(self.product99, 1)], 'payments':[(self.bank_split_pm1, 99)], 'customer': self.customer, 'is_invoiced': False, 'uid': '00100-010-0008'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.bank_pm1, 100)], 'customer': self.other_customer, 'is_invoiced': True, 'uid': '00100-010-0009'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.bank_pm1, 100)], 'customer': self.other_customer, 'is_invoiced': True, 'uid': '00100-010-0010'},
-                {'pos_order_lines_ui_args': [(self.product1, 10)], 'payments':[(self.bank_pm1, 100)], 'customer': self.customer, 'is_invoiced': True, 'uid': '00100-010-0011'},
-            ],
-            'journal_entries_before_closing': {
-                '00100-010-0001': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.cash_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                },
-                '00100-010-0002': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.bank_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                },
-                '00100-010-0003': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.cash_split_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                },
-                '00100-010-0004': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.bank_split_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                },
-                '00100-010-0009': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.other_customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.other_receivable_account.id, 'partner_id': self.other_customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.bank_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.other_receivable_account.id, 'partner_id': self.other_customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                },
-                '00100-010-0010': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.other_customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.other_receivable_account.id, 'partner_id': self.other_customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.bank_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.other_receivable_account.id, 'partner_id': self.other_customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                },
-                '00100-010-0011': {
-                    'invoice': {
-                        'line_ids': [
-                            {'account_id': self.sales_account.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        ]
-                    },
-                    'payments': [
-                        ((self.bank_pm1, 100), {
-                            'line_ids': [
-                                {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                                {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            ]
-                        }),
-                    ],
-                },
-            },
-            'journal_entries_after_closing': {
-                'session_journal_entry': {
-                    'line_ids': [
-                        {'account_id': self.sales_account.id, 'partner_id': False, 'debit': 0, 'credit': 398, 'reconciled': False},
-                        {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 500, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 99, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 99, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.cash_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 200, 'credit': 0, 'reconciled': True},
-                        {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 0, 'credit': 100, 'reconciled': True},
-                        {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 0, 'credit': 400, 'reconciled': True},
-                        {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 0, 'credit': 100, 'reconciled': True},
-                        {'account_id': self.pos_receivable_account.id, 'partner_id': False, 'debit': 0, 'credit': 100, 'reconciled': True},
-                    ],
-                },
-                'cash_statement': [
-                    ((100, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_split_pm1.journal_id.default_account_id.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                        ]
-                    }),
-                    ((99, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_split_pm1.journal_id.default_account_id.id, 'partner_id': self.customer.id, 'debit': 99, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 99, 'reconciled': True},
-                        ]
-                    }),
-                    ((200, ), {
-                        'line_ids': [
-                            {'account_id': self.cash_pm1.journal_id.default_account_id.id, 'partner_id': False, 'debit': 200, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.cash_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 200, 'reconciled': True},
-                        ]
-                    }),
-                ],
-                'bank_payments': [
-                    ((100, ), {
-                        'line_ids': [
-                            {'account_id': self.bank_split_pm1.outstanding_account_id.id, 'partner_id': self.customer.id, 'debit': 100, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 100, 'reconciled': True},
-                        ]
-                    }),
-                    ((99, ), {
-                        'line_ids': [
-                            {'account_id': self.bank_split_pm1.outstanding_account_id.id, 'partner_id': self.customer.id, 'debit': 99, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.c1_receivable.id, 'partner_id': self.customer.id, 'debit': 0, 'credit': 99, 'reconciled': True},
-                        ]
-                    }),
-                    ((500, ), {
-                        'line_ids': [
-                            {'account_id': self.bank_pm1.outstanding_account_id.id, 'partner_id': False, 'debit': 500, 'credit': 0, 'reconciled': False},
-                            {'account_id': self.bank_pm1.receivable_account_id.id, 'partner_id': False, 'debit': 0, 'credit': 500, 'reconciled': True},
-                        ]
-                    }),
-                ],
-            },
+    def test_multi_config_global_invoice(self):
+        self.open_new_session()
+        orders = []
+        orders.append(self.create_ui_order_data(
+            [(self.product1, 3), (self.product2, 10)],
+            payments=[(self.bank_pm1, 230)]
+        ))
+        orders.append(self.create_ui_order_data(
+            [(self.product1, 5), (self.product0, 10)],
+            payments=[(self.bank_pm1, 50)]
+        ))
+        self.env['pos.order'].sync_from_ui(orders)
+        self.pos_session.close_session_from_ui()
+
+        # open new session & create orders
+        self.open_new_session()
+        orders2 = []
+        orders2.append(self.create_ui_order_data(
+            [(self.product1, 2), (self.product4, 3)],
+            payments=[(self.bank_pm1, 49.88)]
+        ))
+        orders2.append(self.create_ui_order_data(
+            [(self.product4, 1), (self.product2, 5)],
+            payments=[(self.bank_pm1, 109.96)]
+        ))
+        self.env['pos.order'].sync_from_ui(orders2)
+        self.pos_session.close_session_from_ui()
+
+        pos_orders = self.env['pos.order'].search([])
+        # set customer for the orders
+        pos_orders.write({'partner_id': self.customer.id})
+
+        # create consolidated invoice
+        self.env['pos.make.invoice'].create({
+            "consolidated_billing": True,
+        }).with_context({
+            "active_ids": pos_orders.ids,
+        }).action_create_invoices()
+        # check if have single invoice
+        self.assertEqual(len(pos_orders), 4)
+        self.assertTrue(all(order.state == 'done' for order in pos_orders))
+        self.assertEqual(len(pos_orders.account_move), 1)
+        self.assertNotEqual(self.pos_session.move_ids, pos_orders.account_move)
+        self.assertEqual(pos_orders.account_move.partner_id, self.customer)
+        self.assertEqual(pos_orders.account_move.amount_total, round(sum(pos_orders.mapped('amount_total')), 2))
+        self.assertEqual(pos_orders.account_move.payment_state, 'paid')
+        self.assertEqual(pos_orders.account_move.state, 'posted')
+        self.assertEqual(pos_orders.account_move.amount_residual, 0)
+
+    def test_invoice_paid_with_cash_change_same_receivable_account(self):
+        """ Test that when the PoS receivable account and the partner
+        account_receivable are the same, an invoiced order paid in cash
+        with change is correctly marked as paid.
+        """
+        self.config.default_partner_id.property_account_receivable_id = self.customer.property_account_receivable_id
+        self.open_new_session()
+
+        order_data = self.create_ui_order_data(
+            [(self.product1, 1)],
+            pos_order_ui_args={'amount_return': -5},
+            payments=[(self.cash_pm1, 15)],
+            customer=self.customer,
+            is_invoiced=True,
+        )
+        res = self.env['pos.order'].sync_from_ui([order_data])
+        order = self.env['pos.order'].browse(res['pos.order'][0]['id'])
+        self.assertEqual(order.account_move.payment_state, 'paid')
+
+    def test_pos_archived_combination(self):
+        product = self.env['product.template'].create({
+            'name': 'Product Test',
+            'available_in_pos': True,
+            'list_price': 10,
+            'taxes_id': False,
         })
 
-    def test_cash_register_if_no_order(self):
-        # Process one order with product3
-        self.open_new_session(0)
-        session = self.pos_session
-        order_data = self.create_ui_order_data([(self.product3, 1)])
-        amount_paid = order_data['data']['amount_paid']
-        self.env['pos.order'].create_from_ui([order_data])
-        session.post_closing_cash_details(amount_paid)
-        session.close_session_from_ui()
+        attribute_1, attribute_2, attribute_3 = self.env['product.attribute'].create([{
+            'name': 'Attribute 1',
+            'create_variant': 'always',
+            'value_ids': [(0, 0, {
+                'name': 'Value 1',
+            }), (0, 0, {
+                'name': 'Value 2',
+            })],
+        }, {
+            'name': 'Attribute 2',
+            'create_variant': 'always',
+            'value_ids': [(0, 0, {
+                'name': 'Value 1',
+            }), (0, 0, {
+                'name': 'Value 2',
+            })],
+        }, {
+            'name': 'Attribute 3',
+            'create_variant': 'always',
+            'value_ids': [(0, 0, {
+                'name': 'Value 1',
+            }), (0, 0, {
+                'name': 'Value 2',
+            })],
+        }])
 
-        cash_register = session.cash_register_id
-        self.assertEqual(cash_register.balance_start, 0)
-        self.assertEqual(cash_register.balance_end_real, amount_paid)
+        _, _, ptal = self.env['product.template.attribute.line'].create([{
+            'product_tmpl_id': product.id,
+            'attribute_id': attribute_1.id,
+            'value_ids': [(6, 0, attribute_1.value_ids.ids)],
+            'sequence': 3,
+        }, {
+            'product_tmpl_id': product.id,
+            'attribute_id': attribute_2.id,
+            'value_ids': [(6, 0, attribute_2.value_ids.ids)],
+            'sequence': 2,
+        }, {
+            'product_tmpl_id': product.id,
+            'attribute_id': attribute_3.id,
+            'value_ids': [(6, 0, attribute_3.value_ids.ids)],
+            'sequence': 1,
+        }])
 
-        # Open/Close session without any order in cash control
-        self.open_new_session(amount_paid)
-        session = self.pos_session
-        session.post_closing_cash_details(amount_paid)
-        session.close_session_from_ui()
-        cash_register = session.cash_register_id
-        self.assertEqual(cash_register.balance_start, amount_paid)
-        self.assertEqual(cash_register.balance_end_real, amount_paid)
-        self.assertEqual(self.config.last_session_closing_cash, amount_paid)
+        product.write({
+            'attribute_line_ids': [(2, ptal.id)],
+        })
 
-    def test_start_balance_with_two_pos(self):
-        """ When having several POS with cash control, this tests ensures that each POS has its correct opening amount """
+        self.open_new_session()
+        response = self.pos_session.load_data()
+        product_data = next((item for item in response['product.template']['records'] if item['id'] == product.id), None)
 
-        def open_and_check(pos_data):
-            self.config = pos_data['config']
-            self.open_new_session()
-            session = self.pos_session
-            session.set_cashbox_pos(pos_data['amount_paid'], False)
-            self.assertEqual(session.cash_register_id.balance_start, pos_data['amount_paid'])
+        self.assertEqual(len(product_data['_archived_combinations']), 0, "There should be no archived combinations for the product")
 
-        pos01_config = self.config
-        pos02_config = pos01_config.copy()
-        pos01_data = {'config': pos01_config, 'p_qty': 1, 'amount_paid': 0}
-        pos02_data = {'config': pos02_config, 'p_qty': 3, 'amount_paid': 0}
+        first_variant = product.product_variant_ids[0]
+        first_variant.write({'active': False})
 
-        for pos_data in [pos01_data, pos02_data]:
-            open_and_check(pos_data)
-            session = self.pos_session
+        response = self.pos_session.load_data()
+        product_data = next((item for item in response['product.template']['records'] if item['id'] == product.id), None)
 
-            order_data = self.create_ui_order_data([(self.product3, pos_data['p_qty'])])
-            pos_data['amount_paid'] += order_data['data']['amount_paid']
-            self.env['pos.order'].create_from_ui([order_data])
+        self.assertEqual(len(product_data['_archived_combinations']), 1, "There should be one archived combination for the product")
+        self.assertEqual(len(product_data['_archived_combinations'][0]), 2, "Archived combination should have two values")
+        self.assertTrue(all(value in product_data['_archived_combinations'][0] for value in first_variant.product_template_attribute_value_ids.ids), "Archived combination should match the first variant's attribute values")
 
-            session.post_closing_cash_details(pos_data['amount_paid'])
-            session.close_session_from_ui()
+    def test_load_product_from_pos_archived_attribute_line(self):
+        """ Loading the archived variant of a past order must not link the archived
+        attribute line and variants to the template used for new sales. """
+        size_attribute, color_attribute = self.env['product.attribute'].create([{
+            'name': 'Size',
+            'create_variant': 'dynamic',
+            'value_ids': [(0, 0, {'name': 'S'}), (0, 0, {'name': 'M'})],
+        }, {
+            'name': 'Color',
+            'create_variant': 'always',
+            'value_ids': [(0, 0, {'name': 'Red'}), (0, 0, {'name': 'Blue'})],
+        }])
+        product = self.env['product.template'].create({
+            'name': 'Product Test',
+            'available_in_pos': True,
+            'list_price': 10,
+            'taxes_id': False,
+            'attribute_line_ids': [(0, 0, {
+                'attribute_id': size_attribute.id,
+                'value_ids': [(6, 0, size_attribute.value_ids.ids)],
+            }), (0, 0, {
+                'attribute_id': color_attribute.id,
+                'value_ids': [(6, 0, color_attribute.value_ids.ids)],
+            })],
+        })
+        size_line = product.attribute_line_ids.filtered(lambda l: l.attribute_id == size_attribute)
+        color_line = product.attribute_line_ids - size_line
+        sold_variant = product._create_product_variant(
+            product.attribute_line_ids.product_template_value_ids.filtered(lambda v: v.name in ('S', 'Red'))
+        )
 
-        open_and_check(pos01_data)
-        open_and_check(pos02_data)
+        self.open_new_session()
+        self._create_orders([{'pos_order_lines_ui_args': [(sold_variant, 1)]}])
+
+        # The sold variant can't be deleted, so removing the line archives both
+        product.write({'attribute_line_ids': [(2, size_line.id)]})
+        self.assertFalse(size_line.active)
+        self.assertFalse(sold_variant.active)
+
+        # Same call as when the POS loads a past order containing the archived variant
+        result = self.pos_session.load_data({
+            'models': ['product.template', 'product.product', 'product.template.attribute.line', 'product.template.attribute.value'],
+            'search_params': {
+                'product.product': {'domain': [('id', 'in', sold_variant.ids)], 'context': {'active_test': False}},
+                'product.template': {'domain': [('product_variant_ids', 'in', sold_variant.ids)], 'context': {'active_test': False}},
+            },
+            'only_records': True,
+        })
+        product_data = next(item for item in result['product.template'] if item['id'] == product.id)
+        self.assertEqual(product_data['attribute_line_ids'], color_line.ids, "The archived attribute line should not be linked to the template")
+        self.assertNotIn(sold_variant.id, product_data['product_variant_ids'], "The archived variant should not be linked to the template")
+        # The archived variant is still loaded so that the past order can be displayed
+        self.assertIn(sold_variant.id, [p['id'] for p in result['product.product']])
+
+    def test_refunded_order_id(self):
+        """
+        An order containing refunded lines from two different orders is no longer allowed,
+        but some legacy records of this kind may still exist.
+        This test ensures that the refunded_order_id is correctly computed in such cases.
+        """
+        current_session = self.open_new_session()
+        orders = list(self._create_orders([
+            {'pos_order_lines_ui_args': [(self.product1, 1)]},
+            {'pos_order_lines_ui_args': [(self.product2, 1)]}
+        ]).values())
+
+        refund_order = self.env['pos.order'].create({
+            'company_id': self.env.company.id,
+            'session_id': current_session.id,
+            'lines': [
+                (0, 0, {
+                    'product_id': self.product1.id,
+                    'price_unit': -10,
+                    'qty': 1,
+                    'tax_ids': [[6, False, []]],
+                    'price_subtotal': -10,
+                    'price_subtotal_incl': -10,
+                    'refunded_orderline_id': orders[0].lines[0].id
+                }),
+                (0, 0, {
+                    'product_id': self.product2.id,
+                    'price_unit': -10,
+                    'qty': 1,
+                    'tax_ids': [[6, False, []]],
+                    'price_subtotal': -10,
+                    'price_subtotal_incl': -10,
+                    'refunded_orderline_id': orders[1].lines[0].id
+                })
+            ],
+            'amount_paid': -10,
+            'amount_total': -10,
+            'amount_tax': 0.0,
+            'amount_return': 0.0,
+        })
+
+        self.assertEqual(refund_order.refunded_order_id, orders[0])
+
+    def test_cannot_archive_journal_linked_to_pos_payment_method(self):
+        """Test that archiving a journal linked to a POS payment method is blocked, and allowed when not linked."""
+
+        test_journal = self.env['account.journal'].create({
+            'name': 'Test POS Journal',
+            'type': 'cash',
+            'code': 'TPJ',
+            'company_id': self.env.company.id,
+        })
+        test_payment_method = self.env['pos.payment.method'].create({
+            'name': 'Test PM',
+            'type': 'cash',
+            'journal_id': test_journal.id,
+            'receivable_account_id': self.cash_pm1.receivable_account_id.id,
+        })
+
+        with self.assertRaises(ValidationError):
+            test_journal.action_archive()
+
+        # Unlink the payment method and try again (should succeed)
+        test_payment_method.journal_id = False
+        test_journal.action_archive()
+        self.assertFalse(test_journal.active, "Journal should be archived when not linked to a POS payment method.")
+
+    def test_archive_delete_special_product(self):
+        self.config.iface_tipproduct = True
+        special_product = self.env.ref('point_of_sale.product_product_tip')
+        with self.assertRaisesRegex(UserError, "a special product in a Point of Sale configuration"):
+            special_product.action_archive()
+        with self.assertRaisesRegex(UserError, "a special product in a Point of Sale configuration"):
+            special_product.product_variant_ids[0].action_archive()
+        with self.assertRaisesRegex(UserError, "a special product in a Point of Sale configuration"):
+            special_product.unlink()
+        with self.assertRaisesRegex(UserError, "a special product in a Point of Sale configuration"):
+            special_product.product_variant_ids[0].unlink()
+
+    def test_pos_invoice_not_to_review_pos_only_user(self):
+        """POS invoices must not be 'marked as 'to review' even when
+        the invoicing user has no accounting review permissions."""
+        self.open_new_session()
+
+        pos_only_user = self.env['res.users'].create({
+            'name': 'POS Only User',
+            'login': 'pos_only_user',
+            'password': 'pos_only_user',
+            'group_ids': [self.env.ref('point_of_sale.group_pos_manager').id],
+        })
+
+        orders = self._create_orders([{
+            'pos_order_lines_ui_args': [(self.product1, 1)],
+            'customer': self.customer,
+            'is_invoiced': False,
+        }])
+        orders = sum(orders.values(), self.env['pos.order'])
+
+        orders.with_user(pos_only_user)._generate_pos_order_invoice()
+
+        self.assertEqual(orders.account_move.review_state, 'no_review')
+
+    def test_delete_archive_product_pos_category_with_active_pos_session(self):
+        self.env['pos.session'].search([('state', '!=', 'closed')]).state = "closed"
+        category1 = self.env['pos.category'].create({'name': 'Category 1'})
+        category2 = self.env['pos.category'].create({'name': 'Category 2'})
+
+        product1 = self.create_product('Product 1', self.categ_basic, 0.0, 0.0)
+        product2 = self.create_product('Product 2', self.categ_basic, 0.0, 0.0)
+
+        product1.pos_categ_ids = [(6, 0, [category1.id])]
+        product2.pos_categ_ids = [(6, 0, [category2.id])]
+
+        # Open unrestricted session -> everything protected.
+        self.basic_config.open_ui()
+        self.basic_config.iface_available_categ_ids = []
+
+        with self.assertRaisesRegex(UserError, "active Point of Sale session"):
+            product2.action_archive()
+
+        with self.assertRaisesRegex(UserError, "active Point of Sale session"):
+            category2.unlink()
+
+        # Open restricted session for category1 only.
+        self.basic_config.iface_available_categ_ids = [(6, 0, [category1.id])]
+
+        # category1/product1 still protected.
+        with self.assertRaisesRegex(UserError, "active Point of Sale session"):
+            product1.product_variant_id.action_archive()
+
+        with self.assertRaisesRegex(UserError, "currently in use in a point of sale"):
+            category1.action_archive()
+
+        # category2/product2 no longer protected.
+        product2.action_archive()
+        product2.unlink()
+
+        category2.action_archive()
+        category2.unlink()
+
+        # After session close, only config protection remains.
+        self.basic_config.current_session_id.state = 'closed'
+
+        with self.assertRaisesRegex(UserError, "currently in use in a point of sale"):
+            category1.unlink()
+
+    def test_set_journal_on_bank_payment_method_with_open_session(self):
+        bank_pm = self.env['pos.payment.method'].create({
+            'name': 'Bank without journal',
+            'type': 'bank',
+            'receivable_account_id': self.pos_receivable_bank.id,
+            'config_ids': [Command.link(self.config.id)],
+        })
+        self.open_new_session()
+        self.assertTrue(bank_pm.open_session_ids)
+
+        # Other protected fields remain locked
+        with self.assertRaisesRegex(UserError, "close and validate"):
+            bank_pm.receivable_account_id = self.cash_pm1.receivable_account_id
+
+        bank_pm.write({
+            'journal_id': self.company_data['default_journal_bank'].id,
+            'outstanding_account_id': self.outstanding_bank.id,
+        })
+        self.assertEqual(bank_pm.journal_id, self.company_data['default_journal_bank'])
+        self.assertEqual(bank_pm.outstanding_account_id, self.outstanding_bank)
+
+        with self.assertRaisesRegex(UserError, "close and validate"):
+            bank_pm.journal_id = False

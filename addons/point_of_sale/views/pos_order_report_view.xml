@@ -4,7 +4,7 @@
             <field name="name">report.pos.order.pivot</field>
             <field name="model">report.pos.order</field>
             <field name="arch" type="xml">
-                <pivot string="Point of Sale Analysis" sample="1">
+                <pivot string="Point of Sale Analysis" sample="1" js_class="pos_pivot_view">
                     <field name="product_categ_id" type="row"/>
                     <field name="date" interval="month" type="col"/>
                     <field name="order_id" type="measure"/>
@@ -18,7 +18,7 @@
             <field name="name">report.pos.order.graph</field>
             <field name="model">report.pos.order</field>
             <field name="arch" type="xml">
-                <graph string="Point of Sale Analysis" sample="1">
+                <graph string="Point of Sale Analysis" sample="1" js_class="pos_graph_view">
                     <field name="product_categ_id"/>
                     <field name="price_total" type="measure"/>
                 </graph>
@@ -26,19 +26,21 @@
         </record>
 
         <record id="report_pos_order_view_tree" model="ir.ui.view">
-            <field name="name">report.pos.order.view.tree</field>
+            <field name="name">report.pos.order.view.list</field>
             <field name="model">report.pos.order</field>
             <field name="arch" type="xml">
-                <tree string="Point of Sale Analysis">
-                    <field name="date" widget="date"/>
+                <list string="Point of Sale Analysis" js_class="pos_list_view">
+                    <field name="date"/>
                     <field name="order_id" optional="hide"/>
                     <field name="partner_id" optional="hide"/>
                     <field name="product_id" optional="show"/>
                     <field name="product_categ_id" optional="show"/>
                     <field name="config_id" optional="hide"/>
                     <field name="company_id" optional="show" groups="base.group_multi_company"/>
+                    <field name="price_total" optional="show"/>
                     <field name="state" optional="show"/>
-                </tree>
+                    <field name="currency_id" column_invisible="True"/>
+                </list>
             </field>
         </record>
 
@@ -49,19 +51,22 @@
                 <search string="Point of Sale Analysis">
                     <field name="date"/>
                     <separator/>
-                    <filter string="Invoiced" name="invoiced" domain="[('state','=',('invoiced'))]"/>
-                    <filter string="Not Invoiced" name="not_invoiced" domain="[('state','in',['paid', 'done'])]"/>
+                    <filter string="Invoiced" name="invoiced" domain="[('invoiced','=',True)]"/>
+                    <filter string="Not Invoiced" name="not_invoiced" domain="[('invoiced','=',False)]"/>
+                    <filter string="Not Cancelled" name="not_cancelled" domain="[('state','!=','cancel')]"/>
                     <separator/>
                     <filter name="filter_date" date="date"/>
                     <field name="config_id"/>
                     <field name="partner_id"/>
                     <field name="product_id"/>
                     <field name="product_categ_id"/>
-                    <group expand="1" string="Group By">
+                    <group>
                         <filter string="User" name="User" context="{'group_by':'user_id'}"/>
                         <filter string="Point of Sale" name="pos" context="{'group_by':'config_id'}"/>
                         <filter string="Product" name="product" context="{'group_by':'product_id'}"/>
                         <filter string="Product Category" name="product_category" context="{'group_by':'product_categ_id'}"/>
+                        <filter string="Payment Method" name="payment_method" context="{'group_by':'payment_method_id'}"/>
+                        <filter string="Point of Sale Category" name="pos_categ_id" context="{'group_by':'pos_categ_id'}"/>
                         <separator/>
                         <filter string="Order Date" name="order_month" context="{'group_by':'date:month'}"/>
                     </group>
@@ -72,7 +77,7 @@
         <record id="filter_orders_per_session" model="ir.filters">
             <field name="name">Per session</field>
             <field name="model_id">report.pos.order</field>
-            <field name="user_id" eval="False"/>
+            <field name="user_ids" eval="False"/>
             <field name="context">{'group_by': ['date', 'session_id']}</field>
         </record>
 
@@ -81,7 +86,7 @@
             <field name="res_model">report.pos.order</field>
             <field name="view_mode">graph,pivot</field>
             <field name="search_view_id" ref="view_report_pos_order_search"/>
-            <field name="context">{'group_by_no_leaf':1,'group_by':[]}</field>
+            <field name="context">{'group_by':[], 'search_default_not_cancelled': 1}</field>
             <field name="help" type="html">
                 <p class="o_view_nocontent_smiling_face">
                     No data yet!

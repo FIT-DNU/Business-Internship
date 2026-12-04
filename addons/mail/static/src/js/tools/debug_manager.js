@@ -1,18 +1,19 @@
-/** @odoo-module **/
-
+import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
+import { useService } from "@web/core/utils/hooks";
 
-export function manageMessages({ action, component, env }) {
-    const selectedIds = component.widget.getSelectedIds();
-    if (!selectedIds.length) {
+export function manageMessages({ component }) {
+    const action = useService("action");
+    const resId = component.model.root.resId;
+    if (!resId) {
         return null; // No record
     }
-    const description = env._t("Manage Messages");
+    const description = _t("Messages");
     return {
         type: "item",
         description,
         callback: () => {
-            env.services.action.doAction({
+            action.doAction({
                 res_model: "mail.message",
                 name: description,
                 views: [
@@ -21,16 +22,17 @@ export function manageMessages({ action, component, env }) {
                 ],
                 type: "ir.actions.act_window",
                 domain: [
-                    ["res_id", "=", selectedIds[0]],
-                    ["model", "=", action.res_model],
+                    ["res_id", "=", resId],
+                    ["model", "=", component.props.resModel],
                 ],
                 context: {
-                    default_res_model: action.res_model,
-                    default_res_id: selectedIds[0],
+                    default_res_model: component.props.resModel,
+                    default_res_id: resId,
                 },
             });
         },
-        sequence: 325,
+        sequence: 130,
+        section: "record",
     };
 }
 

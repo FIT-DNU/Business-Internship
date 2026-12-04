@@ -1,331 +1,411 @@
-/** @odoo-module **/
+import {
+    Component,
+    immediateEffect,
+    onMounted,
+    onWillDestroy,
+    signal,
+    status,
+    t,
+    useEffect,
+    useProps,
+    xml,
+} from "@odoo/owl";
+import { hasTouch } from "@web/core/browser/feature_detection";
+import { useDropdownGroup } from "@web/core/dropdown/_behaviours/dropdown_group_hook";
+import { useDropdownNesting } from "@web/core/dropdown/_behaviours/dropdown_nesting";
+import { DropdownPopover } from "@web/core/dropdown/_behaviours/dropdown_popover";
+import { useDropdownState } from "@web/core/dropdown/dropdown_hooks";
+import { useNavigation } from "@web/core/navigation/navigation";
+import { usePopover } from "@web/core/popover/popover_hook";
+import { mergeClasses } from "@web/core/utils/classname";
+import { useService } from "@web/core/utils/hooks";
+import { deepMerge } from "@web/core/utils/objects";
+import { useLayoutEffect } from "@web/owl2/utils";
 
-import { useBus, useEffect, useService } from "@web/core/utils/hooks";
-import { usePosition } from "../position/position_hook";
-import { useDropdownNavigation } from "./dropdown_navigation_hook";
-import { ParentClosingMode } from "./dropdown_item";
-import { localization } from "../l10n/localization";
+export function getFirstElementOfNode(node) {
+    if (!node) {
+        return null;
+    }
+    if (node.el) {
+        return node.el.nodeType === Node.ELEMENT_NODE ? node.el : null;
+    }
+    if (node.bdom || node.child) {
+        return getFirstElementOfNode(node.bdom || node.child);
+    }
+    if (node.children) {
+        for (const child of node.children) {
+            const el = getFirstElementOfNode(child);
+            if (el) {
+                return el;
+            }
+        }
+    }
+    return null;
+}
 
-const { Component, core, hooks, useState, QWeb } = owl;
-const { EventBus } = core;
-const { onWillStart, useExternalListener, useRef, useSubEnv } = hooks;
+/**
+ * The Dropdown component allows to define a menu that will
+ * show itself when a target is toggled.
+ *
+ * Items are defined using DropdownItems. Dropdowns are
+ * also allowed as items to be able to create nested
+ * dropdown menus.
+ */
+export const dropdownProps = {
+    menuClass: t.any().optional(""),
+    position: t.string().optional(),
+    slots: t.object({
+        default: t.any().optional(),
+        content: t.any().optional(),
+    }),
 
-const DIRECTION_CARET_CLASS = {
-    bottom: "dropdown",
-    top: "dropup",
-    left: "dropleft",
-    right: "dropright",
+    items: t
+        .array(
+            t.object({
+                label: t.string(),
+                onSelected: t.function(),
+                class: t.any().optional(),
+            })
+        )
+        .optional(),
+
+    disabled: t.boolean().optional(false),
+    holdOnHover: t.boolean().optional(false),
+    focusToggleOnClosed: t.boolean().optional(true),
+
+    beforeOpen: t.function().optional(),
+    onOpened: t.function().optional(),
+    onStateChanged: t.function().optional(),
+
+    /** Manual state handling, @see useDropdownState */
+    state: t
+        .object({
+            isOpen: t.boolean(),
+            close: t.function(),
+            open: t.function(),
+        })
+        .optional(),
+    manual: t.boolean().optional(),
+
+    /** When true, do not add optional styling css classes on the target*/
+    noClasses: t.boolean().optional(false),
+
+    /**
+     * Override the internal navigation hook options
+     * @type {import("@web/core/navigation/navigation").NavigationOptions}
+     */
+    navigationOptions: t.object().optional({}),
+    bottomSheet: t.boolean().optional(true),
 };
 
-/**
- * @typedef DropdownState
- * @property {boolean} open
- * @property {boolean} groupIsOpen
- */
-
-/**
- * @typedef DropdownStateChangedPayload
- * @property {Dropdown} emitter
- * @property {DropdownState} newState
- */
-
-/**
- * @extends Component
- */
 export class Dropdown extends Component {
+    static template = xml`<t t-call-slot="default"/>`;
+
+    props = useProps(dropdownProps);
+
+    // The menu element lives in the popover/bottom sheet, which fills this ref.
+    // It is either owned by the parent (`menuRef` prop) or local.
+    menuRef = useProps.static(
+        "menuRef",
+        t.signal(t.ref()).optional(() => signal.ref())
+    );
+
     setup() {
-        this.state = useState({
-            open: this.props.startOpen,
-            groupIsOpen: this.props.startOpen,
-        });
+        this.state = this.props.state || useDropdownState();
+        this.nesting = useDropdownNesting(this.state);
+        this.group = useDropdownGroup(this.state);
 
-        // Set up beforeOpen ---------------------------------------------------
-        onWillStart(() => {
-            if (this.state.open && this.props.beforeOpen) {
-                return this.props.beforeOpen();
-            }
-        });
-
-        // Set up dynamic open/close behaviours --------------------------------
-        if (!this.props.manualOnly) {
-            // Close on outside click listener
-            useExternalListener(window, "click", this.onWindowClicked);
-            // Listen to all dropdowns state changes
-            useBus(Dropdown.bus, "state-changed", this.onDropdownStateChanged);
-        }
-
-        // Set up UI active element related behavior ---------------------------
-        this.ui = useService("ui");
-        useEffect(
-            () => {
-                Promise.resolve().then(() => {
-                    this.myActiveEl = this.ui.activeElement;
-                });
+        this.navigation = useNavigation(this.menuRef, {
+            shouldRegisterHotkeys: false,
+            isNavigationAvailable: () => this.state.isOpen,
+            getItems: () => {
+                if (this.state.isOpen && this.menuRef()) {
+                    return this.menuRef().querySelectorAll(
+                        ":scope .o-navigable, :scope .o-dropdown"
+                    );
+                } else {
+                    return [];
+                }
             },
-            () => []
+            // Using deepMerge allows to keep entries of both option.hotkeys
+            ...deepMerge(this.nesting.navigationOptions, this.props.navigationOptions),
+        });
+
+        this.uiService = useService("ui");
+
+        const getPosition = () => this.position;
+        const options = {
+            animation: false,
+            arrow: false,
+            closeOnClickAway: (target) => this.popoverCloseOnClickAway(target),
+            closeOnEscape: false, // Handled via navigation and prevents closing root of nested dropdown
+            holdOnHover: this.props.holdOnHover,
+            onClose: () => this.state.close(),
+            onPositioned: (el, { direction }) => this.setTargetDirectionClass(direction),
+            popoverClass: mergeClasses(
+                "o-dropdown--menu dropdown-menu mx-0",
+                { "o-dropdown--menu-submenu": this.hasParent },
+                this.props.menuClass
+            ),
+            role: "menu",
+            get position() {
+                return getPosition();
+            },
+            ref: this.menuRef,
+            shrink: true,
+            setActiveElement: false,
+            withScope: true,
+        };
+        if (this.isBottomSheet) {
+            Object.assign(options, {
+                useBottomSheet: true,
+                class: mergeClasses("o-dropdown--menu dropdown-menu show", this.props.menuClass),
+            });
+        }
+        this.popover = usePopover(DropdownPopover, options);
+
+        let mounted = false;
+        onMounted(() => {
+            mounted = true;
+            this.onStateChanged(this.state);
+        });
+        onWillDestroy(
+            immediateEffect(() => {
+                if (!mounted) {
+                    this.state.isOpen; // subscribe to signal
+                    return;
+                }
+                this.onStateChanged(this.state);
+            })
         );
 
-        // Set up nested dropdowns ---------------------------------------------
-        this.hasParentDropdown = this.env.inDropdown;
-        useSubEnv({ inDropdown: true });
-
-        // Set up key navigation -----------------------------------------------
-        useDropdownNavigation();
-
-        // Set up toggler and positioning --------------------------------------
-        /** @type {string} **/
-        let position =
-            this.props.position || (this.hasParentDropdown ? "right-start" : "bottom-start");
-        let [direction, variant = "middle"] = position.split("-");
-        if (localization.direction === "rtl") {
-            if (["bottom", "top"].includes(direction)) {
-                variant = variant === "start" ? "end" : "start";
-            } else {
-                direction = direction === "left" ? "right" : "left";
+        useLayoutEffect(
+            (target) => this.setTargetElement(target),
+            () => [this.target]
+        );
+        useEffect(() => {
+            if (this.props.disabled) {
+                this.closePopover();
             }
-            position = [direction, variant].join("-");
+        });
+    }
+
+    get isBottomSheet() {
+        return hasTouch() && this.props.bottomSheet;
+    }
+
+    /** @type {string} */
+    get position() {
+        return this.props.position || (this.hasParent ? "right-start" : "bottom-start");
+    }
+
+    get hasParent() {
+        return this.nesting.hasParent;
+    }
+
+    /** @type {HTMLElement|null} */
+    get target() {
+        if (status(this) !== "mounted") {
+            return null;
         }
-        const positioningOptions = {
-            popper: "menuRef",
-            position,
-        };
-        this.directionCaretClass = DIRECTION_CARET_CLASS[direction];
-        this.togglerRef = useRef("togglerRef");
-        if (this.props.toggler === "parent") {
-            // Add parent click listener to handle toggling
-            useEffect(
-                () => {
-                    const onClick = (ev) => {
-                        if (this.el.contains(ev.target)) {
-                            // ignore clicks inside the dropdown
-                            return;
-                        }
-                        this.toggle();
-                    };
-                    if (this.el.parentElement.tabIndex === -1) {
-                        // If the parent is not focusable, make it focusable programmatically.
-                        // This code may look weird, but an element with a negative tabIndex is
-                        // focusable programmatically ONLY if its tabIndex is explicitly set.
-                        this.el.parentElement.tabIndex = -1;
-                    }
-                    this.el.parentElement.addEventListener("click", onClick);
-                    return () => {
-                        this.el.parentElement.removeEventListener("click", onClick);
-                    };
-                },
-                () => []
+        const target = getFirstElementOfNode(this.__owl__.bdom);
+        if (!target) {
+            throw new Error(
+                "Could not find a valid dropdown toggler, prefer a single html element and put any dynamic content inside of it."
             );
+        }
+        return target;
+    }
 
-            useEffect(
-                (open) => {
-                    this.el.parentElement.ariaExpanded = open ? "true" : "false";
-                },
-                () => [this.state.open]
-            );
+    handleClick(event) {
+        if (this.props.disabled) {
+            return;
+        }
 
-            // Position menu relatively to parent element
-            usePosition(() => this.el.parentElement, positioningOptions);
+        event.stopPropagation();
+        if (this.state.isOpen && !this.hasParent) {
+            this.state.close();
         } else {
-            // Position menu relatively to inner toggler
-            const togglerRef = useRef("togglerRef");
-            usePosition(() => togglerRef.el, positioningOptions);
+            this.state.open();
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Private
-    // -------------------------------------------------------------------------
+    handleKeydown(event) {
+        if (["ArrowDown", "ArrowUp"].includes(event.key) && !this.state.isOpen && !this.hasParent) {
+            if (this.props.disabled) {
+                return;
+            }
 
-    /**
-     * Changes the dropdown state and notifies over the Dropdown bus.
-     *
-     * All state changes must trigger on the bus, except when reacting to
-     * another dropdown state change.
-     *
-     * @see onDropdownStateChanged()
-     *
-     * @param {Partial<DropdownState>} stateSlice
-     */
-    async changeStateAndNotify(stateSlice) {
-        if (stateSlice.open && this.props.beforeOpen) {
-            await this.props.beforeOpen();
+            event.stopPropagation();
+            this.state.open();
         }
-        // Update the state
-        Object.assign(this.state, stateSlice);
-        // Notify over the bus
-        /** @type DropdownStateChangedPayload */
-        const stateChangedPayload = {
-            emitter: this,
-            newState: { ...this.state },
+    }
+
+    handleMouseEnter() {
+        if (this.props.disabled) {
+            return;
+        }
+
+        if (this.hasParent || this.group.isOpen) {
+            this.target.focus();
+            this.state.open();
+        }
+    }
+
+    onStateChanged(state) {
+        if (state.isOpen) {
+            this.openPopover();
+        } else {
+            this.closePopover();
+        }
+    }
+
+    popoverCloseOnClickAway(target) {
+        const rootNode = target.getRootNode();
+        if (rootNode instanceof ShadowRoot) {
+            target = rootNode.host;
+        }
+        if (!this.activeEl?.isConnected) {
+            return true;
+        }
+        if (target.ownerDocument !== this.activeEl?.ownerDocument) {
+            return true;
+        }
+        const targetActiveEl = this.uiService.getActiveElementOf(target);
+        return targetActiveEl === this.activeEl || targetActiveEl?.contains(this.activeEl);
+    }
+
+    setTargetElement(target) {
+        if (!target) {
+            return;
+        }
+
+        target.ariaExpanded = false;
+        const optionalClasses = [];
+        const requiredClasses = [];
+        optionalClasses.push("o-dropdown");
+
+        if (this.hasParent) {
+            requiredClasses.push("o-dropdown--has-parent");
+        }
+
+        const tagName = target.tagName.toLowerCase();
+        if (!["input", "textarea", "table", "thead", "tbody", "tr", "th", "td"].includes(tagName)) {
+            optionalClasses.push("dropdown-toggle");
+            if (this.hasParent) {
+                optionalClasses.push("o-dropdown-item", "dropdown-item");
+                requiredClasses.push("o-navigable");
+
+                if (!target.classList.contains("o-dropdown--no-caret")) {
+                    requiredClasses.push("o-dropdown-caret");
+                }
+            }
+        }
+
+        target.classList.add(...requiredClasses);
+        if (!this.props.noClasses) {
+            target.classList.add(...optionalClasses);
+        }
+
+        this.defaultDirection = this.position.split("-")[0];
+        this.setTargetDirectionClass(this.defaultDirection);
+
+        const clickHandler = (ev) => this.handleClick(ev);
+        const mouseEnterHandler = (ev) => this.handleMouseEnter(ev);
+        const keydownHandler = (ev) => this.handleKeydown(ev);
+
+        if (!this.props.manual) {
+            target.addEventListener("click", clickHandler);
+            target.addEventListener("mouseenter", mouseEnterHandler);
+            target.addEventListener("keydown", keydownHandler);
+
+            return () => {
+                target.removeEventListener("click", clickHandler);
+                target.removeEventListener("mouseenter", mouseEnterHandler);
+                target.removeEventListener("keydown", keydownHandler);
+            };
+        }
+    }
+
+    setTargetDirectionClass(direction) {
+        if (!this.target || this.props.noClasses) {
+            return;
+        }
+        const directionClasses = {
+            bottom: "dropdown",
+            top: "dropup",
+            left: "dropstart",
+            right: "dropend",
         };
-        Dropdown.bus.trigger("state-changed", stateChangedPayload);
+        this.target.classList.remove(...Object.values(directionClasses));
+        this.target.classList.add(directionClasses[direction]);
     }
 
-    /**
-     * Closes the dropdown.
-     *
-     * @returns {Promise<void>}
-     */
-    close() {
-        return this.changeStateAndNotify({ open: false, groupIsOpen: false });
-    }
-
-    /**
-     * Opens the dropdown.
-     *
-     * @returns {Promise<void>}
-     */
-    open() {
-        return this.changeStateAndNotify({ open: true, groupIsOpen: true });
-    }
-
-    /**
-     * Toggles the dropdown open state.
-     *
-     * @returns {Promise<void>}
-     */
-    toggle() {
-        const toggled = !this.state.open;
-        return this.changeStateAndNotify({ open: toggled, groupIsOpen: toggled });
-    }
-
-    // -------------------------------------------------------------------------
-    // Handlers
-    // -------------------------------------------------------------------------
-
-    /**
-     * Checks if should close on dropdown item selection.
-     *
-     * @param {CustomEvent<import("./dropdown_item").DropdownItemSelectedEventDetail>} ev
-     */
-    onItemSelected(ev) {
-        // Handle parent closing request
-        const { dropdownClosingRequest } = ev.detail;
-        const closeAll = dropdownClosingRequest.mode === ParentClosingMode.AllParents;
-        const closeSelf =
-            dropdownClosingRequest.isFresh &&
-            dropdownClosingRequest.mode === ParentClosingMode.ClosestParent;
-        if (!this.props.manualOnly && (closeAll || closeSelf)) {
-            this.close();
+    openPopover() {
+        if (this.popover.isOpen || status(this) !== "mounted") {
+            return;
         }
-        // Mark closing request as started
-        ev.detail.dropdownClosingRequest.isFresh = false;
-    }
-
-    /**
-     * Dropdowns react to each other state changes through this method.
-     *
-     * All state changes must trigger on the bus, except when reacting to
-     * another dropdown state change.
-     *
-     * @see changeStateAndNotify()
-     *
-     * @param {DropdownStateChangedPayload} args
-     */
-    onDropdownStateChanged(args) {
-        if (this.el.contains(args.emitter.el)) {
-            // Do not listen to events emitted by self or children
+        if (!this.target || !this.target.isConnected) {
+            this.state.close();
             return;
         }
 
-        // Emitted by direct siblings ?
-        if (args.emitter.el.parentElement === this.el.parentElement) {
-            // Sync the group status
-            this.state.groupIsOpen = args.newState.groupIsOpen;
+        const props = {
+            beforeOpen: () => this.props.beforeOpen?.(),
+            onOpened: () => this.onOpened(),
+            onClosed: () => this.onClosed(),
+            items: this.props.items,
+            slots: this.props.slots,
+        };
+        this.popover.open(this.target, props);
+    }
 
-            // Another dropdown is now open ? Close myself without notifying siblings.
-            if (this.state.open && args.newState.open) {
-                this.state.open = false;
-            }
-        } else {
-            // Another dropdown is now open ? Close myself and notify the world (i.e. siblings).
-            if (this.state.open && args.newState.open) {
-                this.close();
-            }
+    closePopover() {
+        this.popover.close();
+        if (this.props.focusToggleOnClosed && !this.group.isInGroup) {
+            this._focusedElBeforeOpen?.focus();
+            this._focusedElBeforeOpen = undefined;
         }
     }
 
-    /**
-     * Toggles the dropdown on its toggler click.
-     */
-    onTogglerClick() {
-        this.toggle();
+    onOpened() {
+        this._focusedElBeforeOpen = document.activeElement;
+        this.activeEl = this.uiService.activeElement;
+        this.navigation.registerHotkeys();
+        this.navigation.update();
+        this.props.onOpened?.();
+        this.props.onStateChanged?.(true);
+
+        if (this.target) {
+            this.target.ariaExpanded = true;
+            this.target.classList.add("show");
+        }
+
+        const menuEl = this.menuRef();
+        if (menuEl) {
+            this.observer = new MutationObserver(() => this.navigation.update());
+            this.observer.observe(menuEl, {
+                childList: true,
+                subtree: true,
+            });
+        }
     }
 
-    /**
-     * Opens the dropdown the mouse enters its toggler.
-     * NB: only if its siblings dropdown group is opened and if not a sub dropdown.
-     */
-    onTogglerMouseEnter() {
-        if (this.state.groupIsOpen && !this.state.open) {
-            this.togglerRef.el.focus();
-            this.open();
-        }
-    }
+    onClosed() {
+        this.navigation.unregisterHotkeys();
+        this.navigation.update();
+        this.props.onStateChanged?.(false);
+        delete this.activeEl;
 
-    /**
-     * Used to close ourself on outside click.
-     *
-     * @param {MouseEvent} ev
-     */
-    onWindowClicked(ev) {
-        // Return if already closed
-        if (!this.state.open) {
-            return;
+        if (this.target) {
+            this.target.ariaExpanded = false;
+            this.target.classList.remove("show");
+            this.setTargetDirectionClass(this.defaultDirection);
         }
-        // Return if it's a different ui active element
-        if (this.ui.activeElement !== this.myActiveEl) {
-            return;
-        }
-        // Close if we clicked outside the dropdown, or outside the parent
-        // element if it is the toggler
-        const rootEl = this.props.toggler === "parent" ? this.el.parentElement : this.el;
-        const gotClickedInside = rootEl.contains(ev.target);
-        if (!gotClickedInside) {
-            this.close();
+
+        if (this.observer) {
+            this.observer.disconnect();
+            this.observer = null;
         }
     }
 }
-Dropdown.bus = new EventBus();
-Dropdown.props = {
-    toggler: {
-        type: String,
-        optional: true,
-        validate: (prop) => ["parent"].includes(prop),
-    },
-    startOpen: {
-        type: Boolean,
-        optional: true,
-    },
-    manualOnly: {
-        type: Boolean,
-        optional: true,
-    },
-    menuClass: {
-        type: String,
-        optional: true,
-    },
-    beforeOpen: {
-        type: Function,
-        optional: true,
-    },
-    togglerClass: {
-        type: String,
-        optional: true,
-    },
-    hotkey: {
-        type: String,
-        optional: true,
-    },
-    title: {
-        type: String,
-        optional: true,
-    },
-    position: {
-        type: String,
-        optional: true,
-    },
-};
-Dropdown.template = "web.Dropdown";
-
-QWeb.registerComponent("Dropdown", Dropdown);

@@ -1,29 +1,39 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* pos_adyen
-# 
+# * pos_adyen
+#
 # Translators:
-# 敬雲 林 <chingyun@yuanchih-consult.com>, 2021
-# Tony Ng, 2024
-# 
+# Wil Odoo, 2025
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Tony Ng (ngto)" <ngto@odoo.com>, 2026.
+# Weblate <noreply-mt-weblate@weblate.org>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server saas~18.2\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-11-16 13:18+0000\n"
-"PO-Revision-Date: 2021-09-14 12:24+0000\n"
-"Last-Translator: Tony Ng, 2024\n"
-"Language-Team: Chinese (Taiwan) (https://app.transifex.com/odoo/teams/41243/zh_TW/)\n"
+"POT-Creation-Date: 2026-08-28 17:41+0000\n"
+"PO-Revision-Date: 2026-08-31 14:46+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Chinese (Traditional Han script) <https://translate.odoo.com/"
+"projects/odoo-s19-4/pos_adyen/zh_Hant/>\n"
+"Language: zh_TW\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: pos_adyen
-#: model_terms:ir.ui.view,arch_db:pos_adyen.pos_config_view_form
+#: model_terms:ir.ui.view,arch_db:pos_adyen.res_config_settings_view_form
 msgid "Add tip through payment terminal (Adyen)"
-msgstr "通過支付終端添加小費 (Adyen)"
+msgstr "透過付款終端機加入小費（Adyen）"
+
+#. module: pos_adyen
+#: model_terms:ir.ui.view,arch_db:pos_adyen.pos_payment_method_view_form_inherit_pos_adyen
+#, fuzzy
+msgid "Adyen"
+msgstr "Adyen"
 
 #. module: pos_adyen
 #: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_api_key
@@ -31,21 +41,21 @@ msgid "Adyen API key"
 msgstr "Adyen API 金鑰"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "Adyen Error"
 msgstr "Adyen 錯誤"
-
-#. module: pos_adyen
-#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_latest_diagnosis
-msgid "Adyen Latest Diagnosis"
-msgstr "Adyen 最後診斷"
 
 #. module: pos_adyen
 #: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_latest_response
 msgid "Adyen Latest Response"
 msgstr "Adyen 最後回應"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_merchant_account
+#, fuzzy
+msgid "Adyen Merchant Account"
+msgstr "Adyen 商家賬號"
 
 #. module: pos_adyen
 #: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_terminal_identifier
@@ -58,9 +68,8 @@ msgid "Adyen Test Mode"
 msgstr "Adyen 測試模式"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "An unexpected error occurred. Message from Adyen: %s"
 msgstr "發生了一個未預期的錯誤。Adyen提供的訊息:%s"
 
@@ -70,47 +79,86 @@ msgid "Ask Customers For Tip"
 msgstr "向顧客詢問小費"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "Authentication failed. Please check your Adyen credentials."
 msgstr "驗證失敗. 請檢查您的 Adyen 憑證."
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid ""
 "Cancelling the payment failed. Please cancel it manually on the payment "
 "terminal."
-msgstr "取消支付失敗。請在支付終端上手動取消它。"
+msgstr "未能取消付款。請在付款終端機上手動取消。"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
-msgid "Cannot process transactions with negative amount."
-msgstr "無法處理負數金額的交易。"
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
+msgid "Cannot refund non-Adyen transactions via Adyen."
+msgstr ""
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#: model:ir.model,name:pos_adyen.model_res_config_settings
+msgid "Config Settings"
+msgstr "配置設定"
+
+#. module: pos_adyen
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid ""
 "Could not connect to the Odoo server, please check your internet connection "
 "and try again."
 msgstr "無法連接到Odoo服務器,請檢查您的互聯網連接並重試。"
 
 #. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_config__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_order__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__display_name
+#: model:ir.model.fields,field_description:pos_adyen.field_res_config_settings__display_name
+msgid "Display Name"
+msgstr "顯示名稱"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__adyen_event_url
+msgid "Event URL"
+msgstr "事件網址"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_config__id
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_order__id
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment__id
+#: model:ir.model.fields,field_description:pos_adyen.field_pos_payment_method__id
+#: model:ir.model.fields,field_description:pos_adyen.field_res_config_settings__id
+msgid "ID"
+msgstr "識別號"
+
+#. module: pos_adyen
+#: model:ir.module.module,summary:base.module_pos_adyen
+msgid "Integrate your POS with an Adyen payment terminal"
+msgstr ""
+
+#. module: pos_adyen
+#. odoo-python
+#: code:addons/pos_adyen/models/pos_payment_method.py:0
+msgid "Invalid Adyen request"
+msgstr "Adyen 請求無效"
+
+#. module: pos_adyen
+#. odoo-javascript
+#: code:addons/pos_adyen/static/src/app/utils/payment/payment_adyen.js:0
 msgid "Message from Adyen: %s"
 msgstr "來自 Adyen 的訊息: %s"
 
 #. module: pos_adyen
+#: model:ir.module.module,shortdesc:base.module_pos_adyen
+msgid "POS Adyen"
+msgstr ""
+
+#. module: pos_adyen
+#. odoo-python
 #: code:addons/pos_adyen/models/pos_config.py:0
-#, python-format
 msgid ""
 "Please configure a tip product for POS %s to support tipping with Adyen."
 msgstr "請為 POS %s 設定小費產品以支援使用 Adyen 支付小費."
@@ -121,14 +169,26 @@ msgid "Point of Sale Configuration"
 msgstr "POS設定"
 
 #. module: pos_adyen
-#: model:ir.model,name:pos_adyen.model_pos_payment_method
-msgid "Point of Sale Payment Methods"
-msgstr "POS付款條件"
+#: model:ir.model,name:pos_adyen.model_pos_order
+#, fuzzy
+msgid "Point of Sale Order"
+msgstr "POS 銷售點訂單"
 
 #. module: pos_adyen
-#: model:ir.model.fields,help:pos_adyen.field_pos_config__adyen_ask_customer_for_tip
-msgid "Prompt the customer to tip."
-msgstr "提示客戶給小費."
+#: model:ir.model,name:pos_adyen.model_pos_payment
+#, fuzzy
+msgid "Point of Sale Payment"
+msgstr "POS 銷售點付款"
+
+#. module: pos_adyen
+#: model:ir.model,name:pos_adyen.model_pos_payment_method
+msgid "Point of Sale Payment Method"
+msgstr "POS 銷售點付款方式"
+
+#. module: pos_adyen
+#: model:ir.model.fields,field_description:pos_adyen.field_res_config_settings__pos_adyen_ask_customer_for_tip
+msgid "Pos Adyen Ask Customer For Tip"
+msgstr "Adyen Pos索取客戶小費"
 
 #. module: pos_adyen
 #: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_test_mode
@@ -136,46 +196,41 @@ msgid "Run transactions in the test environment."
 msgstr "在測試環境中執行事項."
 
 #. module: pos_adyen
-#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_latest_response
-msgid ""
-"Technical field used to buffer the latest asynchronous notification from "
-"Adyen."
-msgstr "用於緩衝來自 Adyen 的最新不同步通知的技術欄位."
-
-#. module: pos_adyen
-#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_latest_diagnosis
-msgid "Technical field used to determine if the terminal is still connected."
-msgstr "用於確定終端是否仍處於連接狀態的技術欄位."
-
-#. module: pos_adyen
+#. odoo-python
 #: code:addons/pos_adyen/models/pos_payment_method.py:0
-#, python-format
-msgid "Terminal %s is already used on payment method %s."
-msgstr "終端 %s 已用於付款方式 %s."
-
-#. module: pos_adyen
-#: code:addons/pos_adyen/models/pos_payment_method.py:0
-#, python-format
-msgid "Terminal %s is already used in company %s on payment method %s."
-msgstr "終端%s已在公司%s的付款方式%s中使用."
-
-#. module: pos_adyen
-#. openerp-web
-#: code:addons/pos_adyen/static/src/js/payment_adyen.js:0
-#, python-format
 msgid ""
-"The connection to your payment terminal failed. Please check if it is still "
-"connected to the internet."
-msgstr "與您的支付終端的連接失敗. 請檢查它是否仍然連接到網際網路."
+"Terminal %(terminal)s is already used in company %(company)s on payment "
+"method %(payment_method)s."
+msgstr ""
+"終端機 %(terminal)s 已在 %(company)s 公司的付款方式 %(payment_method)s 上使"
+"用。"
+
+#. module: pos_adyen
+#. odoo-python
+#: code:addons/pos_adyen/models/pos_payment_method.py:0
+msgid ""
+"Terminal %(terminal)s is already used on payment method %(payment_method)s."
+msgstr "終端機 %(terminal)s 已在付款方式 %(payment_method)s 上使用。"
+
+#. module: pos_adyen
+#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_merchant_account
+#, fuzzy
+msgid "The POS merchant account code used in Adyen"
+msgstr "Adyen 中使用的 POS 商戶帳號代碼"
+
+#. module: pos_adyen
+#: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_event_url
+msgid "This URL needs to be pasted on Adyen's portal terminal settings."
+msgstr "需要將此網址貼上至 Adyen 門戶網站的終端機設定中。"
 
 #. module: pos_adyen
 #: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_api_key
 msgid ""
-"Used when connecting to Adyen: https://docs.adyen.com/user-management/how-"
-"to-get-the-api-key/#description"
+"Used when connecting to Adyen: https://docs.adyen.com/user-management/how-to-"
+"get-the-api-key/#description"
 msgstr ""
-"連接到 Adyen 時使用: https://docs.adyen.com/user-management/how-to-get-the-api-"
-"key/#description"
+"連接到 Adyen 時使用: https://docs.adyen.com/user-management/how-to-get-the-"
+"api-key/#description"
 
 #. module: pos_adyen
 #: model:ir.model.fields,help:pos_adyen.field_pos_payment_method__adyen_terminal_identifier

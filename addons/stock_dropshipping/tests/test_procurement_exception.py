@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo.tests import common, Form
+from odoo.tests import tagged, common, Form
 
 
 class TestProcurementException(common.TransactionCase):
 
     def test_00_procurement_exception(self):
+        # Required for `partner_invoice_id` to be visible in the view
+        self.env.user.group_ids += self.env.ref('account.group_delivery_invoice_address')
+        # Required for `route_id` to be visible in the view
+        self.env.user.group_ids += self.env.ref('stock.group_adv_location')
 
         res_partner_2 = self.env['res.partner'].create({'name': 'My Test Partner'})
         res_partner_address = self.env['res.partner'].create({
@@ -17,8 +21,18 @@ class TestProcurementException(common.TransactionCase):
         # I create a product with no supplier define for it.
         product_form = Form(self.env['product.product'])
         product_form.name = 'product with no seller'
-        product_form.list_price = 20.00
-        product_form.categ_id = self.env.ref('product.product_category_1')
+        # <field name="list_price" position="attributes">
+        #     <attribute name="readonly">product_variant_count &gt; 1</attribute>
+        #     <attribute name="invisible">1</attribute>
+        # </field>
+        # <field name="list_price" position="after">
+        #     <field name="lst_price" class="oe_inline" widget='monetary' options="{'currency_field': 'currency_id', 'field_digits': True}"/>
+        # </field>
+        # @api.onchange('lst_price')
+        # def _set_product_lst_price(self):
+        #     ...
+        #         product.write({'list_price': value})
+        product_form.lst_price = 20.00
         product_with_no_seller = product_form.save()
 
         product_with_no_seller.standard_price = 70.0
@@ -32,25 +46,28 @@ class TestProcurementException(common.TransactionCase):
         with so_form.order_line.new() as line:
             line.product_id = product_with_no_seller
             line.product_uom_qty = 3
-            line.route_id = self.env.ref('stock_dropshipping.route_drop_shipping')
+            line.route_ids = self.env.ref('stock_dropshipping.route_drop_shipping')
         sale_order_route_dropship01 = so_form.save()
 
-        # I confirm the sales order, but it will raise an error
-        with self.assertRaises(Exception):
-            sale_order_route_dropship01.action_confirm()
+        # I confirm the sales order, but no purchase quotation should be created
+        sale_order_route_dropship01.action_confirm()
+        purchase = self.env['purchase.order.line'].search([
+            ('sale_line_id', '=', sale_order_route_dropship01.order_line.ids[0])]).order_id
+        self.assertFalse(purchase, 'No Purchase Quotation should be created')
 
         # I set the at least one supplier on the product.
         with Form(product_with_no_seller) as f:
             with f.seller_ids.new() as seller:
                 seller.delay = 1
-                seller.name = res_partner_2
+                seller.partner_id = res_partner_2
                 seller.min_qty = 2.0
 
-        # I confirm the sales order, no error this time
-        sale_order_route_dropship01.action_confirm()
+        # Create another sales order with the same product
+        sale_order_route_dropship02 = sale_order_route_dropship01.copy()
+        sale_order_route_dropship02.action_confirm()
 
         # I check a purchase quotation was created.
         purchase = self.env['purchase.order.line'].search([
-            ('sale_line_id', '=', sale_order_route_dropship01.order_line.ids[0])]).order_id
+            ('sale_line_id', '=', sale_order_route_dropship02.order_line.ids[0])]).order_id
 
         self.assertTrue(purchase, 'No Purchase Quotation is created')

@@ -1,72 +1,54 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import json
-
-from odoo import api, fields, models, modules, _
+from odoo import _, api, models, modules
 
 
-class Users(models.Model):
-    _name = 'res.users'
-    _inherit = ['res.users']
+class ResUsers(models.Model):
+    _inherit = 'res.users'
 
     @api.model
-    def systray_get_activities(self):
-        """ Split mass_mailing and mass_mailing_sms activities in systray by 
-            removing the single mailing.mailing activity represented and
-            doing a new query to split them by mailing_type.
+    def _get_activity_groups(self):
+        """Override to split the single 'mailing.mailing' activity group.
+
+        This method intercepts all mass_mailing activities and divides them
+        into two distinct groups for the systray:
+        - Email Marketing: mailings of type 'mail'.
+        - SMS Marketing: mailings of type 'sms'.
         """
-        activities = super(Users, self).systray_get_activities()
-        for activity in activities:
-            if activity.get('model') == 'mailing.mailing':
-                activities.remove(activity)
-                query = """SELECT m.mailing_type, count(*), act.res_model as model, act.res_id,
-                            CASE
-                                WHEN %(today)s::date - act.date_deadline::date = 0 Then 'today'
-                                WHEN %(today)s::date - act.date_deadline::date > 0 Then 'overdue'
-                                WHEN %(today)s::date - act.date_deadline::date < 0 Then 'planned'
-                            END AS states
-                        FROM mail_activity AS act
-                        JOIN mailing_mailing AS m ON act.res_id = m.id
-                        WHERE act.res_model = 'mailing.mailing' AND act.user_id = %(user_id)s  
-                        GROUP BY m.mailing_type, states, act.res_model, act.res_id;
-                        """
-                self.env.cr.execute(query, {
-                    'today': fields.Date.context_today(self),
-                    'user_id': self.env.uid,
-                })
-                activity_data = self.env.cr.dictfetchall()
-                
-                user_activities = {}
-                for act in activity_data:
-                    if not user_activities.get(act['mailing_type']):
-                        if act['mailing_type'] == 'sms':
-                            module = 'mass_mailing_sms'
-                            name = _('SMS Marketing')
-                        else:
-                            module = 'mass_mailing'
-                            name = _('Email Marketing')
-                        icon = module and modules.module.get_module_icon(module)
-                        res_ids = set()
-                        user_activities[act['mailing_type']] = {
-                            'name': name,
-                            'model': 'mailing.mailing',
-                            'type': 'activity',
-                            'icon': icon,
-                            'total_count': 0, 'today_count': 0, 'overdue_count': 0, 'planned_count': 0,
-                            'res_ids': res_ids,
-                        }
-                    user_activities[act['mailing_type']]['res_ids'].add(act['res_id'])
-                    user_activities[act['mailing_type']]['%s_count' % act['states']] += act['count']
-                    if act['states'] in ('today', 'overdue'):
-                        user_activities[act['mailing_type']]['total_count'] += act['count']
+        groups = super()._get_activity_groups()
 
-                for mailing_type in user_activities.keys():
-                    user_activities[mailing_type].update({
-                        'actions': [{'icon': 'fa-clock-o', 'name': 'Summary',}],
-                        'domain': json.dumps([['activity_ids.res_id', 'in', list(user_activities[mailing_type]['res_ids'])]])
-                    })
-                activities.extend(list(user_activities.values()))
-                break
+        mailing_group = next((g for g in groups if g['model'] == 'mailing.mailing'), None)
+        if not mailing_group:
+            return groups
+        groups.remove(mailing_group)
 
-        return activities
+        all_activities = self.env['mail.activity'].browse(mailing_group['activity_ids'])
+        mailing_ids = set(all_activities.mapped('res_id'))
+
+        activities_by_type = all_activities.grouped(
+            lambda a: self.env['mailing.mailing'].browse(a.res_id).with_prefetch(mailing_ids).mailing_type
+        )
+
+        email_activities = activities_by_type.get('mail', self.env['mail.activity'])
+        sms_activities = activities_by_type.get('sms', self.env['mail.activity'])
+
+        if email_activities:
+            email_group = self._format_activity_group('mailing.mailing', email_activities)
+            email_group.update({
+                'name': _('Email Marketing'),
+                'icon': modules.module.get_module_icon('mass_mailing'),
+                'domain': [("active", "in", [True, False]), ("mailing_type", "=", 'mail')],
+            })
+            groups.append(email_group)
+
+        if sms_activities:
+            sms_group = self._format_activity_group('mailing.mailing', sms_activities)
+            sms_group.update({
+                'name': _('SMS Marketing'),
+                'icon': modules.module.get_module_icon('mass_mailing_sms'),
+                'domain': [("active", "in", [True, False]), ("mailing_type", "=", 'sms')],
+            })
+            groups.append(sms_group)
+
+        return groups

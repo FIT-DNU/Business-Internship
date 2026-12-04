@@ -28,7 +28,10 @@
     clear: both;
     float: right;
     min-width: 260px;
-    padding-top: 20px;
+    /* The max-width ensures that the widget is not too wide in larger screens,
+     but does not affect the width once the screen size decreases */
+    max-width: 400px;
+    margin-left: auto;
 }
 
 .oe_account_terms {
@@ -54,4 +57,22 @@
         min-width: initial;
         width: 100%;
     }
+}
+
+.o_field_account_resequence_widget {
+    width: 100%;
+}
+
+.o_field_account_json_checkboxes {
+    div.form-check {
+        display: inline-block;
+    }
+
+    i.oi {
+        margin-left: 2px;
+    }
+}
+
+.o_account_move_form_view .o_cell:has(>div[name="journal_div"]:empty) {
+    display: none !important;
 }

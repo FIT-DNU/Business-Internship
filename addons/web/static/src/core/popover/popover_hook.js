@@ -1,46 +1,80 @@
-/** @odoo-module **/
-
+import { onWillUnmount, useScope } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 
-const { onWillUnmount, useComponent } = owl.hooks;
+/**
+ * @typedef {import("@web/core/popover/popover_plugin").PopoverPlugin["add"]} PopoverServiceAddFunction
+ * @typedef {import("@web/core/popover/popover_plugin").PopoverOptionSchema} PopoverServiceAddOptions
+ */
 
-export function usePopover() {
-    const removeFns = new Set();
-    const service = useService("popover");
-    const component = useComponent();
+/**
+ * @typedef PopoverHookReturnType
+ * @property {(target: string | HTMLElement, props: object) => void} open
+ *  - Signals the manager to open the configured popover
+ *    component on the target, with the given props.
+ * @property {() => void} close
+ *  - Signals the manager to remove the popover.
+ * @property {boolean} isOpen
+ *  - Whether the popover is currently open.
+ */
 
-    onWillUnmount(function () {
-        for (const removeFn of removeFns) {
-            removeFn();
-        }
-        removeFns.clear();
-    });
+/**
+ * @param {PopoverServiceAddFunction} addFn
+ * @param {typeof import("@odoo/owl").Component} component
+ * @param {PopoverServiceAddOptions} options
+ * @returns {PopoverHookReturnType}
+ */
+export function makePopover(addFn, component, options) {
+    let removeFn = null;
+    function close() {
+        removeFn?.();
+    }
     return {
-        /**
-         * Signals the manager to add a popover.
-         *
-         * @param {string | HTMLElement}    target
-         * @param {any}                     Component
-         * @param {Object}                  props
-         * @param {Object}                  [options]
-         * @param {boolean}                 [options.closeOnClickAway=true]
-         * @param {function()}              [options.onClose]
-         * @param {string}                  [options.popoverClass]
-         * @param {string}                  [options.position]
-         * @returns {function()}
-         */
-        add(target, Component, props, options = {}) {
+        open(target, props) {
+            close();
             const newOptions = Object.create(options);
-            newOptions.onClose = function () {
-                removeFns.delete(removeFn);
-                if (options.onClose && component.__owl__.status !== 5 /* DESTROYED */) {
-                    options.onClose();
+            newOptions.onClose = () => {
+                if (removeFn === remove) {
+                    removeFn = null;
                 }
+                options.onClose?.();
             };
-
-            const removeFn = service.add(target, Component, props, newOptions);
-            removeFns.add(removeFn);
-            return removeFn;
+            const remove = addFn(target, component, props, newOptions);
+            removeFn = remove;
+        },
+        close,
+        get isOpen() {
+            return Boolean(removeFn);
         },
     };
+}
+
+/**
+ * Manages a component to be used as a popover.
+ *
+ * @param {typeof import("@odoo/owl").Component} component
+ * @param {PopoverServiceAddOptions} [options]
+ * @returns {PopoverHookReturnType}
+ */
+export function usePopover(component, options = {}) {
+    let service;
+    if (options.useBottomSheet) {
+        service = useService("bottom_sheet");
+    } else {
+        service = useService("popover");
+    }
+    const newOptions = Object.create(options);
+    const scope = useScope();
+    if (options.withScope) {
+        newOptions.scope = scope;
+    }
+    if (options.onClose) {
+        newOptions.onClose = () => {
+            if (scope.status === 1) {
+                options.onClose();
+            }
+        };
+    }
+    const popover = makePopover(service.add.bind(service), component, newOptions);
+    onWillUnmount(popover.close);
+    return popover;
 }

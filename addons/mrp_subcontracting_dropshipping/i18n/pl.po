@@ -1,62 +1,122 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* mrp_subcontracting_dropshipping
-# 
-# Translators:
-# Martin Trigaux, 2021
-# Maksym <ms@myodoo.pl>, 2022
-# Tadeusz Karpiński <tadeuszkarpinski@gmail.com>, 2023
-# 
+# * mrp_subcontracting_dropshipping
+#
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2025.
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# "Marta (wacm)" <wacm@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server 18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-01-24 08:20+0000\n"
-"PO-Revision-Date: 2021-09-14 12:24+0000\n"
-"Last-Translator: Tadeusz Karpiński <tadeuszkarpinski@gmail.com>, 2023\n"
-"Language-Team: Polish (https://app.transifex.com/odoo/teams/41243/pl/)\n"
+"POT-Creation-Date: 2026-11-13 17:40+0000\n"
+"PO-Revision-Date: 2026-11-26 10:12+0000\n"
+"Last-Translator: \"Marta (wacm)\" <wacm@odoo.com>\n"
+"Language-Team: Polish <https://translate.odoo.com/projects/odoo-20/"
+"mrp_subcontracting_dropshipping/pl/>\n"
+"Language: pl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: pl\n"
-"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);\n"
+"Plural-Forms: nplurals=3; plural=n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 "
+"|| n%100>=20) ? 1 : 2;\n"
+"X-Generator: Weblate 2026.11.2\n"
+
+#. module: mrp_subcontracting_dropshipping
+#: model:ir.module.module,description:base.module_mrp_subcontracting_dropshipping
+msgid ""
+"\n"
+"This bridge module allows to manage subcontracting with the dropshipping "
+"module.\n"
+msgstr ""
+"\n"
+"Ten moduł pomostowy umożliwia zarządzanie podwykonawstwem za pomocą modułu "
+"dropshipping.\n"
 
 #. module: mrp_subcontracting_dropshipping
 #: model:ir.model,name:mrp_subcontracting_dropshipping.model_res_company
-msgid "Companies"
-msgstr "Firmy"
+msgid "Company"
+msgstr "Firma"
 
 #. module: mrp_subcontracting_dropshipping
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_purchase_order__default_location_dest_id_is_subcontracting_loc
+msgid "Default Location Dest Id Is Subcontracting Loc"
+msgstr "Domyślna lokalizacja docelowa to lokalizacja podwykonawcy"
+
+#. module: mrp_subcontracting_dropshipping
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_account_move_line__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_purchase_order__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_res_company__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_move__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_picking__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_replenish_mixin__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_rule__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_traceability_report__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_warehouse__display_name
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_warehouse_orderpoint__display_name
+msgid "Display Name"
+msgstr "Nazwa wyświetlana"
+
+#. module: mrp_subcontracting_dropshipping
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_res_company__dropship_subcontractor_pick_type_id
+msgid "Dropship Subcontractor Pick Type"
+msgstr "Podwykonawca dropship rodzaj odbioru"
+
+#. module: mrp_subcontracting_dropshipping
+#. odoo-python
 #: code:addons/mrp_subcontracting_dropshipping/models/stock_warehouse.py:0
-#: model:stock.location.route,name:mrp_subcontracting_dropshipping.route_subcontracting_dropshipping
-#, python-format
 msgid "Dropship Subcontractor on Order"
 msgstr "Podwykonawca dropship na zamówienie"
 
 #. module: mrp_subcontracting_dropshipping
-#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_warehouse__subcontracting_dropshipping_to_resupply
-msgid "Dropship Subcontractors"
-msgstr "Podwykonawcy Dropship"
+#: model:ir.module.module,shortdesc:base.module_mrp_subcontracting_dropshipping
+msgid "Dropship and Subcontracting Management"
+msgstr "Zarządzanie dropshippingiem i podwykonawstwem"
 
 #. module: mrp_subcontracting_dropshipping
-#: model:ir.model.fields,help:mrp_subcontracting_dropshipping.field_stock_warehouse__subcontracting_dropshipping_to_resupply
-msgid "Dropship subcontractors with components"
-msgstr "Podwykonawcy z podzespołami"
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_account_move_line__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_purchase_order__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_res_company__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_move__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_picking__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_replenish_mixin__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_rule__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_traceability_report__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_warehouse__id
+#: model:ir.model.fields,field_description:mrp_subcontracting_dropshipping.field_stock_warehouse_orderpoint__id
+msgid "ID"
+msgstr "ID"
 
 #. module: mrp_subcontracting_dropshipping
+#: model:ir.model,name:mrp_subcontracting_dropshipping.model_account_move_line
+msgid "Journal Item"
+msgstr "Pozycja dziennika"
+
+#. module: mrp_subcontracting_dropshipping
+#: model:ir.model,name:mrp_subcontracting_dropshipping.model_stock_warehouse_orderpoint
+msgid "Minimum Inventory Rule"
+msgstr "Reguła minimalnych zapasów"
+
+#. module: mrp_subcontracting_dropshipping
+#. odoo-python
 #: code:addons/mrp_subcontracting_dropshipping/models/purchase.py:0
-#, python-format
-msgid ""
-"It appears some components in this RFQ are not meant for subcontracting. "
-"Please create a separate order for these."
-msgstr ""
-"Wygląda na to, że niektóre elementy w tym RFQ nie są przeznaczone do "
-"podwykonawstwa. Prosimy o stworzenie dla nich osobnego zamówienia."
+msgid "Please note this purchase order is for subcontracting purposes."
+msgstr "Należy pamiętać, że niniejsze zamówienie dotyczy podwykonawstwa."
+
+#. module: mrp_subcontracting_dropshipping
+#: model:ir.model,name:mrp_subcontracting_dropshipping.model_stock_replenish_mixin
+msgid "Product Replenish Mixin"
+msgstr "Mixin uzupełniania produktu"
 
 #. module: mrp_subcontracting_dropshipping
 #: model:ir.model,name:mrp_subcontracting_dropshipping.model_purchase_order
 msgid "Purchase Order"
 msgstr "Zamówienie zakupu"
+
+#. module: mrp_subcontracting_dropshipping
+#: model:ir.model,name:mrp_subcontracting_dropshipping.model_stock_move
+msgid "Stock Move"
+msgstr "Przesunięcie"
 
 #. module: mrp_subcontracting_dropshipping
 #: model:ir.model,name:mrp_subcontracting_dropshipping.model_stock_rule
@@ -69,6 +129,11 @@ msgid "Subcontracting-Dropshipping MTS Rule"
 msgstr "Podwykonawstwo-Dropshipping Zasada MTS"
 
 #. module: mrp_subcontracting_dropshipping
+#: model:ir.model,name:mrp_subcontracting_dropshipping.model_stock_traceability_report
+msgid "Traceability Report"
+msgstr ""
+
+#. module: mrp_subcontracting_dropshipping
 #: model:ir.model,name:mrp_subcontracting_dropshipping.model_stock_picking
 msgid "Transfer"
 msgstr "Przekaz"
@@ -77,3 +142,9 @@ msgstr "Przekaz"
 #: model:ir.model,name:mrp_subcontracting_dropshipping.model_stock_warehouse
 msgid "Warehouse"
 msgstr "Magazyn"
+
+#. module: mrp_subcontracting_dropshipping
+#. odoo-python
+#: code:addons/mrp_subcontracting_dropshipping/models/purchase.py:0
+msgid "Warning"
+msgstr "Ostrzeżenie"

@@ -1,10 +1,9 @@
-# -*- coding: utf-8 -*-
 
 from ast import literal_eval
 from collections import OrderedDict
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError, MissingError
-from odoo.osv import expression
+from odoo.fields import Domain
 from lxml import etree, html
 import logging
 from random import randint
@@ -20,11 +19,16 @@ class WebsiteSnippetFilter(models.Model):
 
     name = fields.Char(required=True, translate=True)
     action_server_id = fields.Many2one('ir.actions.server', 'Server Action', ondelete='cascade')
-    field_names = fields.Char(help="A list of comma-separated field names", required=True)
+    field_names = fields.Char(help="A list of comma-separated field names", required=True, default='')
     filter_id = fields.Many2one('ir.filters', 'Filter', ondelete='cascade')
     limit = fields.Integer(help='The limit is the maximum number of records retrieved', required=True)
     website_id = fields.Many2one('website', string='Website', ondelete='cascade')
     model_name = fields.Char(string='Model name', compute='_compute_model_name')
+    help = fields.Text(
+        string="Description",
+        help="Optional help text describing the filter usage and/or purpose.",
+        translate=True,
+    )
 
     @api.depends('filter_id', 'action_server_id')
     def _compute_model_name(self):
@@ -52,67 +56,84 @@ class WebsiteSnippetFilter(models.Model):
         for record in self:
             for field_name in record.field_names.split(","):
                 if not field_name.strip():
-                    raise ValidationError(_("Empty field name in %r") % (record.field_names))
+                    raise ValidationError(_("Empty field name in “%s”", record.field_names))
 
-    def _render(self, template_key, limit, search_domain=None, with_sample=False):
+    def _render(self, template_key, limit, search_domain=None, with_sample=False, res_model=None, res_id=None, **custom_template_data):
         """Renders the website dynamic snippet items"""
-        self.ensure_one()
+        self and self.ensure_one()
+
         assert '.dynamic_filter_template_' in template_key, _("You can only use template prefixed by dynamic_filter_template_ ")
         if search_domain is None:
             search_domain = []
 
-        if self.website_id and self.env['website'].get_current_website() != self.website_id:
+        website = self.env.website
+        if self.website_id and website != self.website_id:
             return ''
 
-        if self.model_name.replace('.', '_') not in template_key:
+        if self.model_name and self.model_name.replace('.', '_') not in template_key:
             return ''
 
-        records = self._prepare_values(limit, search_domain)
+        records = self._prepare_values(limit=limit, search_domain=search_domain, res_model=res_model, res_id=res_id)
         is_sample = with_sample and not records
         if is_sample:
-            records = self._prepare_sample(limit)
-        View = self.env['ir.ui.view'].sudo().with_context(inherit_branding=False)
-        content = View._render_template(template_key, dict(
+            records = self._prepare_sample(limit, res_model=res_model)
+        content = self.env['ir.qweb'].with_context(inherit_branding=False)._render(template_key, dict(
             records=records,
+            website=website,
             is_sample=is_sample,
+            is_view_active=website.is_view_active,
+            **custom_template_data,
         ))
-        return [etree.tostring(el, encoding='unicode') for el in html.fromstring('<root>%s</root>' % str(content)).getchildren()]
+        return [etree.tostring(el, encoding='unicode', method='html') for el in html.fromstring('<root>%s</root>' % str(content)).getchildren()]
 
-    def _prepare_values(self, limit=None, search_domain=None):
+    def _prepare_values(self, limit=None, search_domain=None, **options):
         """Gets the data and returns it the right format for render."""
-        self.ensure_one()
+        self and self.ensure_one()
 
-        # TODO adapt in master: the "limit" field is there to prevent loading
-        # an arbitrary number of records asked by the client side. It was
-        # however set to 6 for a blog post filter, probably thinking it was a
-        # default limit and not a max limit. That means that configuring a
-        # higher limit via the editor (which allows up to 16) was not working.
-        # As a stable fix, this was made to bypass the max limit if it is under
-        # 16, and only for newly configured snippets.
-        max_limit = max(self.limit, 16) if self.env.context.get('_bugfix_force_minimum_max_limit_to_16') else self.limit
+        model_name = options.get('res_model') or self.filter_id.sudo().model_id
+        website_filter_models = list({
+            website_filter.action_server_id.model_id.model if website_filter.action_server_id
+            else website_filter.filter_id.model_id
+            for website_filter in self.env['website.snippet.filter'].search([])
+        })
+        if model_name and model_name not in website_filter_models:
+            return []
+        res_id = options.get('res_id')
+        # The "limit" field is there to prevent loading an arbitrary number of
+        # records asked by the client side. This here makes sure you can always
+        # load at least 16 records as it is what the editor allows.
+        max_limit = max(self.limit, 16)
         limit = limit and min(limit, max_limit) or max_limit
+        single_record_filter = limit == 1 and model_name and res_id
+        website = self.env.website
 
-        if self.filter_id:
-            filter_sudo = self.filter_id.sudo()
-            domain = filter_sudo._get_eval_domain()
-            if 'website_id' in self.env[filter_sudo.model_id]:
-                domain = expression.AND([domain, self.env['website'].get_current_website().website_domain()])
-            if 'company_id' in self.env[filter_sudo.model_id]:
-                website = self.env['website'].get_current_website()
-                domain = expression.AND([domain, [('company_id', 'in', [False, website.company_id.id])]])
-            if 'is_published' in self.env[filter_sudo.model_id]:
-                domain = expression.AND([domain, [('is_published', '=', True)]])
-            if search_domain:
-                domain = expression.AND([domain, search_domain])
+        # Either a multi-record filter is provided, or a single record is specified.
+        if self.filter_id or single_record_filter:
+            if not single_record_filter:
+                filter_sudo = self.filter_id.sudo()
+                domain = Domain(filter_sudo._get_eval_domain())
+                if 'website_id' in self.env[model_name]:
+                    domain &= website.website_domain()
+                if 'company_id' in self.env[model_name]:
+                    domain &= Domain('company_id', 'in', [False, website.company_id.id])
+                if 'is_published' in self.env[model_name]:
+                    domain &= Domain('is_published', '=', True)
+                if search_domain:
+                    search_domain = Domain(search_domain)
+                    domain &= search_domain
             try:
-                records = self.env[filter_sudo.model_id].with_context(**literal_eval(filter_sudo.context)).search(
-                    domain,
-                    order=','.join(literal_eval(filter_sudo.sort)) or None,
-                    limit=limit
-                )
-                return self._filter_records_to_values(records)
+                records = self.env[model_name].sudo(False).with_context(
+                    **literal_eval(filter_sudo.context),
+                    lang=website.default_lang_id.code,
+                ).search(
+                        domain,
+                        order=','.join(literal_eval(filter_sudo.sort)) or None,
+                        limit=limit,
+                    ) if not single_record_filter else self.env[model_name].sudo(False).search([('id', '=', res_id)], limit=1)
+                return self._filter_records_to_values(records.sudo(), res_model=model_name)
             except MissingError:
-                _logger.warning("The provided domain %s in 'ir.filters' generated a MissingError in '%s'", domain, self._name)
+                if not single_record_filter:
+                    _logger.warning("The provided domain %s in 'ir.filters' generated a MissingError in '%s'", domain, self._name)
                 return []
         elif self.action_server_id:
             try:
@@ -120,6 +141,7 @@ class WebsiteSnippetFilter(models.Model):
                     dynamic_filter=self,
                     limit=limit,
                     search_domain=search_domain,
+                    lang=website.default_lang_id.code,
                 ).sudo().run() or []
             except MissingError:
                 _logger.warning("The provided domain %s in 'ir.actions.server' generated a MissingError in '%s'", search_domain, self._name)
@@ -147,37 +169,42 @@ class WebsiteSnippetFilter(models.Model):
                 field_type = 'text'
         return field_name, field_widget or field_type
 
-    def _get_filter_meta_data(self):
+    def _get_filter_meta_data(self, model):
         """
         Extracts the meta data of each field
 
         @return OrderedDict containing the widget type for each field name
         """
-        model = self.env[self.model_name]
         meta_data = OrderedDict({})
-        for field_name in self.field_names.split(","):
+        field_names = self.field_names or self.with_context(model=model._name).default_get(['field_names']).get('field_names')
+        for field_name in field_names.split(","):
             field_name, field_widget = self._get_field_name_and_type(model, field_name)
             meta_data[field_name] = field_widget
         return meta_data
 
-    def _prepare_sample(self, length=6):
+    def _prepare_sample(self, length=6, **options):
         """
         Generates sample data and returns it the right format for render.
 
         @param length: Number of sample records to generate
+        @param options: Additional options:
+        - res_model (str): The name of the targeted model.
 
         @return Array of objets with a value associated to each name in field_names
         """
         if not length:
             return []
-        records = self._prepare_sample_records(length)
-        return self._filter_records_to_values(records, is_sample=True)
+        records = self._prepare_sample_records(length, **options)
+        options['is_sample'] = True
+        return self._filter_records_to_values(records, **options)
 
-    def _prepare_sample_records(self, length):
+    def _prepare_sample_records(self, length, **options):
         """
         Generates sample records.
 
         @param length: Number of sample records to generate
+        @param options: Additional options:
+        - res_model (str): The name of the targeted model.
 
         @return List of of sample records
         """
@@ -185,24 +212,23 @@ class WebsiteSnippetFilter(models.Model):
             return []
 
         sample = []
-        model = self.env[self.model_name]
+        model = self.env[(self.model_name or options.get('res_model'))]
         sample_data = self._get_hardcoded_sample(model)
         if sample_data:
             for index in range(0, length):
                 single_sample_data = sample_data[index % len(sample_data)].copy()
-                self._fill_sample(single_sample_data, index)
+                self._fill_sample(model, single_sample_data, index)
                 sample.append(model.new(single_sample_data))
         return sample
 
-    def _fill_sample(self, sample, index):
+    def _fill_sample(self, model, sample, index):
         """
         Fills the missing fields of a sample
 
         @param sample: Data structure to fill with values for each name in field_names
         @param index: Index of the sample within the dataset
         """
-        meta_data = self._get_filter_meta_data()
-        model = self.env[self.model_name]
+        meta_data = self._get_filter_meta_data(model)
         for field_name, field_widget in meta_data.items():
             if field_name not in sample and field_name in model:
                 if field_widget in ('image', 'binary'):
@@ -225,28 +251,33 @@ class WebsiteSnippetFilter(models.Model):
         """
         return [{}]
 
-    def _filter_records_to_values(self, records, is_sample=False):
+    def _filter_records_to_values(self, records, **options):
         """
         Extract the fields from the data source 'records' and put them into a dictionary of values
 
         @param records: Model records returned by the filter
-        @param is_sample: True if conversion if for sample records
+        @param options: Additional options:
+        - res_model (str): The name of the targeted model.
+        - is_sample (bool): True if conversion is for sample records.
 
         @return List of dict associating the field value to each field name
         """
-        self.ensure_one()
-        meta_data = self._get_filter_meta_data()
+        self and self.ensure_one()
+        model = self.env[self.model_name or options.get('res_model')]
+        meta_data = self._get_filter_meta_data(model)
 
         values = []
-        model = self.env[self.model_name]
         Website = self.env['website']
+        if isinstance(records, models.BaseModel):
+            # Records may have been searched in the website default language.
+            records = records.with_context(lang=self.env.lang)
         for record in records:
             data = {}
             for field_name, field_widget in meta_data.items():
                 field = model._fields.get(field_name)
                 if field and field.type in ('binary', 'image'):
-                    if is_sample:
-                        data[field_name] = record[field_name].decode('utf8') if field_name in record else '/web/image'
+                    if options.get('is_sample'):
+                        data[field_name] = record[field_name].decode() if field_name in record else '/web/image'
                     else:
                         data[field_name] = Website.image_url(record, field_name)
                 elif field_widget == 'monetary':
@@ -260,8 +291,7 @@ class WebsiteSnippetFilter(models.Model):
                         data[field_name] = model_currency._convert(
                             record[field_name],
                             website_currency,
-                            Website.get_current_website().company_id,
-                            fields.Date.today()
+                            self.env.website.company_id,
                         )
                     else:
                         data[field_name] = record[field_name]
@@ -275,5 +305,5 @@ class WebsiteSnippetFilter(models.Model):
 
     @api.model
     def _get_website_currency(self):
-        company = self.env['website'].get_current_website().company_id
+        company = self.env.website.company_id
         return company.currency_id

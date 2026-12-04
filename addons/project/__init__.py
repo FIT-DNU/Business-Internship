@@ -1,13 +1,9 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from . import controllers
 from . import models
 from . import report
 from . import wizard
-from . import populate
-
-from odoo import api, SUPERUSER_ID
 
 
 def _check_exists_collaborators_for_project_sharing(env):
@@ -21,6 +17,13 @@ def _check_exists_collaborators_for_project_sharing(env):
         env['project.collaborator']._toggle_project_sharing_portal_rules(True)
 
 
-def _project_post_init(cr, registry):
-    env = api.Environment(cr, SUPERUSER_ID, {})
+def _project_post_init(env):
     _check_exists_collaborators_for_project_sharing(env)
+
+    # Create analytic plan fields on project model for existing plans
+    env['account.analytic.plan'].search([])._sync_plan_column('project.project')
+
+def _project_uninstall_hook(env):
+    """Since the m2m table for the project share wizard's `partner_ids` field is not dropped at uninstall, it is
+    necessary to ensure it is emptied, else re-installing the module will fail due to foreign keys constraints."""
+    env['project.share.wizard'].search([("partner_ids", "!=", False)]).partner_ids = False

@@ -1,30 +1,32 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-import json
-import logging
+
+import itertools
+from collections import defaultdict
+from datetime import datetime
+from urllib.parse import parse_qs, urlencode, urlparse, urlsplit
+
 from werkzeug.exceptions import Forbidden, NotFound
 from werkzeug.urls import url_decode, url_encode, url_parse
 
-from odoo import fields, http, SUPERUSER_ID, tools, _
-from odoo.fields import Command
-from odoo.http import request
-from odoo.addons.base.models.ir_qweb_fields import nl2br
-from odoo.addons.http_routing.models.ir_http import slug
+from odoo import fields
+from odoo.exceptions import ValidationError
+from odoo.fields import Command, Domain
+from odoo.http import request, route
+from odoo.http.stream import content_disposition
+from odoo.tools import SQL, clean_context, float_round, lazy, str2bool
+from odoo.tools.translate import LazyTranslate
+
 from odoo.addons.payment.controllers import portal as payment_portal
-from odoo.addons.payment.controllers.post_processing import PaymentPostProcessing
+from odoo.addons.sale.controllers import portal as sale_portal
 from odoo.addons.website.controllers.main import QueryURL
 from odoo.addons.website.models.ir_http import sitemap_qs2dom
-from odoo.exceptions import AccessError, MissingError, ValidationError
-from odoo.addons.portal.controllers.portal import _build_url_w_params
-from odoo.addons.website.controllers import main
-from odoo.addons.website.controllers.form import WebsiteForm
-from odoo.osv import expression
-from odoo.tools.json import scriptsafe as json_scriptsafe
-_logger = logging.getLogger(__name__)
+from odoo.addons.website_sale.const import MAX_EXPANDED_FILTER_SECTIONS, SHOP_PATH
+from odoo.addons.website_sale.models.website import PRICELIST_SELECTED_SESSION_CACHE_KEY
+
+_lt = LazyTranslate(__name__)
 
 
-class TableCompute(object):
-
+class TableCompute:
     def __init__(self):
         self.table = {}
 
@@ -46,10 +48,9 @@ class TableCompute(object):
     def process(self, products, ppg=20, ppr=4):
         # Compute products positions on the grid
         minpos = 0
-        index = 0
         maxy = 0
         x = 0
-        for p in products:
+        for index, p in enumerate(products):
             x = min(max(p.website_size_x, 1), ppr)
             y = min(max(p.website_size_y, 1), ppr)
             if index >= ppg:
@@ -66,19 +67,20 @@ class TableCompute(object):
             if index >= ppg and ((pos + 1.0) // ppr) > maxy:
                 break
 
-            if x == 1 and y == 1:   # simple heuristic for CPU optimization
+            if x == 1 and y == 1:  # simple heuristic for CPU optimization
                 minpos = pos // ppr
 
             for y2 in range(y):
                 for x2 in range(x):
                     self.table[(pos // ppr) + y2][(pos % ppr) + x2] = False
             self.table[pos // ppr][pos % ppr] = {
-                'product': p, 'x': x, 'y': y,
-                'ribbon': p._get_website_ribbon(),
+                "product": p,
+                "x": x,
+                "y": y,
+                "ribbon": p.sudo().website_ribbon_id,
             }
             if index <= ppg:
                 maxy = max(maxy, y + (pos // ppr))
-            index += 1
 
         # Format table according to HTML needs
         rows = sorted(self.table.items())
@@ -91,161 +93,256 @@ class TableCompute(object):
         return rows
 
 
-class WebsiteSaleForm(WebsiteForm):
-
-    @http.route('/website/form/shop.sale.order', type='http', auth="public", methods=['POST'], website=True)
-    def website_form_saleorder(self, **kwargs):
-        model_record = request.env.ref('sale.model_sale_order')
-        try:
-            data = self.extract_data(model_record, kwargs)
-        except ValidationError as e:
-            return json.dumps({'error_fields': e.args[0]})
-
-        order = request.website.sale_get_order()
-        if data['record']:
-            order.write(data['record'])
-
-        if data['custom']:
-            values = {
-                'body': nl2br(data['custom']),
-                'model': 'sale.order',
-                'message_type': 'comment',
-                'res_id': order.id,
-            }
-            request.env['mail.message'].with_user(SUPERUSER_ID).create(values)
-
-        if data['attachments']:
-            self.insert_attachment(model_record, order.id, data['attachments'])
-
-        return json.dumps({'id': order.id})
+def _get_parent_category_route(depth, param_name="_"):
+    """Recursively build the parent category part of the route."""
+    if depth < 1:
+        return ""
+    parent_path = _get_parent_category_route(depth - 1, param_name + "_")
+    return f"{parent_path}/<model('product.public.category'):{param_name}>"
 
 
-class Website(main.Website):
-    @http.route()
-    def autocomplete(self, search_type=None, term=None, order=None, limit=5, max_nb_chars=999, options=None):
-        options = options or {}
-        if 'display_currency' not in options:
-            options['display_currency'] = request.website.get_current_pricelist().currency_id
-        return super().autocomplete(search_type, term, order, limit, max_nb_chars, options)
+def _get_category_routes(suffix=""):
+    """Build all category routes with a parent category depth from 0 to 4 (i.e. in addition to the
+    current category, we support up to 4 nested parent categories in the route).
 
-    @http.route()
-    def get_switchable_related_views(self, key):
-        views = super(Website, self).get_switchable_related_views(key)
-        if key == 'website_sale.product':
-            if not request.env.user.has_group('product.group_product_variant'):
-                view_product_variants = request.website.viewref('website_sale.product_variants')
-                views = [v for v in views if v['id'] != view_product_variants.id]
-        return views
+    Depths greater than 4 are not supported to avoid having too long URLs.
 
-    @http.route()
-    def toggle_switchable_view(self, view_key):
-        super(Website, self).toggle_switchable_view(view_key)
-        if view_key in ('website_sale.products_list_view', 'website_sale.add_grid_or_list_option'):
-            request.session.pop('website_sale_shop_layout_mode', None)
+    The max depth should stay in sync with `ProductPublicCategory._compute_website_url`.
+    """
+    return [
+        (
+            f"{SHOP_PATH}/category{_get_parent_category_route(depth)}"
+            f"/<model('product.public.category'):category>{suffix}"
+        )
+        for depth in range(5)
+    ]
 
-    @http.route()
-    def get_current_currency(self, **kwargs):
-        return {
-            'id': request.website.currency_id.id,
-            'symbol': request.website.currency_id.symbol,
-            'position': request.website.currency_id.position,
-        }
 
-class WebsiteSale(http.Controller):
+class WebsiteSale(payment_portal.PaymentPortal):
+    _express_checkout_route = "/shop/express_checkout"
+    _express_checkout_delivery_route = "/shop/express/shipping_address_change"
 
-    def _get_pricelist_context(self):
-        pricelist_context = dict(request.env.context)
-        pricelist = False
-        if not pricelist_context.get('pricelist'):
-            pricelist = request.website.get_current_pricelist()
-            pricelist_context['pricelist'] = pricelist.id
-        else:
-            pricelist = request.env['product.pricelist'].browse(pricelist_context['pricelist'])
-
-        return pricelist_context, pricelist
+    WRITABLE_PARTNER_FIELDS = [
+        "name",
+        "email",
+        "phone",
+        "street",
+        "street2",
+        "city",
+        "zip",
+        "country_id",
+        "state_id",
+    ]
 
     def _get_search_order(self, post):
         # OrderBy will be parsed in orm and so no direct sql injection
         # id is added to be sure that order is a unique sort key
-        order = post.get('order') or 'website_sequence ASC'
-        return 'is_published desc, %s, id desc' % order
+        order = post.get("order") or self.env.website.shop_default_sort
+        return "is_published desc, %s, id desc" % order
 
-    def _get_search_domain(self, search, category, attrib_values, search_in_description=True):
-        domains = [request.website.sale_product_domain()]
+    def _add_search_subdomains_hook(self, _search):
+        return []
+
+    def _get_shop_domain(
+        self, search, category, attribute_value_dict, search_in_description=True, tags=None
+    ):
+        domains = [self.env.website.sale_product_domain()]
         if search:
+            product_template = request.env["product.template"]
+            search_fields = product_template._get_website_sale_search_fields(search_in_description)
             for srch in search.split(" "):
                 subdomains = [
-                    [('name', 'ilike', srch)],
-                    [('product_variant_ids.default_code', 'ilike', srch)]
+                    product_template._search_get_field_domain(field, srch)
+                    for field in search_fields
                 ]
-                if search_in_description:
-                    subdomains.append([('description', 'ilike', srch)])
-                    subdomains.append([('description_sale', 'ilike', srch)])
-                domains.append(expression.OR(subdomains))
+                extra_subdomain = self._add_search_subdomains_hook(srch)
+                if extra_subdomain:
+                    subdomains.append(extra_subdomain)
+                domains.append(Domain.OR(subdomains))
 
         if category:
-            domains.append([('public_categ_ids', 'child_of', int(category))])
+            domains.append(Domain("public_categ_ids", "child_of", int(category)))
 
-        if attrib_values:
-            attrib = None
-            ids = []
-            for value in attrib_values:
-                if not attrib:
-                    attrib = value[0]
-                    ids.append(value[1])
-                elif value[0] == attrib:
-                    ids.append(value[1])
-                else:
-                    domains.append([('attribute_line_ids.value_ids', 'in', ids)])
-                    attrib = value[0]
-                    ids = [value[1]]
-            if attrib:
-                domains.append([('attribute_line_ids.value_ids', 'in', ids)])
+        if attribute_value_dict:
+            domains.extend(
+                self.env["product.template"]._get_attribute_value_domain(attribute_value_dict)
+            )
 
-        return expression.AND(domains)
+        if tags:
+            domains.append(
+                Domain.OR([
+                    Domain("product_tag_ids", "in", tags),
+                    Domain("product_variant_ids.additional_product_tag_ids", "in", tags),
+                ])
+            )
 
-    def sitemap_shop(env, rule, qs):
-        if not qs or qs.lower() in '/shop':
-            yield {'loc': '/shop'}
+        return Domain.AND(domains)
 
-        Category = env['product.public.category']
-        dom = sitemap_qs2dom(qs, '/shop/category', Category._rec_name)
-        dom += env['website'].get_current_website().website_domain()
+    def sitemap_shop(env, _rule, qs):  # noqa: N805
+        if env.website and env.website.ecommerce_access == "logged_in" and not qs:
+            # Make sure urls are not listed in sitemap when restriction is active
+            # and no autocomplete query string is provided
+            return
+
+        if not qs or qs.lower() in SHOP_PATH:
+            yield {"loc": SHOP_PATH}
+
+        Category = env["product.public.category"]
+        dom = sitemap_qs2dom(qs, f"{SHOP_PATH}/category", Category._rec_name)
+        dom &= env.website.website_domain()
         for cat in Category.search(dom):
-            loc = '/shop/category/%s' % slug(cat)
+            loc = cat.website_url
             if not qs or qs.lower() in loc:
-                yield {'loc': loc}
+                yield {"loc": loc}
+
+    def sitemap_products(env, _rule, qs):  # noqa: N805
+        if env.website and env.website.ecommerce_access == "logged_in" and not qs:
+            # Make sure urls are not listed in sitemap when restriction is active
+            # and no autocomplete query string is provided
+            return
+
+        ProductTemplate = env["product.template"]
+        dom = sitemap_qs2dom(qs, SHOP_PATH, ProductTemplate._rec_name)
+        dom &= Domain(env.website.sale_product_domain())
+        for product in ProductTemplate.with_context(prefetch_fields=False).search(dom):
+            loc = product.website_url
+            if not qs or qs.lower() in loc:
+                yield {"loc": loc}
 
     def _get_search_options(
-        self, category=None, attrib_values=None, pricelist=None, min_price=0.0, max_price=0.0, conversion_rate=1, **post
+        self,
+        category=None,
+        attribute_value_dict=None,
+        tags=None,
+        min_price=0.0,
+        max_price=0.0,
+        conversion_rate=1,
+        **post,
     ):
         return {
-            'displayDescription': True,
-            'displayDetail': True,
-            'displayExtraDetail': True,
-            'displayExtraLink': True,
-            'displayImage': True,
-            'allowFuzzy': not post.get('noFuzzy'),
-            'category': str(category.id) if category else None,
-            'min_price': min_price / conversion_rate,
-            'max_price': max_price / conversion_rate,
-            'attrib_values': attrib_values,
-            'display_currency': pricelist.currency_id,
+            "allowFuzzy": not post.get("noFuzzy"),
+            "category": str(category.id) if category else None,
+            "tags": tags,
+            "min_price": min_price / conversion_rate,
+            "max_price": max_price / conversion_rate,
+            "attribute_value_dict": attribute_value_dict,
+            "display_currency": post.get("display_currency"),
+            "extra_domain": post.get("extra_domain"),
         }
 
-    def _get_additional_shop_values(self, values):
-        """ Hook to update values used for rendering website_sale.products template """
+    def _shop_lookup_products(self, options, post, search, website):
+        # No limit because attributes are obtained from complete product list
+        product_count, details, fuzzy_search_term = website._search_with_fuzzy(
+            "product_template",
+            search,
+            offset=0,
+            limit=None,
+            order=self._get_search_order(post),
+            options=options,
+        )
+        search_result = details[0].get("results", self.env["product.template"])
+
+        return fuzzy_search_term, product_count, search_result
+
+    def _shop_get_query_url_kwargs(
+        self,
+        search,
+        min_price,
+        max_price,
+        order=None,
+        tags=None,
+        on_sale=None,
+        in_stock=None,
+        **_kwargs,
+    ):
+        return {
+            "search": search,
+            "min_price": min_price,
+            "max_price": max_price,
+            "order": order,
+            "tags": tags,
+            "on_sale": on_sale,
+            "in_stock": in_stock,
+            **request.session.get("attribute_value_params", {}),
+        }
+
+    def _get_shop_filter_reset_params(self):
+        """Query-string params that clear the filters, for the `keep()` reset links.
+
+        Returns the attribute-only reset (used by the attribute filter form) and the
+        full reset extending it with the tag, price and ribbon filters.
+        """
+        reset_attribute_value_params = {
+            attr: 0 for attr in request.session.get("attribute_value_params", {})
+        }
+        reset_filters = {
+            **reset_attribute_value_params,
+            "tags": 0,
+            "min_price": 0,
+            "max_price": 0,
+            "on_sale": 0,
+            "in_stock": 0,
+        }
+        return reset_attribute_value_params, reset_filters
+
+    def _get_additional_shop_values(self, _values, **_kwargs):
+        """Update values used for rendering website_sale.products template."""
+        wished_products = self.env["product.wishlist"].current().product_id
+        return {
+            # TODO lazy to avoid queries when wishlist disabled on shop page ?
+            "products_in_wishlist": wished_products,
+            "templates_in_wishlist": wished_products.product_tmpl_id,
+        }
+
+    def _get_product_query_params(self, **_kwargs):
+        """Allow to configure the product page URL's query string."""
         return {}
 
+    @route(
+        [
+            SHOP_PATH,
+            f"{SHOP_PATH}/page/<int:page>",
+            *_get_category_routes(),
+            *_get_category_routes("/page/<int:page>"),
+        ],
+        type="http",
+        auth="public",
+        website=True,
+        list_as_website_content=_lt("Shop"),
+        sitemap=sitemap_shop,
+        # Return a 404 instead of a 403 error in case of an access error.
+        handle_params_access_error=lambda e, **_kwargs: NotFound.code,  # noqa: ARG005
+    )
+    def shop(
+        self,
+        page=0,
+        category=None,
+        search="",
+        min_price=0.0,
+        max_price=0.0,
+        tags="",
+        on_sale=None,
+        in_stock=None,
+        **post,
+    ):
+        not_reload_request = request.httprequest.path != "/shop/reload"
+        website = self.env.website
+        if not_reload_request and not website.has_ecommerce_access():
+            return request.redirect(f"/web/login?redirect={request.httprequest.path}")
 
-    @http.route([
-        '''/shop''',
-        '''/shop/page/<int:page>''',
-        '''/shop/category/<model("product.public.category"):category>''',
-        '''/shop/category/<model("product.public.category"):category>/page/<int:page>'''
-    ], type='http', auth="public", website=True, sitemap=sitemap_shop)
-    def shop(self, page=0, category=None, search='', min_price=0.0, max_price=0.0, ppg=False, **post):
-        add_qty = int(post.get('add_qty', 1))
+        post = {k: v for k, v in post.items() if not k.startswith("_")}
+        # TODO: remove support for `category` query param in version 20 (or later).
+        category = self._validate_and_get_category(category)
+        if category:
+            path = category.website_url + (f"/page/{page}" if page else "")
+            # Redirect to the correct category URL if needed. There are 2 potential reasons for
+            # redirecting:
+            # - The category was given as a query parameter instead of in the path,
+            # - The category's parents (if any) weren't included in the path.
+            if not_reload_request and path != request.httprequest.path:
+                url = urlparse(request.httprequest.url)
+                return request.redirect(url._replace(path=path).geturl(), code=301)
+
         try:
             min_price = float(min_price)
         except ValueError:
@@ -255,78 +352,166 @@ class WebsiteSale(http.Controller):
         except ValueError:
             max_price = 0
 
-        Category = request.env['product.public.category']
-        if category:
-            category = Category.search([('id', '=', int(category))], limit=1)
-            if not category or not category.can_access_from_current_website():
-                raise NotFound()
+        website_domain = website.website_domain()
+
+        ppg = website.shop_ppg or 21
+        ppr = website.shop_ppr or 4
+        gap = website.shop_gap or "16px"
+
+        attribute_value_params = self._get_attribute_value_params(post)
+        # TODO: remove support for `attribute_values` query param in version 20 (or later).
+        if not attribute_value_params and (
+            attribute_values := request.httprequest.args.getlist("attribute_values")
+        ):
+            # Transform the attribute value query params list into a dict.
+            # Before: ["1-2,3", "4-5,6"]
+            # After: {"1": "2,3", "4": "5,6"}
+            attribute_value_params = dict([
+                pair.split("-") for pair in attribute_values if pair and pair.count("-") == 1
+            ])
+        attribute_value_dict = self._get_attribute_value_dict(attribute_value_params)
+        attribute_value_ids = set(itertools.chain.from_iterable(attribute_value_dict.values()))
+        grouped_attributes_values = (
+            self
+            .env["product.attribute.value"]
+            .browse(attribute_value_ids)
+            .exists()
+            .sorted()
+            .grouped("attribute_id")
+        )
+        if not_reload_request and request.httprequest.args.getlist("attribute_values"):
+            redirect_url = self._get_url_with_attribute_values(grouped_attributes_values)
+            return request.redirect(redirect_url, code=301)
+        if attribute_value_params:
+            request.session["attribute_value_params"] = attribute_value_params
         else:
-            category = Category
+            request.session.pop("attribute_value_params", None)
 
-        if ppg:
-            try:
-                ppg = int(ppg)
-                post['ppg'] = ppg
-            except ValueError:
-                ppg = False
-        if not ppg:
-            ppg = request.env['website'].get_current_website().shop_ppg or 20
+        filter_by_tags_enabled = website.is_view_active("website_sale.filter_products_tags")
+        if filter_by_tags_enabled:
+            if tags:
+                post["tags"] = tags
+                unslug = self.env["ir.http"]._unslug
+                tags = {tag_id for tag in tags.split(",") if (tag_id := unslug(tag)[1])}
+            else:
+                post["tags"] = None
+                tags = {}
 
-        ppr = request.env['website'].get_current_website().shop_ppr or 4
+        url = category.website_url if category else SHOP_PATH
+        keep = QueryURL(
+            url,
+            **self._shop_get_query_url_kwargs(
+                search, min_price, max_price, on_sale=on_sale, in_stock=in_stock, **post
+            ),
+        )
 
-        attrib_list = request.httprequest.args.getlist('attrib')
-        attrib_values = [[int(x) for x in v.split("-")] for v in attrib_list if v]
-        attributes_ids = {v[0] for v in attrib_values}
-        attrib_set = {v[1] for v in attrib_values}
+        # Check if we need to refresh the cached pricelist
+        # TODO: remove in master, the session key is no longer set since 19.0
+        now = datetime.timestamp(datetime.now())
+        if "website_sale_pricelist_time" in request.session:
+            pricelist_save_time = request.session["website_sale_pricelist_time"]
+            if pricelist_save_time < now - 60 * 60:
+                self.env.website._set_current_pricelist(False)
+                # restart the counter
+                request.session["website_sale_pricelist_time"] = now
 
-        keep = QueryURL('/shop', category=category and int(category), search=search, attrib=attrib_list, min_price=min_price, max_price=max_price, order=post.get('order'))
-
-        pricelist_context, pricelist = self._get_pricelist_context()
-
-        request.context = dict(request.context, pricelist=pricelist.id, partner=request.env.user.partner_id)
-
-        filter_by_price_enabled = request.website.is_view_active('website_sale.filter_products_price')
+        filter_by_price_enabled = website.is_view_active("website_sale.filter_products_price")
         if filter_by_price_enabled:
-            company_currency = request.website.company_id.currency_id
-            conversion_rate = request.env['res.currency']._get_conversion_rate(company_currency, pricelist.currency_id, request.website.company_id, fields.Date.today())
+            company_currency = website.company_id.sudo().currency_id
+            conversion_rate = self.env["res.currency"]._get_conversion_rate(
+                company_currency, website.currency_id, website.company_id, fields.Date.today()
+            )
         else:
             conversion_rate = 1
 
-        url = "/shop"
         if search:
             post["search"] = search
-        if attrib_list:
-            post['attrib'] = attrib_list
+
+        tax_display = website.tax_display
+        sale_tax = request.fiscal_position.map_tax(website.company_id.sudo().account_sale_tax_id)
+
+        if tax_display == "tax_included" and sale_tax:
+            # Convert the boundaried to tax-excluded for internal processing
+            min_price_tax_excluded = sale_tax.with_context(force_price_include=True).compute_all(
+                min_price, website.currency_id
+            )["total_excluded"]
+            max_price_tax_excluded = sale_tax.with_context(force_price_include=True).compute_all(
+                max_price, website.currency_id
+            )["total_excluded"]
+        else:
+            min_price_tax_excluded = min_price
+            max_price_tax_excluded = max_price
 
         options = self._get_search_options(
             category=category,
-            attrib_values=attrib_values,
-            pricelist=pricelist,
-            min_price=min_price,
-            max_price=max_price,
+            attribute_value_dict=attribute_value_dict,
+            min_price=min_price_tax_excluded,
+            max_price=max_price_tax_excluded,
             conversion_rate=conversion_rate,
-            **post
+            display_currency=website.currency_id,
+            extra_domain=Domain.OR([
+                Domain("public_categ_ids", "=", False),
+                # Use "any!" to bypass `empty_public_categories_rule` which is
+                # redundant in this context and costly with a lot of products.
+                Domain("public_categ_ids", "any!", Domain("not_in_shop", "=", False)),
+            ])
+            if not (category or search)
+            else None,
+            **post,
         )
-        # No limit because attributes are obtained from complete product list
-        product_count, details, fuzzy_search_term = request.website._search_with_fuzzy("products_only", search,
-            limit=None, order=self._get_search_order(post), options=options)
-        search_product = details[0].get('results', request.env['product.template']).with_context(bin_size=True)
+        fuzzy_search_term, product_count, search_product = self._shop_lookup_products(
+            options, post, search, website
+        )
 
-        filter_by_price_enabled = request.website.is_view_active('website_sale.filter_products_price')
+        search_term = fuzzy_search_term if fuzzy_search_term else search
+        shop_domain = self._get_shop_domain(
+            search_term,
+            category,
+            attribute_value_dict,
+            tags=tags if filter_by_tags_enabled else None,
+        )
+        filters_domain = self._get_shop_domain(search_term, category, attribute_value_dict={})
+        # Match the costly search domain once for all the facet queries, unless there are
+        # too many ids, which would make those queries slower than the subqueries.
+        IN_MAX = 10_000
+        if search_term and product_count <= IN_MAX:
+            filters_ids = (
+                self.env["product.template"]
+                ._search(filters_domain, limit=IN_MAX + 1)
+                .get_result_ids()
+            )
+            if len(filters_ids) <= IN_MAX:
+                filters_domain = Domain("id", "in", filters_ids)
+                # `shop_domain` is `filters_domain` restricted to the attributes and tags
+                shop_domain = filters_domain & self._get_shop_domain(
+                    search=None,
+                    category=None,
+                    attribute_value_dict=attribute_value_dict,
+                    tags=tags if filter_by_tags_enabled else None,
+                )
+        shop_query = self.env["product.template"]._search(shop_domain)
+        filters_query = self.env["product.template"]._search(filters_domain)
+
+        filter_by_price_enabled = website.is_view_active("website_sale.filter_products_price")
         if filter_by_price_enabled:
             # TODO Find an alternative way to obtain the domain through the search metadata.
-            Product = request.env['product.template'].with_context(bin_size=True)
-            domain = self._get_search_domain(search, category, attrib_values)
+            # This is ~4 times more efficient than a search for the cheapest and most expensive
+            # products
+            sql = shop_query.select(
+                SQL(
+                    "COALESCE(MIN(list_price), 0) * %(conversion_rate)s, COALESCE(MAX(list_price), 0) * %(conversion_rate)s",  # noqa: E501
+                    conversion_rate=conversion_rate,
+                )
+            )
+            available_min_price, available_max_price = self.env.execute_query(sql)[0]
 
-            # This is ~4 times more efficient than a search for the cheapest and most expensive products
-            from_clause, where_clause, where_params = Product._where_calc(domain).get_sql()
-            query = f"""
-                SELECT COALESCE(MIN(list_price), 0) * {conversion_rate}, COALESCE(MAX(list_price), 0) * {conversion_rate}
-                  FROM {from_clause}
-                 WHERE {where_clause}
-            """
-            request.env.cr.execute(query, where_params)
-            available_min_price, available_max_price = request.env.cr.fetchone()
+            if tax_display == "tax_included" and sale_tax:
+                available_min_price = sale_tax.with_context(force_price_include=False).compute_all(
+                    available_min_price, website.currency_id
+                )["total_included"]
+                available_max_price = sale_tax.with_context(force_price_include=False).compute_all(
+                    available_max_price, website.currency_id
+                )["total_included"]
 
             if min_price or max_price:
                 # The if/else condition in the min_price / max_price value assignment
@@ -336,1015 +521,1679 @@ class WebsiteSale(http.Controller):
                 # price filter is set to their respective available prices when the specified
                 # min exceeds the max, and / or the specified max is lower than the available min.
                 if min_price:
-                    min_price = min_price if min_price <= available_max_price else available_min_price
-                    post['min_price'] = min_price
+                    min_price = (
+                        min_price if min_price <= available_max_price else available_min_price
+                    )
+                    post["min_price"] = min_price
                 if max_price:
-                    max_price = max_price if max_price >= available_min_price else available_max_price
-                    post['max_price'] = max_price
+                    max_price = (
+                        max_price if max_price >= available_min_price else available_max_price
+                    )
+                    post["max_price"] = max_price
+        if filter_by_price_enabled and (min_price or max_price):
+            price_domain = Domain.AND([
+                Domain("list_price", ">=", (min_price or available_min_price) / conversion_rate),
+                Domain("list_price", "<=", (max_price or available_max_price) / conversion_rate),
+            ])
+            filters_query = request.env["product.template"]._search(
+                Domain.AND([filters_domain, price_domain])
+            )
 
-        website_domain = request.website.website_domain()
-        categs_domain = [('parent_id', '=', False)] + website_domain
+        # Dynamic ribbon filters ("On sale" / "In stock")
+        on_sale_active = on_sale == "1"
+        in_stock_active = in_stock == "1"
+        auto_assign_ribbons = self.env["product.ribbon"].sudo().search([("assign", "!=", "manual")])
+        ribbon_assign_values = set(auto_assign_ribbons.mapped("assign"))
+
+        on_sale_ids = set()
+        sold_out_ids = set()
+        if "sale" in ribbon_assign_values:
+            sales_prices = search_product._get_sales_prices(
+                request.pricelist.with_context(self.env.context),
+                request.fiscal_position.with_context(self.env.context),
+                website.with_context(self.env.context),
+            )
+            on_sale_ids = {pid for pid, prices in sales_prices.items() if "base_price" in prices}
+        if "out_of_stock" in ribbon_assign_values:
+            sold_out_ids = {p.id for p in search_product if p._is_sold_out()}
+
+        show_on_sale_filter = bool(on_sale_ids) or (
+            on_sale_active and "sale" in ribbon_assign_values
+        )
+        show_in_stock_filter = bool(sold_out_ids) or (
+            in_stock_active and "out_of_stock" in ribbon_assign_values
+        )
+
+        if on_sale_active and "sale" in ribbon_assign_values:
+            search_product = search_product.filtered(lambda p: p.id in on_sale_ids)
+        if in_stock_active and "out_of_stock" in ribbon_assign_values:
+            search_product = search_product.filtered(lambda p: p.id not in sold_out_ids)
+        if on_sale_active or in_stock_active:
+            product_count = len(search_product)
+
+        ProductTag = self.env["product.tag"]
+        if filter_by_tags_enabled:
+            all_tags = ProductTag.search_fetch(
+                Domain.AND([
+                    Domain("visible_to_customers", "=", True),
+                    Domain.OR([
+                        Domain("product_template_ids", "in", filters_query),
+                        Domain("product_product_ids.product_tmpl_id", "in", filters_query),
+                    ]),
+                    website_domain,
+                ])
+            )
+        else:
+            all_tags = ProductTag
+
+        # categories
+
+        Category = self.env["product.public.category"]
+        categs_domain = Domain("not_in_shop", "=", False) & website_domain
+        # The sidebar renders the whole category tree: fetch it at once rather than level by level
+        show_category_tree = website.is_view_active("website_sale.products_categories")
+        if not show_category_tree:
+            categs_domain &= Domain("parent_id", "=", False)
         if search:
-            search_categories = Category.search([('product_tmpl_ids', 'in', search_product.ids)] + website_domain).parents_and_self
-            categs_domain.append(('id', 'in', search_categories.ids))
+            # using a sub-query is more efficient than using a query in the shape of "ids in (...)"
+            # when there are 100k product ids to match.
+            search_categories = Category.search(
+                Domain("product_tmpl_ids", "in", shop_query)
+            ).parents_and_self
+            categs_domain &= Domain("id", "in", search_categories.ids)
         else:
             search_categories = Category
-        categs = Category.search(categs_domain)
+        categs = Category.search_fetch(categs_domain)
+        if show_category_tree:
+            # `filtered` keeps the whole tree as prefetch ids
+            categs = categs.filtered(lambda c: not c.parent_id)
 
+        category_entries = Category
         if category:
-            url = "/shop/category/%s" % slug(category)
-
-        pager = request.website.pager(url=url, total=product_count, page=page, step=ppg, scope=5, url_args=post)
-        offset = pager['offset']
-        products = search_product[offset:offset + ppg]
-
-        ProductAttribute = request.env['product.attribute']
-        if products:
-            # get all products without limit
-            attributes = ProductAttribute.search([
-                ('product_tmpl_ids', 'in', search_product.ids),
-                ('visibility', '=', 'visible'),
-            ])
+            available_categories = category.child_id.filtered(
+                lambda c: c.website_id.id in (website.id, False)
+            )
+            category_entries = (
+                not search and available_categories
+            ) or available_categories.filtered(lambda c: c.id in search_categories.ids)
+            if not category_entries:
+                parent = category.parent_id
+                available_categories = parent.child_id.filtered(
+                    lambda c: c.website_id.id in (website.id, False)
+                )
+                category_entries = (
+                    not search and available_categories
+                ) or available_categories.filtered(lambda c: c.id in search_categories.ids)
+            if not search and not self.env.user._is_internal():
+                # We know the user has access to `categs` and `search_categories` because they come
+                # from a regular `search`, but we have not checked access to `category`'s children,
+                # nor its siblings or itself.
+                category_entries = category_entries.filtered("has_published_products")
         else:
-            attributes = ProductAttribute.browse(attributes_ids)
+            category_entries = categs
 
-        layout_mode = request.session.get('website_sale_shop_layout_mode')
-        if not layout_mode:
-            if request.website.viewref('website_sale.products_list_view').active:
-                layout_mode = 'list'
-            else:
-                layout_mode = 'grid'
+        # products for current pager
 
+        pager = website.pager(
+            url=url, total=product_count, page=page, step=ppg, scope=5, url_args=post
+        )
+        offset = pager["offset"]
+        products = search_product[offset : offset + ppg].with_prefetch()
+        products.fetch()
+
+        # map each product to its variant, and prefetch the variants
+        Product = self.env["product.product"]
+        product_variant_ids = [product._get_first_possible_variant_id() for product in products]
+        variants = Product.sudo().browse(vid for vid in product_variant_ids if vid)
+        variants.fetch()
+        variant_by_id = {v.id: v for v in variants}
+        product_variants = dict(
+            zip(products, (variant_by_id.get(vid, Product) for vid in product_variant_ids))
+        )
+
+        ProductAttribute = self.env["product.attribute"]
+        ProductAttributeValue = self.env["product.attribute.value"]
+        pavs_per_attribute = defaultdict(lambda: ProductAttributeValue)
+
+        grouped_pavs = ProductAttributeValue._read_group(
+            domain=[
+                ("pav_attribute_line_ids.product_tmpl_id", "in", filters_query),
+                ("attribute_id.visibility", "=", "visible"),
+            ],
+            groupby=["attribute_id"],
+            order="attribute_id",
+            aggregates=["id:recordset"],
+        )
+        pavs_per_attribute.update({attribute: pavs.sorted() for attribute, pavs in grouped_pavs})
+        # Return attributes as recordset of `product.attribute`
+        attributes = ProductAttribute.union(pavs_per_attribute.keys())
+        products_prices = products._get_sales_prices(
+            # Make sure latest context is applied (see update_context calls in overrides)
+            request.pricelist.with_context(self.env.context),
+            request.fiscal_position.with_context(self.env.context),
+            website.with_context(self.env.context),
+        )
+        product_query_params = self._get_product_query_params(**post)
+
+        reset_attribute_value_params, reset_filters = self._get_shop_filter_reset_params()
         values = {
-            'search': fuzzy_search_term or search,
-            'original_search': fuzzy_search_term and search,
-            'order': post.get('order', ''),
-            'category': category,
-            'attrib_values': attrib_values,
-            'attrib_set': attrib_set,
-            'pager': pager,
-            'pricelist': pricelist,
-            'add_qty': add_qty,
-            'products': products,
-            'search_product': search_product,
-            'search_count': product_count,  # common for all searchbox
-            'bins': TableCompute().process(products, ppg, ppr),
-            'ppg': ppg,
-            'ppr': ppr,
-            'categories': categs,
-            'attributes': attributes,
-            'keep': keep,
-            'search_categories_ids': search_categories.ids,
-            'layout_mode': layout_mode,
+            "auto_assign_ribbons": auto_assign_ribbons,
+            "show_on_sale_filter": show_on_sale_filter,
+            "show_in_stock_filter": show_in_stock_filter,
+            "on_sale_active": on_sale_active,
+            "in_stock_active": in_stock_active,
+            "search": fuzzy_search_term or search,
+            "original_search": fuzzy_search_term and search,
+            "order": post.get("order", ""),
+            "category": category,
+            "attrib_values": attribute_value_dict,
+            "attrib_set": attribute_value_ids,
+            "pager": pager,
+            "products": products,
+            "product_variants": product_variants,
+            "search_product": search_product,
+            "search_count": product_count,  # common for all searchbox
+            "bins": TableCompute().process(products, ppg, ppr),
+            "ppg": ppg,
+            "ppr": ppr,
+            "gap": gap,
+            "categories": categs,
+            "category_entries": category_entries,
+            "attributes": attributes,
+            "keep": keep,
+            "search_categories_ids": search_categories.ids,
+            "get_product_prices": lambda product: products_prices[product.id],
+            "float_round": float_round,
+            "shop_path": SHOP_PATH,
+            "reset_attribute_value_params": reset_attribute_value_params,
+            "reset_filters": reset_filters,
+            "product_query_params": product_query_params,
+            "grouped_attributes_values": grouped_attributes_values,
+            "previewed_attribute_values": lazy(
+                lambda: products._get_previewed_attribute_values(product_query_params)
+            ),
+            "pavs_per_attribute": pavs_per_attribute,
         }
+        nb_filter_sections = len(attributes)
         if filter_by_price_enabled:
-            values['min_price'] = min_price or available_min_price
-            values['max_price'] = max_price or available_max_price
-            values['available_min_price'] = tools.float_round(available_min_price, 2)
-            values['available_max_price'] = tools.float_round(available_max_price, 2)
+            values["min_price"] = min_price or available_min_price
+            values["max_price"] = max_price or available_max_price
+            values["available_min_price"] = float_round(available_min_price, 2)
+            values["available_max_price"] = float_round(available_max_price, 2)
+            if available_min_price != available_max_price:
+                nb_filter_sections += 1
+        if filter_by_tags_enabled:
+            values.update({"all_tags": all_tags, "tags": tags})
+            if all_tags:
+                nb_filter_sections += 1
         if category:
-            values['main_object'] = category
-        values.update(self._get_additional_shop_values(values))
+            values["main_object"] = category
+        values["structured_data"] = products.with_context(
+            shop_category_id=category.id if category else False
+        )._render_jsonld()
+
+        if website.google_analytics_key:
+            if category:
+                item_list_name = category.with_context(lang=False).name
+            elif fuzzy_search_term or search:
+                item_list_name = "Search Results"
+            else:
+                item_list_name = "Shop"
+            # Not translated as they could be used as GA4 aggregation key
+            values["product_tracking_infos"] = products._get_google_analytics_list_data_batch(
+                products_prices, website, item_list_name
+            )
+
+        values.update(self._get_additional_shop_values(values, **post))
+
+        values["default_expand_filter_sections"] = nb_filter_sections < MAX_EXPANDED_FILTER_SECTIONS
+
         return request.render("website_sale.products", values)
 
-    @http.route(['/shop/<model("product.template"):product>'], type='http', auth="public", website=True, sitemap=True)
-    def product(self, product, category='', search='', **kwargs):
-        return request.render("website_sale.product", self._prepare_product_values(product, category, search, **kwargs))
+    @route(["/shop/reload"], type="jsonrpc", auth="public", website=True)
+    def shop_reload(self, *args, **kwargs):
+        response = self.shop(*args, **kwargs)
+        html_content = response.render()
+        product_count = response.qcontext.get("search_count", 0)
 
-    @http.route(['/shop/product/<model("product.template"):product>'], type='http', auth="public", website=True, sitemap=False)
-    def old_product(self, product, category='', search='', **kwargs):
-        # Compatibility pre-v14
-        return request.redirect(_build_url_w_params("/shop/%s" % slug(product), request.params), code=301)
+        return {"product_count": product_count, "html": str(html_content)}
 
-    def _prepare_product_values(self, product, category, search, **kwargs):
-        add_qty = int(kwargs.get('add_qty', 1))
+    @route(
+        [
+            f"{SHOP_PATH}/<model('product.template'):product>",
+            f"{SHOP_PATH}/<model('product.public.category'):category>/<model('product.template'):product>",
+            f"{SHOP_PATH}/product/<model('product.template'):product>",
+        ],
+        type="http",
+        auth="public",
+        website=True,
+        sitemap=sitemap_products,
+        # Return a 404 instead of a 403 error in case of an access error.
+        handle_params_access_error=lambda e, **_kwargs: NotFound.code,  # noqa: ARG005
+    )
+    def product(self, product, pricelist=None, **kwargs):
+        if not self.env.website.has_ecommerce_access():
+            return request.redirect(f"/web/login?redirect={request.httprequest.path}")
 
-        product_context = dict(request.env.context, quantity=add_qty,
-                               active_id=product.id,
-                               partner=request.env.user.partner_id)
-        ProductCategory = request.env['product.public.category']
+        if pricelist is not None:
+            try:
+                pricelist_id = int(pricelist)
+            except ValueError as ve:
+                raise ValidationError(
+                    self.env._("Wrong format: got `pricelist=%s`, expected an integer", pricelist)
+                ) from ve
+            if not self._apply_selectable_pricelist(pricelist_id):
+                return request.redirect(SHOP_PATH)
 
-        if category:
-            category = ProductCategory.browse(int(category)).exists()
+        request.update_context(website_sale_product_page=True)
+        # TODO: remove support for deprecated paths in version 20 (or later).
+        path = product.website_url
+        # Redirect to the correct product URL if needed. There are 2 potential reasons for
+        # redirecting:
+        # - A `/product` prefix was included in the path,
+        # - A category slug was included in the path.
+        if path != request.httprequest.path:
+            query = request.httprequest.args.to_dict(flat=False)
+            return request.redirect(product._get_product_url(query), code=301)
 
-        attrib_list = request.httprequest.args.getlist('attrib')
-        min_price = request.params.get('min_price')
-        max_price = request.params.get('max_price')
-        attrib_values = [[int(x) for x in v.split("-")] for v in attrib_list if v]
-        attrib_set = {v[1] for v in attrib_values}
+        search_term = kwargs.get("search")
 
-        keep = QueryURL('/shop', category=category and category.id, search=search, attrib=attrib_list, min_price=min_price, max_price=max_price)
+        if search_term and not kwargs.get("attribute_values"):
+            attribute_values = product._get_attribute_values_from_search_term(search_term)
+            if attribute_values:
+                kwargs["attribute_values"] = ",".join(str(v) for v in sorted(attribute_values.ids))
 
-        categs = ProductCategory.search([('parent_id', '=', False)])
+        product_values = self._prepare_product_values(
+            # request context must be given to ensure context updates in overrides are correctly
+            # forwarded to `_get_combination_info` call
+            product.with_context(self.env.context),
+            **kwargs,
+        )
+        if "redirect_url" in product_values:
+            return request.redirect(product_values["redirect_url"], code=301)
+        return request.render("website_sale.product", product_values)
 
-        pricelist = request.website.get_current_pricelist()
+    @route(
+        '/shop/<model("product.template"):product_template>/document/<int:document_id>',
+        type="http",
+        auth="public",
+        website=True,
+        sitemap=False,
+        readonly=True,
+    )
+    def product_document(self, product_template, document_id):
+        product_template.check_access("read")
 
-        if not product_context.get('pricelist'):
-            product_context['pricelist'] = pricelist.id
-            product = product.with_context(product_context)
+        document = self.env["product.document"].browse(document_id).sudo().exists()
+        if not document or not document.active:
+            return request.redirect(SHOP_PATH)
+
+        if document.attached_on_sale != "shown_on_product_page":
+            return request.redirect(SHOP_PATH)
+
+        if document.res_model == "product.template":
+            if document.res_id != product_template.id:
+                return request.redirect(SHOP_PATH)
+        elif document.res_model == "product.product":
+            if (
+                request.env["product.product"].browse(document.res_id).product_tmpl_id.id
+                != product_template.id
+            ):
+                return request.redirect(SHOP_PATH)
+        else:
+            return request.redirect(SHOP_PATH)
+
+        return (
+            self
+            .env["ir.binary"]
+            ._get_stream_from(document.ir_attachment_id)
+            .get_response(as_attachment=True)
+        )
+
+    @route(["/shop/product/extra-media"], type="jsonrpc", auth="user", website=True)
+    def add_product_media(
+        self, media, type, product_product_id, product_template_id, combination_ids=None
+    ):
+        """
+        Handle adding both images and videos to product variants or templates,
+        links all of them to product.
+
+        :param type: [...] can be either image or video
+        :raises NotFound : If the user is not allowed to access Attachment model
+        """
+        if not self.env.user.has_group("website.group_website_restricted_editor"):
+            raise NotFound
+
+        product_product = (
+            self.env["product.product"].browse(int(product_product_id))
+            if product_product_id
+            else False
+        )
+        product_template = (
+            self.env["product.template"].browse(int(product_template_id))
+            if product_template_id
+            else False
+        )
+
+        if product_product and not product_template:
+            product_template = product_product.product_tmpl_id
+
+        if not product_product and product_template and product_template.has_dynamic_attributes():
+            combination = self.env["product.template.attribute.value"].browse(combination_ids)
+            product_product = product_template._get_variant_for_combination(combination)
+            if not product_product:
+                product_product = product_template._create_product_variant(combination)
+
+        is_variant_media = (
+            product_template.has_configurable_attributes
+            and product_product
+            and not all(
+                pa.create_variant == "no_variant"
+                for pa in product_template.attribute_line_ids.attribute_id
+            )
+        )
+        variant_media_values = {}
+        if is_variant_media:
+            variant_media_values["attribute_value_ids"] = [Command.set(combination_ids)]
+
+        if type == "image":  # Image case
+            image_ids = self.env["ir.attachment"].browse(i["id"] for i in media)
+            media_create_data = [
+                Command.create({
+                    "name": image.name,  # Images uploaded from url do not have any datas.
+                    # This recovers them manually.
+                    "image_1920": image.raw
+                    or self.env["ir.qweb.field.image"].load_remote_url(image.url),
+                    **variant_media_values,
+                })
+                for image in image_ids
+            ]
+        elif type == "video":  # Video case
+            video_data = media[0]
+            url = urlsplit(video_data["video_url"])
+            if not url.netloc:
+                raise ValidationError(self.env._("Invalid video URL provided."))
+            media_create_data = [
+                Command.create({
+                    "name": video_data.get("name", "Odoo Video"),
+                    "video_url": video_data["video_url"],
+                    "image_1920": video_data.get("image_1920"),
+                    **variant_media_values,
+                })
+            ]
+
+        product_template.write({"product_template_image_ids": media_create_data})
+
+    @route(["/shop/product/resequence-image"], type="jsonrpc", auth="user", website=True)
+    def resequence_product_image(self, image_res_id, move, product_variant_id):
+        """
+        Move the product image in the given direction and update all images' sequence.
+
+        :param str image_res_id: The record ID of the image to move.
+        :param str move: The direction of the move. It can be 'first', 'left', 'right', or 'last'.
+        :param str product_variant_id: The ID of the product variant in whose context the image
+                                       resequencing is performed
+        :raises NotFound: If the user does not have the required permissions, if the model of the
+                          image is not allowed, or if the move direction is not allowed.
+        :raise ValidationError: If the product is not found.
+        :raise ValidationError: If the image to move is not found in the product images.
+        :return: None
+        """
+        if not self.env.user.has_group("website.group_website_restricted_editor") or move not in {
+            "first",
+            "left",
+            "right",
+            "last",
+        }:
+            raise NotFound
+
+        image_res_id = int(image_res_id)
+        image_to_resequence = self.env["product.image"].browse(image_res_id)
+
+        product_template = image_to_resequence.product_tmpl_id
+        product = self.env["product.product"].browse(int(product_variant_id))
+
+        if not product and not product_template:
+            raise ValidationError(self.env._("Product not found"))
+
+        product_images = list((product or product_template)._get_images())
+
+        if image_to_resequence not in product_images:
+            raise ValidationError(self.env._("Invalid image"))
+
+        image_idx = product_images.index(image_to_resequence)
+        new_image_idx = 0
+        if move == "left":
+            new_image_idx = max(0, image_idx - 1)
+        elif move == "right":
+            new_image_idx = min(len(product_images) - 1, image_idx + 1)
+        elif move == "last":
+            new_image_idx = len(product_images) - 1
+
+        # no-op resequences
+        if new_image_idx == image_idx:
+            return
+
+        # Reorder images locally.
+        product_images.insert(new_image_idx, product_images.pop(image_idx))
+
+        # Resequence additional images according to the new ordering.
+        for idx, product_image in enumerate(product_images):
+            if product_image._name == "product.image":
+                product_image.sequence = idx
+
+    @route(
+        ["/shop/product/is_add_to_cart_allowed"],
+        type="jsonrpc",
+        auth="public",
+        website=True,
+        readonly=True,
+    )
+    def is_add_to_cart_allowed(self, product_id, **_kwargs):
+        product = self.env["product.product"].browse(product_id)
+        # In sudo mode to check fields and conditions not accessible to the customer directly.
+        return product.sudo()._is_add_to_cart_allowed()
+
+    def _prepare_product_values(self, product, **kwargs):
+        website = self.env.website
+        category = product.public_categ_ids.filtered(
+            lambda categ: categ.website_id.id in (website.id, False)
+        )[:1]
+        structured_data = product.with_context(
+            shop_category_id=category.id if category else False
+        )._render_jsonld(is_detail_page=True)
+        keep = QueryURL(SHOP_PATH, **request.session.get("attribute_value_params", {}))
+
+        attribute_value_params = self._get_attribute_value_params(kwargs)
+        attribute_value_dict = self._get_attribute_value_dict(attribute_value_params)
+        attribute_value_ids = set(itertools.chain.from_iterable(attribute_value_dict.values()))
+        # TODO: remove support for `attribute_values` query param in version 20 (or later).
+        if not attribute_value_ids and (attribute_values := kwargs.get("attribute_values")):
+            attribute_value_ids = {
+                int(value_id)
+                for value_id in attribute_values.split(",")
+                if value_id and value_id.isdigit()
+            }
+            grouped_attributes_values = (
+                self
+                .env["product.attribute.value"]
+                .browse(attribute_value_ids)
+                .exists()
+                .sorted()
+                .grouped("attribute_id")
+            )
+            return {"redirect_url": self._get_url_with_attribute_values(grouped_attributes_values)}
+        if attribute_value_ids:
+            combination = product.attribute_line_ids.mapped(
+                lambda ptal: (
+                    (
+                        ptal.product_template_value_ids.filtered(
+                            lambda ptav: (
+                                ptav.ptav_active
+                                and ptav.product_attribute_value_id.id in attribute_value_ids
+                            )
+                        )[:1]
+                    )
+                    or (
+                        ptal.product_template_value_ids.filtered(
+                            lambda ptav: (
+                                ptav.ptav_active and ptal.attribute_id.display_type != "multi"
+                            )
+                        )[:1]
+                    )
+                )
+            )
+            combination_info = product._get_combination_info(
+                combination=combination.with_env(self.env)
+            )
+            attribute_value_images = product._get_dynamic_attribute_images(
+                combination.ids, website.id
+            )
+        else:
+            combination_info = product._get_combination_info()
+            attribute_value_images = product._get_dynamic_attribute_images([], website.id)
 
         # Needed to trigger the recently viewed product rpc
-        view_track = request.website.viewref("website_sale.product").track
+        view_track = website.viewref("website_sale.product").track
+        _, reset_filters = self._get_shop_filter_reset_params()
 
         return {
-            'search': search,
-            'category': category,
-            'pricelist': pricelist,
-            'attrib_values': attrib_values,
-            'attrib_set': attrib_set,
-            'keep': keep,
-            'categories': categs,
-            'main_object': product,
-            'product': product,
-            'add_qty': add_qty,
-            'view_track': view_track,
+            "attribute_value_images": attribute_value_images,
+            "categories": self.env["product.public.category"].search([("parent_id", "=", False)]),
+            "category": category,
+            "combination_info": combination_info,
+            "has_available_uoms": len(product._get_available_uoms()) > 0,
+            "keep": keep,
+            "main_object": product,
+            "product": product,
+            "product_variant": self.env["product.product"].browse(combination_info["product_id"]),
+            "view_track": view_track,
+            "structured_data": structured_data,
+            "shop_path": SHOP_PATH,
+            "reset_filters": reset_filters,
+            "user_email": self.env.user.email_normalized
+            or request.session.get("stock_notification_email", ""),
         }
 
-    @http.route(['/shop/change_pricelist/<model("product.pricelist"):pl_id>'], type='http', auth="public", website=True, sitemap=False)
-    def pricelist_change(self, pl_id, **post):
+    @route(
+        "/shop/change_pricelist/<int:pricelist_id>",
+        type="http",
+        auth="public",
+        website=True,
+        sitemap=False,
+    )
+    def pricelist_change(self, pricelist_id, **_post):
+        website = self.env.website
         redirect_url = request.httprequest.referrer
-        if (pl_id.selectable or pl_id == request.env.user.partner_id.property_product_pricelist) \
-                and request.website.is_pricelist_available(pl_id.id):
-            if redirect_url and request.website.is_view_active('website_sale.filter_products_price'):
-                decoded_url = url_parse(redirect_url)
-                args = url_decode(decoded_url.query)
-                min_price = args.get('min_price')
-                max_price = args.get('max_price')
-                if min_price or max_price:
-                    previous_price_list = request.website.get_current_pricelist()
-                    try:
-                        min_price = float(min_price)
-                        args['min_price'] = min_price and str(
-                            previous_price_list.currency_id._convert(min_price, pl_id.currency_id, request.website.company_id, fields.Date.today(), round=False)
+        prev_currency = website.currency_id
+        if (
+            pricelist_id
+            and self._apply_selectable_pricelist(pricelist_id)
+            and redirect_url
+            and prev_currency != website.currency_id
+            and website.is_view_active("website_sale.filter_products_price")
+        ):
+            # Convert prices to the new currency in the query params of the referrer
+            decoded_url = url_parse(redirect_url)
+            args = url_decode(decoded_url.query)
+            min_price = args.get("min_price")
+            max_price = args.get("max_price")
+            if min_price or max_price:
+                try:
+                    min_price = float(min_price)
+                    args["min_price"] = min_price and str(
+                        prev_currency._convert(
+                            min_price, website.currency_id, website.company_id, round=False
                         )
-                    except (ValueError, TypeError):
-                        pass
-                    try:
-                        max_price = float(max_price)
-                        args['max_price'] = max_price and str(
-                            previous_price_list.currency_id._convert(max_price, pl_id.currency_id, request.website.company_id, fields.Date.today(), round=False)
+                    )
+                except (ValueError, TypeError):
+                    pass
+                try:
+                    max_price = float(max_price)
+                    args["max_price"] = max_price and str(
+                        prev_currency._convert(
+                            max_price, website.currency_id, website.company_id, round=False
                         )
-                    except (ValueError, TypeError):
-                        pass
-                    redirect_url = decoded_url.replace(query=url_encode(args)).to_url()
-            request.session['website_sale_current_pl'] = pl_id.id
-            request.website.sale_get_order(force_pricelist=pl_id.id)
-        return request.redirect(redirect_url or '/shop')
+                    )
+                except (ValueError, TypeError):
+                    pass
+            redirect_url = decoded_url.replace(query=url_encode(args)).to_url()
 
-    @http.route(['/shop/pricelist'], type='http', auth="public", website=True, sitemap=False)
+        return request.redirect(redirect_url or SHOP_PATH)
+
+    @route("/shop/pricelist", type="http", auth="public", website=True, sitemap=False)
     def pricelist(self, promo, **post):
-        redirect = post.get('r', '/shop/cart')
-        # empty promo code is used to reset/remove pricelist (see `sale_get_order()`)
+        redirect = post.get("r", "/shop/cart")
         if promo:
-            pricelist = request.env['product.pricelist'].sudo().search([('code', '=', promo)], limit=1)
-            if (not pricelist or (pricelist and not request.website.is_pricelist_available(pricelist.id))):
+            pricelist_sudo = (
+                self.env["product.pricelist"].sudo().search([("code", "=", promo)], limit=1)
+            )
+            if not (pricelist_sudo and self.env.website.is_pricelist_available(pricelist_sudo.id)):
                 return request.redirect("%s?code_not_available=1" % redirect)
 
-        request.website.sale_get_order(code=promo)
+            self._apply_pricelist(pricelist=pricelist_sudo)
+        else:
+            # Reset the pricelist if empty promo code is given
+            self._apply_pricelist(pricelist=None)
+
         return request.redirect(redirect)
 
-    @http.route(['/shop/cart'], type='http', auth="public", website=True, sitemap=False)
-    def cart(self, access_token=None, revive='', **post):
+    def _apply_selectable_pricelist(self, pricelist_id):
+        """Change the pricelist if selectable on the website.
+
+        A pricelist is applied if:
+        - it is available on the current website
+        - it is selectable or on the current partner
+
+        :param int pricelist_id: the pricelist ID
+        :return: True or False if the pricelist was applied or not
+        :rtype: bool
         """
-        Main cart management + abandoned cart revival
-        access_token: Abandoned cart SO access token
-        revive: Revival method when abandoned cart. Can be 'merge' or 'squash'
+        if (
+            self.env.website.is_pricelist_available(pricelist_id)
+            and (pricelist := self.env["product.pricelist"].browse(pricelist_id))
+            and (
+                pricelist.selectable
+                or pricelist == self.env.user.partner_id.specific_property_product_pricelist
+            )
+        ):
+            self._apply_pricelist(pricelist=pricelist)
+            return True
+        return False
+
+    def _apply_pricelist(self, pricelist=None):
+        """Change the pricelist of the request and recomputes the current cart prices.
+
+        :param 'product.pricelist'|None pricelist: The new pricelist. If None resets the pricelist.
         """
-        order = request.website.sale_get_order()
-        if order and order.state != 'draft':
-            request.session['sale_order_id'] = None
-            order = request.website.sale_get_order()
-        values = {}
-        if access_token:
-            abandoned_order = request.env['sale.order'].sudo().search([('access_token', '=', access_token)], limit=1)
-            if not abandoned_order:  # wrong token (or SO has been deleted)
-                raise NotFound()
-            if abandoned_order.state != 'draft':  # abandoned cart already finished
-                values.update({'abandoned_proceed': True})
-            elif revive == 'squash' or (revive == 'merge' and not request.session.get('sale_order_id')):  # restore old cart or merge with unexistant
-                request.session['sale_order_id'] = abandoned_order.id
-                return request.redirect('/shop/cart')
-            elif revive == 'merge':
-                abandoned_order.order_line.write({'order_id': request.session['sale_order_id']})
-                abandoned_order.action_cancel()
-            elif abandoned_order.id != request.session.get('sale_order_id'):  # abandoned cart found, user have to choose what to do
-                values.update({'access_token': abandoned_order.access_token})
+        self.env.website._set_current_pricelist(pricelist)
 
-        values.update({
-            'website_sale_order': order,
-            'date': fields.Date.today(),
-            'suggested_products': [],
-        })
-        if order:
-            order.order_line.filtered(lambda l: not l.product_id.active).unlink()
-            _order = order
-            if not request.env.context.get('pricelist'):
-                _order = order.with_context(pricelist=order.pricelist_id.id)
-            values['suggested_products'] = _order._cart_accessories()
+        if not (order_sudo := request.cart):
+            return
 
-        if post.get('type') == 'popover':
-            # force no-cache so IE11 doesn't cache this XHR
-            return request.render("website_sale.cart_popover", values, headers={'Cache-Control': 'no-cache'})
-
-        return request.render("website_sale.cart", values)
-
-    @http.route(['/shop/cart/update'], type='http', auth="public", methods=['POST'], website=True)
-    def cart_update(self, product_id, add_qty=1, set_qty=0, **kw):
-        """This route is called when adding a product to cart (no options)."""
-        sale_order = request.website.sale_get_order(force_create=True)
-        if sale_order.state != 'draft':
-            request.session['sale_order_id'] = None
-            sale_order = request.website.sale_get_order(force_create=True)
-
-        product_custom_attribute_values = None
-        if kw.get('product_custom_attribute_values'):
-            product_custom_attribute_values = json_scriptsafe.loads(kw.get('product_custom_attribute_values'))
-
-        no_variant_attribute_values = None
-        if kw.get('no_variant_attribute_values'):
-            no_variant_attribute_values = json_scriptsafe.loads(kw.get('no_variant_attribute_values'))
-
-        sale_order._cart_update(
-            product_id=int(product_id),
-            add_qty=add_qty,
-            set_qty=set_qty,
-            product_custom_attribute_values=product_custom_attribute_values,
-            no_variant_attribute_values=no_variant_attribute_values
-        )
-
-        if kw.get('express'):
-            return request.redirect("/shop/checkout?express=1")
-
-        return request.redirect("/shop/cart")
-
-    @http.route(['/shop/cart/update_json'], type='json', auth="public", methods=['POST'], website=True, csrf=False)
-    def cart_update_json(self, product_id, line_id=None, add_qty=None, set_qty=None, display=True, **kw):
-        """
-        This route is called :
-            - When changing quantity from the cart.
-            - When adding a product from the wishlist.
-            - When adding a product to cart on the same page (without redirection).
-        """
-        order = request.website.sale_get_order(force_create=1)
-        if order.state != 'draft':
-            request.website.sale_reset()
-            if kw.get('force_create'):
-                order = request.website.sale_get_order(force_create=1)
-            else:
-                return {}
-
-        pcav = kw.get('product_custom_attribute_values')
-        nvav = kw.get('no_variant_attribute_values')
-        value = order._cart_update(
-            product_id=product_id,
-            line_id=line_id,
-            add_qty=add_qty,
-            set_qty=set_qty,
-            product_custom_attribute_values=json_scriptsafe.loads(pcav) if pcav else None,
-            no_variant_attribute_values=json_scriptsafe.loads(nvav) if nvav else None
-        )
-
-        if not order.cart_quantity:
-            request.website.sale_reset()
-            return value
-
-        order = request.website.sale_get_order()
-        value['cart_quantity'] = order.cart_quantity
-
-        if not display:
-            return value
-
-        value['website_sale.cart_lines'] = request.env['ir.ui.view']._render_template("website_sale.cart_lines", {
-            'website_sale_order': order,
-            'date': fields.Date.today(),
-            'suggested_products': order._cart_accessories()
-        })
-        value['website_sale.short_cart_summary'] = request.env['ir.ui.view']._render_template("website_sale.short_cart_summary", {
-            'website_sale_order': order,
-        })
-        return value
-
-    @http.route('/shop/save_shop_layout_mode', type='json', auth='public', website=True)
-    def save_shop_layout_mode(self, layout_mode):
-        assert layout_mode in ('grid', 'list'), "Invalid shop layout mode"
-        request.session['website_sale_shop_layout_mode'] = layout_mode
+        if pricelist:
+            request.session[PRICELIST_SELECTED_SESSION_CACHE_KEY] = pricelist.id
+            order_sudo.pricelist_id = pricelist
+            order_sudo._recompute_prices()
+        else:
+            # Reset the pricelist
+            request.session.pop(PRICELIST_SELECTED_SESSION_CACHE_KEY, None)
+            pl_before = order_sudo.pricelist_id
+            order_sudo._compute_pricelist_id()
+            if order_sudo.pricelist_id != pl_before:
+                order_sudo._recompute_prices()
 
     # ------------------------------------------------------
     # Checkout
     # ------------------------------------------------------
 
-    def checkout_check_address(self, order):
-        billing_fields_required = self._get_mandatory_fields_billing(order.partner_id.country_id.id)
-        if not all(order.partner_id.read(billing_fields_required)[0].values()):
-            return request.redirect('/shop/address?partner_id=%d' % order.partner_id.id)
+    # === CHECKOUT FLOW - ADDRESS METHODS === #
 
-        shipping_fields_required = self._get_mandatory_fields_shipping(order.partner_shipping_id.country_id.id)
-        if not all(order.partner_shipping_id.read(shipping_fields_required)[0].values()):
-            return request.redirect('/shop/address?partner_id=%d' % order.partner_shipping_id.id)
+    @route(
+        "/shop/checkout",
+        type="http",
+        methods=["GET"],
+        auth="public",
+        website=True,
+        sitemap=False,
+        list_as_website_content=_lt("Shop Checkout"),
+    )
+    def shop_checkout(self, try_skip_step=None, **query_params):
+        """Display the checkout page.
 
-    def checkout_redirection(self, order):
-        # must have a draft sales order with lines at this point, otherwise reset
-        if not order or order.state != 'draft':
-            request.session['sale_order_id'] = None
-            request.session['sale_transaction_id'] = None
-            return request.redirect('/shop')
+        :param str try_skip_step: Whether the user should immediately be redirected to the next step
+                                  if no additional information (i.e., address or delivery method) is
+                                  required on the checkout page. 'true' or 'false'.
+        :param dict query_params: The additional query string parameters.
+        :return: The rendered checkout page.
+        :rtype: str
+        """
+        try_skip_step = str2bool(try_skip_step or "false")
+        order_sudo = request.cart
 
-        if order and not order.order_line:
-            return request.redirect('/shop/cart')
+        if redirect := self.env["website.checkout.step"].validate_checkout_progress(
+            "/shop/checkout", order_sudo
+        ):
+            return request.redirect(redirect)
 
-        # if transaction pending / done: redirect to confirmation
-        tx = request.env.context.get('website_sale_transaction')
-        if tx and tx.state != 'draft':
-            return request.redirect('/shop/payment/confirmation/%s' % order.id)
+        request.session["sale_last_order_id"] = order_sudo.id
+        checkout_page_values = self._prepare_checkout_page_values(order_sudo, **query_params)
 
-    def checkout_values(self, **kw):
-        order = request.website.sale_get_order(force_create=1)
-        shippings = []
-        if order.partner_id != request.website.user_id.sudo().partner_id:
-            Partner = order.partner_id.with_context(show_address=1).sudo()
-            shippings = Partner.search([
-                ("id", "child_of", order.partner_id.commercial_partner_id.ids),
-                '|', ("type", "in", ["delivery", "other"]), ("id", "=", order.partner_id.commercial_partner_id.id)
-            ], order='id desc')
-            if shippings:
-                if kw.get('partner_id') or 'use_billing' in kw:
-                    if 'use_billing' in kw:
-                        partner_id = order.partner_id.id
-                    else:
-                        partner_id = int(kw.get('partner_id'))
-                    if partner_id in shippings.mapped('id'):
-                        order.partner_shipping_id = partner_id
+        can_skip_delivery = True  # Delivery is only needed for deliverable products.
+        if order_sudo._has_deliverable_products():
+            can_skip_delivery = False
+            available_dms = order_sudo._get_delivery_methods()
+            checkout_page_values["delivery_methods"] = available_dms
+            if delivery_method := order_sudo._get_preferred_delivery_method(available_dms):
+                rate = delivery_method.rate_shipment(order_sudo)
+                if (
+                    not order_sudo.carrier_id
+                    or not rate.get("success")
+                    or order_sudo.amount_delivery != rate["price"]
+                ):
+                    order_sudo._set_delivery_method(delivery_method, rate=rate)
 
-        values = {
-            'order': order,
-            'shippings': shippings,
-            'only_services': order and order.only_services or False
-        }
-        return values
+        checkout_page_values.update(
+            self.env.website._get_checkout_step_values("/shop/checkout", order_sudo)
+        )
+        if try_skip_step and can_skip_delivery:
+            return request.redirect(checkout_page_values["next_website_checkout_step_href"])
 
-    def _get_mandatory_fields_billing(self, country_id=False):
-        req = ["name", "email", "street", "city", "country_id"]
-        if country_id:
-            country = request.env['res.country'].browse(country_id)
-            if country.state_required:
-                req += ['state_id']
-            if country.zip_required:
-                req += ['zip']
-        return req
+        return request.render("website_sale.checkout", checkout_page_values)
 
-    def _get_mandatory_fields_shipping(self, country_id=False):
-        req = ["name", "street", "city", "country_id"]
-        if country_id:
-            country = request.env['res.country'].browse(country_id)
-            if country.state_required:
-                req += ['state_id']
-            if country.zip_required:
-                req += ['zip']
-        return req
+    def _prepare_checkout_page_values(self, order_sudo, **kwargs):
+        """Provide the data used to render the /shop/checkout page.
 
-    def checkout_form_validate(self, mode, all_form_values, data):
-        # mode: tuple ('new|edit', 'billing|shipping')
-        # all_form_values: all values before preprocess
-        # data: values after preprocess
-        error = dict()
-        error_message = []
-
-        if data.get('partner_id'):
-            partner_su = request.env['res.partner'].sudo().browse(int(data['partner_id'])).exists()
-            name_change = partner_su and 'name' in data and data['name'] != partner_su.name
-            email_change = partner_su and 'email' in data and data['email'] != partner_su.email
-
-            # Prevent changing the billing partner name if invoices have been issued.
-            if mode[1] == 'billing' and name_change and not partner_su.can_edit_vat():
-                error['name'] = 'error'
-                error_message.append(_(
-                    "Changing your name is not allowed once documents have been issued for your"
-                    " account. Please contact us directly for this operation."
-                ))
-
-            # Prevent change the partner name or email if it is an internal user.
-            if (name_change or email_change) and not all(partner_su.user_ids.mapped('share')):
-                error.update({
-                    'name': 'error' if name_change else None,
-                    'email': 'error' if email_change else None,
-                })
-                error_message.append(_(
-                    "If you are ordering for an external person, please place your order via the"
-                    " backend. If you wish to change your name or email address, please do so in"
-                    " the account settings or contact your administrator."
-                ))
-
-        # Required fields from form
-        required_fields = [f for f in (all_form_values.get('field_required') or '').split(',') if f]
-
-        # Required fields from mandatory field function
-        country_id = int(data.get('country_id', False))
-        required_fields += mode[1] == 'shipping' and self._get_mandatory_fields_shipping(country_id) or self._get_mandatory_fields_billing(country_id)
-
-        # error message for empty required fields
-        for field_name in required_fields:
-            val = data.get(field_name)
-            if isinstance(val, str):
-                val = val.strip()
-            if not val:
-                error[field_name] = 'missing'
-
-        # email validation
-        if data.get('email') and not tools.single_email_re.match(data.get('email')):
-            error["email"] = 'error'
-            error_message.append(_('Invalid Email! Please enter a valid email address.'))
-
-        # vat validation
-        Partner = request.env['res.partner']
-        if data.get("vat") and hasattr(Partner, "check_vat"):
-            if country_id:
-                data["vat"] = Partner.fix_eu_vat_number(country_id, data.get("vat"))
-            partner_dummy = Partner.new(self._get_vat_validation_fields(data))
-            try:
-                partner_dummy.check_vat()
-            except ValidationError as exception:
-                error["vat"] = 'error'
-                error_message.append(exception.args[0])
-
-        if [err for err in error.values() if err == 'missing']:
-            error_message.append(_('Some required fields are empty.'))
-
-        return error, error_message
-
-    def _get_vat_validation_fields(self, data):
+        :param sale.order order_sudo: The current cart.
+        :param dict kwargs: unused parameters available for potential overrides.
+        :return: The checkout page rendering values.
+        :rtype: dict
+        """
+        partner_sudo = order_sudo.partner_id
         return {
-            'vat': data['vat'],
-            'country_id': int(data['country_id']) if data.get('country_id') else False,
+            "order": order_sudo,
+            "website_sale_order": order_sudo,  # Compatibility with other templates.
+            "use_delivery_as_billing": (
+                order_sudo.partner_shipping_id == order_sudo.partner_invoice_id
+            ),
+            "only_services": order_sudo.only_services,
+            **self._prepare_address_data(partner_sudo, order_sudo=order_sudo, **kwargs),
+            "address_url": "/shop/address",
         }
 
-    def _checkout_form_save(self, mode, checkout, all_values):
-        Partner = request.env['res.partner']
-        if mode[0] == 'new':
-            partner_id = Partner.sudo().with_context(tracking_disable=True).create(checkout).id
-        elif mode[0] == 'edit':
-            partner_id = int(all_values.get('partner_id', 0))
-            if partner_id:
-                # double check
-                order = request.website.sale_get_order()
-                shippings = Partner.sudo().search([("id", "child_of", order.partner_id.commercial_partner_id.ids)])
-                if partner_id not in shippings.mapped('id') and partner_id != order.partner_id.id:
-                    return Forbidden()
-                Partner.browse(partner_id).sudo().write(checkout)
-        return partner_id
+    @route(
+        "/shop/address", type="http", methods=["GET"], auth="public", website=True, sitemap=False
+    )
+    def shop_address(
+        self, partner_id=None, address_type="billing", use_delivery_as_billing=None, **query_params
+    ):
+        """Display the address form.
 
-    def values_preprocess(self, order, mode, values):
-        new_values = dict()
-        partner_fields = request.env['res.partner']._fields
+        A partner and/or an address type can be given through the query string params to specify
+        which address to update or create, and its type.
 
-        for k, v in values.items():
-            # Convert the values for many2one fields to integer since they are used as IDs
-            if k in partner_fields and partner_fields[k].type == 'many2one':
-                new_values[k] = bool(v) and int(v)
-            # Store empty fields as `False` instead of empty strings `''` for consistency with other applications like
-            # Contacts.
-            elif v == '':
-                new_values[k] = False
-            else:
-                new_values[k] = v
+        :param str partner_id: The partner whose address to update with the address form, if any.
+        :param str address_type: The type of the address: 'billing' or 'delivery'.
+        :param str use_delivery_as_billing: Whether the provided address should be used as both the
+                                            delivery and the billing address. 'true' or 'false'.
+        :param dict query_params: The additional query string parameters forwarded to
+                                  `_prepare_address_form_values`.
+        :return: The rendered address form.
+        :rtype: str
+        """
+        use_delivery_as_billing = str2bool(use_delivery_as_billing or "false")
+        order_sudo = request.cart
 
-        return new_values
+        if redirect := self.env["website.checkout.step"].validate_checkout_progress(
+            "/shop/address", order_sudo
+        ):
+            return request.redirect(redirect)
 
-    def values_postprocess(self, order, mode, values, errors, error_msg):
-        new_values = {}
-        authorized_fields = request.env['ir.model']._get('res.partner')._get_form_writable_fields()
-        for k, v in values.items():
-            # don't drop empty value, it could be a field to reset
-            if k in authorized_fields and v is not None:
-                new_values[k] = v
-            else:  # DEBUG ONLY
-                if k not in ('field_required', 'partner_id', 'callback', 'submitted'): # classic case
-                    _logger.debug("website_sale postprocess: %s value has been dropped (empty or not writable)" % k)
+        # Retrieve the partner whose address to update, if any, and its address type.
+        partner_sudo, address_type = self._prepare_address_update(
+            order_sudo, partner_id=partner_id and int(partner_id), address_type=address_type
+        )
 
-        if request.website.specific_user_account:
-            new_values['website_id'] = request.website.id
+        use_delivery_as_billing = str2bool(use_delivery_as_billing or "false")
+        if partner_sudo:  # If editing an existing partner.
+            use_delivery_as_billing = (
+                partner_sudo == order_sudo.partner_shipping_id == order_sudo.partner_invoice_id
+            )
 
-        if mode[0] == 'new':
-            new_values['company_id'] = request.website.company_id.id
-            new_values['team_id'] = request.website.salesteam_id and request.website.salesteam_id.id
-            new_values['user_id'] = request.website.salesperson_id.id
+        # Render the address form.
+        address_form_values = self._prepare_address_form_values(
+            partner_sudo,
+            address_type=address_type,
+            order_sudo=order_sudo,
+            use_delivery_as_billing=use_delivery_as_billing,
+            **query_params,
+        )
+        address_form_values.update(
+            self.env.website._get_checkout_step_values("/shop/address", order_sudo)
+        )
+        return request.render("website_sale.address", address_form_values)
 
-        lang = request.lang.code if request.lang.code in request.website.mapped('language_ids.code') else None
-        if lang:
-            new_values['lang'] = lang
-        if mode == ('edit', 'billing') and order.partner_id.type == 'contact':
-            new_values['type'] = 'other'
-        if mode[1] == 'shipping':
-            new_values['parent_id'] = order.partner_id.commercial_partner_id.id
-            new_values['type'] = 'delivery'
+    def _prepare_address_form_values(self, *args, callback="", order_sudo=False, **kwargs):
+        """Prepare the rendering values of the address form.
 
-        return new_values, errors, error_msg
+        :param str callback: The URL to redirect to in case of successful address creation/update.
+        :param sale.order order_sudo: The current cart.
+        :return: The checkout page values.
+        :rtype: dict
+        """
+        rendering_values = super()._prepare_address_form_values(
+            *args, order_sudo=order_sudo, callback=callback, **kwargs
+        )
+        if not order_sudo:  # Return portal address values if not order
+            return rendering_values
 
-    @http.route(['/shop/address'], type='http', methods=['GET', 'POST'], auth="public", website=True, sitemap=False)
-    def address(self, **kw):
-        Partner = request.env['res.partner'].with_context(show_address=1).sudo()
-        order = request.website.sale_get_order()
+        is_anonymous_cart = order_sudo._is_anonymous_cart()
+        # Display b2b field is feature is enabled on given website
+        rendering_values["display_b2b_fields"] = rendering_values.get(
+            "display_b2b_fields", False
+        ) or self.env.website.is_view_active("website_sale.address_b2b")
 
-        redirection = self.checkout_redirection(order)
-        if redirection:
-            return redirection
+        if rendering_values["commercial_address_update_url"]:
+            rendering_values["commercial_address_update_url"] = (
+                f"/shop/address?partner_id={order_sudo.partner_id.id}"
+            )
 
-        mode = (False, False)
-        can_edit_vat = False
-        values, errors = {}, {}
+        return {
+            **rendering_values,
+            "is_anonymous_cart": is_anonymous_cart,
+            "website_sale_order": order_sudo,
+            "only_services": order_sudo.only_services,
+            "discard_url": callback or (is_anonymous_cart and "/shop/cart") or "/shop/checkout",
+        }
 
-        partner_id = int(kw.get('partner_id', -1))
+    @route()
+    def portal_address_country_info(self, country, address_type, **kwargs):
+        """Override of `portal` to compute the required fields with the cart, which may not need a
+        full address."""
+        return super().portal_address_country_info(
+            country, address_type, order_sudo=request.cart, **kwargs
+        )
 
-        # IF PUBLIC ORDER
-        if order.partner_id.id == request.website.user_id.sudo().partner_id.id:
-            mode = ('new', 'billing')
-            can_edit_vat = True
-        # IF ORDER LINKED TO A PARTNER
+    def _get_default_country(self, order_sudo=False, **kwargs):
+        """Override `portal` to return country of customer if customer is not logged in."""
+        is_anonymous_cart = order_sudo and order_sudo._is_anonymous_cart()
+        if is_anonymous_cart and request.geoip.country_code:
+            return (
+                self
+                .env["res.country"]
+                .sudo()
+                .search([("code", "=", request.geoip.country_code)], limit=1)
+            )
+        return super()._get_default_country(order_sudo=order_sudo, **kwargs)
+
+    @route(
+        "/shop/address/submit",
+        type="http",
+        methods=["POST"],
+        auth="public",
+        website=True,
+        sitemap=False,
+    )
+    def shop_address_submit(
+        self,
+        partner_id=None,
+        address_type="billing",
+        use_delivery_as_billing=None,
+        callback=None,
+        **form_data,
+    ):
+        """Create or update an address.
+
+        If it succeeds, it returns the URL to redirect (client-side) to. If it fails (missing or
+        invalid information), it highlights the problematic form input with the appropriate error
+        message.
+
+        :param str partner_id: The partner whose address to update with the address form, if any.
+        :param str address_type: The type of the address: 'billing' or 'delivery'.
+        :param str use_delivery_as_billing: Whether the provided address should be used as both the
+                                            billing and the delivery address. 'true' or 'false'.
+        :param str callback: The URL to redirect to in case of successful address creation/update.
+        :param dict form_data: The form data to process as address values.
+        :return: A JSON-encoded feedback, with either the success URL or an error message.
+        :rtype: str
+        """
+        order_sudo = request.cart
+        redirect_dict = {}
+        if redirect := self.env["website.checkout.step"].validate_checkout_progress(
+            "/shop/address", order_sudo
+        ):
+            # Delay the redirection to save the address update
+            redirect_dict["redirectUrl"] = redirect
+
+        # Retrieve the partner whose address to update, if any, and its address type.
+        partner_sudo, address_type = self._prepare_address_update(
+            order_sudo, partner_id=partner_id and int(partner_id), address_type=address_type
+        )
+
+        is_new_address = not partner_sudo
+        if is_new_address or order_sudo.only_services:
+            callback = callback or "/shop/checkout?try_skip_step=true"
         else:
-            if partner_id > 0:
-                if partner_id == order.partner_id.id:
-                    mode = ('edit', 'billing')
-                    can_edit_vat = order.partner_id.can_edit_vat()
-                else:
-                    shippings = Partner.search([('id', 'child_of', order.partner_id.commercial_partner_id.ids)])
-                    if order.partner_id.commercial_partner_id.id == partner_id:
-                        mode = ('new', 'shipping')
-                        partner_id = -1
-                    elif partner_id in shippings.mapped('id'):
-                        mode = ('edit', 'shipping')
-                    else:
-                        return Forbidden()
-                if mode and partner_id != -1:
-                    values = Partner.browse(partner_id)
-            elif partner_id == -1:
-                mode = ('new', 'shipping')
-            else: # no mode - refresh without post?
-                return request.redirect('/shop/checkout')
+            callback = callback or "/shop/checkout"
 
-        # IF POSTED
-        if 'submitted' in kw and request.httprequest.method == "POST":
-            pre_values = self.values_preprocess(order, mode, kw)
-            errors, error_msg = self.checkout_form_validate(mode, kw, pre_values)
-            post, errors, error_msg = self.values_postprocess(order, mode, pre_values, errors, error_msg)
+        partner_sudo, feedback_dict = self._create_or_update_address(
+            partner_sudo,
+            address_type=address_type,
+            use_delivery_as_billing=use_delivery_as_billing,
+            callback=callback,
+            order_sudo=order_sudo,
+            **form_data,
+        )
 
-            if errors:
-                errors['error_message'] = error_msg
-                values = kw
+        if feedback_dict.get("invalid_fields"):
+            # Return if error when creating/updating partner.
+            return request.make_json_response(feedback_dict)
+
+        is_anonymous_cart = order_sudo._is_anonymous_cart()
+        is_main_address = is_anonymous_cart or order_sudo.partner_id.id == partner_sudo.id
+        partner_fnames = set()
+        if is_main_address:  # Main customer address updated.
+            partner_fnames.add("partner_id")  # Force the re-computation of partner-based fields.
+
+        if address_type == "billing":
+            partner_fnames.add("partner_invoice_id")
+            if is_new_address and order_sudo.only_services:
+                # The delivery address is required to make the order.
+                partner_fnames.add("partner_shipping_id")
+        elif address_type == "delivery":
+            partner_fnames.add("partner_shipping_id")
+            if use_delivery_as_billing:
+                partner_fnames.add("partner_invoice_id")
+
+        order_sudo._update_address(partner_sudo.id, partner_fnames)
+
+        if order_sudo._is_anonymous_cart():
+            # Unsubscribe the public partner if the cart was previously anonymous.
+            order_sudo.message_unsubscribe(order_sudo.website_id.partner_id.ids)
+
+        if redirect_dict:
+            # Redirect after the address is complete and saved
+            return request.make_json_response(redirect_dict)
+
+        return request.make_json_response(feedback_dict)
+
+    def _prepare_address_update(self, order_sudo, partner_id=None, address_type=None):
+        """Find the partner whose address to update and return it along with its address type.
+
+        :param sale.order order_sudo: The current cart.
+        :param int partner_id: The partner whose address to update, if any, as a `res.partner` id.
+        :param str address_type: The type of the address: 'billing' or 'delivery'.
+        :return: The partner whose address to update, if any, and its address type.
+        :rtype: tuple[res.partner, str]
+        :raise Forbidden: If the customer is not allowed to update the given address.
+        """
+        PartnerSudo = self.env["res.partner"].with_context(show_address=1).sudo()
+        if order_sudo._is_anonymous_cart():
+            partner_sudo = PartnerSudo
+        else:
+            partner_sudo = PartnerSudo.browse(partner_id)
+            if partner_sudo and partner_sudo not in {
+                order_sudo.partner_id,
+                order_sudo.partner_invoice_id,
+                order_sudo.partner_shipping_id,
+            }:  # The partner is not yet linked to the SO.
+                partner_sudo = partner_sudo.exists()
+
+        if partner_sudo and not address_type:  # The desired address type was not specified.
+            # Identify the address type based on the cart's billing and delivery partners.
+            if partner_id == order_sudo.partner_invoice_id.id:
+                address_type = "billing"
+            elif partner_id == order_sudo.partner_shipping_id.id:
+                address_type = "delivery"
             else:
-                partner_id = self._checkout_form_save(mode, post, kw)
-                # We need to validate _checkout_form_save return, because when partner_id not in shippings
-                # it returns Forbidden() instead the partner_id
-                if isinstance(partner_id, Forbidden):
-                    return partner_id
-                if mode[1] == 'billing':
-                    order.partner_id = partner_id
-                    order.with_context(not_self_saleperson=True).onchange_partner_id()
-                    # This is the *only* thing that the front end user will see/edit anyway when choosing billing address
-                    order.partner_invoice_id = partner_id
-                    if not kw.get('use_same'):
-                        kw['callback'] = kw.get('callback') or \
-                            (not order.only_services and (mode[0] == 'edit' and '/shop/checkout' or '/shop/address'))
-                    # We need to update the pricelist(by the one selected by the customer), because onchange_partner reset it
-                    # We only need to update the pricelist when it is not redirected to /confirm_order
-                    if kw.get('callback', False) != '/shop/confirm_order':
-                        request.website.sale_get_order(update_pricelist=True)
-                elif mode[1] == 'shipping':
-                    order.partner_shipping_id = partner_id
+                address_type = "billing"
 
-                # TDE FIXME: don't ever do this
-                # -> TDE: you are the guy that did what we should never do in commit e6f038a
-                order.message_partner_ids = [(4, partner_id), (3, request.website.partner_id.id)]
-                if not errors:
-                    return request.redirect(kw.get('callback') or '/shop/confirm_order')
+        if partner_sudo and not partner_sudo._can_be_edited_by_current_customer(
+            order_sudo=order_sudo
+        ):
+            raise Forbidden
 
-        render_values = {
-            'website_sale_order': order,
-            'partner_id': partner_id,
-            'mode': mode,
-            'checkout': values,
-            'can_edit_vat': can_edit_vat,
-            'error': errors,
-            'callback': kw.get('callback'),
-            'only_services': order and order.only_services,
-        }
-        render_values.update(self._get_country_related_render_values(kw, render_values))
-        return request.render("website_sale.address", render_values)
+        return partner_sudo, address_type
 
-    def _get_country_related_render_values(self, kw, render_values):
-        '''
-        This method provides fields related to the country to render the website sale form
-        '''
-        values = render_values['checkout']
-        mode = render_values['mode']
-        order = render_values['website_sale_order']
+    def _complete_address_values(self, address_values, *args, order_sudo=False, **kwargs):
+        super()._complete_address_values(address_values, *args, order_sudo=order_sudo, **kwargs)
 
-        def_country_id = order.partner_id.country_id
-        # IF PUBLIC ORDER
-        if order.partner_id.id == request.website.user_id.sudo().partner_id.id:
-            country_code = request.session['geoip'].get('country_code')
-            if country_code:
-                def_country_id = request.env['res.country'].search([('code', '=', country_code)], limit=1)
-            else:
-                def_country_id = request.website.user_id.sudo().country_id
+        if order_sudo and order_sudo._is_anonymous_cart():
+            address_values["type"] = "contact"
 
-        country = 'country_id' in values and values['country_id'] != '' and request.env['res.country'].browse(int(values['country_id']))
-        country = country and country.exists() or def_country_id
+        if address_values["lang"] not in self.env.website.mapped("language_ids.code"):
+            address_values.pop("lang")
 
-        res = {
-            'country': country,
-            'country_states': country.get_website_sale_states(mode=mode[1]),
-            'countries': country.get_website_sale_countries(mode=mode[1]),
-        }
-        return res
+        if not order_sudo:
+            return
+        address_values["company_id"] = (
+            order_sudo.website_id.company_id.id or address_values["company_id"]
+        )
+        address_values["user_id"] = order_sudo.website_id.salesperson_id.id
 
-    @http.route(['/shop/checkout'], type='http', auth="public", website=True, sitemap=False)
-    def checkout(self, **post):
-        order = request.website.sale_get_order()
+        if order_sudo.website_id.specific_user_account:
+            address_values["website_id"] = order_sudo.website_id.id
 
-        redirection = self.checkout_redirection(order)
-        if redirection:
-            return redirection
+    def _create_new_address(
+        self, address_values, address_type, use_delivery_as_billing, order_sudo
+    ):
+        """Create a new partner, must be called after the data has been verified.
 
-        if order.partner_id.id == request.website.user_id.sudo().partner_id.id:
-            return request.redirect('/shop/address')
+        NB: to verify (and preprocess) the data, please call `_parse_form_data` first.
 
-        redirection = self.checkout_check_address(order)
-        if redirection:
-            return redirection
+        :param order_sudo: the current cart, as a sudoed `sale.order` recordset
+        :param str address_type: 'billing' or 'delivery'
+        :param bool use_delivery_as_billing: Whether the address must be used as the billing and the
+                                             delivery address.
+        :param dict address_values: values to use to create the partner
 
-        values = self.checkout_values(**post)
+        :return: The created address, as a sudoed `res.partner` recordset.
+        """
+        self._complete_address_values(
+            address_values, address_type, use_delivery_as_billing, order_sudo=order_sudo
+        )
+        creation_context = clean_context(self.env.context)
+        creation_context.update({
+            # 'no_vat_validation': True,  # TODO VCR VAT validation or not ?
+        })
+        return self.env["res.partner"].sudo().with_context(creation_context).create(address_values)
 
-        if post.get('express'):
-            return request.redirect('/shop/confirm_order')
+    @route(
+        _express_checkout_route,
+        type="jsonrpc",
+        methods=["POST"],
+        auth="public",
+        website=True,
+        sitemap=False,
+    )
+    def process_express_checkout(
+        self, billing_address, shipping_address=None, shipping_option=None, **_kwargs
+    ):
+        """Record the partner information on the order when using express checkout flow.
 
-        values.update({'website_sale_order': order})
+        Depending on whether the partner is registered and logged in, either creates a new partner
+        or uses an existing one that matches all received data.
 
-        # Avoid useless rendering if called in ajax
-        if post.get('xhr'):
-            return 'ok'
-        return request.render("website_sale.checkout", values)
+        :param dict billing_address: Billing information sent by the express payment form.
+        :param dict shipping_address: Shipping information sent by the express payment form.
+        :param dict shipping_option: Carrier information sent by the express payment form.
+        :param dict kwargs: Optional data. This parameter is not used here.
+        :return int: The order's partner id.
+        """
+        order_sudo = request.cart
 
-    @http.route(['/shop/confirm_order'], type='http', auth="public", website=True, sitemap=False)
-    def confirm_order(self, **post):
-        order = request.website.sale_get_order()
+        # Update the partner with all the information
+        self._include_country_and_state_in_address(billing_address)
+        billing_address, _side_values = self._parse_form_data(billing_address)
+        if order_sudo._is_anonymous_cart():
+            # Pricelist are recomputed every time the partner is changed. We don't want to recompute
+            # the price with another pricelist at this state since the customer has already accepted
+            # the amount and validated the payment.
+            new_partner_sudo = self._create_new_address(
+                billing_address,
+                address_type="billing",
+                use_delivery_as_billing=False,
+                order_sudo=order_sudo,
+            )
+            with self.env.protecting([order_sudo._fields["pricelist_id"]], order_sudo):
+                order_sudo.partner_id = new_partner_sudo
+        elif not self._are_same_addresses(billing_address, order_sudo.partner_invoice_id):
+            # Check if a child partner doesn't already exist with the same informations. The
+            # phone isn't always checked because it isn't sent in shipping information with
+            # Google Pay.
+            child_partner_id = self._find_child_partner(
+                order_sudo.partner_id.commercial_partner_id.id, billing_address
+            )
+            order_sudo.partner_invoice_id = child_partner_id or self._create_new_address(
+                billing_address,
+                address_type="billing",
+                use_delivery_as_billing=False,
+                order_sudo=order_sudo,
+            )
 
-        redirection = self.checkout_redirection(order) or self.checkout_check_address(order)
-        if redirection:
-            return redirection
+        # In a non-express flow, `sale_last_order_id` would be added in the session before the
+        # payment. As we skip all the steps with the express checkout, `sale_last_order_id` must be
+        # assigned to ensure the right behavior from `shop_payment_confirmation()`.
+        request.session["sale_last_order_id"] = order_sudo.id
 
-        order.onchange_partner_shipping_id()
-        order.order_line._compute_tax_id()
-        self._update_so_external_taxes(order)
-        request.session['sale_last_order_id'] = order.id
-        request.website.sale_get_order(update_pricelist=True)
-        extra_step = request.website.viewref('website_sale.extra_info_option')
-        if extra_step.active:
-            return request.redirect("/shop/extra_info")
+        if shipping_address:
+            # in order to not override shippig address, it's checked separately from shipping option
+            self._include_country_and_state_in_address(shipping_address)
+            shipping_address, _side_values = self._parse_form_data(shipping_address)
 
-        return request.redirect("/shop/payment")
+            if order_sudo.name in order_sudo.partner_shipping_id.name:
+                # The existing partner was created by `process_express_checkout_delivery_choice`, it
+                # means that the partner is missing information, so we update it.
+                order_sudo.partner_shipping_id.write(shipping_address)
+                order_sudo._update_address(
+                    order_sudo.partner_shipping_id.id, ["partner_shipping_id"]
+                )
+            elif not self._are_same_addresses(shipping_address, order_sudo.partner_shipping_id):
+                # The sale order's shipping partner's address is different from the one received. If
+                # all the sale order's child partners' address differs from the one received, we
+                # create a new partner. The phone isn't always checked because it isn't sent in
+                # shipping information with Google Pay.
+                child_partner_id = self._find_child_partner(
+                    order_sudo.partner_id.commercial_partner_id.id, shipping_address
+                )
+                order_sudo.partner_shipping_id = child_partner_id or self._create_new_address(
+                    shipping_address,
+                    address_type="delivery",
+                    use_delivery_as_billing=False,
+                    order_sudo=order_sudo,
+                )
+            # Process the delivery method.
+            if shipping_option:
+                dm_id = int(shipping_option["id"])
+                available_dms = order_sudo._get_delivery_methods()
+                order_sudo._set_delivery_method(available_dms.filtered(lambda dm: dm.id == dm_id))
 
-    def _update_so_external_taxes(self, order):
-        try:
-            order.validate_taxes_on_sales_order()
-        # Ignore any error here. It will be handled in next step of the checkout process (/shop/payment).
-        except ValidationError:
-            pass
+        return order_sudo.partner_id.id
 
-    # ------------------------------------------------------
-    # Extra step
-    # ------------------------------------------------------
-    @http.route(['/shop/extra_info'], type='http', auth="public", website=True, sitemap=False)
+    def _find_child_partner(self, commercial_partner_id, address):
+        """Find a child partner for a specified address.
+
+        Compare all keys in the `address` dict with the same keys on the partner object and return
+        the id of the first partner that have the same value than in the dict for all the keys.
+
+        :param int commercial_partner_id: The commercial partner whose child to find.
+        :param dict address: The address fields.
+        :return: The ID of the first child partner that match the criteria, if any.
+        :rtype: int
+        """
+        partners_sudo = (
+            self
+            .env["res.partner"]
+            .with_context(show_address=1)
+            .sudo()
+            .search([("id", "child_of", commercial_partner_id)])
+        )
+        for partner_sudo in partners_sudo:
+            if self._are_same_addresses(address, partner_sudo):
+                return partner_sudo.id
+        return False
+
+    def _include_country_and_state_in_address(self, address):
+        """Include country_id and state_id in address.
+
+        Fetch country and state and include the records in address. The object is included to
+        simplify the comparison of addresses.
+
+        :param dict address: An address with country and state defined in ISO 3166.
+        :return None:
+        """
+        country = self.env["res.country"].search([("code", "=", address.pop("country"))], limit=1)
+        state_id = False
+        if state_code := address.pop("state", False):
+            state_id = country.state_ids.filtered(lambda state: state.code == state_code).id
+        address.update(country_id=country.id, state_id=state_id)
+
+    @route("/shop/update_address", type="jsonrpc", auth="public", website=True)
+    def shop_update_address(
+        self, partner_id, address_type="billing", use_delivery_as_billing=False, **_kw
+    ):
+        partner_id = int(partner_id)
+
+        if not (order_sudo := request.cart):
+            return
+
+        # Prevent modifying the partner's address (fiscal position) if the cart is partially paid
+        order_sudo._check_not_partially_paid()
+
+        ResPartner = self.env["res.partner"].sudo()
+        partner_sudo = ResPartner.browse(partner_id).exists()
+        children = ResPartner._search([
+            ("id", "child_of", order_sudo.partner_id.commercial_partner_id.id),
+            ("type", "in", ("invoice", "delivery", "other")),
+        ])
+        if (
+            partner_sudo not in {order_sudo.partner_id, order_sudo.partner_id.commercial_partner_id}
+            and partner_sudo.id not in children
+        ):
+            raise Forbidden
+
+        partner_fnames = set()
+        if (
+            use_delivery_as_billing or address_type == "billing"
+        ) and partner_sudo != order_sudo.partner_invoice_id:
+            partner_fnames.add("partner_invoice_id")
+        if address_type == "delivery" and partner_sudo != order_sudo.partner_shipping_id:
+            partner_fnames.add("partner_shipping_id")
+
+        order_sudo._update_address(partner_id, partner_fnames)
+
+    # === CHECKOUT FLOW - EXTRA STEP METHODS === #
+    def system_page_extra_info(env):  # noqa: N805
+        if not env.website.is_view_active("website_sale.extra_info"):
+            return []
+        return [
+            {
+                "route_title": _lt("Shop Checkout - Extra Information"),
+                "route_url": "/shop/extra_info",
+            }
+        ]
+
+    @route(
+        ["/shop/extra_info"],
+        type="http",
+        auth="public",
+        website=True,
+        sitemap=False,
+        list_as_website_content=system_page_extra_info,
+    )
     def extra_info(self, **post):
-        # Check that this option is activated
-        extra_step = request.website.viewref('website_sale.extra_info_option')
-        if not extra_step.active:
-            return request.redirect("/shop/payment")
+        order_sudo = request.cart
+        extra_step = self.env.website.viewref("website_sale.extra_info")
+        if not extra_step.active or not self.env.website._cart_has_extra_step_category(order_sudo):
+            return request.redirect(
+                self.env.website._get_next_breadcrumb_step_href("/shop/extra_info", order_sudo)
+            )
 
-        # check that cart is valid
-        order = request.website.sale_get_order()
-        redirection = self.checkout_redirection(order)
-        if redirection:
-            return redirection
+        if redirect := self.env["website.checkout.step"].validate_checkout_progress(
+            "/shop/extra_info", order_sudo
+        ):
+            return request.redirect(redirect)
 
         values = {
-            'website_sale_order': order,
-            'post': post,
-            'escape': lambda x: x.replace("'", r"\'"),
-            'partner': order.partner_id.id,
-            'order': order,
+            "website_sale_order": order_sudo,
+            "post": post,
+            "escape": lambda x: x.replace("'", r"\'"),
+            "partner": order_sudo.partner_id.id,
+            "order": order_sudo,
         }
+
+        values.update(self.env.website._get_checkout_step_values("/shop/extra_info", order_sudo))
+
         return request.render("website_sale.extra_info", values)
 
-    # ------------------------------------------------------
-    # Payment
-    # ------------------------------------------------------
+    # === CHECKOUT FLOW - PAYMENT/CONFIRMATION METHODS === #
 
-    def _get_shop_payment_values(self, order, **kwargs):
-        logged_in = not request.env.user._is_public()
-        acquirers_sudo = request.env['payment.acquirer'].sudo()._get_compatible_acquirers(
-            order.company_id.id,
-            order.partner_id.id,
-            currency_id=order.currency_id.id,
-            sale_order_id=order.id,
-            website_id=request.website.id,
-        )  # In sudo mode to read the fields of acquirers, order and partner (if not logged in)
-        tokens = request.env['payment.token'].search(
-            [('acquirer_id', 'in', acquirers_sudo.ids), ('partner_id', '=', order.partner_id.id)]
-        ) if logged_in else request.env['payment.token']
-        fees_by_acquirer = {
-            acq_sudo: acq_sudo._compute_fees(
-                order.amount_total, order.currency_id, order.partner_id.country_id
-            ) for acq_sudo in acquirers_sudo.filtered('fees_active')
+    def _get_shop_payment_values(self, order, **_kwargs):
+        checkout_page_values = {
+            "sale_order": order,
+            "website_sale_order": order,
+            "cart_has_blocking_alerts": order._has_blocking_alerts(),
+            "partner": order.partner_invoice_id,
+            "order": order,
+            "only_services": order.only_services,
+            **self.env.website._get_checkout_step_values("/shop/payment", order),
+            "payment_tracking_info": (
+                order._get_order_tracking_info() if self.env.website.google_analytics_key else {}
+            ),
         }
-        # Prevent public partner from saving payment methods but force it for logged in partners
-        # buying subscription products
-        show_tokenize_input = logged_in \
-            and not request.env['payment.acquirer'].sudo()._is_tokenization_required(
-                sale_order_id=order.id
-            )
-        return {
-            'website_sale_order': order,
-            'errors': self._get_shop_payment_errors(order),
-            'partner': order.partner_invoice_id,
-            'order': order,
-            'payment_action_id': request.env.ref('payment.action_payment_acquirer').id,
-            # Payment form common (checkout and manage) values
-            'acquirers': acquirers_sudo,
-            'tokens': tokens,
-            'fees_by_acquirer': fees_by_acquirer,
-            'show_tokenize_input': show_tokenize_input,
-            'amount': order.amount_total,
-            'currency': order.currency_id,
-            'partner_id': order.partner_id.id,
-            'access_token': order._portal_ensure_token(),
-            'transaction_route': f'/shop/payment/transaction/{order.id}',
-            'landing_route': '/shop/payment/validate',
+        payment_form_values = {
+            **sale_portal.CustomerPortal._get_payment_values(
+                self, order, website_id=self.env.website.id
+            ),
+            "display_submit_button": False,  # The submit button is re-added outside the form.
+            "transaction_route": f"/shop/payment/transaction/{order.id}",
+            "landing_route": "/shop/payment/validate",
+            "sale_order_id": order.id,  # Allow Stripe to check if tokenization is required.
         }
+        if checkout_page_values["cart_has_blocking_alerts"]:
+            payment_form_values.pop("payment_methods_sudo", "")
+            payment_form_values.pop("tokens_sudo", "")
+        return checkout_page_values | payment_form_values
 
-    def _get_shop_payment_errors(self, order):
-        """ Check that there is no error that should block the payment.
-
-        :param sale.order order: The sales order to pay
-        :return: A list of errors (error_title, error_message)
-        :rtype: list[tuple]
-        """
-        return []
-
-    @http.route('/shop/payment', type='http', auth='public', website=True, sitemap=False)
+    @route(
+        "/shop/payment",
+        type="http",
+        auth="public",
+        website=True,
+        sitemap=False,
+        list_as_website_content=_lt("Shop Payment"),
+    )
     def shop_payment(self, **post):
-        """ Payment step. This page proposes several payment means based on available
-        payment.acquirer. State at this point :
-
+        """Payment step. This page proposes several payment means based on available
+        payment.provider. State at this point:
          - a draft sales order with lines; otherwise, clean context / session and
            back to the shop
          - no transaction in context / session, or only a draft one, if the customer
-           did go to a payment.acquirer website but closed the tab without
-           paying / canceling
+           did go to a payment.provider website but closed the tab without
+           paying / canceling.
         """
-        order = request.website.sale_get_order()
-        redirection = self.checkout_redirection(order) or self.checkout_check_address(order)
-        if redirection:
-            return redirection
+        order_sudo = request.cart
+        if redirect := self.env["website.checkout.step"].validate_checkout_progress(
+            "/shop/payment", order_sudo
+        ):
+            return request.redirect(redirect)
 
-        render_values = self._get_shop_payment_values(order, **post)
-        render_values['only_services'] = order and order.only_services or False
+        # Ensure the prices are up to date and final
+        order_sudo._update_cart_taxes_and_prices()
+        return request.render(
+            "website_sale.payment", self._get_shop_payment_values(order_sudo, **post)
+        )
 
-        if render_values['errors']:
-            render_values.pop('acquirers', '')
-            render_values.pop('tokens', '')
-
-        return request.render("website_sale.payment", render_values)
-
-    @http.route('/shop/payment/get_status/<int:sale_order_id>', type='json', auth="public", website=True)
-    def shop_payment_get_status(self, sale_order_id, **post):
-        order = request.env['sale.order'].sudo().browse(sale_order_id).exists()
-        if order.id != request.session.get('sale_last_order_id'):
-            # either something went wrong or the session is unbound
-            # prevent recalling every 3rd of a second in the JS widget
-            return {}
-
-        return {
-            'recall': order.get_portal_last_transaction().state == 'pending',
-            'message': request.env['ir.ui.view']._render_template("website_sale.payment_confirmation_status", {
-                'order': order
-            })
-        }
-
-    @http.route('/shop/payment/validate', type='http', auth="public", website=True, sitemap=False)
-    def shop_payment_validate(self, transaction_id=None, sale_order_id=None, **post):
-        """ Method that should be called by the server when receiving an update
-        for a transaction. State at this point :
-
-         - UDPATE ME
+    @route("/shop/payment/validate", type="http", auth="public", website=True, sitemap=False)
+    def shop_payment_validate(self, sale_order_id=None, **_post):
+        """Server calls this method when receiving an update for a transaction. State at this point:
+        - UDPATE ME.
         """
         if sale_order_id is None:
-            order = request.website.sale_get_order()
-            if not order and 'sale_last_order_id' in request.session:
+            order_sudo = request.cart
+            if not order_sudo and "sale_last_order_id" in request.session:
                 # Retrieve the last known order from the session if the session key `sale_order_id`
                 # was prematurely cleared. This is done to prevent the user from updating their cart
                 # after payment in case they don't return from payment through this route.
-                last_order_id = request.session['sale_last_order_id']
-                order = request.env['sale.order'].sudo().browse(last_order_id).exists()
+                last_order_id = request.session["sale_last_order_id"]
+                order_sudo = self.env["sale.order"].sudo().browse(last_order_id).exists()
         else:
-            order = request.env['sale.order'].sudo().browse(sale_order_id)
-            assert order.id == request.session.get('sale_last_order_id')
+            order_sudo = self.env["sale.order"].sudo().browse(sale_order_id)
+            assert order_sudo.id == request.session.get("sale_last_order_id")
 
-        errors = self._get_shop_payment_errors(order)
-        if errors:
-            first_error = errors[0]  # only display first error
-            error_msg = f"{first_error[0]}\n{first_error[1]}"
-            raise ValidationError(error_msg)
+        if not order_sudo:
+            return request.redirect(SHOP_PATH)
 
-        if transaction_id:
-            tx = request.env['payment.transaction'].sudo().browse(transaction_id)
-            assert tx in order.transaction_ids()
-        elif order:
-            tx = order.get_portal_last_transaction()
-        else:
-            tx = None
+        tx_sudo = order_sudo.get_portal_last_transaction()
+        if order_sudo.amount_total and not tx_sudo:
+            return request.redirect(SHOP_PATH)
 
-        if not order or (order.amount_total and not tx):
-            return request.redirect('/shop')
+        if not order_sudo.amount_total and not tx_sudo and order_sudo.state == "draft":
+            # Customer didn't go through /shop/payment/transaction since there is nothing to pay,
+            # confirm the order if it is valid.
+            if redirect := self.env["website.checkout.step"].validate_checkout_progress(
+                "/shop/payment/transaction", order_sudo
+            ):
+                return request.redirect(redirect)
 
-        if order and not order.amount_total and not tx:
-            order.with_context(send_email=True).action_confirm()
-            return request.redirect(order.get_portal_url())
+            order_sudo._validate_order()
+
+        if order_sudo._is_partially_paid():
+            # The payment is incomplete, keep the cart and redirect to the payment page
+            return request.redirect("/shop/payment")
 
         # clean context and session, then redirect to the confirmation page
-        request.website.sale_reset()
-        if tx and tx.state == 'draft':
-            return request.redirect('/shop')
+        self.env.website.sale_reset()
+        if tx_sudo and tx_sudo.state == "draft":
+            return request.redirect(SHOP_PATH)
 
-        PaymentPostProcessing.remove_transactions(tx)
-        return request.redirect('/shop/confirmation')
+        return request.redirect("/shop/confirmation")
 
-    @http.route(['/shop/confirmation'], type='http', auth="public", website=True, sitemap=False)
-    def shop_payment_confirmation(self, **post):
-        """ End of checkout process controller. Confirmation is basically seing
-        the status of a sale.order. State at this point :
-
+    @route(
+        ["/shop/confirmation"],
+        type="http",
+        auth="public",
+        website=True,
+        sitemap=False,
+        list_as_website_content=_lt("Shop Confirmation"),
+    )
+    def shop_payment_confirmation(self, **_post):
+        """End of checkout process controller. Confirmation is basically seing
+        the status of a sale.order. State at this point:
          - should not have any context / session info: clean them
          - take a sale.order id, because we request a sale.order and are not
-           session dependant anymore
+           session dependant anymore.
         """
-        sale_order_id = request.session.get('sale_last_order_id')
+        sale_order_id = request.session.get("sale_last_order_id")
         if sale_order_id:
-            order = request.env['sale.order'].sudo().browse(sale_order_id)
-            return request.render("website_sale.confirmation", {
-                'order': order,
-                'order_tracking_info': self.order_2_return_dict(order),
-            })
-        else:
-            return request.redirect('/shop')
+            order = self.env["sale.order"].sudo().browse(sale_order_id)
+            values = self._prepare_shop_payment_confirmation_values(order)
+            return request.render("website_sale.confirmation", values)
+        return request.redirect(SHOP_PATH)
 
-    @http.route(['/shop/print'], type='http', auth="public", website=True, sitemap=False)
-    def print_saleorder(self, **kwargs):
-        sale_order_id = request.session.get('sale_last_order_id')
+    def _prepare_shop_payment_confirmation_values(self, order):
+        """Prepare the dict containing the values to be rendered by the confirmation template.
+        This method is called in the payment process route.
+        """
+        rendering_values = {
+            "order": order,
+            "website_sale_order": order,
+            "order_tracking_info": (
+                order._get_purchase_tracking_info() if self.env.website.google_analytics_key else {}
+            ),
+        }
+        if (
+            self.env["res.users"]._get_signup_invitation_scope() == "b2c"
+            and self.env.website.is_public_user()
+            and not order.partner_id.user_ids
+        ):
+            order.partner_id.signup_prepare()
+            signup_url = urlparse(
+                order.partner_id.with_context(relative_url=True)._get_signup_url()
+            )
+
+            rendering_values["signup_url"] = signup_url._replace(
+                query=urlencode(
+                    dict(parse_qs(signup_url.query), redirect="/shop/unarchive_user_addresses"),
+                    doseq=True,
+                )
+            ).geturl()
+
+        return rendering_values
+
+    @route("/shop/unarchive_user_addresses", type="http", auth="user", sitemap=False)
+    def shop_unarchive_user_addresses(self):
+        self.env["res.partner"].sudo().search([
+            ("active", "=", False),
+            ("parent_id", "=", self.env.user.partner_id.id),
+        ]).active = True
+
+        return request.redirect("/my")
+
+    @route(["/shop/print"], type="http", auth="public", website=True, sitemap=False)
+    def print_saleorder(self, **_kwargs):
+        sale_order_id = request.session.get("sale_last_order_id")
         if sale_order_id:
-            pdf, _ = request.env.ref('sale.action_report_saleorder').with_user(SUPERUSER_ID)._render_qweb_pdf([sale_order_id])
-            pdfhttpheaders = [('Content-Type', 'application/pdf'), ('Content-Length', u'%s' % len(pdf))]
+            sale_order = self.env["sale.order"].sudo().browse(sale_order_id)
+            filename = "%s.pdf" % (f"Order - {sale_order.name}" or "Order")
+            pdf, _ = (
+                self
+                .env["ir.actions.report"]
+                .sudo()
+                ._render_qweb_pdf("sale.action_report_saleorder", [sale_order_id])
+            )
+            pdfhttpheaders = [
+                ("Content-Type", "application/pdf"),
+                ("Content-Length", "%s" % len(pdf)),
+                ("Content-Disposition", content_disposition(filename, "inline")),
+            ]
             return request.make_response(pdf, headers=pdfhttpheaders)
-        else:
-            return request.redirect('/shop')
+        return request.redirect(SHOP_PATH)
+
+    @route(["/shop/print/invoice"], type="http", auth="public", website=True, sitemap=False)
+    def print_invoice(self, **_kwargs):
+        sale_order_id = request.session.get("sale_last_order_id")
+        if sale_order_id:
+            sale_order = self.env["sale.order"].sudo().browse(sale_order_id)
+            invoice = sale_order.invoice_ids and sale_order.invoice_ids[0]
+            if invoice:
+                pdf, _ = (
+                    self
+                    .env["ir.actions.report"]
+                    .sudo()
+                    ._render_qweb_pdf("account.account_invoices", [invoice.id])
+                )
+                filename = "%s.pdf" % (invoice.name or "Invoice")
+                pdfhttpheaders = [
+                    ("Content-Type", "application/pdf"),
+                    ("Content-Length", "%s" % len(pdf)),
+                    ("Content-Disposition", content_disposition(filename, "inline")),
+                ]
+                return request.make_response(pdf, headers=pdfhttpheaders)
+        return request.redirect(SHOP_PATH)
 
     # ------------------------------------------------------
     # Edit
     # ------------------------------------------------------
 
-    @http.route(['/shop/add_product'], type='json', auth="user", methods=['POST'], website=True)
-    def add_product(self, name=None, category=None, **post):
-        product = request.env['product.product'].create({
-            'name': name or _("New Product"),
-            'public_categ_ids': category,
-            'website_id': request.website.id,
-        })
-        return "%s?enable_editor=1" % product.product_tmpl_id.website_url
+    @route(["/shop/config/product"], type="jsonrpc", auth="user")
+    def change_product_config(self, product_id, **options):
+        if not self.env.user.has_group("website.group_website_restricted_editor"):
+            raise NotFound
 
-    @http.route(['/shop/change_sequence'], type='json', auth='user')
-    def change_sequence(self, id, sequence):
-        product_tmpl = request.env['product.template'].browse(id)
-        if sequence == "top":
-            product_tmpl.set_sequence_top()
-        elif sequence == "bottom":
-            product_tmpl.set_sequence_bottom()
-        elif sequence == "up":
-            product_tmpl.set_sequence_up()
-        elif sequence == "down":
-            product_tmpl.set_sequence_down()
+        model = options.get("model", "product.template")
 
-    @http.route(['/shop/change_size'], type='json', auth='user')
-    def change_size(self, id, x, y):
-        product = request.env['product.template'].browse(id)
-        return product.write({'website_size_x': x, 'website_size_y': y})
+        product = self.env[model].browse(product_id)
+        if "sequence" in options:
+            sequence = options["sequence"]
+            if sequence == "top":
+                product.set_sequence_top()
+            elif sequence == "bottom":
+                product.set_sequence_bottom()
+            elif sequence == "up":
+                product.set_sequence_up()
+            elif sequence == "down":
+                product.set_sequence_down()
+        if {"x", "y"} <= options.keys():
+            product.write({"website_size_x": options["x"], "website_size_y": options["y"]})
+        if {"tag_field", "tag_ids"} <= options.keys():
+            product.write({options["tag_field"]: options["tag_ids"] or False})
 
-    @http.route(['/shop/change_ppg'], type='json', auth='user')
-    def change_ppg(self, ppg):
-        request.env['website'].get_current_website().shop_ppg = ppg
+    @route(["/shop/config/attribute"], type="jsonrpc", auth="user")
+    def change_attribute_config(self, attribute_id, **options):
+        if not self.env.user.has_group("website.group_website_restricted_editor"):
+            raise NotFound
 
-    @http.route(['/shop/change_ppr'], type='json', auth='user')
-    def change_ppr(self, ppr):
-        request.env['website'].get_current_website().shop_ppr = ppr
+        attribute = self.env["product.attribute"].browse(attribute_id)
+        if "display_type" in options:
+            attribute.write({"display_type": options["display_type"]})
+            self.env.transaction.invalidate_ormcache("templates")
 
-    def order_lines_2_google_api(self, order_lines):
-        """ Transforms a list of order lines into a dict for google analytics """
-        ret = []
-        for line in order_lines:
-            product = line.product_id
-            ret.append({
-                'item_id': product.barcode or product.id,
-                'item_name': product.name or '-',
-                'item_category': product.categ_id.name or '-',
-                'price': line.price_unit,
-                'quantity': line.product_uom_qty,
-            })
-        return ret
+    @route(["/shop/config/website"], type="jsonrpc", auth="user", website=True)
+    def _change_website_config(self, **options):
+        if not self.env.user.has_group("website.group_website_restricted_editor"):
+            raise NotFound
 
-    def order_2_return_dict(self, order):
-        """ Returns the tracking_cart dict of the order for Google analytics basically defined to be inherited """
-        return {
-            'transaction_id': order.id,
-            'affiliation': order.company_id.name,
-            'value': order.amount_total,
-            'tax': order.amount_tax,
-            'currency': order.currency_id.name,
-            'items': self.order_lines_2_google_api(order.order_line),
+        # Restrict options we can write to.
+        writable_fields = {
+            "shop_page_container",
+            "shop_ppg",
+            "shop_ppr",
+            "shop_default_sort",
+            "shop_gap",
+            "shop_opt_products_design_classes",
+            "product_page_container",
+            "product_page_image_layout",
+            "product_page_image_width",
+            "product_page_grid_columns",
+            "product_page_image_spacing",
+            "product_page_image_ratio",
+            "product_page_image_ratio_mobile",
+            "product_page_cols_order",
+            "product_page_image_roundness",
+            "product_page_cta_design",
+            # category
+            "align_category_content",
+            "show_category_title",
+            "show_category_description",
+            # wishlist
+            "wishlist_opt_products_design_classes",
+            "wishlist_grid_columns",
+            "wishlist_mobile_columns",
+            "wishlist_gap",
         }
+        # Default ppg to 1.
+        if "ppg" in options and not options["ppg"]:
+            options["ppg"] = 1
+        if "product_page_grid_columns" in options:
+            options["product_page_grid_columns"] = int(options["product_page_grid_columns"])
 
-    @http.route(['/shop/country_infos/<model("res.country"):country>'], type='json', auth="public", methods=['POST'], website=True)
-    def country_infos(self, country, mode, **kw):
-        return dict(
-            fields=country.get_address_fields(),
-            states=[(st.id, st.name, st.code) for st in country.get_website_sale_states(mode=mode)],
-            phone_code=country.phone_code,
-            zip_required=country.zip_required,
-            state_required=country.state_required,
-        )
+        # Checkout Extra Step
+        if "extra_step" in options:
+            extra_step_view = self.env.website.viewref("website_sale.extra_info")
+            extra_step = self.env.website._get_checkout_step("/shop/extra_info")
+            extra_step_view.active = extra_step.is_published = options.get("extra_step") == "true"
+
+        if "extra_step_category_ids" in options:
+            category_ids = options["extra_step_category_ids"]
+            self.env.website.extra_step_category_ids = (
+                self.env["product.public.category"].browse(category_ids).exists()
+            )
+
+        write_vals = {k: v for k, v in options.items() if k in writable_fields}
+        if write_vals:
+            self.env.website.write(write_vals)
+
+    @route(["/shop/config/tag"], type="jsonrpc", auth="user")
+    def _change_tag_config(self, tag_id, **options):
+        tag = self.env["product.tag"].browse(int(tag_id))
+        if not tag.exists():
+            raise NotFound
+        if "color" in options:
+            tag.color = options["color"]
+        if "image" in options:
+            image_data = self.env["ir.attachment"].browse(options["image"]).raw
+            tag.image = image_data
 
     # --------------------------------------------------------------------------
     # Products Recently Viewed
     # --------------------------------------------------------------------------
-    @http.route('/shop/products/recently_viewed_update', type='json', auth='public', website=True)
-    def products_recently_viewed_update(self, product_id, **kwargs):
-        res = {}
-        visitor_sudo = request.env['website.visitor']._get_visitor_from_request(force_create=True)
+    @route("/shop/products/recently_viewed_delete", type="jsonrpc", auth="public", website=True)
+    def products_recently_viewed_delete(self, product_id=None, product_template_id=None, **_kwargs):
+        if not (product_id or product_template_id):
+            return None
+        visitor_sudo = self.env["ir.http"]._get_visitor_from_request()
         if visitor_sudo:
-            if request.httprequest.cookies.get('visitor_uuid', '') != visitor_sudo.access_token:
-                res['visitor_uuid'] = visitor_sudo.access_token
-            visitor_sudo._add_viewed_product(product_id)
-        return res
-
-    @http.route('/shop/products/recently_viewed_delete', type='json', auth='public', website=True)
-    def products_recently_viewed_delete(self, product_id, **kwargs):
-        visitor_sudo = request.env['website.visitor']._get_visitor_from_request()
-        if visitor_sudo:
-            request.env['website.track'].sudo().search([('visitor_id', '=', visitor_sudo.id), ('product_id', '=', product_id)]).unlink()
+            domain = [("visitor_id", "=", visitor_sudo.id)]
+            if product_id:
+                domain += [("product_id", "=", int(product_id))]
+            else:
+                domain += [("product_id.product_tmpl_id", "=", int(product_template_id))]
+            self.env["website.track"].sudo().search(domain).unlink()
         return {}
 
-
-class PaymentPortal(payment_portal.PaymentPortal):
-
-    @http.route(
-        '/shop/payment/transaction/<int:order_id>', type='json', auth='public', website=True
-    )
-    def shop_payment_transaction(self, order_id, access_token, **kwargs):
-        """ Create a draft transaction and return its processing values.
-
-        :param int order_id: The sales order to pay, as a `sale.order` id
-        :param str access_token: The access token used to authenticate the request
-        :param dict kwargs: Locally unused data passed to `_create_transaction`
-        :return: The mandatory values for the processing of the transaction
-        :rtype: dict
-        :raise: ValidationError if the invoice id or the access token is invalid
+    @route("/snippets/category/set_image", type="jsonrpc", auth="user")
+    def set_category_image(self, category_id, attachment_id):
         """
-        # Check the order id and the access token
-        try:
-            order_sudo = self._document_check_access('sale.order', order_id, access_token)
-        except MissingError as error:
-            raise error
-        except AccessError:
-            raise ValidationError(_("The access token is invalid."))
+        Set the cover image on the category.
 
-        if order_sudo.state == "cancel":
-            raise ValidationError(_("The order has been canceled."))
+        :param int category_id: ID of the category to set the cover image.
+        :param int attachment_id: ID of the attachment containing the image data.
+        :raise Forbidden: If the user does not have website editing access
+        """
+        if not self.env.user.has_group("website.group_website_restricted_editor"):
+            raise Forbidden
+        category = self.env["product.public.category"].browse(category_id).exists()
+        if category:
+            image_data = self.env["ir.attachment"].browse(attachment_id).raw
+            category.cover_image = image_data
 
-        if tools.float_compare(kwargs['amount'], order_sudo.amount_total, precision_rounding=order_sudo.currency_id.rounding):
-            raise ValidationError(_("The cart has been updated. Please refresh the page."))
-
+    @staticmethod
+    def _populate_currency_and_pricelist(kwargs):
         kwargs.update({
-            'reference_prefix': None,  # Allow the reference to be computed based on the order
-            'partner_id': order_sudo.partner_invoice_id.id,
-            'sale_order_id': order_id,  # Include the SO to allow Subscriptions to tokenize the tx
+            "currency_id": request.env.website.currency_id.id,
+            "pricelist_id": request.pricelist.id,
         })
-        kwargs.pop('custom_create_values', None)  # Don't allow passing arbitrary create values
-        tx_sudo = self._create_transaction(
-            custom_create_values={'sale_order_ids': [Command.set([order_id])]}, **kwargs,
-        )
 
-        # Store the new transaction into the transaction list and if there's an old one, we remove
-        # it until the day the ecommerce supports multiple orders at the same time.
-        last_tx_id = request.session.get('__website_sale_last_tx_id')
-        last_tx = request.env['payment.transaction'].browse(last_tx_id).sudo().exists()
-        if last_tx:
-            PaymentPostProcessing.remove_transactions(last_tx)
-        request.session['__website_sale_last_tx_id'] = tx_sudo.id
+    @staticmethod
+    def _validate_and_get_category(category):
+        """Validate and return the `product.public.category` record corresponding to the provided
+        category, which can be a record, a record id, or a slug.
 
-        return tx_sudo._get_processing_values()
+        If the provided category is invalid, non-existing, or inaccessible, return an empty
+        recordset. Otherwise, return the corresponding record.
+
+        :param str|product.public.category category: The category to validate and return.
+        :return: The validated category, or an empty recordset.
+        :rtype: product.public.category
+        """
+        ProductCategory = request.env["product.public.category"]
+        if category and isinstance(category, str) and not category.isdigit():
+            return ProductCategory
+        if (
+            category := ProductCategory.browse(category and int(category)).exists()
+        ) and category.website_id.id in (request.env.website.id, False):
+            return category
+        return ProductCategory
+
+    def _get_attribute_value_params(self, query_params):
+        """Extract the attribute value query params from a dict of more general query params.
+
+        Attribute value query params are expected to have the following format:
+        `attribute-name-1=attribute-value-name-2,attribute-value-name-3`
+
+        :param dict(str, str) query_params: The more general query params from which to extract the
+            attribute value query params.
+        :return: A dict of attribute value query params.
+        :rtype: dict(str, str)
+        """
+        unslug = self.env["ir.http"]._unslug
+        # Only keep the query params whose key can be unslugged (meaning that the key is an
+        # attribute slug).
+        return {
+            attr: attr_values
+            for attr, attr_values in query_params.items()
+            if unslug(attr)[1] and attr_values
+        }
+
+    def _get_attribute_value_dict(self, attribute_value_params):
+        """Return a dict mapping attribute IDs to lists of attribute value IDs, from a dict of
+        attribute value query params.
+
+        Attribute value query params are expected to have the following format:
+        `attribute-name-1=attribute-value-name-2,attribute-value-name-3`
+
+        This method will ignore any invalid attributes and attribute values (we don't want to raise
+        errors for invalid query params). Moreover, it will only consider the first occurrence of a
+        given attribute (other occurrences are ignored).
+
+        :param dict(str, str) attribute_value_params: The attribute value query params from which to
+            compute the mapping.
+        :return: A dict mapping attribute IDs to lists of attribute value IDs.
+        :rtype: dict(int, list(int))
+        """
+        unslug = self.env["ir.http"]._unslug
+        # For each attribute value query param, unslug its key (attribute)
+        # and value (attribute values).
+        attribute_value_dict = {}
+        for attr, attr_values in attribute_value_params.items():
+            attr_id = unslug(attr)[1]
+            attribute = self.env["product.attribute"].browse(attr_id).exists()
+            if not attribute:
+                continue
+
+            if attribute.display_type == "range":
+                pavs = attribute.value_ids.sorted("sequence")
+                min_slug, _separator, max_slug = attr_values.partition("<")
+                min_id = unslug(min_slug)[1]
+                max_id = unslug(max_slug)[1]
+
+                if min_id not in pavs._ids or max_id not in pavs._ids:
+                    continue
+
+                min_index = pavs._ids.index(min_id)
+                max_index = pavs._ids.index(max_id)
+                attribute_value_dict[attr_id] = pavs._ids[min_index : max_index + 1]
+                continue
+
+            value_ids = []
+            for attr_value in attr_values.split(","):
+                if value_id := unslug(attr_value)[1]:
+                    value_ids.append(value_id)  # noqa: PERF401
+
+            if value_ids:
+                attribute_value_dict[attr_id] = value_ids
+
+        return attribute_value_dict
+
+    def _get_url_with_attribute_values(self, grouped_attributes_values):
+        """Return the current request's URL, but replace the attribute value query params with
+        `grouped_attributes_values` (formatted as query params).
+        """
+        query = request.httprequest.args.to_dict(flat=False)
+        query.pop("attribute_values", None)
+        slug = self.env["ir.http"]._slug
+        for pa, pavs in grouped_attributes_values.items():
+            query[slug(pa)] = ",".join([slug(pav) for pav in pavs])
+        url = urlparse(request.httprequest.url)
+        return url._replace(query=urlencode(query, doseq=True)).geturl()

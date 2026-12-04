@@ -2,26 +2,30 @@
 <odoo>
 <data noupdate="1">
 
-    <!-- Meeting Types (for interview meetings) -->
-    <record model="calendar.event.type" id="categ_meet_interview">
-        <field name="name">Interview</field>
-    </record>
-
     <record model="hr.recruitment.degree" id="degree_graduate">
-        <field name="name">Graduate</field>
-        <field name="sequence">1</field>
+        <field name="name">Secondary Education</field>
+        <field name="sequence">100</field>
+        <field name="score">0.30</field>
+    </record>
+    <record model="hr.recruitment.degree" id="degree_diploma">
+        <field name="name">Diploma</field>
+        <field name="sequence">200</field>
+        <field name="score">0.50</field>
     </record>
     <record model="hr.recruitment.degree" id="degree_bachelor">
         <field name="name">Bachelor Degree</field>
-        <field name="sequence">2</field>
+        <field name="sequence">300</field>
+        <field name="score">0.70</field>
     </record>
     <record model="hr.recruitment.degree" id="degree_licenced">
         <field name="name">Master Degree</field>
-        <field name="sequence">3</field>
+        <field name="sequence">400</field>
+        <field name="score">0.90</field>
     </record>
     <record model="hr.recruitment.degree" id="degree_bac5">
         <field name="name">Doctoral Degree</field>
-        <field name="sequence">4</field>
+        <field name="sequence">500</field>
+        <field name="score">1.00</field>
     </record>
 
     <!-- Applicant Categories(Tag) -->
@@ -41,14 +45,18 @@
             <field name="name">Job Campaign</field>
     </record>
 
+    <record model="hr.recruitment.stage" id="stage_job0">
+        <field name="name">New</field>
+        <field name="sequence">0</field>
+        <field name="template_id" ref="email_template_data_applicant_congratulations"/> 
+    </record>
     <record model="hr.recruitment.stage" id="stage_job1">
-        <field name="name">Initial Qualification</field>
+        <field name="name">Qualification</field>
         <field name="sequence">1</field>
     </record>
     <record model="hr.recruitment.stage" id="stage_job2">
         <field name="name">First Interview</field>
         <field name="sequence">2</field>
-        <field name="template_id" ref="email_template_data_applicant_congratulations"/> 
     </record>
     <record model="hr.recruitment.stage" id="stage_job3">
         <field name="name">Second Interview</field>
@@ -66,18 +74,53 @@
     </record>
 
     <!-- applicant refuse reason -->
-        <record id="refuse_reason_1" model="hr.applicant.refuse.reason">
-            <field name="name">Doesn't fit the job requirements</field>
-            <field name="template_id" ref="email_template_data_applicant_refuse"/>
-        </record>
-        <record id="refuse_reason_2" model="hr.applicant.refuse.reason">
-            <field name="name">The applicant is not interested anymore</field>
-            <field name="template_id" ref="email_template_data_applicant_not_interested"/>
-        </record>
-        <record id="refuse_reason_3" model="hr.applicant.refuse.reason">
-            <field name="name">The applicant gets a better offer</field>
-            <field name="template_id" ref="email_template_data_applicant_not_interested"/>
-        </record>
+    <record id="refuse_reason_1" model="hr.applicant.refuse.reason">
+        <field name="name">Does not fit the job requirements</field>
+        <field name="template_id" ref="email_template_data_applicant_refuse"/>
+        <field name="sequence">12</field>
+    </record>
+    <record id="refuse_reason_2" model="hr.applicant.refuse.reason">
+        <field name="name">Refused by applicant: job fit</field>
+        <field name="template_id" ref="email_template_data_applicant_not_interested"/>
+        <field name="sequence">11</field>
+    </record>
+    <record id="refuse_reason_5" model="hr.applicant.refuse.reason">
+        <field name="name">Job already fulfilled</field>
+        <field name="template_id" ref="email_template_data_applicant_refuse"/>
+        <field name="sequence">13</field>
+    </record>
+    <record id="refuse_reason_6" model="hr.applicant.refuse.reason">
+        <field name="name">Duplicate</field>
+        <field name="template_id" ref="email_template_data_applicant_refuse"/>
+        <field name="sequence">14</field>
+    </record>
+    <record id="refuse_reason_7" model="hr.applicant.refuse.reason">
+        <field name="name">Spam</field>
+        <field name="template_id" ref="email_template_data_applicant_refuse"/>
+        <field name="sequence">15</field>
+    </record>
+    <record id="refuse_reason_8" model="hr.applicant.refuse.reason">
+        <field name="name">Refused by applicant: salary</field>
+        <field name="template_id" ref="email_template_data_applicant_not_interested"/>
+        <field name="sequence">10</field>
+    </record>
+        
+    <record id="linkedin_job_platform" model="hr.job.platform">
+        <field name="name">Linkedin</field>
+        <field name="email">jobs-listings@linkedin.com</field>
+        <field name="regex">New application:.*from (.*)</field>
+    </record>
 
+    <record id="jobsdb_job_platform" model="hr.job.platform">
+        <field name="name">Jobsdb</field>
+        <field name="email">cs@jobsdb.com</field>
+        <field name="regex">from (.+?) for</field>
+    </record>
+
+    <record id="indeed_job_platform" model="hr.job.platform">
+        <field name="name">Indeed</field>
+        <field name="email">no-reply@indeed.com</field>
+        <field name="regex">^([^ ]+ [^ ]+)</field>
+    </record>
 </data>
 </odoo>

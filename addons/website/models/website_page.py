@@ -1,177 +1,152 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from psycopg2 import sql
+import logging
+import os
 import re
+from collections import Counter
 
-from odoo.addons.http_routing.models.ir_http import slugify
+from odoo import api, fields, models, tools
+from odoo.exceptions import UserError
+from odoo.fields import Domain
+from odoo.http import Response
+from odoo.tools.sql import SQL, escape_like_value
+
+from odoo.addons.base.models.ir_http import EXTENSION_TO_WEB_MIMETYPES
 from odoo.addons.website.tools import text_from_html
-from odoo import api, fields, models
-from odoo.osv import expression
-from odoo.tools import escape_psql
-from odoo.tools.safe_eval import safe_eval
+from odoo.tools.translate import adapt_translated_field_value
 
 
-class Page(models.Model):
+logger = logging.getLogger(__name__)
+
+
+class WebsitePage(models.Model):
     _name = 'website.page'
     _inherits = {'ir.ui.view': 'view_id'}
     _inherit = [
         'website.published.multi.mixin',
         'website.searchable.mixin',
+        'website.page_options.mixin',
+        'website.trackable.mixin',
     ]
+    _website_track_field = 'page_id'
     _description = 'Page'
     _order = 'website_id'
 
-    url = fields.Char('Page URL')
-    view_id = fields.Many2one('ir.ui.view', string='View', required=True, ondelete="cascade")
+    name = fields.Char(
+        string="Page Name",
+        compute='_compute_name', inverse='_inverse_name', store=True,
+        copy=True,
+        translate=True,
+    )
+    url = fields.Char('Page URL', required=True, translate=True, copy=lambda self: self.env['website'].get_unique_path(self.url))
+    view_id = fields.Many2one('ir.ui.view', string='View', required=True, index=True, ondelete="cascade")
+
+    view_write_uid = fields.Many2one('res.users', "Last Content Update by",
+        related='view_id.write_uid')
+    view_write_date = fields.Datetime("Last Content Update on",
+        related='view_id.write_date')
+
     website_indexed = fields.Boolean('Is Indexed', default=True)
-    date_publish = fields.Datetime('Publishing Date')
-    # This is needed to be able to display if page is a menu in /website/pages
     menu_ids = fields.One2many('website.menu', 'page_id', 'Related Menus')
-    is_homepage = fields.Boolean(compute='_compute_homepage', inverse='_set_homepage', string='Homepage')
+    is_in_menu = fields.Boolean(compute='_compute_website_menu')
+    is_homepage = fields.Boolean(compute='_compute_is_homepage', string='Homepage')
     is_visible = fields.Boolean(compute='_compute_visible', string='Is Visible')
-
-    cache_time = fields.Integer(default=3600, help='Time to cache the page. (0 = no cache)')
-    cache_key_expr = fields.Char(help='Expression (tuple) to evaluate the cached key. \nE.g.: "(request.params.get("currency"), )"')
-
-    # Page options
-    header_overlay = fields.Boolean()
-    header_color = fields.Char()
-    header_visible = fields.Boolean(default=True)
-    footer_visible = fields.Boolean(default=True)
+    is_new_page_template = fields.Boolean(string="New Page Template", help='Add this page to the "+New" page templates. It will be added to the "Custom" category.')
+    parent_id = fields.Many2one('website.page', string="Parent Page")
+    parent_ids = fields.Many2many('website.page', compute='_compute_parent_ids')
 
     # don't use mixin website_id but use website_id on ir.ui.view instead
     website_id = fields.Many2one(related='view_id.website_id', store=True, readonly=False, ondelete='cascade')
-    arch = fields.Text(related='view_id.arch', readonly=False, depends_context=('website_id',))
+    arch = fields.Text(related='view_id.arch', readonly=False)
 
-    def _compute_homepage(self):
-        for page in self:
-            page.is_homepage = page == self.env['website'].get_current_website().homepage_id
+    @api.depends('view_id.name')
+    def _compute_name(self):
+        for page in self.with_context(lang='en_US'):
+            page.name = page.view_id.name
 
-    def _set_homepage(self):
+    def _inverse_name(self):
+        for page in self.with_context(lang='en_US'):
+            page.view_id.name = page.name
+
+    @api.constrains('parent_id')
+    def _compute_parent_ids(self):
         for page in self:
-            website = self.env['website'].get_current_website()
-            if page.is_homepage:
-                if website.homepage_id != page:
-                    website.write({'homepage_id': page.id})
-            else:
-                if website.homepage_id == page:
-                    website.write({'homepage_id': None})
+            parent_ids = []
+            parent = page.parent_id
+            while parent:
+                if parent.id == page.id:
+                    raise UserError(self.env._("This would create a circular page hierarchy."))
+                parent_ids.append(parent.id)
+                parent = parent.parent_id
+            page.parent_ids = self.browse(reversed(parent_ids))
+
+    def _compute_is_homepage(self):
+        website = self.env.website or self.env.website.browse(self.env.context.get('host_id'))
+        website_default_lang = website.default_lang_id.code
+        for page in self:
+            page.is_homepage = page.with_context(lang=website_default_lang).url == (website.homepage_url or page.website_id == website and '/')
 
     def _compute_visible(self):
         for page in self:
-            page.is_visible = page.website_published and (
-                not page.date_publish or page.date_publish < fields.Datetime.now()
-            )
+            page.is_visible = page.website_published
+
+    @api.depends('menu_ids')
+    def _compute_website_menu(self):
+        website_menus = self.env['website'].search([]).menu_id
+        main_menus = self.env['website.menu'].search([('id', 'child_of', website_menus.ids)])
+        for page in self:
+            page.is_in_menu = bool(page.menu_ids & main_menus)
+
+    # This update was added to make sure the mixin calculations are correct
+    # (page.website_url > page.url).
+    @api.depends('url')
+    def _compute_website_url(self):
+        for page in self:
+            page.website_url = page.url
+
+    @api.depends_context('uid')
+    def _compute_can_publish(self):
+        # Note: this `if`'s purpose it to optimize the way this is computed for
+        # multiple records.
+        if self.env.user.has_group('website.group_website_designer'):
+            for record in self:
+                record.can_publish = True
+        else:
+            super()._compute_can_publish()
 
     def _get_most_specific_pages(self):
         ''' Returns the most specific pages in self. '''
         ids = []
         previous_page = None
+        page_keys = self.sudo().with_context(prefetch_fields=False).search_fetch(
+            self.env['website'].browse(self.env.context.get('website_id')).website_domain(),
+            field_names=['key'],
+        ).mapped('key')
+        page_keys_counts = Counter(page_keys)
+
         # Iterate a single time on the whole list sorted on specific-website first.
-        for page in self.sorted(key=lambda p: (p.url or '', not p.website_id)):
-            if not previous_page or page.url != previous_page.url:
+        for page in self.sorted(key=lambda p: (p.url, not p.website_id)):
+            if (
+                (not previous_page or page.url != previous_page.url)
+                # If a generic page (niche case) has been COWed and that COWed
+                # page received a URL change, it should not let you access the
+                # generic page anymore, despite having a different URL.
+                and (page.website_id or page_keys_counts[page.key] == 1)
+            ):
                 ids.append(page.id)
             previous_page = page
-        return self.filtered(lambda page: page.id in ids)
+        return self.browse(ids)
 
-    def get_page_properties(self):
-        self.ensure_one()
-        res = self.read([
-            'id', 'view_id', 'name', 'url', 'website_published', 'website_indexed', 'date_publish',
-            'menu_ids', 'is_homepage', 'website_id', 'visibility', 'groups_id'
-        ])[0]
-        if not res['groups_id']:
-            res['group_id'] = self.env.ref('base.group_user').name_get()[0]
-        elif len(res['groups_id']) == 1:
-            res['group_id'] = self.env['res.groups'].browse(res['groups_id']).name_get()[0]
-        del res['groups_id']
-
-        res['visibility_password'] = res['visibility'] == 'password' and self.visibility_password_display or ''
-        return res
-
-    @api.model
-    def save_page_info(self, website_id, data):
-        website = self.env['website'].browse(website_id)
-        page = self.browse(int(data['id']))
-
-        # If URL has been edited, slug it
-        original_url = page.url
-        url = data['url']
-        if not url.startswith('/'):
-            url = '/' + url
-        if page.url != url:
-            url = '/' + slugify(url, max_length=1024, path=True)
-            url = self.env['website'].get_unique_path(url)
-
-        # If name has changed, check for key uniqueness
-        if page.name != data['name']:
-            page_key = self.env['website'].get_unique_key(slugify(data['name']))
-        else:
-            page_key = page.key
-
-        menu = self.env['website.menu'].search([('page_id', '=', int(data['id']))])
-        if not data['is_menu']:
-            # If the page is no longer in menu, we should remove its website_menu
-            if menu:
-                menu.unlink()
-        else:
-            # The page is now a menu, check if has already one
-            if menu:
-                menu.write({'url': url})
-            else:
-                self.env['website.menu'].create({
-                    'name': data['name'],
-                    'url': url,
-                    'page_id': data['id'],
-                    'parent_id': website.menu_id.id,
-                    'website_id': website.id,
-                })
-
-        # Edits via the page manager shouldn't trigger the COW
-        # mechanism and generate new pages. The user manages page
-        # visibility manually with is_published here.
-        w_vals = {
-            'key': page_key,
-            'name': data['name'],
-            'url': url,
-            'is_published': data['website_published'],
-            'website_indexed': data['website_indexed'],
-            'date_publish': data['date_publish'] or None,
-            'is_homepage': data['is_homepage'],
-            'visibility': data['visibility'],
-        }
-        if page.visibility == 'restricted_group' and data['visibility'] != "restricted_group":
-            w_vals['groups_id'] = False
-        elif 'group_id' in data:
-            w_vals['groups_id'] = [data['group_id']]
-        if 'visibility_pwd' in data:
-            w_vals['visibility_password_display'] = data['visibility_pwd'] or ''
-
-        page.with_context(no_cow=True).write(w_vals)
-
-        # Create redirect if needed
-        if data['create_redirect']:
-            self.env['website.rewrite'].create({
-                'name': data['name'],
-                'redirect_type': data['redirect_type'],
-                'url_from': original_url,
-                'url_to': url,
-                'website_id': website.id,
-            })
-
-        return url
-
-    @api.returns('self', lambda value: value.id)
-    def copy(self, default=None):
-        if default:
+    def copy_data(self, default=None):
+        vals_list = super().copy_data(default=default)
+        if not default:
+            return vals_list
+        for page, vals in zip(self, vals_list):
             if not default.get('view_id'):
-                view = self.env['ir.ui.view'].browse(self.view_id.id)
-                new_view = view.copy({'website_id': default.get('website_id')})
-                default['view_id'] = new_view.id
-
-            default['url'] = default.get('url', self.env['website'].get_unique_path(self.url))
-        return super(Page, self).copy(default=default)
+                new_view = page.view_id.copy({'website_id': default.get('website_id')})
+                vals['view_id'] = new_view.id
+                vals['key'] = new_view.key
+        return vals_list
 
     @api.model
     def clone_page(self, page_id, page_name=None, clone_menu=True):
@@ -179,98 +154,147 @@ class Page(models.Model):
             :param page_id : website.page identifier
         """
         page = self.browse(int(page_id))
-        copy_param = dict(name=page_name or page.name, website_id=self.env['website'].get_current_website().id)
+        website = self.env.website or self.env.website.browse(self.env.context.get('host_id'))
+        copy_param = dict(name=page_name or page.name, website_id=website.id)
         if page_name:
-            page_url = '/' + slugify(page_name, max_length=1024, path=True)
-            copy_param['url'] = self.env['website'].get_unique_path(page_url)
+            url = '/' + self.env['ir.http']._slugify(page_name, max_length=1024, path=True)
+            copy_param['url'] = self.env['website'].get_unique_path(url)
 
-        new_page = page.copy(copy_param)
+        new_page = page.with_context(check_translations=True).copy(copy_param)
         # Should not clone menu if the page was cloned from one website to another
         # Eg: Cloning a generic page (no website) will create a page with a website, we can't clone menu (not same container)
         if clone_menu and new_page.website_id == page.website_id:
             menu = self.env['website.menu'].search([('page_id', '=', page_id)], limit=1)
             if menu:
                 # If the page being cloned has a menu, clone it too
-                menu.copy({'url': new_page.url, 'name': new_page.name, 'page_id': new_page.id})
+                menu.copy({'name': new_page.name, 'page_id': new_page.id})
 
-        return new_page.url + '?enable_editor=1'
+        return new_page.url
 
     def unlink(self):
         # When a website_page is deleted, the ORM does not delete its
         # ir_ui_view. So we got to delete it ourself, but only if the
         # ir_ui_view is not used by another website_page.
-        for page in self:
-            # Other pages linked to the ir_ui_view of the page being deleted (will it even be possible?)
-            pages_linked_to_iruiview = self.search(
-                [('view_id', '=', page.view_id.id), ('id', '!=', page.id)]
-            )
-            if not pages_linked_to_iruiview and not page.view_id.inherit_children_ids:
-                # If there is no other pages linked to that ir_ui_view, we can delete the ir_ui_view
-                page.view_id.unlink()
-        # Make sure website._get_menu_ids() will be recomputed
-        self.clear_caches()
-        return super(Page, self).unlink()
+        views_to_delete = self.view_id.filtered(
+            lambda v: v.page_ids <= self and not v.inherit_children_ids
+        )
+        # Rebind self to avoid unlink already deleted records from `ondelete="cascade"`
+        self = self - views_to_delete.page_ids
+        views_to_delete.unlink()
+
+        # Make sure website.is_menu_cache_disabled() will be recomputed
+        if self:
+            self.env.transaction.invalidate_ormcache('templates')
+        return super().unlink()
+
+    def _handle_url_update(self, page, website_id, url, lang):
+        """ Handles a url update. More specifically, it makes sure that the url
+        is unique, handles redirection update and updates website homepage url
+        if needed.
+        :param page: The page whose url is updated.
+        :param website_id: The id of the website linked to the page.
+        :param url: The new slugified url.
+        :param lang: The lang for which the url has to be updated.
+        """
+        page = page.with_context(lang=lang)
+        if page.url != url:
+            # Make sure that the slugified url is unique.
+            url = self.env['website'].with_context(website_id=website_id, lang=lang).get_unique_path(url)
+            self.env.transaction.invalidate_ormcache('templates')
+            # Handle the synchronization of website's homepage URL if the lang
+            # is the default website language.
+            website = self.env.website or self.env.website.browse(self.env.context.get('host_id'))
+            website = website.with_context(lang=lang)
+            website_default_lang = website.default_lang_id.code
+            if lang == website_default_lang:
+                page_url_normalized = {'homepage_url': page.url}
+                website._handle_homepage_url(page_url_normalized)
+                if website.homepage_url == page_url_normalized['homepage_url']:
+                    website.homepage_url = url
+        return url
+
+    def _update_field_translations(self, field_name, translations, digest=None, source_lang=''):
+        self.ensure_one()
+        if field_name == 'url':
+            website_id = self.website_id.id
+            for lang, url in translations.items():
+                # Slugify the translated url
+                if not url:
+                    continue
+                url = '/' + self.env['ir.http']._slugify(url, max_length=1024, path=True)
+                translations[lang] = self._handle_url_update(self, website_id, url, lang)
+        return super()._update_field_translations(field_name, translations, digest, source_lang)
 
     def write(self, vals):
-        if 'url' in vals and not vals['url'].startswith('/'):
-            vals['url'] = '/' + vals['url']
-        self.clear_caches()  # write on page == write on view that invalid cache
-        return super(Page, self).write(vals)
+        if name_in_vals := ('name' in vals):
+            old_en_names = self.with_context(lang='en_US').mapped('name')
+
+        if url_in_vals := ('url' in vals):
+            vals_url = vals.pop('url')
+            vals_url = adapt_translated_field_value(
+                self.env, self._fields['url'], vals_url,
+                lambda lang, url: (
+                    '/' + self.env['ir.http']._slugify(url, max_length=1024, path=True)
+                )
+            )
+
+        if 'visibility' in vals:
+            if vals['visibility'] != 'restricted_group':
+                vals['group_ids'] = False
+
+        # write on page == write on view
+        # the view will invalidate the 'templates' cache
+        res = super().write(vals)
+
+        if url_in_vals:
+            for page in self:
+                url = adapt_translated_field_value(
+                    self.env, self._fields['url'], vals_url,
+                    lambda lang, url: self._handle_url_update(page, page.website_id.id, url, lang)
+                )
+                super(WebsitePage, page).write({'url': url})
+
+        if name_in_vals:
+            # If name has changed, check for key uniqueness
+            for page_en, old_en_name in zip(self.with_context(lang='en_US'), old_en_names, strict=True):
+                if old_en_name == page_en.name:
+                    continue
+                key = self.env['ir.http']._slugify(page_en.name or '')
+                key = self.env['website'].with_context(website_id=page_en.website_id.id).get_unique_key(key)
+                super(WebsitePage, page_en).write({'key': key})
+
+        return res
 
     def get_website_meta(self):
         self.ensure_one()
         return self.view_id.get_website_meta()
 
-    @classmethod
-    def _get_cached_blacklist(cls):
-        return ('data-snippet="s_website_form"', 'data-no-page-cache=', )
-
-    def _can_be_cached(self, response):
-        """ return False if at least one blacklisted's word is present in content """
-        blacklist = self._get_cached_blacklist()
-        return not any(black in str(response) for black in blacklist)
-
-    def _get_cache_key(self, req):
-        # Always call me with super() AT THE END to have cache_key_expr appended as last element
-        # It is the only way for end user to not use cache via expr.
-        # E.g  (None if 'token' in request.params else 1,)  will bypass cache_time
-        cache_key = (req.website.id, req.lang, req.httprequest.path)
-        if self.cache_key_expr:  # e.g. (request.session.geoip.get('country_code'),)
-            cache_key += safe_eval(self.cache_key_expr, {'request': req})
-        return cache_key
-
-    def _get_cache_response(self, cache_key):
-        """ Return the cached response corresponding to ``self`` and ``cache_key``.
-        Raise a KeyError if the item is not in cache.
-        """
-        # HACK: we use the same LRU as ormcache to take advantage from its
-        # distributed invalidation, but we don't explicitly use ormcache
-        return self.pool._Registry__cache[('website.page', _cached_response, self.id, cache_key)]
-
-    def _set_cache_response(self, cache_key, response):
-        """ Put in cache the given response. """
-        self.pool._Registry__cache[('website.page', _cached_response, self.id, cache_key)] = response
-
     @api.model
     def _search_get_detail(self, website, order, options):
-        with_description = options['displayDescription']
         # Read access on website.page requires sudo.
         requires_sudo = True
         domain = [website.website_domain()]
         if not self.env.user.has_group('website.group_website_designer'):
             # Rule must be reinforced because of sudo.
-            domain.append([('website_published', '=', True)])
+            domain.append([
+                ('website_published', '=', True),
+                ('website_indexed', '=', True),
+            ])
+            # Prevent accessing unaccessible pages
+            domain.append([('visibility', '!=', 'password')])
+            if website.is_public_user():
+                domain.append([('visibility', '!=', 'connected')])
+            domain.append(Domain.OR([
+                [('group_ids', '=', False)], [('group_ids', 'in', self.env.user.group_ids.ids)]
+            ]))
 
-        search_fields = ['name', 'url']
-        fetch_fields = ['id', 'name', 'url']
+        search_fields = ['name', 'url', 'arch_db']
+        fetch_fields = ['id', 'name', 'url', 'arch']
         mapping = {
             'name': {'name': 'name', 'type': 'text', 'match': True},
             'website_url': {'name': 'url', 'type': 'text', 'truncate': False},
+            'description': {'name': 'arch', 'type': 'text', 'html': True, 'match': True}
         }
-        if with_description:
-            search_fields.append('arch_db')
-            fetch_fields.append('arch')
-            mapping['description'] = {'name': 'arch', 'type': 'text', 'html': True, 'match': True}
         return {
             'model': 'website.page',
             'base_domain': domain,
@@ -278,78 +302,153 @@ class Page(models.Model):
             'search_fields': search_fields,
             'fetch_fields': fetch_fields,
             'mapping': mapping,
-            'icon': 'fa-file-o',
+            'icon': 'description',
+            'group_name': self.env._("Pages"),
+            'sequence': 10,
         }
 
     @api.model
-    def _search_fetch(self, search_detail, search, limit, order):
-        with_description = 'description' in search_detail['mapping']
+    def _search_fetch(self, search_detail, search, offset, limit, order):
         # Cannot rely on the super's _search_fetch because the search must be
         # performed among the most specific pages only.
         fields = search_detail['search_fields']
-        base_domain = search_detail['base_domain']
-        domain = self._search_build_domain(base_domain, search, fields, search_detail.get('search_extra'))
-        # TODO In 16.0 do not rely on _filter_duplicate_pages.
-        most_specific_pages = self.env['website'].with_context(_filter_duplicate_pages='url' not in order)._get_website_pages(
-            domain=expression.AND(base_domain), order=order
+        base_domain = Domain.AND(search_detail['base_domain'])
+        domain = self._search_build_domain([base_domain], search, fields, search_detail.get('search_extra'))
+        most_specific_pages = self.env['website']._get_website_pages(
+            domain=base_domain, order=order
         )
-        results = most_specific_pages.filtered_domain(domain)  # already sudo
 
-        if with_description and search:
+        if search and most_specific_pages:
             # Perform search in translations
             # TODO Remove when domains will support xml_translate fields
-            query = sql.SQL("""
-                SELECT DISTINCT {table}.{id}
-                FROM {table}
-                LEFT JOIN ir_translation t ON {table}.{view_id} = t.{res_id}
-                WHERE t.lang = {lang}
-                AND t.name = ANY({names})
-                AND t.type = 'model_terms'
-                AND t.value ilike {search}
-                AND {table}.{id} IN {ids}
-                LIMIT {limit}
-            """).format(
-                table=sql.Identifier(self._table),
-                id=sql.Identifier('id'),
-                view_id=sql.Identifier('view_id'),
-                res_id=sql.Identifier('res_id'),
-                lang=sql.Placeholder('lang'),
-                names=sql.Placeholder('names'),
-                search=sql.Placeholder('search'),
-                ids=sql.Placeholder('ids'),
-                limit=sql.Placeholder('limit'),
-            )
-            self.env.cr.execute(query, {
-                'lang': self.env.lang,
-                'names': ['ir.ui.view,arch_db', 'ir.ui.view,name'],
-                'search': '%%%s%%' % escape_psql(search),
-                'ids': tuple(most_specific_pages.ids),
-                'limit': len(most_specific_pages.ids),
-            })
-            ids = {row[0] for row in self.env.cr.fetchall()}
-            if ids:
-                ids.update(results.ids)
-                domains = search_detail['base_domain'].copy()
-                domains.append([('id', 'in', list(ids))])
-                domain = expression.AND(domains)
-                model = self.sudo() if search_detail.get('requires_sudo') else self
-                results = model.search(
-                    domain,
-                    limit=len(ids),
-                    order=search_detail.get('order', order)
+            custom_view_domain = Domain.custom(
+                to_sql=lambda table: SQL(
+                    "%(name)s ILIKE %(search)s OR %(arch_db)s ILIKE %(search)s",
+                    name=table.name,
+                    arch_db=table.arch_db,
+                    search=f"%{escape_like_value(search)}%",
                 )
+            )
+            # most_specific_pages is already filtered and ordered
+            pages = self.sudo().with_context(active_test=False).search(
+                Domain('view_id', 'any', custom_view_domain)
+                & Domain('id', 'in', most_specific_pages.ids)
+            )
+            # just update the domain for filtering
+            domain |= Domain('id', 'in', pages.ids)
+        results = most_specific_pages.filtered_domain(domain)  # already sudo
 
         def filter_page(search, page, all_pages):
-            # Search might have matched words in the xml tags and parameters therefore we make
-            # sure the terms actually appear inside the text.
-            text = '%s %s %s' % (page.name, page.url, text_from_html(page.arch))
-            pattern = '|'.join([re.escape(search_term) for search_term in search.split()])
-            return re.findall('(%s)' % pattern, text, flags=re.I) if pattern else False
-        if search and with_description:
-            results = results.filtered(lambda result: filter_page(search, result, results))
-        return results[:limit], len(results)
+            if not page.website_published:
+                # Exclude pages that do not pass ACL.
+                page_user = page.sudo(False)
+                if not (page_user.has_access('read') and page_user.view_id.has_access('read')):
+                    return False
+            if search:
+                # Search might have matched words in the xml tags and parameters therefore we make
+                # sure the terms actually appear inside the text.
+                text = '%s %s %s' % (page.name, page.url, text_from_html(page.arch))
+                pattern = '|'.join([re.escape(search_term) for search_term in search.split()])
+                return re.findall('(%s)' % pattern, text, flags=re.I) if pattern else False
+            return True
+        results = results.filtered(lambda result: filter_page(search, result, results))
+        start = offset
+        end = offset + limit
+        return results[start:end], len(results)
 
+    def action_page_debug_view(self):
+        return {
+            'type': 'ir.actions.act_window',
+            'res_model': 'ir.ui.view',
+            'res_id': self.view_id.id,
+            'view_mode': 'form',
+            'view_id': self.env.ref('website.view_view_form_extend').id,
+        }
 
-# this is just a dummy function to be used as ormcache key
-def _cached_response():
-    pass
+    def open_website_url(self):
+        default_website = self.env.ref('base.default_website', raise_if_not_found=False)
+        current_website = self.env.website or self.env.website.browse(self.env.context.get('host_id'))
+        if current_website == default_website == self.website_id:
+            return self.env['website'].get_client_action(self.website_url, False, self.website_id.id)
+        return super().open_website_url()
+
+    def _get_response(self, request) -> Response | None:
+        """ Returns the response corresponding to the request. """
+        self.ensure_one()
+        req_page = request.httprequest.path
+
+        # fetch all prefetchable fields to get all data at once. If we use the
+        # default fetch(), another query is necessary to get the page fields
+        # like 'website_meta'.
+        fields_to_fetch = [name for name, field in self._fields.items() if field.prefetch]
+        self.fetch(fields_to_fetch)
+
+        fields_to_fetch = [name for name, field in self.view_id._fields.items() if field.prefetch]
+        self.view_id.fetch(fields_to_fetch)
+
+        website = self.env.website
+
+        if (
+            (self.env.user.has_group('website.group_website_designer') or self.is_visible)
+            and (
+                # If a generic page (niche case) has been COWed and that COWed
+                # page received a URL change, it should not let you access the
+                # generic page anymore, despite having a different URL.
+                self.website_id
+                or self.view_id.id == self.env['ir.ui.view'].with_context(website_id=website.id)._get_cached_template_info(self.view_id.key)['id']
+            )
+        ):
+            _, ext = os.path.splitext(req_page)
+            response = request.render(self.view_id.id, {
+                'main_object': self,
+            }, mimetype=EXTENSION_TO_WEB_MIMETYPES.get(ext, 'text/html'))
+            return response
+
+        return None
+
+    @tools.conditional(
+        'xml' not in tools.config['dev_mode'],
+        api.ormcache(
+            'request.httprequest.path',
+            'self.env.context.get("website_id") or None',
+            'self.env.context.get("host_id") or None',
+            'request.env.lang',
+            cache='templates.cached_values'
+        ),
+    )
+    @api.model
+    def _get_page_info(self, request) -> dict | None:
+        req_page = request.httprequest.path
+
+        website = self.env.website
+        website_domain = website.website_domain()
+        page_domain = Domain('url', '=ilike', req_page) & website_domain
+        direct_query = self._search(page_domain, order='website_id asc', limit=1)
+        other_language_query = self._search(website_domain, order='website_id asc', limit=1)
+        other_language_query.add_where(SQL("""
+            EXISTS (
+                SELECT 1
+                FROM jsonb_each_text(website_page.url) AS t(lang, value)
+                WHERE lower(value) = lower(%(req_page)s)
+            )
+        """, req_page=req_page))
+        row = self.env.execute_query(SQL(
+            """
+            (%(direct_query)s)
+            UNION ALL
+            (%(other_language_query)s)
+            LIMIT 1;
+            """,
+            direct_query=direct_query.select(),
+            other_language_query=other_language_query.select(),
+        ))
+        page = row and self.browse(row[0])
+
+        if page:
+            return {
+                'id': page.id,
+                'url': page.url,
+                'website_id': page.website_id.id,
+                'view_id': page.view_id.id,
+                'group_ids': page.group_ids.ids,
+            }

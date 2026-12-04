@@ -8,6 +8,8 @@ from .common import TestCommonSaleTimesheet
 
 @tagged('-at_install', 'post_install')
 class TestEditSoLineTimesheet(TestCommonSaleTimesheet):
+    _test_user_groups = None  # FIXME list needed groups
+
     def setUp(self):
         super().setUp()
         self.task_rate_task = self.env['project.task'].create({
@@ -30,6 +32,7 @@ class TestEditSoLineTimesheet(TestCommonSaleTimesheet):
         # 1) create some timesheets on this task
         timesheet = self.env['account.analytic.line'].create({
             'name': 'Test Line',
+            'auto_account_id': self.analytic_account_sale.id,
             'project_id': self.project_task_rate.id,
             'task_id': self.task_rate_task.id,
             'unit_amount': 5,

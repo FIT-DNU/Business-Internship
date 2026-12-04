@@ -1,18 +1,40 @@
-/** @odoo-module */
-import { registry } from "./registry";
-import { NotUpdatable, ErrorHandler } from "./utils/components";
+import { render } from "@web/owl2/utils";
+import { Component, t, xml } from "@odoo/owl";
+import { registry } from "@web/core/registry";
+import { useRegistry } from "@web/core/registry_hook";
+import { ErrorHandler } from "@web/core/utils/components";
+import { localization } from "@web/core/l10n/localization";
 
-const { Component, tags } = owl;
+const mainComponents = registry.category("main_components");
+
+mainComponents.addValidation(
+    t.object({
+        Component: t.component(),
+        props: t.object().optional(),
+    })
+);
 
 export class MainComponentsContainer extends Component {
+    static components = { ErrorHandler };
+    static template = xml`
+    <div class="o-main-components-container" t-att-class="{'o_rtl': this.isRTL}">
+        <t t-foreach="this.Components.entries" t-as="C" t-key="C[0]">
+            <ErrorHandler onError="error => this.handleComponentError(error, C)">
+                <t t-component="C[1].Component" t-props="C[1].props"/>
+            </ErrorHandler>
+        </t>
+    </div>
+    `;
+
     setup() {
-        this.Components = registry.category("main_components").getEntries();
+        this.Components = useRegistry(mainComponents);
+        this.isRTL = localization.direction === "rtl";
     }
 
     handleComponentError(error, C) {
         // remove the faulty component and rerender without it
-        this.Components.splice(this.Components.indexOf(C), 1);
-        this.render();
+        this.Components.entries.splice(this.Components.entries.indexOf(C), 1);
+        render(this);
         /**
          * we rethrow the error to notify the user something bad happened.
          * We do it after a tick to make sure owl can properly finish its
@@ -23,16 +45,3 @@ export class MainComponentsContainer extends Component {
         });
     }
 }
-
-MainComponentsContainer.template = tags.xml`
-<div>
-    <t t-foreach="Components" t-as="C" t-key="C[0]">
-        <NotUpdatable>
-            <ErrorHandler onError="error => handleComponentError(error, C)">
-                <t t-component="C[1].Component" t-props="C[1].props"/>
-            </ErrorHandler>
-        </NotUpdatable>
-    </t>
-</div>
-`;
-MainComponentsContainer.components = { NotUpdatable, ErrorHandler };

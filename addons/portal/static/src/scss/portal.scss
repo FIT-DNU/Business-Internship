@@ -13,22 +13,22 @@ $o-portal-mobile-toolbar-border: $border-color;
 $o-portal-mobile-toolbar-bg: $gray-200;
 
 // Portal Tables
-$o-portal-table-th-pt: map-get($spacers, 2) !default; // bts4 pt-2
-$o-portal-table-th-pb: map-get($spacers, 2) !default; // bts4 pb-2
-$o-portal-table-td-pt: map-get($spacers, 1) !default; // bts4 pt-1
-$o-portal-table-td-pb: map-get($spacers, 1) !default; // bts4 pb-1
-
-// Portal custom bg color
-$o-portal-bg-color: desaturate($gray-200, 100%);
-
-// Check if portal uses default colors
-$o-portal-use-default-colors: $body-bg == $o-portal-default-body-bg;
+$o-portal-table-th-pt: map-get($spacers, 1) !default;
+$o-portal-table-th-pb: map-get($spacers, 1) !default;
+$o-portal-table-td-pt: map-get($spacers, 2) !default;
+$o-portal-table-td-pb: map-get($spacers, 2) !default;
 
 // Frontend general
 body {
     // Set frontend direction that will be flipped with
     // rtlcss for right-to-left text direction.
     direction: ltr;
+}
+
+.o_skip_to_content {
+    // We require the z-index property to ensure that the "Skip to Content"
+    // button appears above the header.
+    z-index: $zindex-fixed + 1;
 }
 
 header {
@@ -47,7 +47,7 @@ header {
                 width: auto;
                 height: $o-theme-navbar-logo-height;
 
-                @include media-breakpoint-down(sm) {
+                @include media-breakpoint-down(md) {
                     max-height: min($o-theme-navbar-logo-height, 5rem);
                 }
             }
@@ -59,8 +59,8 @@ header {
 }
 .navbar {
     margin-bottom: 0;
-    .nav.navbar-nav.float-right {
-        @include media-breakpoint-down(sm) {
+    .nav.navbar-nav.float-end {
+        @include media-breakpoint-down(md) {
             float: none!important;
         }
     }
@@ -76,7 +76,7 @@ ul.flex-column > li > a {
 
 // Link without text but an icon
 a, .btn-link {
-    &.fa:hover {
+    &.oi:hover {
         text-decoration: $o-theme-btn-icon-hover-decoration;
     }
 }
@@ -87,48 +87,6 @@ a, .btn-link {
 }
 
 // Typography
-ul {
-    list-style-type: disc;
-}
-ul ul {
-    list-style-type: circle;
-}
-ul ul ul {
-    list-style-type: square;
-}
-ul ul ul ul {
-    list-style-type: disc;
-}
-ul ul ul ul ul {
-    list-style-type: circle;
-}
-ul ul ul ul ul ul {
-    list-style-type: square;
-}
-ul ul ul ul ul ul ul {
-    list-style-type: disc;
-}
-ol {
-    list-style-type: decimal;
-}
-ol ol {
-    list-style-type: lower-alpha;
-}
-ol ol ol {
-    list-style-type: lower-greek;
-}
-ol ol ol ol {
-    list-style-type: decimal;
-}
-ol ol ol ol ol {
-    list-style-type: lower-alpha;
-}
-ol ol ol ol ol ol {
-    list-style-type: lower-greek;
-}
-ol ol ol ol ol ol ol {
-    list-style-type: decimal;
-}
 li > p {
     margin: 0;
 }
@@ -158,15 +116,26 @@ li > p {
             clear: both;
         }
     }
+    .navbar %container-flex-properties {
+        // Bootstrap set-up flex alignment to "space-between" here. The hack
+        // made above to restore the BS3 protection has to be disabled.
+        &::before, &::after {
+            display: none;
+        }
+    }
 }
 [class^="col-lg-"] {
     min-height: 24px;
 }
-.input-group {
+// TODO this was added a compatibility layer for old layouts when we switched
+// to Bootstrap 4. It should be removed at some point, to not have to support
+// invalid-feedback with that awful :where selector.
+.input-group:where(:not(:has(.was-validated :invalid ~ .invalid-feedback, .is-invalid ~ .invalid-feedback))) {
     flex-flow: row nowrap;
 }
+
 .list-group-item:not([class*="list-group-item-"]):not(.active) {
-    color: color-yiq($list-group-bg);
+    color: color-contrast($list-group-bg);
 }
 
 %o-portal-breadcrumbs {
@@ -187,10 +156,10 @@ li > p {
 
 // Images spacing
 img, .media_iframe_video, .o_image {
-    &.float-right {
+    &.float-end {
         margin-left: $grid-gutter-width / 2;
     }
-    &.float-left {
+    &.float-start {
         margin-right: $grid-gutter-width / 2;
     }
 }
@@ -203,7 +172,6 @@ img, .media_iframe_video, .o_image {
     background: rgba(150, 150, 220, 0.3);
 }
 .oe_search_box {
-    padding-right: 23px;
     text-overflow: ellipsis;
 }
 
@@ -284,15 +252,6 @@ img, .media_iframe_video, .o_image {
     background-color: #149F2C;
 }
 
-// Portal specific
-// ===  Page custom bg ===
-// To be applied to all portal pages if bg-color is white (default).
-@if ($o-portal-use-default-colors) {
-    #wrapwrap.o_portal {
-        @include o-bg-color($o-portal-bg-color, $with-extras: false);
-    }
-}
-
 .o_portal {
     .breadcrumb {
         @extend %o-portal-breadcrumbs;
@@ -314,10 +273,6 @@ img, .media_iframe_video, .o_image {
             padding-right: 0;
             @extend %o-portal-breadcrumbs;
         }
-
-        @if ($o-portal-use-default-colors) {
-            background-color: white!important;
-        }
     }
 
     .o_portal_my_doc_table {
@@ -334,45 +289,11 @@ img, .media_iframe_video, .o_image {
 
         }
 
-        tr:last-child td {
-            padding-bottom: $o-portal-table-td-pb * 1.5;
-        }
-
         td, th {
             vertical-align: middle;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-
-            &:has(a) {
-                color: $primary;
-            }
-        }
-    }
-
-    address {
-        span[itemprop="name"] {
-            margin-bottom: 0.3em;
-        }
-
-        div[itemprop="address"] > div {
-            position: relative;
-
-            span[itemprop="streetAddress"] {
-                line-height: 1.2;
-                margin-bottom: 0.3em;
-            }
-
-            .fa {
-                @include o-position-absolute(0, $left: 0);
-                line-height: $line-height-base;
-
-                + span, + div {
-                    display: block;
-                    // FontAwesome '.fa-fw' fixed-with + margin
-                    padding-left: 1.28571429em + 0.5em;
-                }
-            }
         }
     }
 
@@ -382,9 +303,9 @@ img, .media_iframe_video, .o_image {
 
     @if ($o-portal-mobile-toolbar) {
         #o_portal_navbar_content {
-            @include media-breakpoint-down(md) {
-                margin: $navbar-padding-y (-$navbar-padding-x) 0;
-                padding: $navbar-padding-y $navbar-padding-x ;
+            @include media-breakpoint-down(lg) {
+                margin: $navbar-padding-y 0 0;
+                padding: $navbar-padding-y ($grid-gutter-width / 2);
                 border-top: $border-width solid $o-portal-mobile-toolbar-border;
                 background-color: $o-portal-mobile-toolbar-bg;
             }
@@ -396,58 +317,81 @@ img, .media_iframe_video, .o_image {
     }
 }
 
+.o_portal_profile_card {
+    .btn {
+        background-color: rgba(255, 255, 255, 0.5);
+        width: 2rem;
+        height: 2rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        &:hover {
+            background-color: rgba(255, 255, 255, 0.7);
+        }
+    }
+}
+
+.o_portal_address {
+    span[itemprop="name"] {
+        display: inline-block;
+        margin-bottom: map-get($spacers, 1);
+        font-weight: $font-weight-bold;
+    }
+
+    div[itemprop="address"] > div {
+        position: relative;
+
+        span[itemprop="streetAddress"] {
+            line-height: 1.2;
+            margin-bottom: 0.3em;
+        }
+
+        .oi {
+            line-height: $line-height-base;
+            color: $o-gray-500;
+
+            + span, + div {
+                display: block;
+            }
+        }
+    }
+}
+
+.o_address_card {
+    .o_portal_address {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: map-get($spacers, 2);
+    }
+
+    span[itemprop="streetAddress"], .o_address_card_vat {
+        color: var(--#{$prefix}secondary-color);
+    }
+}
+
 .oe_attachments .o_image_small {
     height: 40px;
     width: 50px;
     background-repeat: no-repeat;
 }
 
-form label {
-    font-weight: $font-weight-bold;
-    &.label-optional {
-        font-weight: $font-weight-normal;
-    }
+.o_portal_sidebar .o_portal_html_view .o_portal_html_loader {
+    @include o-position-absolute(45%, 0, auto, 0);
 }
 
-.o_portal_contact_img {
-    width: 2.3em;
-    height: 2.3em;
-    object-fit: cover;
+.o_portal_sidebar .o_portal_html_view iframe {
+    transform-origin: top left;
 }
 
-.o_portal_sidebar {
-    #sidebar_content.card {
-        border-left: 0;
-        border-bottom: 0;
+.o_portal_sidebar .o_portal_sidebar_content span.oe_currency_value {
+    word-break: break-word !important;
+    white-space: normal !important;
+}
 
-        > div.card-body {
-            border-left: $border-width solid $border-color;
-        }
-
-        > ul > li {
-            border-left: $border-width solid $border-color;
-            margin-bottom: -1px;
-        }
-
-        > div.card-footer {
-            border-left: $border-width solid $border-color;
-            border-bottom: $border-width solid $border-color;
-        }
-    }
-
-    .o_portal_html_view {
-        overflow: hidden;
-        background: white;
-        position: relative;
-
-        .o_portal_html_loader {
-            @include o-position-absolute(45%, 0, auto, 0);
-        }
-
-        iframe {
-            position: relative;
-        }
-    }
+.o_portal_contact_details .o_avatar {
+    --Avatar-size: 2.5rem;
 }
 
 // ------------------------------------------------------------
@@ -458,10 +402,8 @@ form label {
 .o_portal_chatter {
     padding: 10px;
 
-    .o_portal_chatter_avatar {
-        width: 45px;
-        height: 45px;
-        margin-right: 1rem;
+    .o_portal_chatter_avatar{
+        --Avatar-size: 45px;
     }
 
     .o_portal_chatter_header {
@@ -478,7 +420,7 @@ form label {
         word-break: break-word;
 
         .o_portal_chatter_message {
-            div.media-body > p:not(.o_portal_chatter_puslished_date):last-of-type {
+            div.flex-grow-1 > p:not(.o_portal_chatter_puslished_date):last-of-type {
                 margin-bottom: 5px;
             }
         }
@@ -504,7 +446,7 @@ form label {
 .o_portal_chatter_composer {
     .o_portal_chatter_attachment {
         .o_portal_chatter_attachment_name {
-            word-wrap: break-word;
+            max-width: 200px;
         }
 
         .o_portal_chatter_attachment_delete {
@@ -518,34 +460,55 @@ form label {
     }
 
     .o_portal_message_internal_off {
-        .btn-danger {
+        .o_portal_chatter_visibility_on {
             display: none;
         }
     }
 
     .o_portal_message_internal_on {
-        .btn-success {
+        .o_portal_chatter_visibility_off {
             display: none;
         }
     }
 }
 
 .o_portal_security_body {
-    @extend .mx-auto;
-    max-width: map-get($container-max-widths, sm);
     section {
-        @extend .mt-4;
+        margin-top: map-get($spacers, 5);
+        border-top: $border-width solid $border-color;
+        padding-top: map-get($spacers, 4);
+
         form.oe_reset_password_form {
             max-width: initial;
             margin: initial;
         }
-        .form-group {
-            // for the absolutely positioned meter on new password
-            position: relative;
-        }
         label, button {
-            @extend .text-nowrap;
+            white-space: nowrap;
         }
+    }
+    section[name="portal_deactivate_account"] {
+        label {
+            white-space: normal!important;
+        }
+    }
+}
+
+// Address
+.o_portal .o_portal_addresses {
+    max-width: map-get($grid-breakpoints, xxl) / 2;
+}
+
+.o_customer_address_fill {
+    .col-form-label:not(.label-optional)::after {
+        content: " *";
+        font-weight: normal;
+    }
+}
+
+.oe_clear_stucture {
+
+    > .oe_structure {
+        clear: both;
     }
 }
 

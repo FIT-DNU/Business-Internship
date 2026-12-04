@@ -1,77 +1,40 @@
-# -*- coding: utf-8 -*-
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
-
 from odoo import api, models
-from odoo.tools import float_compare, float_is_zero
 
 
 class StockMoveLine(models.Model):
     _inherit = 'stock.move.line'
 
-    # -------------------------------------------------------------------------
-    # CRUD
-    # -------------------------------------------------------------------------
     @api.model_create_multi
     def create(self, vals_list):
-        analytic_move_to_recompute = set()
-        move_lines = super(StockMoveLine, self).create(vals_list)
-        for move_line in move_lines:
-            move = move_line.move_id
-            analytic_move_to_recompute.add(move.id)
-            if move_line.state != 'done':
-                continue
-            rounding = move.product_id.uom_id.rounding
-            diff = move.product_uom._compute_quantity(move_line.qty_done, move.product_id.uom_id)
-            if float_is_zero(diff, precision_rounding=rounding):
-                continue
-            self._create_correction_svl(move, diff)
-        if analytic_move_to_recompute:
-            self.env['stock.move'].browse(
-                analytic_move_to_recompute)._account_analytic_entry_move()
-        return move_lines
+        mls = super().create(vals_list)
+        valued_moves = mls.move_id.filtered(lambda m: m.is_in or m.is_out)
+        if valued_moves:
+            valued_moves._set_value(recompute_date=min(valued_moves.mapped('date')))
+        return mls
 
     def write(self, vals):
         analytic_move_to_recompute = set()
-        if 'qty_done' in vals or 'move_id' in vals:
+        if 'quantity' in vals or 'move_id' in vals:
             for move_line in self:
-                move_id = vals.get('move_id') if vals.get('move_id') else move_line.move_id.id
+                move_id = vals.get('move_id') or move_line.move_id.id
                 analytic_move_to_recompute.add(move_id)
-        if 'qty_done' in vals:
-            for move_line in self:
-                if move_line.state != 'done':
-                    continue
-                move = move_line.move_id
-                if float_compare(vals['qty_done'], move_line.qty_done, precision_rounding=move.product_uom.rounding) == 0:
-                    continue
-                rounding = move.product_id.uom_id.rounding
-                diff = move.product_uom._compute_quantity(vals['qty_done'] - move_line.qty_done, move.product_id.uom_id, rounding_method='HALF-UP')
-                if float_is_zero(diff, precision_rounding=rounding):
-                    continue
-                self._create_correction_svl(move, diff)
-        res = super(StockMoveLine, self).write(vals)
+        valuation_fields = ['quantity', 'location_id', 'location_dest_id', 'owner_id', 'quant_id', 'lot_id']
+        valuation_trigger = any(field in vals for field in valuation_fields)
+        valued_moves = self.env['stock.move']
+        if valuation_trigger:
+            valued_moves = self.move_id.filtered(lambda m: m.is_in or m.is_out)
+        res = super().write(vals)
+        if valued_moves:
+            valued_moves._set_value(recompute_date=min(valued_moves.mapped('date')))
         if analytic_move_to_recompute:
-            self.env['stock.move'].browse(analytic_move_to_recompute)._account_analytic_entry_move()
+            self.env['stock.move'].browse(analytic_move_to_recompute).sudo()._create_analytic_move()
         return res
 
-    # -------------------------------------------------------------------------
-    # SVL creation helpers
-    # -------------------------------------------------------------------------
-    @api.model
-    def _create_correction_svl(self, move, diff):
-        stock_valuation_layers = self.env['stock.valuation.layer']
-        if move._is_in() and diff > 0 or move._is_out() and diff < 0:
-            move.product_price_update_before_done(forced_qty=diff)
-            stock_valuation_layers |= move._create_in_svl(forced_quantity=abs(diff))
-            if move.product_id.cost_method in ('average', 'fifo'):
-                move.product_id._run_fifo_vacuum(move.company_id)
-        elif move._is_in() and diff < 0 or move._is_out() and diff > 0:
-            stock_valuation_layers |= move._create_out_svl(forced_quantity=abs(diff))
-        elif move._is_dropshipped() and diff > 0 or move._is_dropshipped_returned() and diff < 0:
-            stock_valuation_layers |= move._create_dropshipped_svl(forced_quantity=abs(diff))
-        elif move._is_dropshipped() and diff < 0 or move._is_dropshipped_returned() and diff > 0:
-            stock_valuation_layers |= move._create_dropshipped_returned_svl(forced_quantity=abs(diff))
-
-        stock_valuation_layers._validate_accounting_entries()
+    def unlink(self):
+        analytic_move_to_recompute = self.move_id
+        res = super().unlink()
+        analytic_move_to_recompute.sudo()._create_analytic_move()
+        return res
 
     @api.model
     def _should_exclude_for_valuation(self):
@@ -82,3 +45,11 @@ class StockMoveLine(models.Model):
         """
         self.ensure_one()
         return self.owner_id and self.owner_id != self.company_id.partner_id
+
+    def _is_consigned_valued_line(self):
+        """ return true if the move line would have been considered in the _get_valued_qty() method except for
+        the _should_exclude_for_valuation criteria (.i.e the line would have been valued if it wasn't consigned)
+        """
+        return self.picked and self._should_exclude_for_valuation() and\
+            (not self.location_id._should_be_valued() and self.location_dest_id._should_be_valued()
+            or self.location_id._should_be_valued() and not self.location_dest_id._should_be_valued())

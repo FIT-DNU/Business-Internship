@@ -1,179 +1,683 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from lxml.builder import E
-
-from odoo import api, models, tools, _
-
 import logging
+from collections import defaultdict
+from datetime import datetime
+
+from lxml.builder import E
+from markupsafe import Markup
+from werkzeug.urls import url_encode
+
+from odoo import _, api, exceptions, models, tools
+from odoo.fields import Domain
+from odoo.tools import parse_contact_from_email
+from odoo.tools.mail import email_normalize, email_split_and_format
+
+from odoo.addons.mail.tools.alias_error import AliasError
+from odoo.addons.mail.tools.discuss import Store, StoreVersion
 
 _logger = logging.getLogger(__name__)
 
-class BaseModel(models.AbstractModel):
-    _inherit = 'base'
 
-    def _valid_field_parameter(self, field, name):
-        # allow tracking on abstract models; see also 'mail.thread'
+class Base(models.AbstractModel):
+    _inherit = 'base'
+    _mail_defaults_to_email = False
+
+    # ------------------------------------------------------------
+    # ORM
+    # ------------------------------------------------------------
+
+    def _flush(self):
+        store_version = StoreVersion.ensure_version(self.env)
+        for field in self._fields.values():
+            if ids := self.env._field_dirty.get(field):
+                store_version.mark_field_as_written(field.model_name, ids, field.name)
+        return super()._flush()
+
+    def with_user(self, user):
+        """Override to ensure the guest context is removed as the target user in a with_user should
+        never be considered as being the guest of the outside env."""
+        return super().with_user(user).with_context(guest=None)
+
+    def _additional_allowed_keys_properties_definition(self):
+        return super()._additional_allowed_keys_properties_definition() + ('tracking',)
+
+    # ------------------------------------------------------------
+    # CRUD
+    # ------------------------------------------------------------
+
+    def unlink(self):
+        # Override unlink to delete records activities through (res_model, res_id)
+        record_ids = self.ids if (not self._abstract and not self._transient) else []
+        result = super().unlink()
+        # during uninstallation of module mail, the search below will crash
+        if record_ids and 'mail' not in self.pool.uninstalling_modules:
+            self.env['mail.activity'].with_context(active_test=False).sudo().search(
+                [('res_model', '=', self._name), ('res_id', 'in', record_ids)]
+            ).unlink()
+        return result
+
+    # ------------------------------------------------------------
+    # CHECK ACCESS
+    # ------------------------------------------------------------
+
+    @api.model
+    def _mail_get_operation_for_mail_message_operation(self, message_operation):
+        """ Give document permission based on mail.message check permission.
+        This is used when no other checks already granted permission (e.g.
+        being notified, being author, ...).
+
+        Return value is a list of tuples (domain, operation). The operation to
+        apply on a record is the first operation where the record satisfies the
+        domain.
+
+        A list ``[(dom1, op1), (dom2, op2)]`` is means that the operation to
+        check for a given document is equivalent to::
+
+            if record.sudo().filtered_domain(dom1):
+                return op1
+            if record.sudo().filtered_domain(dom2):
+                return op2
+
+        .. code-block:: python
+
+            for domain, operation in self._mail_get_operation_for_mail_message_operation(...):
+                if record.sudo().filtered_domain(domain):
+                    record.check_access(operation)
+                    break
+            else:
+                # should not happen in real live as we tend to end with Domain.TRUE
+                raise AccessError  # no matching operation
+        """
+        valid_operations = {'read', 'write', 'unlink', 'create'}
+        if message_operation not in valid_operations:
+            raise ValueError('Invalid message operation, should be a valid ORM operation type')
+        mail_post_access = getattr(self, '_mail_post_access', 'write')
+        if mail_post_access not in valid_operations:
+            raise ValueError('Invalid _mail_post_access, should be a valid ORM operation type')
+
+        if message_operation == 'read':
+            check_access = 'read'
+        elif message_operation == 'create':
+            check_access = mail_post_access
+        else:
+            check_access = 'write'
+        return ((Domain.TRUE, check_access),)
+
+    # ------------------------------------------------------------
+    # FIELDS HELPERS
+    # ------------------------------------------------------------
+
+    def _mail_get_alias_domains(self, default_company=False):
+        """ Return alias domain linked to each record in self. It is based
+        on the company (record's company, environment company) and fallback
+        on the first found alias domain if configuration is not correct.
+
+        :param <res.company> default_company: default company in case records
+          have no company (or no company field); defaults to env.company;
+
+        :return: for each record ID in self, found <mail.alias.domain>
+        """
+        record_companies = self._mail_get_companies(default=(default_company or self.env.company))
+
+        # prepare default alias domain, fetch only if necessary
+        default_domain = (default_company or self.env.company).alias_domain_id
+        all_companies = self.env['res.company'].browse({comp.id for comp in record_companies.values()})
+        # early optimization: search only if necessary
+        if not default_domain and any(not comp.alias_domain_id for comp in all_companies):
+            default_domain = self.env['mail.alias.domain'].search([], limit=1)
+
+        return {
+            record.id: (
+                record_companies[record.id].alias_domain_id or default_domain
+            )
+            for record in self
+        }
+
+    @api.model
+    def _mail_get_company_field(self):
+        return 'company_id' if 'company_id' in self else False
+
+    def _mail_get_companies(self, default=False):
+        """ Return company linked to each record in self.
+
+        :param <res.company> default: default value if no company field is found
+          or if it holds a void value. Defaults to a void recordset;
+
+        :return: for each record ID in self, found <res.company>
+        """
+        default_company = default or self.env['res.company']
+        company_fname = self._mail_get_company_field()
+        return {
+            record.id: (record[company_fname] or default_company) if company_fname else default_company
+            for record in self
+        }
+
+    def _mail_get_customer(self, introspect_fields=False):
+        """ Return the 'main partner' (customer business wise) of the record.
+        Mainly a helper for future changes e.g. main customer in templates. """
+        self.ensure_one()
+        customers = self._mail_get_partners(introspect_fields=introspect_fields)[self.id]
+        return customers[0] if customers else self.env['res.partner']
+
+    @api.model
+    def _mail_get_partner_fields(self, introspect_fields=False):
+        """ This method returns the fields to use to find the contact to link
+        when sending emails or notifications. Having partner is not always
+        necessary but gives more flexibility to notifications management.
+
+        :param bool introspect_fields: if no field is found by default
+          heuristics, introspect model to find relational fields towards
+          res.partner model. This is used notably when partners are
+          mandatory like in voip;
+
+        :return: list of valid field names that can be used to retrieve
+          a partner (customer) on the record;
+        """
+        partner_fnames = [fname for fname in ('partner_id', 'partner_ids') if fname in self]
+        if not partner_fnames and introspect_fields:
+            partner_fnames = [
+                fname for fname, fvalue in self._fields.items()
+                if fvalue.type == 'many2one' and fvalue.comodel_name == 'res.partner'
+            ]
+        return partner_fnames
+
+    def mail_get_partner_fields(self):
+        return self._mail_get_partner_fields()
+
+    def _mail_get_partners(self, introspect_fields=False):
+        """ Give the default partners (customers) associated to customers.
+
+        :param bool introspect_fields: see '_mail_get_partner_fields';
+
+        :return: for each record ID, a res.partner recordsets being default
+          customers to contact;
+        """
+        partner_fields = self._mail_get_partner_fields(introspect_fields=introspect_fields)
+        all_pids = {pid for record in self for fn in partner_fields for pid in record[fn].ids}
+        records_partners = {}
+        for record in self:
+            pids = tools.unique(pid for fn in partner_fields for pid in record[fn].ids)
+            records_partners[record.id] = self.env['res.partner'].browse(pids).with_prefetch(all_pids)
+        return records_partners
+
+    @api.model
+    def _mail_get_primary_email_field(self):
+        """ Check if the "_primary_email" model attribute is correctly set and
+        matches an existing field, and return it. Otherwise return None. """
+        primary_email = getattr(self, '_primary_email', None)
+        if primary_email and primary_email in self._fields:
+            return primary_email
+        return None
+
+    def _mail_get_primary_email(self):
+        """ Based on "_primary_email", fetch primary email. Helper to override
+        when there is no easy field access. """
+        primary_email = getattr(self, '_primary_email', None)
+        fname = primary_email if primary_email and primary_email in self._fields else None
+        return {
+            record.id: record[fname] if fname else False for record in self
+        }
+
+    @api.model
+    def mail_allowed_qweb_expressions(self):
+        # QWeb expressions allowed if we are not template editor
         return (
-            name == 'tracking' and self._abstract
-            or super()._valid_field_parameter(field, name)
+            "object.name",
+            "object.contact_name",
+            "object.partner_id",
+            "object.partner_id.name",
+            "object.user_id",
+            "object.user_id.name",
+            "object.user_id.signature",
         )
 
     # ------------------------------------------------------------
-    # GENERIC MAIL FEATURES
+    # RECIPIENTS MAIL FEATURES
     # ------------------------------------------------------------
 
-    def _mail_track(self, tracked_fields, initial):
-        """ For a given record, fields to check (tuple column name, column info)
-        and initial values, return a valid command to create tracking values.
-
-        :param tracked_fields: fields_get of updated fields on which tracking
-          is checked and performed;
-        :param initial: dict of initial values for each updated fields;
-
-        :return: a tuple (changes, tracking_value_ids) where
-          changes: set of updated column names;
-          tracking_value_ids: a list of ORM (0, 0, values) commands to create
-          ``mail.tracking.value`` records;
-
-        Override this method on a specific model to implement model-specific
-        behavior. Also consider inheriting from ``mail.thread``. """
-        self.ensure_one()
-        changes = set()  # contains onchange tracked fields that changed
-        tracking_value_ids = []
-
-        # generate tracked_values data structure: {'col_name': {col_info, new_value, old_value}}
-        for col_name, col_info in tracked_fields.items():
-            if col_name not in initial:
-                continue
-            initial_value = initial[col_name]
-            new_value = self[col_name]
-
-            if new_value != initial_value and (new_value or initial_value):  # because browse null != False
-                tracking_sequence = getattr(self._fields[col_name], 'tracking',
-                                            getattr(self._fields[col_name], 'track_sequence', 100))  # backward compatibility with old parameter name
-                if tracking_sequence is True:
-                    tracking_sequence = 100
-                tracking = self.env['mail.tracking.value'].create_tracking_values(initial_value, new_value, col_name, col_info, tracking_sequence, self._name)
-                if tracking:
-                    if tracking['field_type'] == 'monetary':
-                        tracking['currency_id'] = self[col_info['currency_field']].id
-                    tracking_value_ids.append([0, 0, tracking])
-                changes.add(col_name)
-
-        return changes, tracking_value_ids
-
-    def _message_get_default_recipients(self):
+    def _message_add_default_recipients(self):
         """ Generic implementation for finding default recipient to mail on
         a recordset. This method is a generic implementation available for
         all models as we could send an email through mail templates on models
-        not inheriting from mail.thread.
+        not inheriting from mail.thread. For that purpose we use mail methods
+        to find partners (customers) and primary emails.
 
         Override this method on a specific model to implement model-specific
-        behavior. Also consider inheriting from ``mail.thread``. """
+        behavior. """
         res = {}
+        customers = self._mail_get_partners()
+        primary_emails = self._mail_get_primary_email()
         for record in self:
-            recipient_ids, email_to, email_cc = [], False, False
-            if 'partner_id' in record and record.partner_id:
-                recipient_ids.append(record.partner_id.id)
-            else:
-                found_email = False
-                if 'email_from' in record and record.email_from:
-                    found_email = record.email_from
-                elif 'partner_email' in record and record.partner_email:
-                    found_email = record.partner_email
-                elif 'email' in record and record.email:
-                    found_email = record.email
-                elif 'email_normalized' in record and record.email_normalized:
-                    found_email = record.email_normalized
-                if found_email:
-                    email_to = ','.join(tools.email_normalize_all(found_email))
-                if not email_to:  # keep value to ease debug / trace update
-                    email_to = found_email
-            res[record.id] = {'partner_ids': recipient_ids, 'email_to': email_to, 'email_cc': email_cc}
+            email_cc_lst, email_to_lst = [], []
+            # consider caller is going to filter / handle so don't filter anything
+            recipients_all = customers.get(record.id)
+            # to computation
+            email_to = primary_emails[record.id]
+            if not email_to:
+                email_to = next(
+                    (
+                        record[fname] for fname in [
+                            'email_from', 'x_email_from',
+                            'email', 'x_email',
+                            'partner_email',
+                            'email_normalized',
+                        ] if fname and fname in record and record[fname]
+                    ), False
+                )
+            if email_to:
+                # keep value to ease debug / trace update if cannot normalize
+                email_to_lst = tools.mail.email_split_and_format_normalize(email_to) or [email_to]
+            # cc computation
+            cc_fn = next(
+                (
+                    fname for fname in ['email_cc', 'partner_email_cc', 'x_email_cc']
+                    if fname in record and record[fname]
+                ), False
+            )
+            if cc_fn:
+                email_cc_lst = tools.mail.email_split_and_format_normalize(record[cc_fn]) or [record[cc_fn]]
+
+            res[record.id] = {
+                'email_cc_lst': email_cc_lst,
+                'email_to_lst': email_to_lst,
+                'partners': recipients_all,
+            }
         return res
 
-    def _notify_get_reply_to(self, default=None, records=None, company=None, doc_names=None):
+    def _message_get_default_recipients(self, with_cc=False, all_tos=False):
+        """ Compute and filter default recipients to mail on a recordset.
+        Heuristics is to find a customer (res.partner record) holding a
+        email. Then we fallback on email fields, beginning with field optionally
+        defined using `_primary_email` attribute. Email can be prioritized
+        compared to partner if `_mail_defaults_to_email` class parameter is set.
+
+        :param with_cc: take into account CC-like field. By default those are
+          not considered as valid for 'default recipients' e.g. in mailings,
+          automated actions, ...
+        :param all_tos: DEPRECATED
+        """
+        def email_key(email):
+            return email_normalize(email, strict=False) or email.strip()
+
+        res = {}
+        prioritize_email = getattr(self, '_mail_defaults_to_email', False)
+        found = self._message_add_default_recipients()
+
+        # ban emails: never propose aliases
+        all_emails = []
+        for defaults in found.values():
+            all_emails += defaults['email_to_lst']
+            if with_cc:
+                all_emails += defaults['email_cc_lst']
+            all_emails += defaults['partners'].mapped('email_normalized')
+        ban_emails = []
+        # ban emails: don't propose odoobot unless another active partner has the same email
+        root_email = self.env.ref('base.partner_root').email_normalized
+        if root_email in all_emails and not self.env['res.partner'].search_count([('email_normalized', '=', root_email)], limit=1):
+            ban_emails.append(root_email)
+        ban_emails += self.env['mail.alias.domain'].sudo()._find_aliases(
+            [email_key(e) for e in all_emails if e and e.strip()]
+        )
+
+        # fetch default recipients for each record
+        for record in self:
+            defaults = found[record.id]
+            customers = defaults['partners']
+            email_cc_lst = defaults['email_cc_lst'] if with_cc else []
+            email_to_lst = defaults['email_to_lst']
+
+            # pure default recipients, skip public and banned emails
+            recipients_all = customers.filtered(lambda p: not p.is_public and (not p.email_normalized or p.email_normalized not in ban_emails))
+            recipients = customers.filtered(lambda p: not p.is_public and p.email_normalized and p.email_normalized not in ban_emails)
+            # filter emails, skip banned mails
+            email_cc_lst = [e for e in email_cc_lst if e not in ban_emails]
+            email_to_lst = [e for e in email_to_lst if e not in ban_emails]
+
+            # prioritize recipients: default unless asked through '_mail_defaults_to_email', or when no email_to
+            if not prioritize_email or not email_to_lst:
+                # if no valid recipients nor emails, fallback on recipients even
+                # invalid to have at least some information
+                if recipients:
+                    partner_ids = recipients.ids
+                    email_to = ''
+                elif recipients_all and len(recipients_all) == len(email_to_lst) and all(
+                    email in recipients_all.mapped('email') for email in email_to_lst
+                ):
+                    # here we just have partners with invalid emails, same as email fields
+                    partner_ids = recipients_all.ids
+                    email_to = ''
+                else:
+                    partner_ids = [] if email_to_lst else recipients_all.ids
+                    email_to = ','.join(email_to_lst)
+            # if emails match partners, use partners to have more information
+            elif len(email_to_lst) == len(recipients) and all(
+                tools.email_normalize(email) in recipients.mapped('email_normalized') for email in email_to_lst
+            ):
+                partner_ids = recipients.ids
+                email_to = ''
+            else:
+                partner_ids = []
+                email_to = ','.join(email_to_lst)
+            res[record.id] = {
+                'email_cc': ','.join(email_cc_lst),
+                'email_to': email_to,
+                'partner_ids': partner_ids,
+            }
+        return res
+
+    def _message_add_suggested_recipients(self, force_primary_email=False):
+        """ Generic implementation for finding suggested recipient to mail on
+        a recordset. """
+        suggested = {
+            record.id: {'email_to_lst': [], 'partners': self.env['res.partner']}
+            for record in self
+        }
+        defaults = self._message_add_default_recipients()
+
+        # add responsible
+        user_field = self._fields.get('user_id')
+        if user_field and user_field.type == 'many2one' and user_field.comodel_name == 'res.users':
+            # SUPERUSER because of a read on res.users that would crash otherwise
+            for record_su in self.sudo():
+                if record_su.user_id.partner_id == self.env.user.partner_id:
+                    continue
+                suggested[record_su.id]['partners'] += record_su.user_id.partner_id
+
+        # add customers
+        for record_id, values in defaults.items():
+            suggested[record_id]['partners'] |= values['partners']
+
+        # add email
+        for record in self:
+            if force_primary_email:
+                suggested[record.id]['email_to_lst'] += tools.mail.email_split_and_format_normalize(force_primary_email)
+            else:
+                suggested[record.id]['email_to_lst'] += defaults[record.id]['email_to_lst']
+
+        return suggested
+
+    def _message_get_suggested_recipients_batch(self, reply_discussion=False, reply_message=None,
+                                                no_create=True, primary_email=False, additional_partners=None):
+        """ Get suggested recipients, contextualized depending on discussion.
+        This method automatically filters out emails and partners linked to
+        aliases or alias domains.
+
+        :param bool reply_discussion: consider user replies to the discussion.
+          Last relevant message is fetched and used to search for additional
+          'To' and 'Cc' to propose;
+        :param <mail.message> reply_message: specific message user is replying-to.
+          Bypasses 'reply_discussion';
+        :param bool no_create: do not create partners when emails are not linked
+          to existing partners, see '_partner_find_from_emails';
+        :param bool primary_email: new primary_email that isn't stored inside DB;
+        :param bool additional_partners: partners that needs to be added to the suggested recipients;
+
+        :returns: list of dictionaries (per suggested recipient) containing:
+            * create_values:         dict: data to populate new partner, if not found
+            * email:                 str: email of recipient
+            * name:                  str: name of the recipient
+            * partner_id:            int: recipient partner id
+        """
+        def email_key(email):
+            return email_normalize(email, strict=False) or email.strip()
+        is_mail_thread = 'message_partner_ids' in self
+        suggested_record = self._message_add_suggested_recipients(force_primary_email=primary_email)
+
+        # copy suggested based on records, then add those from context
+        suggested = {}
+        for record in self:
+            suggested[record.id] = {
+                'email_to_lst': suggested_record[record.id]['email_to_lst'].copy(),
+                'email_cc_lst': [],
+                'partners': suggested_record[record.id]['partners'] + (additional_partners or self.env['res.partner']),
+                'cc_partners': self.env['res.partner'],
+            }
+
+        # find last relevant message
+        messages = self.env['mail.message']
+        if reply_discussion and 'message_ids' in self:
+            messages = self._sort_suggested_messages(self.message_ids)
+        # fetch answer-based recipients as well as author
+        if reply_message or messages:
+            for record in self:
+                record_msg = reply_message or next(
+                    (msg for msg in messages if msg.res_id == record.id and msg.message_type in ('comment', 'email')),
+                    self.env['mail.message']
+                )
+                if not record_msg:
+                    continue
+                # direct recipients, and author if not archived / root
+                suggested[record.id]['partners'] += (record_msg.partner_ids | record_msg.author_id).filtered(lambda p: p.active)
+                suggested[record.id]['cc_partners'] += record_msg.partner_cc_ids.filtered(lambda p: p.active)
+                # To and Cc emails (mainly for incoming email), and email_from if not linked to hereabove author
+                suggested[record.id]['email_to_lst'] += (email_split_and_format(record_msg.incoming_email_to) +
+                                                         ([record_msg.email_from] if record_msg.email_from else []))
+                suggested[record.id]['email_cc_lst'] += email_split_and_format(record_msg.incoming_email_cc or '')
+                from_normalized = email_normalize(record_msg.email_from)
+                if from_normalized and from_normalized != record_msg.author_id.email_normalized:
+                    suggested[record.id]['email_to_lst'].append(record_msg.email_from)
+
+        # make a record-based list of emails to give to '_partner_find_from_emails'
+        records_emails = {}
+        all_emails = set()
+        for record in self:
+            partners = suggested[record.id]['partners']
+            cc_partners = suggested[record.id]['cc_partners']
+            # organize and deduplicate partners, exclude followers, keep ordering
+            followers = record.message_partner_ids if is_mail_thread else record.env['res.partner']
+            # sanitize email inputs, exclude followers and aliases, add some banned emails, keep ordering, then link to partners
+            skip_emails_normalized = (followers | partners | cc_partners).mapped('email_normalized') + (followers | partners | cc_partners).mapped('email')
+            email_lst = suggested[record.id]['email_to_lst'] + suggested[record.id]['email_cc_lst']
+            records_emails[record] = [
+                e for email_input in email_lst for e in email_split_and_format(email_input)
+                if e and e.strip() and email_key(e) not in skip_emails_normalized
+            ]
+            all_emails |= (set(records_emails[record]) | set(partners.mapped('email_normalized'))
+                           | set(cc_partners.mapped('email_normalized')))
+        # ban emails: never propose odoobot nor aliases
+        ban_emails = [self.env.ref('base.partner_root').email_normalized]
+        ban_emails += self.env['mail.alias.domain'].sudo()._find_aliases(
+            [email_key(e) for e in all_emails if e and e.strip()]
+        )
+        thread_recs = self if is_mail_thread else self.env['mail.thread']
+        records_partners = thread_recs._partner_find_from_emails(
+            records_emails,
+            # already computed in ban_emails, no need to re-check aliases
+            avoid_alias=False, ban_emails=ban_emails,
+            no_create=no_create,
+        )
+
+        # final filtering, and fetch model-related additional information for create values
+        emails_normalized_info = self._get_customer_information() if is_mail_thread else {}
+        suggested_recipients = {}
+        for record in self:
+            followers = record.message_partner_ids if is_mail_thread else record.env['res.partner']
+            partners = self.env['res.partner'].browse(tools.misc.unique(
+                p.id for p in (suggested[record.id]['partners']
+                               + suggested[record.id]['cc_partners']
+                               + records_partners[record.id])
+                if (
+                    # skip followers, unless being a customer suggested by record (mostly defaults)
+                    (
+                        p not in followers or (
+                            p in suggested_record[record.id]['partners'] and
+                            p.partner_share
+                    )) and
+                    p.email_normalized not in ban_emails and
+                    not p.is_public
+                )
+            ))
+            # Add partner to cc_partners_filter if it was always sent in "cc" and not in "to"
+            cc_partners_filter = suggested[record.id]['cc_partners']
+            partner_by_email = {key: p for p in partners if p.email and (key := email_key(p.email))}
+            for email in ({email_key(e) for e in suggested[record.id]['email_cc_lst']}
+                          - {email_key(e) for e in suggested[record.id]['partners'].mapped('email') if e}
+                          - {email_key(e) for e in suggested[record.id]['email_to_lst']}):
+                if partner := partner_by_email.get(email_normalize(email, False)):
+                    cc_partners_filter |= partner
+
+            existing_mails = {
+                email_key(e)
+                for rec in (followers | partners)
+                for e in ([rec.email_normalized] if rec.email_normalized else []) + email_split_and_format(rec.email or '')
+            }
+            recipients = [{
+                **({'display_name': partner.display_name} if not partner.name else {}),
+                'email': partner.email_normalized,
+                'name': partner.name,
+                'partner_id': partner.id,
+                'create_values': {},
+                'recipient_type': 'cc' if partner in cc_partners_filter else 'to',
+            } for partner in partners]
+            for lst_field, recipient_type in (('email_to_lst', 'to'), ('email_cc_lst', 'cc')):
+                email_lst = list(tools.misc.unique(
+                    e for email_input in suggested[record.id][lst_field] for e in email_split_and_format(email_input)
+                    if (
+                        e.strip() and
+                        email_key(e) not in ban_emails and
+                        email_key(e) not in existing_mails
+                    )
+                ))
+                for email_input in email_lst:
+                    name, email_normalized = parse_contact_from_email(email_input)
+                    existing_mails.add(email_key(email_input))
+                    recipients.append({
+                        'email': email_normalized,
+                        'name': emails_normalized_info.get(email_normalized, {}).pop('name', False) or name,
+                        'partner_id': False,
+                        'create_values': emails_normalized_info.get(email_normalized, {}),
+                        'recipient_type': recipient_type,
+                    })
+            suggested_recipients[record.id] = recipients
+        return suggested_recipients
+
+    def _sort_suggested_messages(self, messages):
+        """ Sort messages for suggestion. Keep only discussions: incoming email
+        or user comments, with subtype being 'comment' to exclude notes,
+        logs, trackings, ... then take the most recent one. If no matching
+        message is found, no suggested message is given, as other messages
+        should not trigger a 'reply-all' behavior.
+
+        Dedicated method to ease override and csutom behavior for filtering
+        and sorting messages in '_message_get_suggested_recipients' """
+        subtype_ids = self._creation_subtype().ids if hasattr(self, '_creation_subtype') else []
+        subtype_ids.append(self.env['ir.model.data']._xmlid_to_res_id('mail.mt_comment'))
+        return messages.filtered(
+            lambda msg: (
+                msg.message_type in ('email', 'comment') and
+                msg.subtype_id.id in subtype_ids
+            )
+        ).sorted(lambda msg: (msg.date, msg.id), reverse=True)
+
+    def _message_get_suggested_recipients(self, reply_discussion=False, reply_message=None,
+                                            no_create=True, primary_email=False, additional_partners=None):
+        self.ensure_one()
+        return self._message_get_suggested_recipients_batch(
+            reply_discussion=reply_discussion, reply_message=reply_message,
+            no_create=no_create, primary_email=primary_email, additional_partners=additional_partners,
+        )[self.id]
+
+    # ------------------------------------------------------------
+    # OTHER GENERIC MAIL FEATURES
+    # ------------------------------------------------------------
+
+    def _notify_get_reply_to(self, default=None, author_id=False):
         """ Returns the preferred reply-to email address when replying to a thread
         on documents. This method is a generic implementation available for
         all models as we could send an email through mail templates on models
         not inheriting from mail.thread.
 
-        Reply-to is formatted like "MyCompany MyDocument <reply.to@domain>".
+        Reply-to is formatted like '"Author Name" <reply.to@domain>".
         Heuristic it the following:
-         * search for specific aliases as they always have priority; it is limited
-           to aliases linked to documents (like project alias for task for example);
-         * use catchall address;
-         * use default;
+
+        * search for specific aliases as they always have priority; it is limited
+          to aliases linked to documents (like project alias for task for example);
+        * use catchall address;
+        * use default;
 
         This method can be used as a generic tools if self is a void recordset.
 
-        Override this method on a specific model to implement model-specific
-        behavior. Also consider inheriting from ``mail.thread``.
-        An example would be tasks taking their reply-to alias from their project.
-
         :param default: default email if no alias or catchall is found;
-        :param records: DEPRECATED, self should be a valid record set or an
-          empty recordset if a generic reply-to is required;
-        :param company: used to compute company name part of the from name; provide
-          it if already known, otherwise use records company it they all belong to the same company
-          and fall back on user's company in mixed companies environments;
-        :param doc_names: dict(res_id, doc_name) used to compute doc name part of
-          the from name; provide it if already known to avoid queries, otherwise
-          name_get on document will be performed;
-        :return result: dictionary. Keys are record IDs and value is formatted
-          like an email "Company_name Document_name <reply_to@email>"/
-        """
-        if records:
-            raise ValueError('Use of records is deprecated as this method is available on BaseModel.')
+        :param author_id: author to use in name part of formatted email;
 
+        :return: dictionary. Keys are record IDs and value is formatted
+          like an email "Company_name Document_name <reply_to@email>"
+        """
+        return self._notify_get_reply_to_batch(
+            defaults={res_id: default for res_id in (self.ids or [False])},
+            author_ids={res_id: author_id for res_id in (self.ids or [False])},
+        )
+
+    def _notify_get_reply_to_batch(self, defaults=None, author_ids=None):
+        """ Batch-enabled version of '_notify_get_reply_to' where default and
+        author_id may be different / record. This one exist mainly for batch
+        intensive computation like composer in mass mode, where email configuration
+        is different / record due to dynamic rendering.
+
+        :param dict defaults: default / record ID;
+        :param dict author_ids: author ID / record ID;
+        """
         _records = self
         model = _records._name if _records and _records._name != 'mail.thread' else False
         res_ids = _records.ids if _records and model else []
         _res_ids = res_ids or [False]  # always have a default value located in False
+        _records_sudo = _records.sudo()
+        if defaults is None:
+            defaults = dict.fromkeys(_res_ids, False)
+        if author_ids is None:
+            author_ids = dict.fromkeys(_res_ids, False)
 
-        alias_domain = self.env['ir.config_parameter'].sudo().get_param("mail.catchall.domain")
-        result = dict.fromkeys(_res_ids, False)
-        result_email = dict()
-        doc_names = doc_names if doc_names else dict()
+        # sanity check
+        if set(defaults.keys()) != set(_res_ids):
+            raise ValueError(f'Invalid defaults, keys {defaults.keys()} does not match recordset IDs {_res_ids}')
+        if set(author_ids.keys()) != set(_res_ids):
+            raise ValueError(f'Invalid author_ids, keys {author_ids.keys()} does not match recordset IDs {_res_ids}')
 
-        if alias_domain:
-            if model and res_ids:
-                if not doc_names:
-                    doc_names = dict((rec.id, rec.display_name) for rec in _records)
+        # group ids per company
+        if res_ids:
+            company_to_res_ids = defaultdict(list)
+            record_ids_to_company = _records_sudo._mail_get_companies(default=self.env.company)
+            for record_id, company in record_ids_to_company.items():
+                company_to_res_ids[company].append(record_id)
+        else:
+            company_to_res_ids = {self.env.company: _res_ids}
+            record_ids_to_company = {_res_id: self.env.company for _res_id in _res_ids}
 
-                if not company and 'company_id' in self and len(self.company_id) == 1:
-                    company = self.company_id
+        # begin with aliases (independent from company, alias_domain_id on alias wins)
+        reply_to_email = {}
+        if model and res_ids:
+            mail_aliases = self.env['mail.alias'].sudo().search([
+                ('alias_domain_id', '!=', False),
+                ('alias_parent_model_id.model', '=', model),
+                ('alias_parent_thread_id', 'in', res_ids),
+                ('alias_name', '!=', False)
+            ])
+            # take only first found alias for each thread_id, to match order (1 found -> limit=1 for each res_id)
+            for alias in mail_aliases:
+                reply_to_email.setdefault(alias.alias_parent_thread_id, alias.alias_full_name)
 
-                mail_aliases = self.env['mail.alias'].sudo().search([
-                    ('alias_parent_model_id.model', '=', model),
-                    ('alias_parent_thread_id', 'in', res_ids),
-                    ('alias_name', '!=', False)])
-                # take only first found alias for each thread_id, to match order (1 found -> limit=1 for each res_id)
-                for alias in mail_aliases:
-                    result_email.setdefault(alias.alias_parent_thread_id, '%s@%s' % (alias.alias_name, alias_domain))
-
-            # left ids: use catchall
-            left_ids = set(_res_ids) - set(result_email)
-            if left_ids:
-                catchall = self.env['ir.config_parameter'].sudo().get_param("mail.catchall.alias")
-                if catchall:
-                    result_email.update(dict((rid, '%s@%s' % (catchall, alias_domain)) for rid in left_ids))
-
-            for res_id in result_email:
-                result[res_id] = self._notify_get_reply_to_formatted_email(
-                    result_email[res_id],
-                    doc_names.get(res_id) or '',
-                    company
-                )
-
-        left_ids = set(_res_ids) - set(result_email)
+        # continue with company alias
+        left_ids = set(_res_ids) - set(reply_to_email)
         if left_ids:
-            result.update(dict((res_id, default) for res_id in left_ids))
+            for company, record_ids in company_to_res_ids.items():
+                # left ids: use catchall defined on company alias domain
+                if company.catchall_email:
+                    left_ids = set(record_ids) - set(reply_to_email)
+                    if left_ids:
+                        reply_to_email.update({rec_id: company.catchall_email for rec_id in left_ids})
 
-        return result
+        # compute name of reply-to ("Company Document" <alias@domain>)
+        reply_to_formatted = dict(defaults)
+        for res_id, record_reply_to in reply_to_email.items():
+            reply_to_formatted[res_id] = self._notify_get_reply_to_formatted_email(
+                record_reply_to,
+                author_id=author_ids[res_id],
+            )
 
-    def _notify_get_reply_to_formatted_email(self, record_email, record_name, company):
+        return reply_to_formatted
+
+    def _notify_get_reply_to_formatted_email(self, record_email, author_id=False):
         """ Compute formatted email for reply_to and try to avoid refold issue
         with python that splits the reply-to over multiple lines. It is due to
         a bad management of quotes (missing quotes after refold). This appears
@@ -196,18 +700,18 @@ class BaseModel(models.AbstractModel):
             _logger.warning('Notification email address for reply-to is longer than 68 characters. '
                 'This might create non-compliant folding in the email header in certain DKIM '
                 'verification tech stacks. It is advised to shorten it if possible. '
-                'Record name (if set): %s '
-                'Reply-To: %s ', record_name, record_email)
+                'Reply-To: %s ', record_email)
             return record_email
 
-        company_name = company.name if company else self.env.company.name
+        if author_id:
+            author_name = self.env['res.partner'].browse(author_id).name
+        else:
+            author_name = self.env.user.name
 
-        # try company_name + record_name, or record_name alone (or company_name alone)
-        name = f"{company_name} {record_name}" if record_name else company_name
-
-        formatted_email = tools.formataddr((name, record_email))
+        # try user.name alone, then company.name alone
+        formatted_email = tools.formataddr((author_name, record_email))
         if len(formatted_email) > length_limit:
-            formatted_email = tools.formataddr((record_name or company_name, record_email))
+            formatted_email = tools.formataddr((self.env.user.name, record_email))
         if len(formatted_email) > length_limit:
             formatted_email = record_email
         return formatted_email
@@ -216,19 +720,25 @@ class BaseModel(models.AbstractModel):
     # ALIAS MANAGEMENT
     # ------------------------------------------------------------
 
-    def _alias_get_error_message(self, message, message_dict, alias):
+    def _alias_get_error(self, message, message_dict, alias):
         """ Generic method that takes a record not necessarily inheriting from
-        mail.alias.mixin. """
+        mail.alias.mixin.
+
+        :return: error if any, False otherwise
+        :rtype: AliasError | Literal[False]
+        """
         author = self.env['res.partner'].browse(message_dict.get('author_id', False))
         if alias.alias_contact == 'followers':
             if not self.ids:
-                return _('incorrectly configured alias (unknown reference record)')
+                return AliasError('config_follower_no_record',
+                                  _('incorrectly configured alias (unknown reference record)'),
+                                  is_config_error=True)
             if not hasattr(self, "message_partner_ids"):
-                return _('incorrectly configured alias')
+                return AliasError('config_follower_no_partners', _('incorrectly configured alias'), True)
             if not author or author not in self.message_partner_ids:
-                return _('restricted to followers')
+                return AliasError('error_follower_not_following', _('restricted to followers'))
         elif alias.alias_contact == 'partners' and not author:
-            return _('restricted to known authors')
+            return AliasError('error_partners_no_partner', _('restricted to known authors'))
         return False
 
     # ------------------------------------------------------------
@@ -248,7 +758,7 @@ class BaseModel(models.AbstractModel):
         return E.activity(templates, string=self._description)
 
     # ------------------------------------------------------------
-    # GATEWAY: NOTIFICATION
+    # DISCUSS
     # ------------------------------------------------------------
 
     def _mail_get_message_subtypes(self):
@@ -256,34 +766,123 @@ class BaseModel(models.AbstractModel):
             '&', ('hidden', '=', False),
             '|', ('res_model', '=', self._name), ('res_model', '=', False)])
 
-    def _notify_email_headers(self):
-        """
-            Generate the email headers based on record
-        """
-        if not self:
-            return {}
-        self.ensure_one()
-        return repr(self._notify_email_header_dict())
+    def _store_model_name_fields(self, res: Store.FieldList):
+        res.attr(
+            "modelName",
+            lambda record: record.env["ir.model"]._get(record._name).display_name,
+        )
+        res.attr("display_name")
 
-    def _notify_email_header_dict(self):
-        return {
-            'X-Odoo-Objects': "%s-%s" % (self._name, self.id),
+    # ------------------------------------------------------------
+    # GATEWAY: NOTIFICATION
+    # ------------------------------------------------------------
+
+    def _notify_by_email_get_headers(self, headers=None):
+        """ Generate the email headers based on record. Each header not already
+        present in 'headers' will be added in it. """
+        headers = headers or {}
+        if not self:
+            return headers
+        self.ensure_one()
+        headers['X-Odoo-Objects'] = f"{self._name}-{self.id}"
+        if 'Return-Path' not in headers:
+            company = self._mail_get_companies(default=self.env.company)[self.id]
+            if company.bounce_email:
+                headers['Return-Path'] = company.bounce_email
+        return headers
+
+    # ------------------------------------------------------------
+    # TOOLS
+    # ------------------------------------------------------------
+
+    def _get_html_link(self, title=None, extra_classes=None):
+        """Generate the record html reference for chatter use.
+
+        :param str title: optional reference title, the record display_name
+            is used if not provided. The title/display_name will be escaped.
+        :param str extra_classes: optional additional CSS classes to add to the link
+        :returns: generated html reference,
+            in the format <a href data-oe-model="..." data-oe-id="...">title</a>
+        :rtype: str
+        """
+        self.ensure_one()
+        classes = f" class={extra_classes}" if extra_classes else ""
+        return Markup("<a href=# data-oe-model='%s' data-oe-id='%s'%s>%s</a>") % (
+            self._name, self.id, classes, title or self.display_name)
+
+    def _get_html_link_with_href(self, title=None):
+        self.ensure_one()
+        return Markup(
+            "<a href='/mail/view?%(params)s' data-oe-model='%(model)s' data-oe-id='%(id)s'>"
+            "%(title)s</a>",
+        ) % {
+            "id": self.id,
+            "model": self._name,
+            "params": url_encode({"model": self._name, "res_id": self.id}),
+            "title": title or self.display_name,
         }
 
-    # ------------------------------------------------------
-    # CONTROLLERS
-    # ------------------------------------------------------
+    @api.model
+    def _get_backend_root_menu_ids(self):
+        """ Method meant to be overridden to define the root menu for the model.
 
-    def _get_mail_redirect_suggested_company(self):
-        """ Return the suggested company to be set on the context
-        in case of a mail redirection to the record. To avoid multi
-        company issues when clicking on a link sent by email, this
-        could be called to try setting the most suited company on
-        the allowed_company_ids in the context. This method can be
-        overridden, for example on the hr.leave model, where the
-        most suited company is the company of the leave type, as
-        specified by the ir.rule.
+        When overriding this method, call super and then add the menu id of your
+        module so that the menu id related to the most specialized will be at the
+        end of the list.
         """
-        if 'company_id' in self:
-            return self.company_id
-        return False
+        return []
+
+    def _find_value_from_field_path(self, field_path):
+        """Get the value of field, returning display_name(s) if the field is a
+        model. Can be called on a void recordset, in which case it mainly serves
+        as a field path validation."""
+        if self:
+            self.ensure_one()
+
+        # as we use mapped(False) returns record, better return a void string
+        if not field_path:
+            return ''
+
+        try:
+            field_value = self.mapped(field_path)
+        except KeyError:
+            raise exceptions.UserError(
+                _("%(model_name)s.%(field_path)s does not seem to be a valid field path", model_name=self._name, field_path=field_path)
+            )
+        except Exception as err:  # noqa: BLE001
+            raise exceptions.UserError(
+                _("We were not able to fetch value of field '%(field)s'", field=field_path)
+            ) from err
+        if isinstance(field_value, models.Model):
+            return ' '.join((value.display_name or '') for value in field_value)
+        if any(isinstance(value, datetime) for value in field_value):
+            tz = (self and self._mail_get_timezone()) or self.env.user.tz or 'UTC'
+            return ' '.join([f"{tools.format_datetime(self.env, value, tz=tz)} {tz}"
+                             for value in field_value if value and isinstance(value, datetime)])
+        # find last field / last model when having chained fields
+        # e.g. 'partner_id.country_id.state' -> ['partner_id.country_id', 'state']
+        field_path_models = field_path.rsplit('.', 1)
+        if len(field_path_models) > 1:
+            last_model_path, last_fname = field_path_models
+            last_model = self.mapped(last_model_path)
+        else:
+            last_model, last_fname = self, field_path
+        last_field = last_model._fields[last_fname]
+        # if selection -> return value, not the key
+        if last_field.type == 'selection':
+            return ' '.join(
+                last_field.convert_to_export(value, last_model)
+                for value in field_value
+            )
+        return ' '.join(str(value if value is not False and value is not None else '') for value in field_value)
+
+    def _mail_get_timezone(self):
+        """To be overridden to get desired timezone of the model.
+
+        :returns: selected timezone (e.g. 'UTC' or 'Asia/Kolkata')
+        """
+        self.ensure_one()
+        return next(filter(
+            None,
+            (self[tz_field] for tz_field in ('date_tz', 'tz', 'timezone') if tz_field in self)
+        ), None)

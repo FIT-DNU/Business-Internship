@@ -1,20 +1,33 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import exceptions, SUPERUSER_ID
-from odoo.addons.sale.controllers.portal import CustomerPortal
+from werkzeug.exceptions import NotFound
+
+from odoo import exceptions
 from odoo.http import request, route
 from odoo.tools import consteq
 
+from odoo.addons.sale.controllers import portal as sale_portal
 
-class SaleStockPortal(CustomerPortal):
+
+class CustomerPortal(sale_portal.CustomerPortal):
+
+    def _sale_order_get_page_view_values(self, order_sudo, *args, **kwargs):
+        res = super()._sale_order_get_page_view_values(order_sudo, *args, **kwargs)
+
+        pickings_sudo = order_sudo.picking_ids.filtered(lambda picking: picking.picking_type_id.code == 'outgoing')
+
+        res.update({
+            'delivery_orders': pickings_sudo,
+            'has_info_cards': res.get('has_info_cards') or bool(pickings_sudo),
+        })
+
+        return res
 
     def _stock_picking_check_access(self, picking_id, access_token=None):
         picking = request.env['stock.picking'].browse([picking_id])
         picking_sudo = picking.sudo()
         try:
-            picking.check_access_rights('read')
-            picking.check_access_rule('read')
+            picking.check_access('read')
         except exceptions.AccessError:
             if not access_token or not consteq(picking_sudo.sale_id.access_token, access_token):
                 raise
@@ -26,11 +39,11 @@ class SaleStockPortal(CustomerPortal):
         to be sure customer has access """
         try:
             picking_sudo = self._stock_picking_check_access(picking_id, access_token=access_token)
-        except exceptions.AccessError:
-            return request.redirect('/my')
+        except (exceptions.AccessError, exceptions.MissingError):
+            return NotFound()
 
-        # print report as SUPERUSER, since it require access to product, taxes, payment term etc.. and portal does not have those access rights.
-        pdf = request.env.ref('stock.action_report_delivery').with_user(SUPERUSER_ID)._render_qweb_pdf([picking_sudo.id])[0]
+        # print report with sudo, since it require access to product, taxes, payment term etc.. and portal does not have those access rights.
+        pdf = request.env['ir.actions.report'].sudo()._render_qweb_pdf('stock.action_report_delivery', [picking_sudo.id])[0]
         pdfhttpheaders = [
             ('Content-Type', 'application/pdf'),
             ('Content-Length', len(pdf)),

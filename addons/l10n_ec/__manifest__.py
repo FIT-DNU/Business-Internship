@@ -1,15 +1,16 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 {
-    "name": "Ecuadorian Accounting",
-    "version": "3.3",
-    "description": """
+    'name': 'Ecuadorian Accounting',
+    'icon': '/account/static/description/l10n.png',
+    'countries': ['ec'],
+    'version': '3.9',
+    'description': """
 Functional
 ----------
 
 This module adds accounting features for Ecuadorian localization, which
 represent the minimum requirements to operate a business in Ecuador in compliance
-with local regulation bodies such as the ecuadorian tax authority -SRI- and the 
+with local regulation bodies such as the ecuadorian tax authority -SRI- and the
 Superintendency of Companies -Super Intendencia de Compañías-
 
 Follow the next configuration steps:
@@ -31,52 +32,33 @@ Master Data:
 * Identification types
 * Ecuador banks
 * Partners: Consumidor Final, SRI, IESS, and also basic VAT validation
-    """,
-    "author": "OPA CONSULTING & TRESCLOUD",
-    "category": "Accounting/Localizations/Account Charts",
-    "maintainer": "OPA CONSULTING",
-    "website": "https://opa-consulting.com",
-    "license": "LGPL-3",
-    "depends": [
-        "base",
-        "base_iban",
-        "account",
-        "account_debit_note",
-        "l10n_latam_invoice_document",
-        "l10n_latam_base",
+""",
+    'author': 'TRESCLOUD (https://trescloud.com)',
+    'category': 'Accounting/Localizations/Account Charts',
+    'maintainer': 'TRESCLOUD',
+    'website': 'https://www.odoo.com/documentation/latest/applications/finance/fiscal_localizations/ecuador.html',
+    'license': 'LGPL-3',
+    'depends': [
+        'base',
+        'account_debit_note',
+        'l10n_latam_invoice_document',
+        'account',
     ],
-    "data": [
-        # Chart of Accounts
-        "data/account_chart_template_data.xml",
-        "data/account_group_template_data.xml",
-        "data/account.account.template.csv",
-        "data/account_chart_template_setup_accounts.xml",
-        # Taxes
-        "data/account_tax_group_data.xml",
-        "data/account_tax_report_data.xml",
-        "data/account_tax_template_vat_data.xml",
-        "data/account_tax_template_withhold_profit_data.xml",
-        "data/account_tax_template_withhold_vat_data.xml",
-        "data/account_fiscal_position_template.xml",
-        # Partners data
-        "data/res.bank.csv",
-        "data/l10n_latam_identification_type_data.xml",
-        "data/res_partner_data.xml",
-        # Other data
-        "data/l10n_latam.document.type.csv",
-        "data/account_chart_template_configure_data.xml",
-        "data/l10n_ec.sri.payment.csv",
-        "views/account_tax_view.xml",
-        "views/l10n_latam_document_type_view.xml",
-        "views/l10n_ec_sri_payment.xml",
-        "views/account_journal_view.xml",
-        # Security
-        "security/ir.model.access.csv",
+    'auto_install': ['account'],
+    'data': [
+        'data/account_tax_report_data.xml',
+        'data/res_partner_data.xml',
+        'data/l10n_latam.document.type.csv',
+        'data/l10n_ec.sri.payment.csv',
+        'views/root_sri_menu.xml',
+        'views/account_tax_view.xml',
+        'views/l10n_latam_document_type_view.xml',
+        'views/l10n_ec_sri_payment.xml',
+        'views/account_journal_view.xml',
+        "views/res_partner_view.xml",
+        'security/ir.access.csv',
     ],
-    "demo": [
-        "demo/demo_company.xml",
+    'demo': [
+        'demo/demo_company.xml',
     ],
-    "installable": True,
-    "auto_install": False,
-    "application": False,
 }

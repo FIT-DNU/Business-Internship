@@ -1,84 +1,138 @@
-odoo.define('website_links.website_links_tour', function (require) {
-'use strict';
+import { registry } from "@web/core/registry";
+import { redirect } from "@web/core/utils/urls";
 
-var tour = require("web_tour.tour");
+function getMenu(inputID) {
+    return `.o_website_links_utm_forms div#${inputID} .o_select_menu_toggler`;
+}
 
-tour.register('website_links_tour', {
-    test: true,
-    url: '/r',
-},
-    [
+function fillSelectMenu(inputID, search) {
+    const trigger = getMenu(inputID);
+    return [
+        {
+            content: "Fill selectMenu input",
+            trigger,
+            run: `edit ${search}`,
+        },
+        {
+            content: "Select found selectMenu item",
+            trigger: `.o_popover .o_select_menu_item:contains(${search})`,
+            run: "click",
+        },
+        {
+            content: "Check that selectMenu is properly filled",
+            trigger: `${trigger}:value(${search})`,
+        },
+        {
+            content: "blur the form",
+            trigger: ".o_page_header",
+            run: "click",
+        },
+        {
+            trigger: "body:not(:has(.o_popover))",
+        },
+    ];
+}
+
+const campaignValue = 'Super Specific Campaign';
+const mediumValue = 'Super Specific Medium';
+const sourceValue = 'Super Specific Source';
+
+registry.category("web_tour.tours").add('website_links_tour', {
+    steps: () => [
+        {
+            trigger:
+                `body` +
+                `:has(${getMenu("campaign-select-wrapper")})` +
+                `:has(${getMenu("channel-select-wrapper")})` +
+                `:has(${getMenu("source-select-wrapper")})`,
+        },
         // 1. Create a tracked URL
         {
             content: "check that existing links are shown",
             trigger: '#o_website_links_recent_links .btn_shorten_url_clipboard',
-            run: function () {}, // it's a check
         },
         {
-            content: "fill the form and submit it",
+            content: "fill the URL form input",
             trigger: '#o_website_links_link_tracker_form input#url',
             run: function () {
                 var url = window.location.host + '/contactus';
-                $('#o_website_links_link_tracker_form input#url').val(url);
-                const campaignId = Object.entries($('#s2id_campaign-select')[0]).find(([key, value]) => value.select2)[1].select2.opts.data.find(d => d.text === "Sale").id
-                $('.o_website_links_utm_forms input#campaign-select').val(campaignId).change();
-                const channelId = Object.entries($('#s2id_channel-select')[0]).find(([key, value]) => value.select2)[1].select2.opts.data.find(d => d.text === "Website").id
-                $('.o_website_links_utm_forms input#channel-select').val(channelId).change();
-                const sourceId = Object.entries($('#s2id_source-select')[0]).find(([key, value]) => value.select2)[1].select2.opts.data.find(d => d.text === "Search engine").id
-                $('.o_website_links_utm_forms input#source-select').val(sourceId).change();
-                $('#btn_shorten_url').click();
+                document.querySelector("#o_website_links_link_tracker_form input#url").value = url;
             },
+        },
+        // First try to create a new UTM campaign from the UI
+        ...fillSelectMenu("campaign-select-wrapper", "Some new campaign"),
+        // Then proceed by using existing ones
+        ...fillSelectMenu("campaign-select-wrapper", campaignValue),
+        ...fillSelectMenu("channel-select-wrapper", mediumValue),
+        ...fillSelectMenu("source-select-wrapper", sourceValue),
+        {
+            content: "Generate Link Tracker",
+            trigger: "#btn_shorten_url",
+            run: "click",
         },
         // 2. Visit it
         {
+            trigger: '#o_website_links_recent_links .o_website_links_title:first():contains("Contact Us")',
+        },
+        {
             content: "check that link was created and visit it",
-            extra_trigger: '#o_website_links_recent_links .truncate_text:first():contains("Contact Us")',
-            trigger: '#o_website_links_link_tracker_form #generated_tracked_link:contains("/r/")',
-            run: function () {
-                window.location.href = $('#generated_tracked_link').text();
-            },
+            trigger: '.o_website_links_create_tracked_url #generated_tracked_link .o_website_links_short_url:contains("/r/")',
+            run: ({ anchor }) => redirect(anchor.textContent),
+            expectUnloadPage: true,
         },
         {
             content: "check that we landed on correct page with correct query strings",
-            trigger: '.s_title h1:containsExact("Contact us")',
+            trigger: ".s_form_aside h1:text(Contact us)",
             run: function () {
-                var expectedUrl = "/contactus?utm_campaign=Sale&utm_source=Search+engine&utm_medium=Website";
+                const enc = c => encodeURIComponent(c).replace(/%20/g, '+');
+                const expectedUrl = `/contactus?utm_campaign=${enc(campaignValue)}&utm_source=${enc(sourceValue)}&utm_medium=${enc(mediumValue)}`;
                 if (window.location.pathname + window.location.search !== expectedUrl) {
                     console.error("The link was not correctly created. " + window.location.search);
                 }
                 window.location.href = '/r';
             },
+            expectUnloadPage: true,
         },
         // 3. Check that counter got incremented and charts are correctly displayed
         {
-            content: "filter recently used links",
-            trigger: '#filter-recently-used-links',
+            content: "Sort the recent links",
+            trigger: ".o_website_links_sort_by",
+            run: "click",
+        },
+        {
+            content: "Sort by last clicked links",
+            trigger: "#recent_links_sort_by a[data-filter='recently-used']",
+            run: "click",
         },
         {
             content: "visit link stats page",
-            trigger: '#o_website_links_recent_links a:containsExact("Stats"):first',
+            trigger: ".o_website_links_card",
+            run: "click",
+            expectUnloadPage: true,
+        },
+        {
+            trigger: '.website_links_click_chart .title:contains("1 clicks")',
         },
         {
             content: "check click number and ensure graphs are initialized",
-            extra_trigger: '.website_links_click_chart .title:contains("1 clicks")',
             trigger: 'canvas',
-            run: function () {}, // it's a check
         },
         {
             content: "click on Last Month tab",
             trigger: '.o_website_links_chart .graph-tabs a:contains("Last Month")',
+            run: "click",
         },
         {
             content: "ensure tab is correctly resized",
             trigger: '#last_month_charts #last_month_clicks_chart',
             run: function () {
-                var width = $('#last_month_charts #last_month_clicks_chart').width();
+                var width = document
+                    .querySelector("#last_month_charts #last_month_clicks_chart")
+                    .getBoundingClientRect().width;
                 if (width < 50) {
                     console.error("The graphs are probably not resized on tab change.");
                 }
             },
         },
     ]
-);
-
 });

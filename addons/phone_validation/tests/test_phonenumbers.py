@@ -8,6 +8,7 @@ from odoo.tests.common import BaseCase
 
 
 @tagged('phone_validation')
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestPhonenumbers(BaseCase):
 
     def test_country_code_falsy(self):
@@ -21,6 +22,33 @@ class TestPhonenumbers(BaseCase):
                 phone_validation.phone_format('0456998877', None, '32', force_format='E164'),
                 '+32456998877'
             )
+
+    def test_get_region_data_for_number(self):
+        for source, (exp_code, exp_national_number, exp_phone_code) in zip(
+            [
+                '+32456998877',  # all hail Philippe
+                '+1-613-555-0177',  # canada, same phone_code as US
+                '+1-202-555-0124',  # us, same phone_code as CA
+            ],
+            [
+                ('BE', '456998877', '32'),
+                ('CA', '6135550177', '1'),
+                ('US', '2025550124', '1'),
+            ],
+        ):
+            with self.subTest(source=source):
+                self.assertDictEqual(
+                    phone_validation.phone_get_region_data_for_number(source),
+                    {
+                        'code': exp_code,
+                        'national_number': exp_national_number,
+                        'phone_code': exp_phone_code,
+                    }
+                )
+
+    def test_phone_format_error(self):
+        with self.assertRaises(UserError):
+            phone_validation.phone_format('abc', 'BE', '32')
 
     def test_phone_format_e164_brazil(self):
         """ In the new brazilian phone numbers system, phone numbers add a '9'
@@ -37,3 +65,20 @@ class TestPhonenumbers(BaseCase):
         ]:
             res = phone_validation.phone_format(number, 'BR', '55', force_format='E164')
             self.assertEqual(res, expected_number)
+
+    def test_phone_format_e164_mexico(self):
+        """ In the new mexican phone numbers system, phone numbers remove a '1'
+            in front of the mobile numbers.
+            Phonenumbers metadata is patched in odoo, however, when E164 is selected,
+            phone numbers aren't formatted, thus patched metadata not being applied.
+            See format_number in phonenumbers "Early exit for E164 case"
+        """
+        for number, expected_number in [
+            ('+5215585440659', '+525585440659'),  # must have 1 removed
+            ('15585440749', '+525585440749'),  # must have 1 removed
+            ('+525595440749', '+525595440749'),  # must be valid without 1
+            ('5585460749', '+525585460749'),  # must be valid without 1
+        ]:
+            with self.subTest(number=number, expected_number=expected_number):
+                res = phone_validation.phone_format(number, 'MX', '52', force_format='E164')
+                self.assertEqual(res, expected_number)

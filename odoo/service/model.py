@@ -1,179 +1,131 @@
-# -*- coding: utf-8 -*-
-
-from contextlib import closing
-from functools import wraps
+# Part of Odoo. See LICENSE file for full copyright and licensing details.
 import logging
-from psycopg2 import IntegrityError, OperationalError, errorcodes
-import random
 import threading
-import time
+from collections.abc import Mapping, Sequence
+from functools import partial
 
-import odoo
-from odoo.exceptions import UserError, ValidationError
-from odoo.models import check_method_name
-from odoo.tools.translate import translate, translate_sql_constraint
-from odoo.tools.translate import _
-
-from . import security
-from ..tools import traverse_containers, lazy
+from odoo import api
+from odoo.exceptions import (
+    AccessDenied,
+    UserError,
+)
+from odoo.models import BaseModel, get_public_method
+from odoo.modules.registry import Registry
+from odoo.tools import lazy
+from odoo.tools.api_key import is_readonly_api_key
 
 _logger = logging.getLogger(__name__)
 
-PG_CONCURRENCY_ERRORS_TO_RETRY = (errorcodes.LOCK_NOT_AVAILABLE, errorcodes.SERIALIZATION_FAILURE, errorcodes.DEADLOCK_DETECTED)
-MAX_TRIES_ON_CONCURRENCY_FAILURE = 5
 
-def dispatch(method, params):
-    (db, uid, passwd ) = params[0], int(params[1]), params[2]
+class Params:
+    """Representation of parameters to a function call that can be stringified for display/logging"""
+    def __init__(self, args, kwargs):
+        self.args = args
+        self.kwargs = kwargs
 
-    # set uid tracker - cleaned up at the WSGI
-    # dispatching phase in odoo.service.wsgi_server.application
-    threading.current_thread().uid = uid
+    def __str__(self):
+        params = [repr(arg) for arg in self.args]
+        params.extend(f"{key}={value!r}" for key, value in sorted(self.kwargs.items()))
+        return ', '.join(params)
 
-    params = params[3:]
-    if method == 'obj_list':
-        raise NameError("obj_list has been discontinued via RPC as of 6.0, please query ir.model directly!")
-    if method not in ['execute', 'execute_kw']:
-        raise NameError("Method not available %s" % method)
-    security.check(db,uid,passwd)
-    registry = odoo.registry(db).check_signaling()
-    fn = globals()[method]
-    with registry.manage_changes():
-        res = fn(db, uid, *params)
-    return res
 
-def check(f):
-    @wraps(f)
-    def wrapper(___dbname, *args, **kwargs):
-        """ Wraps around OSV functions and normalises a few exceptions
-        """
-        dbname = ___dbname      # NOTE: this forbid to use "___dbname" as arguments in http routes
+def call_kw(model: BaseModel, name: str, args: list, kwargs: Mapping):
+    """ Invoke the given method ``name`` on the recordset ``model``.
 
-        def tr(src, ttype):
-            # We try to do the same as the _(), but without the frame
-            # inspection, since we already are wrapping an osv function
-            # trans_obj = self.get('ir.translation') cannot work yet :(
-            ctx = {}
-            if not kwargs:
-                if args and isinstance(args[-1], dict):
-                    ctx = args[-1]
-            elif isinstance(kwargs, dict):
-                if 'context' in kwargs:
-                    ctx = kwargs['context']
-                elif 'kwargs' in kwargs and kwargs['kwargs'].get('context'):
-                    # http entry points such as call_kw()
-                    ctx = kwargs['kwargs'].get('context')
-                else:
-                    try:
-                        from odoo.http import request
-                        ctx = request.env.context
-                    except Exception:
-                        pass
+    Private methods cannot be called, only ones returned by `get_public_method`.
+    """
+    method = get_public_method(model, name)
 
-            lang = ctx and ctx.get('lang')
-            if not (lang or hasattr(src, '__call__')):
-                return src
+    # get the records and context
+    if getattr(method, '_api_model', False):
+        # @api.model -> no ids
+        recs = model
+    else:
+        ids, args = args[0], args[1:]
+        recs = model.browse(ids)
 
-            # We open a *new* cursor here, one reason is that failed SQL
-            # queries (as in IntegrityError) will invalidate the current one.
-            with closing(odoo.sql_db.db_connect(dbname).cursor()) as cr:
-                if ttype == 'sql_constraint':
-                    res = translate_sql_constraint(cr, key=key, lang=lang)
-                else:
-                    res = translate(cr, name=False, source_type=ttype,
-                                    lang=lang, source=src)
-                return res or src
+    # altering kwargs is a cause of errors, for instance when retrying a request
+    # after a serialization error: the retry is done without context!
+    kwargs = dict(kwargs)
+    context = kwargs.pop('context', None) or {}
+    # TODO: remove this crap O.o
+    if 'website_id' not in context and (website_id := recs.env.context.get('website_id')):
+        context['website_id'] = website_id
+    if 'host_id' not in context and (host_id := recs.env.context.get('host_id')):
+        context['host_id'] = host_id
+    recs = recs.with_context(context)
 
-        def _(src):
-            return tr(src, 'code')
+    # call
+    _logger.debug("call %s.%s(%s)", recs, method.__name__, Params(args, kwargs))
+    result = method(recs, *args, **kwargs)
 
-        tries = 0
-        while True:
-            try:
-                if odoo.registry(dbname)._init and not odoo.tools.config['test_enable']:
-                    raise odoo.exceptions.Warning('Currently, this database is not fully loaded and can not be used.')
-                return f(dbname, *args, **kwargs)
-            except OperationalError as e:
-                # Automatically retry the typical transaction serialization errors
-                if e.pgcode not in PG_CONCURRENCY_ERRORS_TO_RETRY:
-                    raise
-                if tries >= MAX_TRIES_ON_CONCURRENCY_FAILURE:
-                    _logger.info("%s, maximum number of tries reached" % errorcodes.lookup(e.pgcode))
-                    raise
-                wait_time = random.uniform(0.0, 2 ** tries)
-                tries += 1
-                _logger.info("%s, retry %d/%d in %.04f sec..." % (errorcodes.lookup(e.pgcode), tries, MAX_TRIES_ON_CONCURRENCY_FAILURE, wait_time))
-                time.sleep(wait_time)
-            except IntegrityError as inst:
-                registry = odoo.registry(dbname)
-                key = inst.diag.constraint_name
-                if key in registry._sql_constraints:
-                    raise ValidationError(tr(key, 'sql_constraint') or inst.pgerror)
-                if inst.pgcode in (errorcodes.NOT_NULL_VIOLATION, errorcodes.FOREIGN_KEY_VIOLATION, errorcodes.RESTRICT_VIOLATION):
-                    msg = _('The operation cannot be completed:')
-                    _logger.debug("IntegrityError", exc_info=True)
-                    try:
-                        # Get corresponding model and field
-                        model = field = None
-                        for name, rclass in registry.items():
-                            if inst.diag.table_name == rclass._table:
-                                model = rclass
-                                field = model._fields.get(inst.diag.column_name)
-                                break
-                        if inst.pgcode == errorcodes.NOT_NULL_VIOLATION:
-                            # This is raised when a field is set with `required=True`. 2 cases:
-                            # - Create/update: a mandatory field is not set.
-                            # - Delete: another model has a not nullable using the deleted record.
-                            msg += '\n'
-                            msg += _(
-                                '- Create/update: a mandatory field is not set.\n'
-                                '- Delete: another model requires the record being deleted. If possible, archive it instead.'
-                            )
-                            if model:
-                                msg += '\n\n{} {} ({}), {} {} ({})'.format(
-                                    _('Model:'), model._description, model._name,
-                                    _('Field:'), field.string if field else _('Unknown'), field.name if field else _('Unknown'),
-                                )
-                        elif inst.pgcode == errorcodes.FOREIGN_KEY_VIOLATION:
-                            # This is raised when a field is set with `ondelete='restrict'`, at
-                            # unlink only.
-                            msg += _(' another model requires the record being deleted. If possible, archive it instead.')
-                            constraint = inst.diag.constraint_name
-                            if model or constraint:
-                                msg += '\n\n{} {} ({}), {} {}'.format(
-                                    _('Model:'), model._description if model else _('Unknown'), model._name if model else _('Unknown'),
-                                    _('Constraint:'), constraint if constraint else _('Unknown'),
-                                )
-                    except Exception:
-                        pass
-                    raise ValidationError(msg)
-                else:
-                    raise ValidationError(inst.args[0])
+    # adapt the result
+    if name == "create":
+        # special case for method 'create'
+        result = result.id if isinstance(args[0], Mapping) else result.ids
+    elif isinstance(result, BaseModel):
+        result = result.ids
 
-    return wrapper
-
-def execute_cr(cr, uid, obj, method, *args, **kw):
-    # clean cache etc if we retry the same transaction
-    cr.reset()
-    recs = odoo.api.Environment(cr, uid, {}).get(obj)
-    if recs is None:
-        raise UserError(_("Object %s doesn't exist", obj))
-    result = odoo.api.call_kw(recs, method, args, kw)
-    # force evaluation of lazy values before the cursor is closed, as it would
-    # error afterwards if the lazy isn't already evaluated (and cached)
-    for l in traverse_containers(result, lazy):
-        _0 = l._value
     return result
 
 
-def execute_kw(db, uid, obj, method, args, kw=None):
-    return execute(db, uid, obj, method, *args, **kw or {})
+def dispatch(method, params):
+    db, uid, passwd, model, method_, *args = params
+    uid = int(uid)
+    if not passwd:
+        raise AccessDenied
+    # access checked once we open a cursor
 
-@check
-def execute(db, uid, obj, method, *args, **kw):
-    threading.current_thread().dbname = db
-    with odoo.registry(db).cursor() as cr:
-        check_method_name(method)
-        res = execute_cr(cr, uid, obj, method, *args, **kw)
-        if res is None:
-            _logger.info('The method %s of the object %s can not return `None` !', method, obj)
-        return res
+    threading.current_thread().uid = uid
+    if method == 'execute':
+        kw = {}
+    elif method == 'execute_kw':
+        # accept: (args, kw=None)
+        if len(args) == 1:
+            args += ({},)
+        args, kw = args
+        if kw is None:
+            kw = {}
+    else:
+        raise NameError(f"Method not available {method}")  # noqa: TRY301
+    with Registry(db).cursor(readonly=is_readonly_api_key(passwd)) as cr:
+        api.Environment(cr, api.SUPERUSER_ID, {})['res.users']._check_uid_passwd(uid, passwd)
+        return execute_cr(cr, uid, model, method_, args, kw)
+
+
+def execute_cr(cr, uid, obj, method, args, kw):
+    from odoo.http.retrying import retrying  # noqa: PLC0415
+
+    env = api.Environment(cr, uid, {})
+    env.transaction.default_env = env  # ensure this is the default env for the call
+    recs = env.get(obj)
+    if recs is None:
+        raise UserError(f"Object {obj} doesn't exist")  # pylint: disable=missing-gettext
+    threading.current_thread().rpc_model_method = f'{obj}.{method}'
+    result = retrying(partial(call_kw, recs, method, args, kw), env)
+    # force evaluation of lazy values before the cursor is closed, as it would
+    # error afterwards if the lazy isn't already evaluated (and cached)
+    for x in _traverse_containers(result, lazy):
+        _0 = x._value
+    if result is None:
+        _logger.info('The method %s of the object %s cannot return `None`!', method, obj)
+    return result
+
+
+def _traverse_containers(val, type_):
+    """ Yields atoms filtered by specified ``type_`` (or type tuple), traverses
+    through standard containers (non-string mappings or sequences) *unless*
+    they're selected by the type filter
+    """
+    from odoo.models import BaseModel  # noqa: PLC0415
+    if isinstance(val, type_):
+        yield val
+    elif isinstance(val, (str, bytes, BaseModel)):
+        return
+    elif isinstance(val, Mapping):
+        for k, v in val.items():
+            yield from _traverse_containers(k, type_)
+            yield from _traverse_containers(v, type_)
+    elif isinstance(val, Sequence):
+        for v in val:
+            yield from _traverse_containers(v, type_)

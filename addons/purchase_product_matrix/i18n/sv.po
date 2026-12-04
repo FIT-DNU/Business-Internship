@@ -1,27 +1,38 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* purchase_product_matrix
-# 
-# Translators:
-# Martin Trigaux, 2021
-# Anders Wallenquist <anders.wallenquist@vertel.se>, 2021
-# Chrille Hedberg <hedberg.chrille@gmail.com>, 2021
-# Simon S, 2021
-# Lasse L, 2023
-# 
+# * purchase_product_matrix
+#
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2025.
+# Weblate <noreply-mt-weblate@weblate.org>, 2025.
+# Hanna Kharraziha <hakha@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.4\n"
+"Project-Id-Version: Odoo Server 17.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-07-12 07:50+0000\n"
-"PO-Revision-Date: 2021-09-14 12:25+0000\n"
-"Last-Translator: Lasse L, 2023\n"
-"Language-Team: Swedish (https://app.transifex.com/odoo/teams/41243/sv/)\n"
+"POT-Creation-Date: 2026-09-18 17:39+0000\n"
+"PO-Revision-Date: 2026-11-10 15:32+0000\n"
+"Last-Translator: Hanna Kharraziha <hakha@odoo.com>\n"
+"Language-Team: Swedish <https://translate.odoo.com/projects/odoo-20/"
+"purchase_product_matrix/sv/>\n"
+"Language: sv\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: sv\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.8.1\n"
+
+#. module: purchase_product_matrix
+#: model:ir.module.module,description:base.module_purchase_product_matrix
+msgid ""
+"\n"
+"This module allows to fill Purchase Orders rapidly\n"
+"by choosing product variants quantity through a Grid Entry.\n"
+msgstr ""
+
+#. module: purchase_product_matrix
+#: model:ir.module.module,summary:base.module_purchase_product_matrix
+msgid "Add variants to your purchase orders through an Order Grid Entry."
+msgstr ""
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__product_template_attribute_value_ids
@@ -29,25 +40,21 @@ msgid "Attribute Values"
 msgstr "Attributvärden"
 
 #. module: purchase_product_matrix
-#. openerp-web
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#, python-format
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__display_name
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__display_name
+msgid "Display Name"
+msgstr "Visningsnamn"
+
+#. module: purchase_product_matrix
+#. odoo-javascript
+#: code:addons/purchase_product_matrix/static/src/js/purchase_product_field.js:0
 msgid "Edit Configuration"
 msgstr "Ändra konfiguration"
 
 #. module: purchase_product_matrix
-#. openerp-web
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#, python-format
-msgid "External Link"
-msgstr "Extern länk"
-
-#. module: purchase_product_matrix
 #: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__grid
 msgid "Grid"
-msgstr "Matris"
+msgstr "Nät"
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__grid_product_tmpl_id
@@ -60,23 +67,15 @@ msgid "Grid Update"
 msgstr "Uppdatera grid"
 
 #. module: purchase_product_matrix
-#: model:ir.model.fields,help:purchase_product_matrix.field_purchase_order__report_grids
-msgid ""
-"If set, the matrix of configurable products will be shown on the report of "
-"this order."
-msgstr ""
-"Om inställt, kommer matrisen för konfigurerbara produkter att visas på "
-"rapporten för denna order."
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__id
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__id
+msgid "ID"
+msgstr "ID"
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__is_configurable_product
 msgid "Is the product configurable?"
 msgstr "Är produkten konfigurerbar?"
-
-#. module: purchase_product_matrix
-#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__report_grids
-msgid "Print Variant Grids"
-msgstr "Skriv ut variantgrider"
 
 #. module: purchase_product_matrix
 #: model_terms:ir.ui.view,arch_db:purchase_product_matrix.purchase_order_form_matrix
@@ -89,9 +88,14 @@ msgid "Product Template"
 msgstr "Produktmall"
 
 #. module: purchase_product_matrix
-#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__product_no_variant_attribute_value_ids
-msgid "Product attribute values that do not create variants"
-msgstr "Produktattributvärden som inte skapar varianter"
+#: model_terms:ir.ui.view,arch_db:purchase_product_matrix.purchase_order_form_matrix
+msgid "Product Variant"
+msgstr ""
+
+#. module: purchase_product_matrix
+#: model:ir.module.module,shortdesc:base.module_purchase_product_matrix
+msgid "Purchase Matrix"
+msgstr ""
 
 #. module: purchase_product_matrix
 #: model:ir.model,name:purchase_product_matrix.model_purchase_order
@@ -102,6 +106,11 @@ msgstr "Inköpsorder"
 #: model:ir.model,name:purchase_product_matrix.model_purchase_order_line
 msgid "Purchase Order Line"
 msgstr "Inköpsorderrad"
+
+#. module: purchase_product_matrix
+#: model_terms:ir.ui.view,arch_db:purchase_product_matrix.purchase_order_form_matrix
+msgid "Select a Product"
+msgstr ""
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,help:purchase_product_matrix.field_purchase_order__grid_product_tmpl_id
@@ -122,14 +131,16 @@ msgstr ""
 #. module: purchase_product_matrix
 #: model:ir.model.fields,help:purchase_product_matrix.field_purchase_order__grid_update
 msgid "Whether the grid field contains a new matrix to apply or not."
-msgstr ""
-"Om rutnätsfältet innehåller en ny matris som ska tillämpas eller inte."
+msgstr "Om rutnätsfältet innehåller en ny matris som ska tillämpas eller inte."
 
 #. module: purchase_product_matrix
+#. odoo-python
 #: code:addons/purchase_product_matrix/models/purchase.py:0
-#, python-format
 msgid ""
 "You cannot change the quantity of a product present in multiple purchase "
 "lines."
 msgstr ""
 "Du kan inte ändra kvantiteten för en produkt som finns i flera inköpsrader."
+
+#~ msgid "Product attribute values that do not create variants"
+#~ msgstr "Produktattributvärden som inte skapar varianter"

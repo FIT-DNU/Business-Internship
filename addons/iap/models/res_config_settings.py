@@ -1,15 +1,8 @@
-# -*- coding: utf-8 -*-
-# Part of Odoo. See LICENSE file for full copyright and licensing details.
-
-from odoo import api, models
+from odoo import models
 
 
 class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
 
-    @api.model
-    def _redirect_to_iap_account(self):
-        return {
-            'type': 'ir.actions.act_url',
-            'url': self.env['iap.account'].get_account_url(),
-        }
+    def iap_action_view_my_services(self):
+        return self.env['iap.account'].action_view_my_services()

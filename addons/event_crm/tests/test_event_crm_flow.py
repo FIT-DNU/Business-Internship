@@ -1,12 +1,17 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
+from unittest.mock import patch
+
+from odoo.addons.base.tests.test_ir_cron import CronMixinCase
 from odoo.addons.event_crm.tests.common import TestEventCrmCommon
+from odoo.tests import tagged
 from odoo.tests.common import users
-from odoo.tools import mute_logger
 
 
-class TestEventCrmFlow(TestEventCrmCommon):
+@tagged('event_crm')
+@tagged('at_install', '-post_install')  # LEGACY at_install
+class TestEventCrmFlow(TestEventCrmCommon, CronMixinCase):
 
     @classmethod
     def setUpClass(cls):
@@ -24,8 +29,45 @@ class TestEventCrmFlow(TestEventCrmCommon):
 
         self.assertEqual(self.event_customer.country_id, self.env.ref('base.be'))
         self.assertEqual(self.event_customer.email_normalized, 'constantin@test.example.com')
-        self.assertFalse(self.event_customer.mobile)
         self.assertEqual(self.event_customer.phone, '0485112233')
+
+    @users('user_eventmanager')
+    @patch('odoo.addons.event_crm.models.event_lead_request.EventLeadRequest._REGISTRATIONS_BATCH_SIZE', 4)
+    def test_action_generate_leads(self):
+        """ Test that the action to manually generate leads on an event works in batch as expected. """
+        LeadRequestSudo = self.env['event.lead.request'].sudo()
+
+        # modify the create rule to not match anything
+        self.test_rule_attendee.event_registration_filter = [['email', 'ilike', '@nomatch.com']]
+        self.env['event.registration'].create(self.registration_values)
+        self.assertEqual(len(self.event_0.registration_ids), 5)
+
+        # as the rule did not match anything, no leads were created
+        self.assertFalse(bool(self.test_rule_attendee.lead_ids))
+
+        # modify the rule again to match everything then manually ask to generate leads on the event
+        # calling the action should create the generation request as well as a CRON trigger
+        self.test_rule_attendee.event_registration_filter = False
+        with self.capture_triggers('event_crm.ir_cron_generate_leads') as captured_trigger:
+            self.event_0.action_generate_leads(event_lead_rules=self.test_rule_attendee)
+        self.assertEqual(len(LeadRequestSudo.search([])), 1)
+        self.assertEqual(len(captured_trigger.records), 1)
+
+        # first CRON run creates 4 leads (see patched batch size) and a CRON trigger
+        with self.capture_triggers('event_crm.ir_cron_generate_leads') as captured_trigger:
+            LeadRequestSudo._cron_generate_leads()
+
+        self.assertEqual(len(self.test_rule_attendee.lead_ids), 4)
+        self.assertEqual(len(captured_trigger.records), 1)
+
+        # second and last CRON run creates the final lead and completes the batch
+        # it should unlink the generation request and not create a CRON trigger
+        with self.capture_triggers('event_crm.ir_cron_generate_leads') as captured_trigger:
+            LeadRequestSudo._cron_generate_leads()
+
+        self.assertEqual(len(self.test_rule_attendee.lead_ids), 5)
+        self.assertEqual(len(captured_trigger.records), 0)
+        self.assertFalse(bool(LeadRequestSudo.search([])))
 
     @users('user_eventregistrationdesk')
     def test_event_crm_flow_batch_create(self):
@@ -103,19 +145,19 @@ class TestEventCrmFlow(TestEventCrmCommon):
     def test_event_crm_flow_per_attendee_single_wo_partner(self):
         """ Single registration, attendee based, no partner involved, check
         contact info propagation """
-        for name, email, mobile, phone in [
-            ('My Name', 'super.email@test.example.com', '0456442211', '0456332211'),
-            (False, 'super.email@test.example.com', False, '0456442211'),
-            ('"My Name"', '"My Name" <my.name@test.example.com>', False, False),
+        for name, email, phone, company_name in [
+            ('My Name', 'super.email@test.example.com', '0456442211', 'My Super Company'),
+            (False, 'super.email@test.example.com', False, False),
+            ('"My Name"', '"My Name" <my.name@test.example.com>', False, 'My Company'),
         ]:
-            with self.subTest(name=name, email=email, mobile=mobile, phone=phone):
+            with self.subTest(name=name, email=email, phone=phone, company_name=company_name):
                 registration = self.env['event.registration'].create({
                     'name': name,
                     'partner_id': False,
                     'email': email,
-                    'mobile': mobile,
                     'phone': phone,
                     'event_id': self.event_0.id,
+                    'company_name': company_name,
                 })
                 self.assertLeadConvertion(self.test_rule_attendee, registration, partner=None)
 
@@ -123,9 +165,9 @@ class TestEventCrmFlow(TestEventCrmCommon):
         registration = self.env['event.registration'].create({
             'partner_id': self.event_customer.id,
             'email': 'other.email@test.example.com',
-            'phone': False,
-            'mobile': '0456112233',
+            'phone': '0456112233',
             'event_id': self.event_0.id,
+            'company_name': 'Other Company',
         })
         self.assertLeadConvertion(self.test_rule_attendee, registration, partner=None)
 
@@ -133,6 +175,7 @@ class TestEventCrmFlow(TestEventCrmCommon):
     def test_event_crm_flow_per_attendee_single_wpartner(self):
         """ Single registration, attendee based, with partner involved, check
         contact information, check synchronization and update """
+        self.event_customer.write({'parent_name': 'Event Company'})
         self.event_customer2.write({
             'email': False,
             'phone': False,
@@ -140,20 +183,21 @@ class TestEventCrmFlow(TestEventCrmCommon):
         self.test_rule_attendee.write({
             'event_registration_filter': '[]',  # try various email combinations
         })
-        for email, phone, base_partner, expected_partner in [
-            (False, False, self.event_customer, self.event_customer),  # should take partner info
-            ('"Other Name" <constantin@test.example.com>', False, self.event_customer, self.event_customer),  # same email normalized
-            ('other.email@test.example.com', False, self.event_customer, self.env['res.partner']),  # not same email -> no partner on lead
-            (False, '+32485112233', self.event_customer, self.event_customer),  # same phone but differently formatted
-            (False, '0485112244', self.event_customer, self.env['res.partner']),  # other phone -> no partner on lead
-            ('other.email@test.example.com', '0485112244', self.event_customer2, self.event_customer2),  # mail / phone update from registration as void on partner
+        for email, phone, company_name, base_partner, expected_partner in [
+            (False, False, False, self.event_customer, self.event_customer),  # should take partner info
+            ('"Other Name" <constantin@test.example.com>', False, False, self.event_customer, self.event_customer),  # same email normalized
+            ('other.email@test.example.com', False, 'Other Company', self.event_customer, self.env['res.partner']),  # not same email -> no partner on lead
+            (False, '+32485112233', False, self.event_customer, self.event_customer),  # same phone but differently formatted
+            (False, '0485112244', False, self.event_customer, self.env['res.partner']),  # other phone -> no partner on lead
+            ('other.email@test.example.com', '0485112244', 'Other Company', self.event_customer2, self.event_customer2),  # mail / phone / company_name update from registration as void on partner
         ]:
-            with self.subTest(email=email, phone=phone, base_partner=base_partner):
+            with self.subTest(email=email, phone=phone, base_partner=base_partner, company_name=company_name):
                 registration = self.env['event.registration'].create({
                     'partner_id': base_partner.id,
                     'email': email,
                     'phone': phone,
                     'event_id': self.event_0.id,
+                    'company_name': company_name,
                 })
                 self.assertLeadConvertion(self.test_rule_attendee, registration, partner=expected_partner)
 
@@ -164,8 +208,7 @@ class TestEventCrmFlow(TestEventCrmCommon):
         registration = self.env['event.registration'].create({
             'partner_id': self.event_customer.id,
             'email': 'trigger.test@not.test.example.com',
-            'phone': False,
-            'mobile': '0456112233',
+            'phone': '0456112233',
             'event_id': self.event_0.id,
         })
 
@@ -192,7 +235,6 @@ class TestEventCrmFlow(TestEventCrmCommon):
             'partner_id': False,
             'email': 'super.email@test.example.com',
             'phone': False,
-            'mobile': '0456332211',
             'event_id': self.event_0.id,
         })
         self.assertEqual(len(self.test_rule_order.lead_ids), 1)

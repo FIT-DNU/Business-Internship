@@ -1,21 +1,21 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import logging
-import pprint
-
-from odoo import _, fields, models
+from odoo import fields, models
 from odoo.exceptions import ValidationError
 
-_logger = logging.getLogger(__name__)
+from odoo.addons.payment.logging import get_payment_logger
+
+_logger = get_payment_logger(__name__)
 
 
 class PaymentToken(models.Model):
-    _inherit = 'payment.token'
+    _inherit = "payment.token"
 
     stripe_payment_method = fields.Char(string="Stripe Payment Method ID", readonly=True)
+    stripe_mandate = fields.Char(string="Stripe Mandate", readonly=True)
 
     def _stripe_sca_migrate_customer(self):
-        """ Migrate a token from the old implementation of Stripe to the SCA-compliant one.
+        """Migrate a token from the old implementation of Stripe to the SCA-compliant one.
 
         In the old implementation, it was possible to create a Charge by giving only the customer id
         and let Stripe use the default source (= default payment method). Stripe now requires to
@@ -30,21 +30,20 @@ class PaymentToken(models.Model):
         self.ensure_one()
 
         # Fetch the available payment method of type 'card' for the given customer
-        response_content = self.acquirer_id._stripe_make_request(
-            'payment_methods',
-            payload={
-                'customer': self.acquirer_ref,
-                'type': 'card',
-                'limit': 1,  # A new customer is created for each new token. Never > 1 card.
+        response_content = self.provider_id._send_api_request(
+            "GET",
+            "payment_methods",
+            data={
+                "customer": self.provider_ref,
+                "type": "card",
+                "limit": 1,  # A new customer is created for each new token. Never > 1 card.
             },
-            method='GET'
         )
-        _logger.info("received payment_methods response:\n%s", pprint.pformat(response_content))
 
         # Store the payment method ID on the token
-        payment_methods = response_content.get('data', [])
-        payment_method_id = payment_methods and payment_methods[0].get('id')
+        payment_methods = response_content.get("data", [])
+        payment_method_id = payment_methods and payment_methods[0].get("id")
         if not payment_method_id:
-            raise ValidationError("Stripe: " + _("Unable to convert payment token to new API."))
+            raise ValidationError(self.env._("Unable to convert payment token to new API."))
         self.stripe_payment_method = payment_method_id
         _logger.info("converted token with id %s to new API", self.id)

@@ -20,15 +20,25 @@ passed to the Accept.js SDK, the solution qualifies for SAQ A-EP.
 
 - Direct payment flow
 - Tokenization with or without payment
-- Manual capture
+- Full manual capture
 - Full refunds
+- Webhook notifications
 
 ## Missing features
 
-- Webhook notifications: not available
+- Partial manual capture
 
 ## Module history
 
+- `19.3`
+  - Webhook support is added for delayed payments synchronization. odoo/odoo#235070
+- `16.1`
+  - The "Authorize Currency" field is replaced by the generic "Currencies" field of `payment`.
+    odoo/odoo#101018
+- `16.0`
+  - Archiving a token no longer deactivates the related payment method on Authorize. odoo/odoo#93774
+- `15.4`
+  - The support for full refunds is added. odoo/odoo#92279
 - `15.0`
   - Support for ACH payments is added. odoo/odoo#75289
 - `14.3`

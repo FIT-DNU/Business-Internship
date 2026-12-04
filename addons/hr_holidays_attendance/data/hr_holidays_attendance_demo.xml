@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <data noupdate="1">
-        <record id="base.main_company" model="res.company">
-            <field name="hr_attendance_overtime" eval="True" />
-            <field name="overtime_start_date" eval="(DateTime.today() + relativedelta(months=-1)).date()" />
-        </record>
-    </data>
+    <function model="hr.version" name="write">
+        <value model="hr.version" search="[('employee_id', '=', ref('hr.employee_hne'))]"/>
+        <value eval="{'attendance_based': True}"/>
+    </function>
 </odoo>

@@ -1,1752 +1,1604 @@
 # -*- coding: utf-8 -*-
 
+import ast
+import csv
 from collections import defaultdict
-
-from odoo.exceptions import AccessError
-from odoo import api, fields, models, _
-from odoo import SUPERUSER_ID
-from odoo.exceptions import UserError, ValidationError
-from odoo.http import request
-from odoo.addons.account.models.account_tax import TYPE_TAX_USE
-from odoo.tools import html_escape
-
+from functools import cache, wraps
+from inspect import getmembers
+from copy import deepcopy
 
 import logging
+import re
+
+from odoo import Command, api, models
+from odoo.exceptions import AccessError, UserError, RedirectWarning
+from odoo.fields import Domain
+from odoo.modules import get_resource_from_path
+from odoo.tools import file_open, float_compare, get_lang, groupby, SQL
+from odoo.tools.translate import _, code_translations, TranslationImporter
 
 _logger = logging.getLogger(__name__)
 
-def migrate_set_tags_and_taxes_updatable(cr, registry, module):
-    ''' This is a utility function used to manually set the flag noupdate to False on tags and account tax templates on localization modules
-    that need migration (for example in case of VAT report improvements)
-    '''
-    env = api.Environment(cr, SUPERUSER_ID, {})
-    xml_record_ids = env['ir.model.data'].search([
-        ('model', 'in', ['account.tax.template', 'account.account.tag']),
-        ('module', 'like', module)
-    ]).ids
-    if xml_record_ids:
-        cr.execute("update ir_model_data set noupdate = 'f' where id in %s", (tuple(xml_record_ids),))
+TEMPLATE_MODELS = (
+    'account.account',
+    'account.fiscal.position',
+    'account.tax.group',
+    'account.tax',
+    'account.journal',
+    'account.reconcile.model',
+)
 
-def preserve_existing_tags_on_taxes(cr, registry, module):
+TEMPLATE_DATA_KEYS = frozenset({'name', 'country', 'code_digits', 'parent', 'sequence', 'visible'})
+
+TAX_TAG_DELIMITER = '||'
+
+SYSCOHADA_LIST = ['BJ', 'BF', 'CM', 'CF', 'KM', 'CG', 'CI', 'GA', 'GN', 'GW', 'GQ', 'ML', 'NE',
+                  'CD', 'SN', 'TD', 'TG']
+
+# Territories that don't have their own fiscal localization and whose
+# chart of accounts should default to their parent country's template.
+# French DROM-COM territories all use the French PCG.
+CHART_TEMPLATE_COUNTRY_FALLBACK = {
+    'gp': 'fr',
+    'mq': 'fr',
+    're': 'fr',
+    'gf': 'fr',
+    'yt': 'fr',
+    'bl': 'fr',
+    'mf': 'fr',
+    'pm': 'fr',
+    'pf': 'fr',
+    'wf': 'fr',
+    'tf': 'fr',
+    'nc': 'fr',
+}
+
+
+def get_python_translation(module, lang, value):
+    value_translated = code_translations.get_python_translations(module, lang).get(value)
+    if not value_translated:  # manage generic locale (i.e. `fr` instead of `fr_BE`)
+        value_translated = code_translations.get_python_translations(module, lang.split('_')[0]).get(value)
+    return value_translated
+
+
+def preserve_existing_tags_on_taxes(env, module):
     ''' This is a utility function used to preserve existing previous tags during upgrade of the module.'''
-    env = api.Environment(cr, SUPERUSER_ID, {})
     xml_records = env['ir.model.data'].search([('model', '=', 'account.account.tag'), ('module', 'like', module)])
     if xml_records:
-        cr.execute("update ir_model_data set noupdate = 't' where id in %s", [tuple(xml_records.ids)])
-
-def update_taxes_from_templates(cr, chart_template_xmlid):
-    """ This method will try to update taxes based on their template.
-    Schematically there are three possible execution path:
-    [do the template xmlid matches one tax xmlid ?]
-    -NO--> we *create* a new tax based on the template values
-    -YES-> [are the tax template and the matching tax similar enough (details see `_is_tax_and_template_same`) ?]
-            -YES-> We *update* the existing tax's tag (and only tags).
-            -NO--> We *create* a duplicated tax with template value, and related fiscal positions.
-    This method is mainly used as a local upgrade script.
-    Returns a list of tuple (template_id, tax_id) of newly created records.
-    """
-    def _create_taxes_from_template(company, template2tax_mapping, template2tax_to_update=None):
-        """ Create a new taxes from templates. If an old tax already used the same xmlid, we
-        remove the xmlid from it but don't modify anything else.
-        :param company: the company of the tax to instantiate
-        :param template2tax_mapping: a list of tuples (template, existing_tax) where existing_tax can be None
-        :return: a list of tuples of ids (template.id, newly_created_tax.id)
-        """
-        def _remove_xml_id(xml_id):
-            module, name = xml_id.split('.', 1)
-            env['ir.model.data'].search([('module', '=', module), ('name', '=', name)]).unlink()
-
-        def _avoid_name_conflict(company, template):
-            conflict_taxes = env['account.tax'].with_context(active_test=False).search([
-                ('name', '=', template.name), ('company_id', '=', company.id),
-                ('type_tax_use', '=', template.type_tax_use), ('tax_scope', '=', template.tax_scope)
-            ])
-            if conflict_taxes:
-                for index, conflict_taxes in enumerate(conflict_taxes):
-                    conflict_taxes.name = f"[old{index if index > 0 else ''}] {conflict_taxes.name}"
-
-        templates_to_create = env['account.tax.template'].with_context(active_test=False)
-        for template, old_tax in template2tax_mapping:
-            if old_tax:
-                xml_id = old_tax.get_external_id().get(old_tax.id)
-                if xml_id:
-                    _remove_xml_id(xml_id)
-            _avoid_name_conflict(company, template)
-            templates_to_create += template
-        new_template2tax_company = templates_to_create._generate_tax(
-            company, accounts_exist=True, existing_template_to_tax=template2tax_to_update
-        )['tax_template_to_tax']
-        return [(template.id, tax.id) for template, tax in new_template2tax_company.items()]
-
-    def _update_taxes_from_template(template2tax_mapping):
-        """ Update the taxes' tags (and only tags!) based on their corresponding template values.
-        :param template2tax_mapping: a list of tuples (template, existing_taxes)
-        """
-        for template, existing_tax in template2tax_mapping:
-            tax_rep_lines = existing_tax.invoice_repartition_line_ids + existing_tax.refund_repartition_line_ids
-            template_rep_lines = template.invoice_repartition_line_ids + template.refund_repartition_line_ids
-            for tax_line, template_line in zip(tax_rep_lines, template_rep_lines):
-                tags_to_add = template_line._get_tags_to_add()
-                tags_to_unlink = tax_line.tag_ids
-                if tags_to_add != tags_to_unlink:
-                    tax_line.write({'tag_ids': [(6, 0, tags_to_add.ids)]})
-                    _cleanup_tags(tags_to_unlink)
-
-    def _get_template_to_real_xmlid_mapping(model, templates):
-        """ This function uses ir_model_data to return a mapping between the templates and the data, using their xmlid
-        :returns: {
-            company_id: { model.template.id1: model.id1, model.template.id2: model.id2 },
-            ...
-        }
-        """
-        template_xmlids = [xmlid.split('.', 1)[1] for xmlid in templates.get_external_id().values()]
-        res = defaultdict(dict)
-        if not template_xmlids:
-            return res
-        env['ir.model.data'].flush()
-        env.cr.execute(
-            """
-            SELECT  substr(data.name, 0, strpos(data.name, '_'))::INTEGER AS data_company_id,
-                    template.res_id AS template_res_id,
-                    data.res_id AS data_res_id
-            FROM ir_model_data data
-            JOIN ir_model_data template
-            ON template.name = substr(data.name, strpos(data.name, '_') + 1)
-            WHERE data.model = %s
-            AND template.name IN %s
-            -- tax.name is of the form: {company_id}_{account.tax.template.name}
-            """,
-            [model, tuple(template_xmlids)],
-        )
-        for company_id, template_id, model_id in env.cr.fetchall():
-            res[company_id][template_id] = model_id
-        return res
-
-    def _is_tax_and_template_same(template, tax):
-        """ This function compares account.tax and account.tax.template repartition lines.
-        A tax is considered the same as the template if they have the same:
-            - amount_type
-            - amount
-            - repartition lines percentages in the same order
-        """
-        if tax.amount_type == 'group':
-            # if the amount_type is group we don't do checks on rep. lines nor amount
-            return tax.amount_type == template.amount_type
-        else:
-            tax_rep_lines = tax.invoice_repartition_line_ids + tax.refund_repartition_line_ids
-            template_rep_lines = template.invoice_repartition_line_ids + template.refund_repartition_line_ids
-            return (
-                    tax.amount_type == template.amount_type
-                    and tax.amount == template.amount
-                    and (
-                         len(tax_rep_lines) == len(template_rep_lines)
-                         and all(
-                             rep_line_tax.factor_percent == rep_line_template.factor_percent
-                             for rep_line_tax, rep_line_template in zip(tax_rep_lines, template_rep_lines)
-                         )
-                    )
-            )
-
-    def _cleanup_tags(tags):
-        """ Checks if the tags are still used in taxes or move lines. If not we delete it. """
-        for tag in tags:
-            tax_using_tag = env['account.tax.repartition.line'].sudo().search([('tag_ids', 'in', tag.id)], limit=1)
-            aml_using_tag = env['account.move.line'].sudo().search([('tax_tag_ids', 'in', tag.id)], limit=1)
-            report_line_using_tag = env['account.tax.report.line'].sudo().search([('tag_ids', 'in', tag.id)], limit=1)
-            if not (aml_using_tag or tax_using_tag or report_line_using_tag):
-                tag.unlink()
-
-    def _update_fiscal_positions_from_templates(chart_template, new_tax_template_by_company, all_tax_templates):
-        fp_templates = env['account.fiscal.position.template'].search([('chart_template_id', '=', chart_template.id)])
-        template2tax = _get_template_to_real_xmlid_mapping('account.tax', all_tax_templates)
-        template2fp = _get_template_to_real_xmlid_mapping('account.fiscal.position', fp_templates)
-
-        for company_id in new_tax_template_by_company:
-            fp_tax_template_vals = []
-            template2fp_company = template2fp.get(company_id)
-            for position_template in fp_templates:
-                fp = env['account.fiscal.position'].browse(template2fp_company.get(position_template.id)) if template2fp_company else None
-                if not fp:
-                    continue
-                for position_tax in position_template.tax_ids:
-                    position_tax_template_exist = fp.tax_ids.filtered(
-                        lambda tax_fp: tax_fp.tax_src_id.id == template2tax.get(company_id).get(position_tax.tax_src_id.id)
-                                       and tax_fp.tax_dest_id.id == (position_tax.tax_dest_id and template2tax.get(company_id).get(position_tax.tax_dest_id.id) or False)
-                    )
-                    if not position_tax_template_exist and (
-                            position_tax.tax_src_id in new_tax_template_by_company[company_id]
-                            or position_tax.tax_dest_id in new_tax_template_by_company[company_id]
-                    ):
-                        fp_tax_template_vals.append((position_tax, {
-                            'tax_src_id': template2tax.get(company_id).get(position_tax.tax_src_id.id),
-                            'tax_dest_id': position_tax.tax_dest_id and template2tax.get(company_id).get(position_tax.tax_dest_id.id) or False,
-                            'position_id': fp.id,
-                        }))
-            chart_template._create_records_with_xmlid('account.fiscal.position.tax', fp_tax_template_vals, env['res.company'].browse(company_id))
-
-    def _process_taxes_translations(chart_template, new_template_x_taxes):
-        """
-        Retrieve translations for newly created taxes' name and description
-        for languages of the chart_template.
-        Those languages are the intersection of the spoken_languages of the chart_template
-        and installed languages.
-        """
-        if not new_template_x_taxes:
-            return
-        langs = chart_template._get_langs()
-        if langs:
-            template_ids, tax_ids = zip(*new_template_x_taxes)
-            in_ids = env['account.tax.template'].browse(template_ids)
-            out_ids = env['account.tax'].browse(tax_ids)
-            chart_template.process_translations(langs, 'name', in_ids, out_ids)
-            chart_template.process_translations(langs, 'description', in_ids, out_ids)
-
-    def _notify_accountant_managers(taxes_to_check):
-        accountant_manager_group = env.ref("account.group_account_manager")
-        partner_managers_ids = accountant_manager_group.users.partner_id.ids
-        odoobot_id = env.ref('base.partner_root').id
-        message_body = _(
-            "Please check these taxes. They might be outdated. We did not update them. "
-            "Indeed, they do not exactly match the taxes of the original version of the localization module.<br/>"
-            "You might want to archive or adapt them.<br/><ul>"
-        )
-        for account_tax in taxes_to_check:
-            message_body += f"<li>{html_escape(account_tax.name)}</li>"
-        message_body += "</ul>"
-        env['mail.thread'].message_notify(
-            subject=_('Your taxes have been updated !'),
-            author_id=odoobot_id,
-            body=message_body,
-            partner_ids=partner_managers_ids,
-        )
-
-    def _validate_taxes_country(chart_template, template2tax):
-        """ Checks that existing taxes' country are either compatible with the company's
-        fiscal country, or with the chart_template's country.
-        """
-        for company_id in template2tax:
-            company = env['res.company'].browse(company_id)
-            for template_id in template2tax[company_id]:
-                tax = env['account.tax'].browse(template2tax[company_id][template_id])
-                if (not chart_template.country_id or tax.country_id != chart_template.country_id) and tax.country_id != company.account_fiscal_country_id:
-                    raise ValidationError(_("Please check the fiscal country of company %s. (Settings > Accounting > Fiscal Country)"
-                                            "Taxes can only be updated if they are in the company's fiscal country (%s) or the localization's country (%s).",
-                                            company.name, company.account_fiscal_country_id.name, chart_template.country_id.name))
-
-    env = api.Environment(cr, SUPERUSER_ID, {})
-    chart_template = env.ref(chart_template_xmlid)
-    companies = env['res.company'].search([('chart_template_id', 'child_of', chart_template.id)])
-    templates = env['account.tax.template'].with_context(active_test=False).search([('chart_template_id', '=', chart_template.id)])
-    template2tax = _get_template_to_real_xmlid_mapping('account.tax', templates)
-    # adds companies that use the chart_template through fiscal position system
-    companies = companies.union(env['res.company'].browse(template2tax.keys()))
-    outdated_taxes = env['account.tax']
-    new_tax_template_by_company = defaultdict(env['account.tax.template'].browse)  # only contains completely new taxes (not previous taxe had the xmlid)
-    new_template2tax = []  # contains all created taxes
-    _validate_taxes_country(chart_template, template2tax)
-    for company in companies:
-        templates_to_tax_create = []
-        templates_to_tax_update = []
-        template2oldtax_company = template2tax.get(company.id)
-        for template in templates:
-            tax = env['account.tax'].browse(template2oldtax_company.get(template.id)) if template2oldtax_company else None
-            if not tax or not _is_tax_and_template_same(template, tax):
-                templates_to_tax_create.append((template, tax))
-                if tax:
-                    outdated_taxes += tax
-                else:
-                    # we only want to update fiscal position if there is no previous tax with the mapping
-                    new_tax_template_by_company[company.id] += template
-            else:
-                templates_to_tax_update.append((template, tax))
-        new_template2tax += _create_taxes_from_template(company, templates_to_tax_create, templates_to_tax_update)
-        _update_taxes_from_template(templates_to_tax_update)
-    _update_fiscal_positions_from_templates(chart_template, new_tax_template_by_company, templates)
-    if outdated_taxes:
-        _notify_accountant_managers(outdated_taxes)
-    if hasattr(chart_template, 'spoken_languages') and chart_template.spoken_languages:
-        _process_taxes_translations(chart_template, new_template2tax)
-    return new_template2tax
-
-#  ---------------------------------------------------------------
-#   Account Templates: Account, Tax, Tax Code and chart. + Wizard
-#  ---------------------------------------------------------------
+        env.cr.execute("update ir_model_data set noupdate = TRUE where id in %s", [tuple(xml_records.ids)])
 
 
-class AccountGroupTemplate(models.Model):
-    _name = "account.group.template"
-    _description = 'Template for Account Groups'
-    _order = 'code_prefix_start'
+def template(template=None, model='template_data', *, demo=False):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if template is not None:
+                # remove the template code argument as we already know it from the decorator
+                args, kwargs = args[:1], {}
+            return func(*args, **kwargs)
 
-    parent_id = fields.Many2one('account.group.template', index=True, ondelete='cascade')
-    name = fields.Char(required=True)
-    code_prefix_start = fields.Char()
-    code_prefix_end = fields.Char()
-    chart_template_id = fields.Many2one('account.chart.template', string='Chart Template', required=True)
+        # the module the function originates from is used for code translations
+        path = func.__globals__['__file__']
+        path_info = get_resource_from_path(path)
+        module = path_info[0] if path_info else 'account'
 
-
-class AccountAccountTemplate(models.Model):
-    _name = "account.account.template"
-    _inherit = ['mail.thread']
-    _description = 'Templates for Accounts'
-    _order = "code"
-
-    name = fields.Char(required=True, index=True)
-    currency_id = fields.Many2one('res.currency', string='Account Currency', help="Forces all moves for this account to have this secondary currency.")
-    code = fields.Char(size=64, required=True, index=True)
-    user_type_id = fields.Many2one('account.account.type', string='Type', required=True,
-        help="These types are defined according to your country. The type contains more information "\
-        "about the account and its specificities.")
-    reconcile = fields.Boolean(string='Allow Invoices & payments Matching', default=False,
-        help="Check this option if you want the user to reconcile entries in this account.")
-    note = fields.Text()
-    tax_ids = fields.Many2many('account.tax.template', 'account_account_template_tax_rel', 'account_id', 'tax_id', string='Default Taxes')
-    nocreate = fields.Boolean(string='Optional Create', default=False,
-        help="If checked, the new chart of accounts will not contain this by default.")
-    chart_template_id = fields.Many2one('account.chart.template', string='Chart Template',
-        help="This optional field allow you to link an account template to a specific chart template that may differ from the one its root parent belongs to. This allow you "
-            "to define chart templates that extend another and complete it with few new accounts (You don't need to define the whole structure that is common to both several times).")
-    tag_ids = fields.Many2many('account.account.tag', 'account_account_template_account_tag', string='Account tag', help="Optional tags you may want to assign for custom reporting")
-
-    @api.depends('name', 'code')
-    def name_get(self):
-        res = []
-        for record in self:
-            name = record.name
-            if record.code:
-                name = record.code + ' ' + name
-            res.append((record.id, name))
-        return res
+        wrapper._module = module
+        wrapper._l10n_template = (template, model, demo)
+        return wrapper
+    return decorator
 
 
-class AccountChartTemplate(models.Model):
-    _name = "account.chart.template"
+class AccountChartTemplate(models.AbstractModel):
+    _name = 'account.chart.template'
     _description = "Account Chart Template"
 
-    name = fields.Char(required=True)
-    parent_id = fields.Many2one('account.chart.template', string='Parent Chart Template')
-    code_digits = fields.Integer(string='# of Digits', required=True, default=6, help="No. of Digits to use for account code")
-    visible = fields.Boolean(string='Can be Visible?', default=True,
-        help="Set this to False if you don't want this template to be used actively in the wizard that generate Chart of Accounts from "
-            "templates, this is useful when you want to generate accounts of this template only when loading its child template.")
-    currency_id = fields.Many2one('res.currency', string='Currency', required=True)
-    use_anglo_saxon = fields.Boolean(string="Use Anglo-Saxon accounting", default=False)
-    complete_tax_set = fields.Boolean(string='Complete Set of Taxes', default=True,
-        help="This boolean helps you to choose if you want to propose to the user to encode the sale and purchase rates or choose from list "
-            "of taxes. This last choice assumes that the set of tax defined on this template is complete")
-    account_ids = fields.One2many('account.account.template', 'chart_template_id', string='Associated Account Templates')
-    tax_template_ids = fields.One2many('account.tax.template', 'chart_template_id', string='Tax Template List',
-        help='List of all the taxes that have to be installed by the wizard')
-    bank_account_code_prefix = fields.Char(string='Prefix of the bank accounts', required=True)
-    cash_account_code_prefix = fields.Char(string='Prefix of the main cash accounts', required=True)
-    transfer_account_code_prefix = fields.Char(string='Prefix of the main transfer accounts', required=True)
-    income_currency_exchange_account_id = fields.Many2one('account.account.template',
-        string="Gain Exchange Rate Account", domain=[('internal_type', '=', 'other'), ('deprecated', '=', False)])
-    expense_currency_exchange_account_id = fields.Many2one('account.account.template',
-        string="Loss Exchange Rate Account", domain=[('internal_type', '=', 'other'), ('deprecated', '=', False)])
-    country_id = fields.Many2one(string="Country", comodel_name='res.country', help="The country this chart of accounts belongs to. None if it's generic.")
-
-    account_journal_suspense_account_id = fields.Many2one('account.account.template', string='Journal Suspense Account')
-    account_journal_payment_debit_account_id = fields.Many2one('account.account.template', string='Journal Outstanding Receipts Account')
-    account_journal_payment_credit_account_id = fields.Many2one('account.account.template', string='Journal Outstanding Payments Account')
-
-    default_cash_difference_income_account_id = fields.Many2one('account.account.template', string="Cash Difference Income Account")
-    default_cash_difference_expense_account_id = fields.Many2one('account.account.template', string="Cash Difference Expense Account")
-    default_pos_receivable_account_id = fields.Many2one('account.account.template', string="PoS receivable account")
-
-    property_account_receivable_id = fields.Many2one('account.account.template', string='Receivable Account')
-    property_account_payable_id = fields.Many2one('account.account.template', string='Payable Account')
-    property_account_expense_categ_id = fields.Many2one('account.account.template', string='Category of Expense Account')
-    property_account_income_categ_id = fields.Many2one('account.account.template', string='Category of Income Account')
-    property_account_expense_id = fields.Many2one('account.account.template', string='Expense Account on Product Template')
-    property_account_income_id = fields.Many2one('account.account.template', string='Income Account on Product Template')
-    property_stock_account_input_categ_id = fields.Many2one('account.account.template', string="Input Account for Stock Valuation")
-    property_stock_account_output_categ_id = fields.Many2one('account.account.template', string="Output Account for Stock Valuation")
-    property_stock_valuation_account_id = fields.Many2one('account.account.template', string="Account Template for Stock Valuation")
-    property_tax_payable_account_id = fields.Many2one('account.account.template', string="Tax current account (payable)")
-    property_tax_receivable_account_id = fields.Many2one('account.account.template', string="Tax current account (receivable)")
-    property_advance_tax_payment_account_id = fields.Many2one('account.account.template', string="Advance tax payment account")
-    property_cash_basis_base_account_id = fields.Many2one(
-        comodel_name='account.account.template',
-        domain=[('deprecated', '=', False)],
-        string="Base Tax Received Account",
-        help="Account that will be set on lines created in cash basis journal entry and used to keep track of the "
-             "tax base amount.")
-
-    @api.model
-    def _prepare_transfer_account_template(self, prefix=None):
-        ''' Prepare values to create the transfer account that is an intermediary account used when moving money
-        from a liquidity account to another.
-
-        :return:    A dictionary of values to create a new account.account.
-        '''
-        digits = self.code_digits
-        prefix = prefix or self.transfer_account_code_prefix or ''
-        # Flatten the hierarchy of chart templates.
-        chart_template = self
-        chart_templates = self
-        while chart_template.parent_id:
-            chart_templates += chart_template.parent_id
-            chart_template = chart_template.parent_id
-        new_code = ''
-        for num in range(1, 100):
-            new_code = str(prefix.ljust(digits - 1, '0')) + str(num)
-            rec = self.env['account.account.template'].search(
-                [('code', '=', new_code), ('chart_template_id', 'in', chart_templates.ids)], limit=1)
-            if not rec:
-                break
-        else:
-            raise UserError(_('Cannot generate an unused account code.'))
-        current_assets_type = self.env.ref('account.data_account_type_current_assets', raise_if_not_found=False)
-        return {
-            'name': _('Liquidity Transfer'),
-            'code': new_code,
-            'user_type_id': current_assets_type and current_assets_type.id or False,
-            'reconcile': True,
-            'chart_template_id': self.id,
+    @property
+    def _template_register(self):
+        def is_template(func):
+            return callable(func) and hasattr(func, '_l10n_template')
+        template_register = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))  # {demo: template: {model: [function, ...]}}
+        cls = self.env.registry[self._name]
+        # remember the first decorator of the function in the MRO
+        template_funcs = {
+            attr: func
+            for subclass in cls.__mro__
+            for attr, func in getmembers(subclass, is_template)
         }
 
-    @api.model
-    def _create_liquidity_journal_suspense_account(self, company, code_digits):
-        return self.env['account.account'].create({
-            'name': _("Bank Suspense Account"),
-            'code': self.env['account.account']._search_new_account_code(company, code_digits, company.bank_account_code_prefix or ''),
-            'user_type_id': self.env.ref('account.data_account_type_current_assets').id,
-            'company_id': company.id,
-        })
+        # register the top function in the MRO remembering the initial module
+        for attr, func in getmembers(cls):
+            if decorated_func := template_funcs.get(attr):
+                template, model, demo = decorated_func._l10n_template
+                func._module = decorated_func._module
+                template_register[demo][template][model].append(func)
+        cls._template_register = template_register
+        return template_register
 
-    def try_loading(self, company=False, install_demo=True):
-        """ Installs this chart of accounts for the current company if not chart
-        of accounts had been created for it yet.
+    def _post_model_setup__(self):
+        super()._post_model_setup__()
+        self.env.registry[self._name]._template_register = AccountChartTemplate._template_register
 
-        :param company (Model<res.company>): the company we try to load the chart template on.
+
+    # --------------------------------------------------------------------------------
+    # Template selection
+    # --------------------------------------------------------------------------------
+
+    def _get_chart_template_mapping(self, get_all=False):
+        """Get basic information about available CoA and their modules.
+
+        :return: a mapping between the template code and a dictionary containing the
+                 name, country id, country name, module dependencies and parent template
+        :rtype: dict[str, dict]
+        """
+        # This function is called many times. Avoid doing a search every time by using the ORM's cache.
+        # We assume that the field is always computed for all the modules at once (by this function)
+        modules = self.env['ir.module.module'].sudo()
+        mappings = (
+            # Read the cached values as mapped() deep-copies the Json value of every module
+            modules._fields['account_templates']._get_cache(self.env).values()
+            or modules.search([('state', '!=', 'uninstallable')]).mapped('account_templates')
+        )
+
+        return {
+            name: template
+            for mapping in mappings
+            if mapping
+            for name, template in mapping.items()
+            if get_all or template['visible']
+        }
+
+    def _select_chart_template(self, country=None):
+        """Get the available templates in a format suited for Selection fields."""
+        country = country if country is not None else self.env.company.country_id
+        if country and country.code:
+            fallback_code = CHART_TEMPLATE_COUNTRY_FALLBACK.get(country.code.lower())
+            if fallback_code:
+                country = self.env.ref(f'base.{fallback_code}', raise_if_not_found=False) or country
+        chart_template_mapping = self._get_chart_template_mapping()
+        return [
+            (template_code, template['name'])
+            for template_code, template in sorted(chart_template_mapping.items(), key=(lambda t: (
+                t[0] != 'generic_coa' if not country
+                else t[1]['country_id'] != country.id
+            )))
+        ]
+
+    def _guess_chart_template(self, country):
+        """Guess the most appropriate template based on the country."""
+        return self._select_chart_template(country)[0][0]
+
+    # --------------------------------------------------------------------------------
+    # Loading
+    # --------------------------------------------------------------------------------
+
+    def try_loading(self, template_code, company, install_demo=False, force_create=True):
+        """Check if the chart template can be loaded then proceeds installing it.
+
+        :param template_code: code of the chart template to be loaded.
+        :type template_code: str
+        :param company: the company we try to load the chart template on.
             If not provided, it is retrieved from the context.
-        :param install_demo (bool): whether or not we should load demo data right after loading the
+        :type company: int, Model<res.company>
+        :param install_demo: whether or not we should load demo data right after loading the
+            chart template.
+        :type install_demo: bool
+        :param force_create: Determines the loading behavior. If True, forces the creation of new entries;
+            if False, prevents new creations and performs updates on existing data where applicable.
+        :type force_create: bool
+        """
+        if not company:
+            return
+        if not self.env.registry.loaded and not install_demo and not hasattr(self.env.registry, '_auto_install_template'):
+            _logger.warning(
+                'Incorrect usage of try_loading without a fully loaded registry. This could lead to issues. (%s-%s)',
+                company.name,
+                template_code
+            )
+        if isinstance(company, int):
+            company = self.env['res.company'].browse([company])
+
+        template_code = template_code or company and self._guess_chart_template(company.country_id)
+
+        if template_code in {'syscohada', 'syscebnl'} and template_code != company.chart_template:
+            raise UserError(_("The %s chart template shouldn't be selected directly. Instead, you should directly select the chart template related to your country.", template_code))
+
+        return self._load(template_code, company, install_demo, force_create)
+
+    def _load(self, template_code, company, install_demo, force_create=True ):
+        """Install this chart of accounts for the current company.
+
+        :param template_code: code of the chart template to be loaded.
+        :param company: the company we try to load the chart template on.
+            If not provided, it is retrieved from the context.
+        :param install_demo: whether or not we should load demo data right after loading the
             chart template.
         """
-        # do not use `request.env` here, it can cause deadlocks
-        if not company:
-            if request and hasattr(request, 'allowed_company_ids'):
-                company = self.env['res.company'].browse(request.allowed_company_ids[0])
-            else:
-                company = self.env.company
-        # If we don't have any chart of account on this company, install this chart of account
-        if not company.chart_template_id and not self.existing_accounting(company):
-            for template in self:
-                template.with_context(default_company_id=company.id)._load(15.0, 15.0, company)
-            # Install the demo data when the first localization is instanciated on the company
-            if install_demo and self.env.ref('base.module_account').demo:
-                self.with_context(
-                    default_company_id=company.id,
-                    allowed_company_ids=[company.id],
-                )._create_demo_data()
+        # Ensure that the context is the correct one, even if not called by try_loading
+        if not self.env.is_system():
+            raise AccessError(_("Only administrators can install chart templates"))
+        self = self.sudo()  # noqa: PLW0642
+        chart_template_mapping = self._get_chart_template_mapping()[template_code]
+        if not company.country_id:
+            company.country_id = chart_template_mapping.get('country_id')
 
-    def _create_demo_data(self):
-        try:
-            with self.env.cr.savepoint():
-                demo_data = self._get_demo_data()
-                for model, data in demo_data:
-                    created = self.env[model]._load_records([{
-                        'xml_id': "account.%s" % xml_id if '.' not in xml_id else xml_id,
-                        'values': record,
-                        'noupdate': True,
-                    } for xml_id, record in data.items()])
-                    self._post_create_demo_data(created)
-        except Exception:
-            # Do not rollback installation of CoA if demo data failed
-            _logger.exception('Error while loading accounting demo data')
+        module_name = chart_template_mapping.get('module')
+        module = self.env['ir.module.module'].search([('name', '=', module_name), ('state', '=', 'uninstalled')])
+        if module:
+            module.button_immediate_install()
+            self = self.env()['account.chart.template']  # noqa: PLW0642 create a new env with the new registry
+        # To be able to use code translation we load everything in 'en_US'
+        # The demo data is still loaded "normally" since code translations cannot be used for them reliably.
+        # (Since we rely on the "@template functions" to determine the module to take the code translations from.)
+        original_context_lang = self.env.context.get('lang')
+        self = self.with_context(
+            default_company_id=company.id,
+            allowed_company_ids=[company.id],
+            tracking_disable=True,
+            lang='en_US',
+            chart_template_load=True,
+        )
+        company = self.env['res.company'].browse(company.id)  # also update company.pool
 
-    def _load(self, sale_tax_rate, purchase_tax_rate, company):
-        """ Installs this chart of accounts on the current company, replacing
-        the existing one if it had already one defined. If some accounting entries
-        had already been made, this function fails instead, triggering a UserError.
+        reload_template = template_code == company.chart_template
+        company.chart_template = template_code
 
-        Also, note that this function can only be run by someone with administration
-        rights.
+        if not reload_template and (not company.root_id._existing_accounting() or install_demo):
+            children_companies = self.env['res.company'].search([('id', 'child_of', company.id)])
+            for model in ('account.move',) + self._get_template_models()[::-1]:
+                if not company.parent_id:
+                    company_field = 'company_id' if 'company_id' in self.env[model] else 'company_ids'
+                    records = self.env[model].sudo().with_context(active_test=False).search([(company_field, 'child_of', company.id)])
+                    if company_field == 'company_ids':
+                        records_to_keep = records.filtered(lambda r: r.company_ids - children_companies)
+                        records -= records_to_keep
+                        for records_for_companies in records_to_keep.grouped('company_ids').values():
+                            records_for_companies.company_ids -= children_companies
+                    records.with_context(force_delete=True).unlink()
+
+        data = self._get_chart_template_data(template_code)
+        template_data = data.pop('template_data')
+        if company.parent_id:
+            data = {
+                'res.company': data['res.company'],
+            }
+
+        if reload_template:
+            self._pre_reload_data(company, template_data, data, force_create)
+            install_demo = False
+        data = self._pre_load_data(template_code, company, template_data, data)
+        self._load_data(data)
+        self._post_load_data(template_code, company, template_data)
+        self._load_translations(companies=company)
+        self.env.cr.cache.pop('account_product_accounts', None)
+
+        # Install the demo data when the first localization is instanciated on the company
+        if install_demo and not reload_template:
+            try:
+                with self.env.cr.savepoint():
+                    self = self.with_context(lang=original_context_lang)
+                    self._install_demo(company.with_env(self.env))
+            except Exception:
+                # Do not rollback installation of CoA if demo data failed
+                _logger.exception('Error while loading accounting demo data')
+        for subsidiary in company.child_ids:
+            self._load(template_code, subsidiary, install_demo, force_create)
+
+    @api.model
+    def _install_demo(self, companies):
+        if not isinstance(companies, models.BaseModel):
+            companies = self.env['res.company'].browse(companies)
+        for company in companies:
+            self_ctx = self.with_context(
+                default_company_id=company.id,
+                allowed_company_ids=[company.id],
+                install_mode=True,
+            ).sudo()
+            demo_data = self_ctx._get_chart_template_data(company.chart_template, demo=True)
+            self_ctx.with_context(skip_pdf_attachment_generation=True)._load_data(demo_data)
+            self_ctx._post_load_demo_data(company.chart_template)
+
+    def _pre_reload_data(self, company, template_data, data, force_create=True, force_update=False):
+        """Pre-process the data in case of reloading the chart of accounts.
+
+        When we reload the chart of accounts, we only want to update fields that are main
+        configuration, like:
+        - tax tags
         """
-        self.ensure_one()
-        # do not use `request.env` here, it can cause deadlocks
-        # Ensure everything is translated to the company's language, not the user's one.
-        self = self.with_context(lang=company.partner_id.lang).with_company(company)
-        if not self.env.is_admin():
-            raise AccessError(_("Only administrators can load a chart of accounts"))
+        if not force_update:
+            data.pop('account.reconcile.model', None)
+        if 'res.company' in data and not force_update:
+            data['res.company'][company.id].clear()
+            data['res.company'][company.id].setdefault('anglo_saxon_accounting', company.anglo_saxon_accounting)
+        for xmlid, journal_data in list(data.get('account.journal', {}).items()):
+            if self.ref(xmlid, raise_if_not_found=False):
+                if 'type' in journal_data:
+                    del data['account.journal'][xmlid]
+            else:
+                journal = None
+                lang = self._get_untranslatable_fields_target_language(company.chart_template, company)
+                translated_code = self._get_field_translation(journal_data, 'code', lang)
+                if 'code' in journal_data:
+                    journal_code = translated_code or journal_data['code']
+                    journal = self.env['account.journal'].with_context(active_test=False).search([
+                        *self.env['account.journal']._check_company_domain(company),
+                        ('code', '=', journal_code),
+                    ])
+                # Try to match by journal name to avoid conflict in the unique constraint on the mail alias
+                translated_name = self._get_field_translation(journal_data, 'name', lang)
+                if not journal and 'name' in journal_data and 'type' in journal_data:
+                    journal = self.env['account.journal'].with_context(active_test=False).search([
+                        *self.env['account.journal']._check_company_domain(company),
+                        ('type', '=', journal_data['type']),
+                        ('name', 'in', (journal_data['name'], translated_name)),
+                    ], limit=1)
+                if journal:
+                    if 'type' in journal_data:
+                        del data['account.journal'][xmlid]
+                    self.env['ir.model.data']._update_xmlids([{
+                        'xml_id': self.company_xmlid(xmlid, company),
+                        'record': journal,
+                        'noupdate': True,
+                    }])
 
-        existing_accounts = self.env['account.account'].search([('company_id', '=', company.id)])
-        if existing_accounts:
-            # we tolerate switching from accounting package (localization module) as long as there isn't yet any accounting
-            # entries created for the company.
-            if self.existing_accounting(company):
-                raise UserError(_('Could not install new chart of account as there are already accounting entries existing.'))
+        def get_records_and_xmlid_mapping(model):
+            current_records = self.env[model].with_context(active_test=False).search([
+                *self.env[model]._check_company_domain(company),
+            ])
+            xmlid2records = {
+                xml_id.split('.')[1].split('_', maxsplit=1)[1]: self.env[model].browse(record)
+                for record, xml_id in current_records.get_external_id().items()
+                if xml_id.startswith('account.')
+            }
+            return current_records, xmlid2records
 
-            # delete accounting properties
-            prop_values = ['account.account,%s' % (account_id,) for account_id in existing_accounts.ids]
-            existing_journals = self.env['account.journal'].search([('company_id', '=', company.id)])
-            if existing_journals:
-                prop_values.extend(['account.journal,%s' % (journal_id,) for journal_id in existing_journals.ids])
-            self.env['ir.property'].sudo().search(
-                [('value_reference', 'in', prop_values)]
-            ).unlink()
+        current_taxes, xmlid2tax = get_records_and_xmlid_mapping('account.tax')
+        _current_fiscal_positions, xmlid2fiscal_position = get_records_and_xmlid_mapping('account.fiscal.position')
+        _current_tax_groups, xmlid2tax_group = get_records_and_xmlid_mapping('account.tax.group')
+        _current_accounts, xmlid2account = get_records_and_xmlid_mapping('account.account')
 
-            # delete account, journal, tax, fiscal position and reconciliation model
-            models_to_delete = ['account.reconcile.model', 'account.fiscal.position', 'account.move.line', 'account.move', 'account.journal', 'account.tax', 'account.group']
-            for model in models_to_delete:
-                res = self.env[model].sudo().search([('company_id', '=', company.id)])
-                if len(res):
-                    res.with_context(force_delete=True).unlink()
-            existing_accounts.unlink()
+        unique_tax_name_key = lambda t: (t.name, t.type_tax_use, t.tax_scope, t.company_id)
+        unique_tax_name_keys = set(current_taxes.mapped(unique_tax_name_key))
 
-        company.write({'currency_id': self.currency_id.id,
-                       'anglo_saxon_accounting': self.use_anglo_saxon,
-                       'bank_account_code_prefix': self.bank_account_code_prefix,
-                       'cash_account_code_prefix': self.cash_account_code_prefix,
-                       'transfer_account_code_prefix': self.transfer_account_code_prefix,
-                       'chart_template_id': self.id
-        })
+        def tax_template_changed(tax, template):
+            template_line_ids = [x for x in template.get('repartition_line_ids', []) if x[0] != Command.CLEAR]
+            return (
+                tax.amount_type != template.get('amount_type', 'percent')
+                or float_compare(tax.amount, template.get('amount', 0), precision_digits=4) != 0
+                # Taxes that don't have repartition lines in their templates get theirs created by default
+                or len(template_line_ids) not in (0, len(tax.repartition_line_ids))
+            )
 
-        #set the coa currency to active
-        self.currency_id.write({'active': True})
+        obsolete_xmlid = set()
+        skip_update = set()
+        for model_name, records in data.items():
+            for xmlid, values in records.items():
+                if model_name == 'account.fiscal.position':
+                    # if xmlid is not in xmlid2fiscal_position and we do not force create so we will skip_update for that record
+                    if xmlid not in xmlid2fiscal_position:
+                        if not force_create:
+                            skip_update.add((model_name, xmlid))
+                        continue
+                    # Only add accounts mappings containing new records
+                    if not force_create:  # there can't be new records if we don't create them
+                        values.pop('account_ids', [])
+                    if old_ids := values.pop('account_ids', []):
+                        new_ids = []
+                        for element in old_ids:
+                            match element:
+                                case Command.CREATE, _, {'account_src_id': src_id, 'account_dest_id': dest_id} if (
+                                    not self.ref(src_id, raise_if_not_found=False)
+                                    or (dest_id and not self.ref(dest_id, raise_if_not_found=False))
+                                ):
+                                    new_ids.append(element)
+                        if new_ids:
+                            values['account_ids'] = new_ids
 
-        # When we install the CoA of first company, set the currency to price types and pricelists
-        if company.id == 1:
-            for reference in ['product.list_price', 'product.standard_price', 'product.list0']:
-                try:
-                    tmp2 = self.env.ref(reference).write({'currency_id': self.currency_id.id})
-                except ValueError:
-                    pass
+                elif model_name == 'account.tax.group':
+                    if xmlid not in xmlid2tax_group and not force_create:
+                        skip_update.add((model_name, xmlid))
+                        continue
 
-        # If the floats for sale/purchase rates have been filled, create templates from them
-        self._create_tax_templates_from_rates(company.id, sale_tax_rate, purchase_tax_rate)
-        # Set the fiscal country before generating taxes in case the company does not have a country_id set yet
-        if self.country_id:
-            # If this CoA is made for only one country, set it as the fiscal country of the company.
-            company.account_fiscal_country_id = self.country_id
-        elif not company.account_fiscal_country_id:
-            company.account_fiscal_country_id = self.env.ref('base.us')
+                elif model_name == 'account.tax':
+                    if xmlid not in xmlid2tax and 'name' not in values:
+                        skip_update.add((model_name, xmlid))
+                        _logger.warning("Required field missing on non existing record while reloading the CoA for %r", xmlid)
+                    elif xmlid not in xmlid2tax or (tax_template_changed(xmlid2tax[xmlid], values) and not force_update):
+                        if not force_create:
+                            skip_update.add((model_name, xmlid))
+                            continue
+                        if self.env.context.get('force_new_tax_active'):
+                            values['active'] = True
+                        if xmlid in xmlid2tax:
+                            obsolete_xmlid.add(xmlid)
+                            oldtax = xmlid2tax[xmlid]
+                        else:
+                            oldtax = current_taxes.filtered(
+                                lambda t: t.name == values.get('name')\
+                                      and t.type_tax_use == values.get('type_tax_use')\
+                                      and t.tax_scope == values.get('tax_scope', False)
+                            )
+                        uniq_key = unique_tax_name_key(oldtax[0] if len(oldtax) > 1 else oldtax)
+                        matching_names = len(list(filter(lambda t: re.match(fr"^(?:\[old\d*\] |){uniq_key[0]}$", t[0]) and t[1:] == uniq_key[1:], unique_tax_name_keys)))
+                        for index, tax_to_rename in enumerate(oldtax):
+                            rename_idx = index + matching_names
+                            if rename_idx:
+                                tax_to_rename.name = f"[old{rename_idx - 1 if rename_idx > 1 else ''}] {tax_to_rename.name}"
+                    else:
+                        fiscal_position_ids = values.pop('fiscal_position_ids', None)
+                        original_tax_ids = values.pop('original_tax_ids', None)
+                        repartition_lines = values.pop('repartition_line_ids', None)
+                        if not force_update:
+                            values.clear()
+                        # taxes will always be (re)linked to fiscal positions (unless the fp doesn't exist and won't be created)
+                        if fiscal_position_ids:
+                            link_commands = [
+                                Command.link(xml_id)
+                                for xml_id in fiscal_position_ids.split(',') if force_create or xml_id in xmlid2fiscal_position
+                            ]
+                            if link_commands:
+                                values['fiscal_position_ids'] = link_commands
+                        # Only add tax mappings containing new taxes
+                        if (
+                            force_create
+                            and original_tax_ids
+                            and (new_taxes := [xml_id for xml_id in original_tax_ids.split(',') if xml_id not in xmlid2tax])
+                        ):
+                            values['original_tax_ids'] = [
+                                Command.link(alt_xml_id)
+                                for alt_xml_id in new_taxes
+                            ]
+                        if repartition_lines:
+                            values['repartition_line_ids'] = repartition_lines
+                            for element in values.get('repartition_line_ids', []):
+                                match element:
+                                    case int() as command, _, {'tag_ids': tags} as repartition_line_values if command in tuple(Command):
+                                        repartition_line_values.clear()
+                                        repartition_line_values['tag_ids'] = tags or [Command.clear()]
+                elif model_name == 'account.account':
+                    # Point or create xmlid to existing record to avoid duplicate code
+                    account = xmlid2account.get(xmlid)
+                    if 'code' in values:
+                        # Inactive accounts are typically parents — skip padding to avoid code collisions
+                        normalized_code = f'{values["code"]:<0{int(template_data.get("code_digits", 6))}}' if values.get("active", True) else values["code"]
+                        if not (account and account.code and re.match(f'^{values["code"]}0*$', account.code)):
+                            query = self.env['account.account'].with_context(active_test=False)._search(
+                                self.env['account.account']._check_company_domain(company)
+                            )
+                            account_code = self.with_company(company).env['account.account']._field_to_sql('account_account', 'code', query)
+                            query.add_where(SQL("%s SIMILAR TO %s", account_code, f'{values["code"]}0*'))
+                            accounts = self.env['account.account'].browse(query)
+                            existing_account = accounts.sorted(key=lambda x: x.code != normalized_code)[0] if accounts else None
+                            if existing_account:
+                                self.env['ir.model.data']._update_xmlids([{
+                                    'xml_id': self.company_xmlid(xmlid, company),
+                                    'record': existing_account,
+                                    'noupdate': True,
+                                }])
+                                account = existing_account
 
-        # Install all the templates objects and generate the real objects
-        acc_template_ref, taxes_ref = self._install_template(company, code_digits=self.code_digits)
+                    # Prevents overriding user setting & raising a partial reconcile error.
+                    if account:
+                        values.pop('reconcile', None)
+                    # on existing accounts, only tag_ids are to be updated using default data
+                    if account and 'tag_ids' in data[model_name][xmlid]:
+                        data[model_name][xmlid] = {'tag_ids': data[model_name][xmlid]['tag_ids']}
+                    elif (account and not force_update) or (not account and not force_create):
+                        skip_update.add((model_name, xmlid))
 
-        # Set default cash difference account on company
-        if not company.account_journal_suspense_account_id:
-            company.account_journal_suspense_account_id = self._create_liquidity_journal_suspense_account(company, self.code_digits)
+        for skip_model, skip_xmlid in skip_update:
+            data[skip_model].pop(skip_xmlid, None)
 
-        account_type_current_assets = self.env.ref('account.data_account_type_current_assets')
-        if not company.account_journal_payment_debit_account_id:
-            company.account_journal_payment_debit_account_id = self.env['account.account'].create({
-                'name': _("Outstanding Receipts"),
-                'code': self.env['account.account']._search_new_account_code(company, self.code_digits, company.bank_account_code_prefix or ''),
-                'reconcile': True,
-                'user_type_id': account_type_current_assets.id,
-                'company_id': company.id,
-            })
+        if obsolete_xmlid:
+            self.env['ir.model.data'].search([
+                ('name', 'in', [f"{company.id}_{xmlid}" for xmlid in obsolete_xmlid]),
+                ('module', '=', 'account'),
+            ]).unlink()
 
-        if not company.account_journal_payment_credit_account_id:
-            company.account_journal_payment_credit_account_id = self.env['account.account'].create({
-                'name': _("Outstanding Payments"),
-                'code': self.env['account.account']._search_new_account_code(company, self.code_digits, company.bank_account_code_prefix or ''),
-                'reconcile': True,
-                'user_type_id': account_type_current_assets.id,
-                'company_id': company.id,
-            })
+        for model_name, records in data.items():
+            _fields = self.env[model_name]._fields
+            for xmlid, values in records.items():
+                x2manyfields = [
+                    fname
+                    for fname in values
+                    if fname in _fields
+                    and _fields[fname].type in ('one2many', 'many2many')
+                    and isinstance(values[fname], (list, tuple))
+                ]
+                if x2manyfields:
+                    if isinstance(xmlid, int):
+                        rec = self.env[model_name].browse(xmlid).exists()
+                    else:
+                        rec = self.ref(xmlid, raise_if_not_found=False)
+                    if rec:
+                        for fname in x2manyfields:
+                            for i, (line, (command, _id, vals)) in enumerate(zip(rec[fname], values[fname])):
+                                if command == Command.CREATE:  # converts ORM command `create` into `update`
+                                    values[fname][i] = Command.update(line.id, vals)
 
-        if not company.default_cash_difference_expense_account_id:
-            company.default_cash_difference_expense_account_id = self.env['account.account'].create({
-                'name': _('Cash Difference Loss'),
-                'code': self.env['account.account']._search_new_account_code(company, self.code_digits, '999'),
-                'user_type_id': self.env.ref('account.data_account_type_expenses').id,
-                'tag_ids': [(6, 0, self.env.ref('account.account_tag_investing').ids)],
-                'company_id': company.id,
-            })
+    def _pre_load_data(self, template_code, company, template_data, data):
+        """Pre-process the data and preload some values.
 
-        if not company.default_cash_difference_income_account_id:
-            company.default_cash_difference_income_account_id = self.env['account.account'].create({
-                'name': _('Cash Difference Gain'),
-                'code': self.env['account.account']._search_new_account_code(company, self.code_digits, '999'),
-                'user_type_id': self.env.ref('account.data_account_type_revenue').id,
-                'tag_ids': [(6, 0, self.env.ref('account.account_tag_investing').ids)],
-                'company_id': company.id,
-            })
+        Some of the data needs special pre_process before being fed to the database.
+        e.g. the account codes' width must be standardized to the code_digits applied.
+        The fiscal country code must be put in place before taxes are generated.
+        """
+        if 'account_fiscal_country_id' in data.get('res.company', {}).get(company.id, {}):
+            fiscal_country = self.ref(data['res.company'][company.id]['account_fiscal_country_id'])
+        else:
+            fiscal_country = company.account_fiscal_country_id
 
-        # Set the transfer account on the company
-        company.transfer_account_id = self.env['account.account'].search([
-            ('code', '=like', self.transfer_account_code_prefix + '%'), ('company_id', '=', company.id)], limit=1)
+        # Set the currency to the fiscal country's currency
+        vals = {}
+        if not company.root_id._existing_accounting():
+            if company.parent_id:
+                vals['currency_id'] = company.parent_id.currency_id.id
+            else:
+                vals['currency_id'] = fiscal_country.currency_id.id
+        if not company.country_id:
+            vals['country_id'] = fiscal_country.id
 
-        # Create Bank journals
-        self._create_bank_journals(company, acc_template_ref)
+        if template_data:
+            # Ensure that we write on 'anglo_saxon_accounting' when changing to a CoA that relies on the default of `False`.
+            vals.setdefault('anglo_saxon_accounting', False)
 
-        # Create the current year earning account if it wasn't present in the CoA
+        # This write method is important because it's overridden and has additional triggers
+        # e.g it activates the currency
+        company.write(vals)
+
+        # Normalize the code_digits of the accounts
+        code_digits = int(template_data.get('code_digits', 6))
+        for key, account_data in data.get('account.account', {}).items():
+            if 'code' in account_data:
+                # Inactive accounts are typically parents — skip padding to avoid code collisions
+                data['account.account'][key]['code'] = f'{account_data["code"]:<0{code_digits}}' if account_data.get("active", True) else account_data["code"]
+
+        for model in ('account.fiscal.position', 'account.reconcile.model'):
+            if model in data:
+                data[model] = data.pop(model)
+
+        # Validate template_data keys
+        invalid_template_data_keys = set(template_data) - TEMPLATE_DATA_KEYS
+        if invalid_template_data_keys:
+            if self.env.context.get('l10n_check_fields_complete'):
+                raise ValueError(
+                    f"Invalid key(s) in template_data: {', '.join(sorted(invalid_template_data_keys))}. "
+                    "Company-specific settings must go in the 'res.company' template section."
+                )
+            for key in invalid_template_data_keys:
+                del template_data[key]
+
+        # Exclude data of unknown fields present in the template
+        if not self.env.context.get('l10n_check_fields_complete'):
+            for model_name, records in data.items():
+                for record in records.values():
+                    keys_to_delete = []
+                    for key in record:
+                        if key == '__translation_module__':
+                            continue
+
+                        fname = key.split('@')[0] if '@' in key else key
+                        if fname not in self.env[model_name]._fields:
+                            keys_to_delete.append(key)
+                    for key in keys_to_delete:
+                        del record[key]
+
+        # Translate the untranslatable fields we want to translate anyway
+        untranslatable_model_fields = self._get_untranslatable_fields_to_translate()
+        untranslatable_target_lang = self._get_untranslatable_fields_target_language(template_code, company)
+        for model_name, records in data.items():
+            untranslatable_fields = untranslatable_model_fields.get(model_name, [])
+            if not untranslatable_fields:
+                continue
+            for record in records.values():
+                for field in untranslatable_fields:
+                    if field not in record:
+                        continue
+                    translation = self._get_field_translation(record, field, untranslatable_target_lang)
+                    if translation:
+                        record[field] = translation
+
+        return data
+
+    def _load_data(self, data):
+        """Load all the data linked to the template into the database.
+
+        The data can contain translation values (i.e. `name@fr_FR` to translate the name in French)
+        An xml_id that doesn't contain a `.` will be treated as being linked to `account` and prefixed
+        with the company's id (i.e. `cash` is interpreted as `account.1_cash` if the company's id is 1)
+
+        :param data: Basically all the final data of records to create/update for the chart
+                     of accounts. It is a mapping {model: {xml_id: values}}.
+        :type data: dict[str, dict[(str, int), dict]]
+        """
+        # Referenced records are not deleted while loading, so their existence is checked once
+        ref = cache(self.ref)
+
+        def deref_values(values, model):
+            """Replace xml_id references by database ids in all provided values.
+
+            This allows to define all the data before the records even exist in the database.
+            """
+            fields = ((model._fields[k], k, v) for k, v in values.items() if k in model._fields)
+            failed_fields = []
+            for field, fname, value in fields:
+                if not value:
+                    values[fname] = False
+                elif isinstance(value, str) and (
+                    field.type == 'many2one'
+                    or (field.type in ('integer', 'many2one_reference') and not value.isdigit())
+                ):
+                    try:
+                        values[fname] = ref(value).id if value not in ('', 'False', 'None') else False
+                    except ValueError:
+                        if model._name == 'res.company':
+                            # Try a fallback on the company when reloading/loading on a branch
+                            values[fname] = self.env.company[fname] or self.env.company.root_id[fname] or False
+                        else:
+                            _logger.warning("Failed when trying to recover %s for field=%s", value, field)
+                            failed_fields.append(fname)
+                            values[fname] = False
+                elif field.type in ('one2many', 'many2many') and isinstance(value[0], (list, tuple)):
+                    for i, (command, _id, *last_part) in enumerate(value):
+                        if last_part:
+                            last_part = last_part[0]
+                        # (0, 0, {'test': 'account.ref_name'}) -> Command.Create({'test': 13})
+                        if command in (Command.CREATE, Command.UPDATE):
+                            deref_values(last_part, self.env[field.comodel_name])
+                        # (6, 0, ['account.ref_name']) -> Command.Set([13])
+                        elif command == Command.SET:
+                            for subvalue_idx, subvalue in enumerate(last_part):
+                                if isinstance(subvalue, str):
+                                    last_part[subvalue_idx] = ref(subvalue).id
+                        elif command == Command.LINK and isinstance(_id, str):
+                            value[i] = Command.link(ref(_id).id)
+                elif field.type in ('one2many', 'many2many') and isinstance(value, str):
+                    values[fname] = [Command.set([
+                        ref(v).id
+                        for v in value.split(',')
+                        if v
+                    ])]
+            for fname in failed_fields:
+                del values[fname]
+            return values
+
+        def delay(all_data):
+            """Defer writing some relations if the related records don't exist yet."""
+
+            def should_delay(created_models, yet_to_be_created_models, model, field_name, field_val, parent_models=None):
+                parent_models = (parent_models or []) + [model]
+                field = self.env[model]._fields.get(field_name)
+                if not field or not field.relational or field.comodel_name in created_models or isinstance(field_val, int):
+                    return False
+                field_yet_to_be_created = field.comodel_name in parent_models + yet_to_be_created_models
+                if not isinstance(field_val, list | tuple):
+                    return field_yet_to_be_created
+                # Check recursively if there are subfields that should be delayed
+                for element in field_val:
+                    match element:
+                        case Command.CREATE, _, dict() as values:
+                            for subkey, subvalue in values.items():
+                                if should_delay(created_models, yet_to_be_created_models, field.comodel_name, subkey, subvalue, parent_models):
+                                    return True
+                        case int() as command, *_ if command in tuple(Command):
+                            if field_yet_to_be_created:
+                                return True
+                return False
+
+            created_models = set()
+            while all_data:
+                (model, data), *all_data = all_data
+                yet_to_be_created_models = [model for model, _data in all_data if _data]
+                to_delay = defaultdict(dict)
+                for xml_id, vals in data.items():
+                    to_be_removed = []
+                    for field_name, field_val in vals.items():
+                        field = self.env[model]._fields.get(field_name)
+                        if should_delay(created_models, yet_to_be_created_models, model, field_name, field_val):
+                            # Default repartition lines will be created when we create account.tax
+                            # If we delay the creation of repartition_line_ids, then we must get rid of the defaults
+                            if (
+                                model == 'account.tax' and 'repartition_line_ids' in field_name
+                                and not self.ref(xml_id, raise_if_not_found=False)
+                                and all(
+                                    isinstance(x, tuple | list) and len(x)
+                                    and isinstance(x[0], Command | int) for x in field_val
+                                )
+                            ):
+                                field_val = [Command.clear()] + field_val
+                            to_be_removed.append(field_name)
+                            to_delay[xml_id][field_name] = field_val
+                        if field and field.type == 'many2one_reference':
+                            model_field = self.env[model]._fields[field.model_field]
+                            if model_field.related:
+                                model_fname, path = model_field.related.split('.', 1)
+                                model_field = self.env[model]._fields[model_fname]
+                                if isinstance(vals[model_field.name], str):
+                                    model_id = self.ref(vals[model_field.name]).id
+                                else:
+                                    model_id = vals[model_field.name]
+                                res_model = self.env['ir.model'].browse(model_id).mapped(path)[0]
+                            else:
+                                res_model = vals[model_field.name]
+                            if res_model in yet_to_be_created_models:
+                                to_be_removed.extend([model_field.name, field_name])
+                                to_delay[xml_id][field_name] = vals[field_name]
+                                to_delay[xml_id][model_field.name] = vals[model_field.name]
+                    for field_name in to_be_removed:
+                        del vals[field_name]
+                if any(to_delay.values()):
+                    all_data.append((model, to_delay))
+                yield model, data
+                created_models.add(model)
+
+        created_records = {}
+        for model, model_data in delay(list(deepcopy(data).items())):
+            all_records_vals = []
+            for xml_id, record_vals in model_data.items():
+                # Extract the translations from the values
+                for key in list(record_vals):
+                    if '@' in key or key == '__translation_module__':
+                        del record_vals[key]
+
+                # _load_records matches own xml_ids, only a branch can fall back to its root's
+                if isinstance(xml_id, str) and self.env.company.parent_id and (
+                    record := self.ref(xml_id, raise_if_not_found=False)
+                ):
+                    xml_id = record.id
+
+                if isinstance(xml_id, int):
+                    record_vals['id'] = xml_id
+                    xml_id = False
+                else:
+                    xml_id = self.company_xmlid(xml_id)
+
+                all_records_vals.append({
+                    'xml_id': xml_id,
+                    'values': deref_values(record_vals, self.env[model]),
+                    'noupdate': True,
+                })
+            created_records[model] = self.with_context(lang='en_US').env[model]._load_records(all_records_vals)
+        return created_records
+
+    def _post_load_data(self, template_code, company, template_data):
+        company = (company or self.env.company)
+
+        self._setup_utility_bank_accounts(template_code, company, template_data)
+
+        # Unaffected earnings account on the company (if not present yet)
         company.get_unaffected_earnings_account()
 
-        # set the default taxes on the company
-        company.account_sale_tax_id = self.env['account.tax'].search([('type_tax_use', 'in', ('sale', 'all')), ('company_id', '=', company.id)], limit=1).id
-        company.account_purchase_tax_id = self.env['account.tax'].search([('type_tax_use', 'in', ('purchase', 'all')), ('company_id', '=', company.id)], limit=1).id
+        # Set newly created Cash difference and Suspense accounts to the Cash and Bank journals
+        for journal in self.env['account.journal'].search([('type', 'in', ['cash', 'bank', 'credit']), ('company_id', '=', company.id)]):
+            if journal:
+                journal.suspense_account_id = journal.suspense_account_id or company.account_journal_suspense_account_id
+                journal.profit_account_id = journal.profit_account_id or company.default_cash_difference_income_account_id
+                journal.loss_account_id = journal.loss_account_id or company.default_cash_difference_expense_account_id
 
-        return {}
+        # Set newly created journals as defaults for the company
+        if not company.tax_cash_basis_journal_id:
+            company.tax_cash_basis_journal_id = self.ref('caba', raise_if_not_found=False)
+        if not company.currency_exchange_journal_id:
+            company.currency_exchange_journal_id = self.ref('exch', raise_if_not_found=False)
+
+        # Setup default Income/Expense Accounts on new Sale/Purchase journals
+        for journal, account in [
+            (self.ref("sale", raise_if_not_found=False), company.income_account_id),
+            (self.ref("purchase", raise_if_not_found=False), company.expense_account_id),
+        ]:
+            if journal and account and not journal.default_account_id and journal.write_date == journal.create_date:
+                journal.default_account_id = account
+
+        # Set default Purchase and Sale taxes on the company
+        if not company.account_sale_tax_id:
+            company.account_sale_tax_id = self.env['account.tax'].search([
+                *self.env['account.tax']._check_company_domain(company),
+                ('type_tax_use', 'in', ('sale', 'all'))], limit=1).id
+        if not company.account_purchase_tax_id:
+            company.account_purchase_tax_id = self.env['account.tax'].search([
+                *self.env['account.tax']._check_company_domain(company),
+                ('type_tax_use', 'in', ('purchase', 'all'))], limit=1).id
+        # Set default taxes on products (only on products having already a tax set in another company, as some flows require no tax at all (e.g TIPS in PoS))
+        # We need to browse the product in sudo to check for the taxes_id and supplier_taxes_id fields regardless of the companies record rules
+        # that would, otherwise, just look empty all the time for the current user/company
+        company_domain = self.env['product.template']._check_company_domain(company)
+        if company.account_sale_tax_id:
+            sudoed_products_sale = self.env['product.template'].sudo().search(
+                Domain.AND([
+                    company_domain,
+                    Domain('taxes_id', '!=', False),
+                    Domain('taxes_id', 'not any', company_domain),
+                ])
+            )
+            sudoed_products_sale._force_default_sale_tax(company)
+        if company.account_purchase_tax_id:
+            sudoed_products_purchase = self.env['product.template'].sudo().search(
+                Domain.AND([
+                    company_domain,
+                    Domain('supplier_taxes_id', '!=', False),
+                    Domain('supplier_taxes_id', 'not any', company_domain),
+                ])
+            )
+            sudoed_products_purchase._force_default_purchase_tax(company)
+
+        # Display caba fields if there are caba taxes
+        if not company.parent_id and self.env['account.tax'].search_count([('tax_exigibility', '=', 'on_payment')], limit=1):
+            company.tax_exigibility = True
+
+        # Set default transfer account on the internal transfer reconciliation model
+        reco = self.ref('internal_transfer_reco', raise_if_not_found=False)
+        if reco:
+            reco.line_ids.sudo().write({'account_id': company.transfer_account_id.id})
+
+        bank_fees = self.ref('bank_fees_reco', raise_if_not_found=False)
+        if bank_fees:
+            bank_fees.line_ids.sudo().write({'account_id': self._get_bank_fees_reco_account(company).id})
+
+        company._initiate_account_onboardings()
+
+    def _get_bank_fees_reco_account(self, company):
+        # We want a bank fees account if possible and the first expense account as a fallback.
+        AccountAccount = self.env['account.account'].with_company(company)
+        domain = [*self.env['account.account']._check_company_domain(company.id)]
+        return AccountAccount.search([*domain, ('name', 'like', 'Bank Fees')], limit=1) or AccountAccount.search([*domain, ('account_type', '=', 'expense')], limit=1)
+
+    def _get_chart_template_model_data(self, template_code, model, demo=False):
+        """Lightweight version of `_get_chart_template_data` targeting only one model."""
+        model_data = defaultdict(dict)
+        for code in [None] + self._get_parent_template(template_code):
+            for func in self._template_register[demo][code].get(model, []):
+                data = func(self, template_code)
+                if data is not None:
+                    for xmlid, values in data.items():
+                        model_data[xmlid].update(values)
+        return dict(model_data)
+
+    def _get_chart_template_data(self, template_code, demo=False, module=None):
+        template_data = defaultdict(lambda: defaultdict(dict))
+        template_data['res.company']  # ensure it's the first property when iterating
+        translatable_model_fields = self._get_translatable_template_model_fields()
+        untranslatable_model_fields = self._get_untranslatable_fields_to_translate()
+        for code in [None] + self._get_parent_template(template_code):
+            for model, funcs in sorted(
+                self._template_register[demo][code].items(),
+                key=lambda i: TEMPLATE_MODELS.index(i[0]) if i[0] in TEMPLATE_MODELS else 1000
+            ):
+                translatable_fields = translatable_model_fields.get(model, [])
+                untranslatable_fields = untranslatable_model_fields.get(model, [])
+                for func in funcs:
+                    if module is not None and func._module != module:
+                        continue
+                    data = func(self, template_code)
+                    if data is not None:
+                        if model == 'template_data':
+                            template_data[model].update(data)
+                        else:
+                            for xmlid, record in data.items():
+                                # Store information about which module each field value originates from (for code translations).
+                                # The final value of different fields may be determined by different functions.
+                                # The last function to modify the record may not modify all or any of the translatable fields.
+                                for field in translatable_fields + untranslatable_fields:
+                                    if field in record:
+                                        record.setdefault('__translation_module__', {})[field] = func._module
+                                template_data[model][xmlid].update(record)
+        if 'account.move' in template_data:
+            template_data['account.move'] = template_data.pop('account.move')
+        if not template_data['res.company']:
+            del template_data['res.company']
+        return template_data
+
+    def _get_account_parent_xmlid(self, code_prefix, template_code):
+        return None
 
     @api.model
-    def existing_accounting(self, company_id):
-        """ Returns True iff some accounting entries have already been made for
-        the provided company (meaning hence that its chart of accounts cannot
-        be changed anymore).
+    def _get_account_parent_id(self, code_prefix):
+        template_code = self.env.company.chart_template
+        xmlid = self._get_account_parent_xmlid(code_prefix, template_code)
+        return xmlid and (parent := self.ref(xmlid, raise_if_not_found=False)) and parent.id
+
+    def _get_accounts_data_values(self, company, template_data, bank_prefix='', code_digits=0):
+        bank_prefix = bank_prefix or company.bank_account_code_prefix
+        code_digits = code_digits or int(template_data.get('code_digits', 6))
+        return {
+            'account_journal_suspense_account_id': {
+                'name': _("Bank Suspense Account"),
+                'parent_id': self._get_account_parent_id(bank_prefix),
+                'prefix': bank_prefix,
+                'code_digits': code_digits,
+                'account_type': 'asset_current',
+            },
+            'account_journal_early_pay_discount_loss_account_id': {
+                'name': _("Cash Discount Loss"),
+                'code': '999998',
+                'account_type': 'expense',
+            },
+            'account_journal_early_pay_discount_gain_account_id': {
+                'name': _("Cash Discount Gain"),
+                'code': '999997',
+                'account_type': 'income_other',
+            },
+            'default_cash_difference_income_account_id': {
+                'name': _("Cash Difference Gain"),
+                'prefix': '999',
+                'code_digits': code_digits,
+                'account_type': 'income_other',
+                'tag_ids': [(6, 0, self.ref('account.account_tag_investing').ids)],
+            },
+            'default_cash_difference_expense_account_id': {
+                'name': _("Cash Difference Loss"),
+                'prefix': '999',
+                'code_digits': code_digits,
+                'account_type': 'expense',
+                'tag_ids': [(6, 0, self.ref('account.account_tag_investing').ids)],
+            },
+            'transfer_account_id': {
+                'name': _("Funds in Transit"),
+                'parent_id': self._get_account_parent_id(company.transfer_account_code_prefix),
+                'prefix': company.transfer_account_code_prefix,
+                'code_digits': code_digits,
+                'account_type': 'asset_current',
+                'reconcile': True,
+            },
+        }
+
+    def _get_template_models(self):
+        return TEMPLATE_MODELS
+
+    def _setup_utility_bank_accounts(self, template_code, company, template_data):
+        """Define basic bank accounts for the company.
+
+        - Suspense Account
+        - Outstanding Receipts/Payments Accounts
+        - Cash Difference Gain/Loss Accounts
+        - Liquidity Transfer Account
         """
-        model_to_check = ['account.payment', 'account.bank.statement']
-        for model in model_to_check:
-            if self.env[model].sudo().search([('company_id', '=', company_id.id)], order="id DESC", limit=1):
-                return True
-        if self.env['account.move'].sudo().search([('company_id', '=', company_id.id), ('state', '!=', 'draft')], order="id DESC", limit=1):
-            return True
-        return False
+        # Create utility bank_accounts
+        bank_prefix = company.bank_account_code_prefix
+        code_digits = int(template_data.get('code_digits', 6))
+        accounts_data = self._get_accounts_data_values(company, template_data, bank_prefix=bank_prefix, code_digits=code_digits)
+        for fname in list(accounts_data):
+            if company[fname]:
+                del accounts_data[fname]
+        if company.parent_id:
+            for company_attr_name in accounts_data:
+                company[company_attr_name] = company.parent_ids[0][company_attr_name]
+        else:
+            accounts = self.env['account.account']._load_records([
+                {
+                    'xml_id': self.company_xmlid(xml_id, company),
+                    'values': values,
+                    'noupdate': True,
+                }
+                for xml_id, values in accounts_data.items()
+            ])
+            for company_attr_name, account in zip(accounts_data.keys(), accounts):
+                company[company_attr_name] = account
 
-    def _create_tax_templates_from_rates(self, company_id, sale_tax_rate, purchase_tax_rate):
-        '''
-        This function checks if this chart template is configured as containing a full set of taxes, and if
-        it's not the case, it creates the templates for account.tax object accordingly to the provided sale/purchase rates.
-        Then it saves the new tax templates as default taxes to use for this chart template.
+        # No fields on company
+        if not company.parent_id:
+            self._create_outstanding_accounts(company, bank_prefix, code_digits)
 
-        :param company_id: id of the company for which the wizard is running
-        :param sale_tax_rate: the rate to use for created sales tax
-        :param purchase_tax_rate: the rate to use for created purchase tax
-        :return: True
-        '''
-        self.ensure_one()
-        obj_tax_temp = self.env['account.tax.template']
-        all_parents = self._get_chart_parent_ids()
-        # create tax templates from purchase_tax_rate and sale_tax_rate fields
-        if not self.complete_tax_set:
-            ref_taxs = obj_tax_temp.search([('type_tax_use', '=', 'sale'), ('chart_template_id', 'in', all_parents)], order="sequence, id desc", limit=1)
-            ref_taxs.write({'amount': sale_tax_rate, 'name': _('Tax %.2f%%') % sale_tax_rate, 'description': '%.2f%%' % sale_tax_rate})
-            ref_taxs = obj_tax_temp.search([('type_tax_use', '=', 'purchase'), ('chart_template_id', 'in', all_parents)], order="sequence, id desc", limit=1)
-            ref_taxs.write({'amount': purchase_tax_rate, 'name': _('Tax %.2f%%') % purchase_tax_rate, 'description': '%.2f%%' % purchase_tax_rate})
-        return True
-
-    def _get_chart_parent_ids(self):
-        """ Returns the IDs of all ancestor charts, including the chart itself.
-            (inverse of child_of operator)
-
-            :return: the IDS of all ancestor charts, including the chart itself.
-        """
-        chart_template = self
-        result = [chart_template.id]
-        while chart_template.parent_id:
-            chart_template = chart_template.parent_id
-            result.append(chart_template.id)
-        return result
-
-    def _create_bank_journals(self, company, acc_template_ref):
-        '''
-        This function creates bank journals and their account for each line
-        data returned by the function _get_default_bank_journals_data.
-
-        :param company: the company for which the wizard is running.
-        :param acc_template_ref: the dictionary containing the mapping between the ids of account templates and the ids
-            of the accounts that have been generated from them.
-        '''
-        self.ensure_one()
-        bank_journals = self.env['account.journal']
-        # Create the journals that will trigger the account.account creation
-        for acc in self._get_default_bank_journals_data():
-            bank_journals += self.env['account.journal'].create({
-                'name': acc['acc_name'],
-                'type': acc['account_type'],
-                'company_id': company.id,
-                'currency_id': acc.get('currency_id', self.env['res.currency']).id,
-                'sequence': 10,
-            })
-
-        return bank_journals
+    def _create_outstanding_accounts(self, company, bank_prefix, code_digits):
+        accounts_data_no_fields = {
+            'account_journal_payment_debit_account_id': {
+                'name': _("Outstanding Receipts"),
+                'parent_id': self._get_account_parent_id(bank_prefix),
+                'prefix': bank_prefix,
+                'code_digits': code_digits,
+                'account_type': 'asset_current',
+                'reconcile': True,
+            },
+            'account_journal_payment_credit_account_id': {
+                'name': _("Outstanding Payments"),
+                'parent_id': self._get_account_parent_id(bank_prefix),
+                'prefix': bank_prefix,
+                'code_digits': code_digits,
+                'account_type': 'asset_current',
+                'reconcile': True,
+            },
+        }
+        self.env['account.account']._load_records([
+            {
+                'xml_id': self.company_xmlid(xml_id, company),
+                'values': values,
+                'noupdate': True,
+            }
+            for xml_id, values in accounts_data_no_fields.items()
+        ])
 
     @api.model
-    def _get_default_bank_journals_data(self):
-        """ Returns the data needed to create the default bank journals when
-        installing this chart of accounts, in the form of a list of dictionaries.
-        The allowed keys in these dictionaries are:
-            - acc_name: string (mandatory)
-            - account_type: 'cash' or 'bank' (mandatory)
-            - currency_id (optional, only to be specified if != company.currency_id)
-        """
-        return [{'acc_name': _('Cash'), 'account_type': 'cash'}, {'acc_name': _('Bank'), 'account_type': 'bank'}]
-
-    @api.model
-    def _prepare_transfer_account_for_direct_creation(self, name, company):
-        """ Prepare values to create a transfer account directly, based on the
-        method _prepare_transfer_account_template().
-
-        This is needed when dealing with installation of payment modules
-        that requires the creation of their own transfer account.
-
-        :param name:        The transfer account name.
-        :param company:     The company owning this account.
-        :return:            A dictionary of values to create a new account.account.
-        """
-        vals = self._prepare_transfer_account_template()
-        digits = self.code_digits or 6
-        prefix = self.transfer_account_code_prefix or ''
-        vals.update({
-            'code': self.env['account.account']._search_new_account_code(company, digits, prefix),
-            'name': name,
-            'company_id': company.id,
+    def _create_foreign_account(self, company, existing_account, additional_label, reconcilable=False):
+        return self.env['account.account'].create({
+            'name': f"{existing_account.name} - {additional_label}",
+            'code': self.env['account.account'].with_company(company)._search_new_account_code(existing_account.code),
+            'account_type': existing_account.account_type,
+            'reconcile': reconcilable or existing_account.reconcile,
+            'non_trade': existing_account.non_trade,
+            'company_ids': [Command.link(company.id)],
         })
-        del(vals['chart_template_id'])
-        return vals
 
-    @api.model
-    def generate_journals(self, acc_template_ref, company, journals_dict=None):
-        """
-        This method is used for creating journals.
+    def _instantiate_foreign_taxes(self, country, company):
+        """Create and configure foreign taxes from the provided country.
 
-        :param acc_template_ref: Account templates reference.
-        :param company_id: company to generate journals for.
-        :returns: True
-        """
-        JournalObj = self.env['account.journal']
-        for vals_journal in self._prepare_all_journals(acc_template_ref, company, journals_dict=journals_dict):
-            journal = JournalObj.create(vals_journal)
-            if vals_journal['type'] == 'general' and vals_journal['code'] == _('EXCH'):
-                company.write({'currency_exchange_journal_id': journal.id})
-            if vals_journal['type'] == 'general' and vals_journal['code'] == _('CABA'):
-                company.write({'tax_cash_basis_journal_id': journal.id})
-        return True
-
-    def _prepare_all_journals(self, acc_template_ref, company, journals_dict=None):
-        def _get_default_account(journal_vals, type='debit'):
-            # Get the default accounts
-            default_account = False
-            if journal['type'] == 'sale':
-                default_account = acc_template_ref.get(self.property_account_income_categ_id).id
-            elif journal['type'] == 'purchase':
-                default_account = acc_template_ref.get(self.property_account_expense_categ_id).id
-
-            return default_account
-
-        journals = [{'name': _('Customer Invoices'), 'type': 'sale', 'code': _('INV'), 'favorite': True, 'color': 11, 'sequence': 5},
-                    {'name': _('Vendor Bills'), 'type': 'purchase', 'code': _('BILL'), 'favorite': True, 'color': 11, 'sequence': 6},
-                    {'name': _('Miscellaneous Operations'), 'type': 'general', 'code': _('MISC'), 'favorite': True, 'sequence': 7},
-                    {'name': _('Exchange Difference'), 'type': 'general', 'code': _('EXCH'), 'favorite': False, 'sequence': 9},
-                    {'name': _('Cash Basis Taxes'), 'type': 'general', 'code': _('CABA'), 'favorite': False, 'sequence': 10}]
-        if journals_dict != None:
-            journals.extend(journals_dict)
-
-        self.ensure_one()
-        journal_data = []
-        for journal in journals:
-            vals = {
-                'type': journal['type'],
-                'name': journal['name'],
-                'code': journal['code'],
-                'company_id': company.id,
-                'default_account_id': _get_default_account(journal),
-                'show_on_dashboard': journal['favorite'],
-                'color': journal.get('color', False),
-                'sequence': journal['sequence']
-            }
-            journal_data.append(vals)
-        return journal_data
-
-    def generate_properties(self, acc_template_ref, company):
-        """
-        This method used for creating properties.
-
-        :param acc_template_ref: Mapping between ids of account templates and real accounts created from them
-        :param company_id: company to generate properties for.
-        :returns: True
-        """
-        self.ensure_one()
-        PropertyObj = self.env['ir.property']
-        todo_list = [
-            ('property_account_receivable_id', 'res.partner'),
-            ('property_account_payable_id', 'res.partner'),
-            ('property_account_expense_categ_id', 'product.category'),
-            ('property_account_income_categ_id', 'product.category'),
-            ('property_account_expense_id', 'product.template'),
-            ('property_account_income_id', 'product.template'),
-            ('property_tax_payable_account_id', 'account.tax.group'),
-            ('property_tax_receivable_account_id', 'account.tax.group'),
-            ('property_advance_tax_payment_account_id', 'account.tax.group'),
-        ]
-        for field, model in todo_list:
-            account = self[field]
-            value = acc_template_ref[account].id if account else False
-            if value:
-                PropertyObj._set_default(field, model, value, company=company)
-
-        stock_properties = [
-            'property_stock_account_input_categ_id',
-            'property_stock_account_output_categ_id',
-            'property_stock_valuation_account_id',
-        ]
-        for stock_property in stock_properties:
-            account = getattr(self, stock_property)
-            value = account and acc_template_ref[account].id or False
-            if value:
-                company.write({stock_property: value})
-        return True
-
-    def _install_template(self, company, code_digits=None, obj_wizard=None, acc_ref=None, taxes_ref=None):
-        """ Recursively load the template objects and create the real objects from them.
-
-            :param company: company the wizard is running for
-            :param code_digits: number of digits the accounts code should have in the COA
-            :param obj_wizard: the current wizard for generating the COA from the templates
-            :param acc_ref: Mapping between ids of account templates and real accounts created from them
-            :param taxes_ref: Mapping between ids of tax templates and real taxes created from them
-            :returns: tuple with a dictionary containing
-                * the mapping between the account template ids and the ids of the real accounts that have been generated
-                  from them, as first item,
-                * a similar dictionary for mapping the tax templates and taxes, as second item,
-            :rtype: tuple(dict, dict, dict)
-        """
-        self.ensure_one()
-        if acc_ref is None:
-            acc_ref = {}
-        if taxes_ref is None:
-            taxes_ref = {}
-        if self.parent_id:
-            tmp1, tmp2 = self.parent_id._install_template(company, code_digits=code_digits, acc_ref=acc_ref, taxes_ref=taxes_ref)
-            acc_ref.update(tmp1)
-            taxes_ref.update(tmp2)
-        # Ensure, even if individually, that everything is translated according to the company's language.
-        tmp1, tmp2 = self.with_context(lang=company.partner_id.lang)._load_template(company, code_digits=code_digits, account_ref=acc_ref, taxes_ref=taxes_ref)
-        acc_ref.update(tmp1)
-        taxes_ref.update(tmp2)
-        return acc_ref, taxes_ref
-
-    def _load_template(self, company, code_digits=None, account_ref=None, taxes_ref=None):
-        """ Generate all the objects from the templates
-
-            :param company: company the wizard is running for
-            :param code_digits: number of digits the accounts code should have in the COA
-            :param acc_ref: Mapping between ids of account templates and real accounts created from them
-            :param taxes_ref: Mapping between ids of tax templates and real taxes created from them
-            :returns: tuple with a dictionary containing
-                * the mapping between the account template ids and the ids of the real accounts that have been generated
-                  from them, as first item,
-                * a similar dictionary for mapping the tax templates and taxes, as second item,
-            :rtype: tuple(dict, dict, dict)
-        """
-        self.ensure_one()
-        if account_ref is None:
-            account_ref = {}
-        if taxes_ref is None:
-            taxes_ref = {}
-        if not code_digits:
-            code_digits = self.code_digits
-        AccountTaxObj = self.env['account.tax']
-
-        # Generate taxes from templates.
-        generated_tax_res = self.with_context(active_test=False).tax_template_ids._generate_tax(company)
-        taxes_ref.update(generated_tax_res['tax_template_to_tax'])
-
-        # Generating Accounts from templates.
-        account_template_ref = self.generate_account(taxes_ref, account_ref, code_digits, company)
-        account_ref.update(account_template_ref)
-
-        # Generate account groups, from template
-        self.generate_account_groups(company)
-
-        # writing account values after creation of accounts
-        for tax, value in generated_tax_res['account_dict']['account.tax'].items():
-            if value['cash_basis_transition_account_id']:
-                tax.cash_basis_transition_account_id = account_ref.get(value['cash_basis_transition_account_id'])
-
-        for repartition_line, value in generated_tax_res['account_dict']['account.tax.repartition.line'].items():
-            if value['account_id']:
-                repartition_line.account_id = account_ref.get(value['account_id'])
-
-        # Set the company accounts
-        self._load_company_accounts(account_ref, company)
-
-        # Create Journals - Only done for root chart template
-        if not self.parent_id:
-            self.generate_journals(account_ref, company)
-
-        # generate properties function
-        self.generate_properties(account_ref, company)
-
-        # Generate Fiscal Position , Fiscal Position Accounts and Fiscal Position Taxes from templates
-        self.generate_fiscal_position(taxes_ref, account_ref, company)
-
-        # Generate account operation template templates
-        self.generate_account_reconcile_model(taxes_ref, account_ref, company)
-
-        return account_ref, taxes_ref
-
-    def _load_company_accounts(self, account_ref, company):
-        # Set the default accounts on the company
-        accounts = {
-            'default_cash_difference_income_account_id': self.default_cash_difference_income_account_id,
-            'default_cash_difference_expense_account_id': self.default_cash_difference_expense_account_id,
-            'account_journal_suspense_account_id': self.account_journal_suspense_account_id,
-            'account_journal_payment_debit_account_id': self.account_journal_payment_debit_account_id,
-            'account_journal_payment_credit_account_id': self.account_journal_payment_credit_account_id,
-            'account_cash_basis_base_account_id': self.property_cash_basis_base_account_id,
-            'account_default_pos_receivable_account_id': self.default_pos_receivable_account_id,
-            'income_currency_exchange_account_id': self.income_currency_exchange_account_id,
-            'expense_currency_exchange_account_id': self.expense_currency_exchange_account_id,
-        }
-
-        values = {}
-
-        # The loop is to avoid writing when we have no values, thus avoiding erasing the account from the parent
-        for key, account in accounts.items():
-            if account_ref.get(account):
-                values[key] = account_ref.get(account)
-
-        company.write(values)
-
-    def create_record_with_xmlid(self, company, template, model, vals):
-        return self._create_records_with_xmlid(model, [(template, vals)], company).id
-
-    def _create_records_with_xmlid(self, model, template_vals, company):
-        """ Create records for the given model name with the given vals, and
-            create xml ids based on each record's template and company id.
-        """
-        if not template_vals:
-            return self.env[model]
-        template_model = template_vals[0][0]
-        template_ids = [template.id for template, vals in template_vals]
-        template_xmlids = template_model.browse(template_ids).get_external_id()
-        data_list = []
-        for template, vals in template_vals:
-            module, name = template_xmlids[template.id].split('.', 1)
-            xml_id = "%s.%s_%s" % (module, company.id, name)
-            data_list.append(dict(xml_id=xml_id, values=vals, noupdate=True))
-        return self.env[model]._load_records(data_list)
-
-    @api.model
-    def _load_records(self, data_list, update=False):
-        # When creating a chart template create, for the liquidity transfer account
-        #  - an account.account.template: this allow to define account.reconcile.model.template objects refering that liquidity transfer
-        #    account although it's not existing in any xml file
-        #  - an entry in ir_model_data: this allow to still use the method create_record_with_xmlid() and don't make any difference between
-        #    regular accounts created and that liquidity transfer account
-        records = super(AccountChartTemplate, self)._load_records(data_list, update)
-        account_data_list = []
-        for data, record in zip(data_list, records):
-            # Create the transfer account only for leaf chart template in the hierarchy.
-            if record.parent_id:
-                continue
-            if data.get('xml_id'):
-                account_xml_id = data['xml_id'] + '_liquidity_transfer'
-                if not self.env.ref(account_xml_id, raise_if_not_found=False):
-                    account_vals = record._prepare_transfer_account_template()
-                    account_data_list.append(dict(
-                        xml_id=account_xml_id,
-                        values=account_vals,
-                        noupdate=data.get('noupdate'),
-                    ))
-        self.env['account.account.template']._load_records(account_data_list, update)
-        return records
-
-    def _get_account_vals(self, company, account_template, code_acc, tax_template_ref):
-        """ This method generates a dictionary of all the values for the account that will be created.
-        """
-        self.ensure_one()
-        tax_ids = []
-        for tax in account_template.tax_ids:
-            tax_ids.append(tax_template_ref[tax].id)
-        val = {
-                'name': account_template.name,
-                'currency_id': account_template.currency_id and account_template.currency_id.id or False,
-                'code': code_acc,
-                'user_type_id': account_template.user_type_id and account_template.user_type_id.id or False,
-                'reconcile': account_template.reconcile,
-                'note': account_template.note,
-                'tax_ids': [(6, 0, tax_ids)],
-                'company_id': company.id,
-                'tag_ids': [(6, 0, [t.id for t in account_template.tag_ids])],
-            }
-        return val
-
-    def generate_account(self, tax_template_ref, acc_template_ref, code_digits, company):
-        """ This method generates accounts from account templates.
-
-        :param tax_template_ref: Taxes templates reference for write taxes_id in account_account.
-        :param acc_template_ref: dictionary containing the mapping between the account templates and generated accounts (will be populated)
-        :param code_digits: number of digits to use for account code.
-        :param company_id: company to generate accounts for.
-        :returns: return acc_template_ref for reference purpose.
-        :rtype: dict
-        """
-        self.ensure_one()
-        account_tmpl_obj = self.env['account.account.template']
-        acc_template = account_tmpl_obj.search([('nocreate', '!=', True), ('chart_template_id', '=', self.id)], order='id')
-        template_vals = []
-        for account_template in acc_template:
-            code_main = account_template.code and len(account_template.code) or 0
-            code_acc = account_template.code or ''
-            if code_main > 0 and code_main <= code_digits:
-                code_acc = str(code_acc) + (str('0'*(code_digits-code_main)))
-            vals = self._get_account_vals(company, account_template, code_acc, tax_template_ref)
-            template_vals.append((account_template, vals))
-        accounts = self._create_records_with_xmlid('account.account', template_vals, company)
-        for template, account in zip(acc_template, accounts):
-            acc_template_ref[template] = account
-        return acc_template_ref
-
-    def generate_account_groups(self, company):
-        """ This method generates account groups from account groups templates.
-        :param company: company to generate the account groups for
-        """
-        self.ensure_one()
-        group_templates = self.env['account.group.template'].search([('chart_template_id', '=', self.id)])
-        template_vals = []
-        for group_template in group_templates:
-            vals = {
-                'name': group_template.name,
-                'code_prefix_start': group_template.code_prefix_start,
-                'code_prefix_end': group_template.code_prefix_end,
-                'company_id': company.id,
-            }
-            template_vals.append((group_template, vals))
-        groups = self._create_records_with_xmlid('account.group', template_vals, company)
-
-    def _prepare_reconcile_model_vals(self, company, account_reconcile_model, acc_template_ref, tax_template_ref):
-        """ This method generates a dictionary of all the values for the account.reconcile.model that will be created.
-        """
-        self.ensure_one()
-        account_reconcile_model_lines = self.env['account.reconcile.model.line.template'].search([
-            ('model_id', '=', account_reconcile_model.id)
-        ])
-        return {
-            'name': account_reconcile_model.name,
-            'sequence': account_reconcile_model.sequence,
-            'company_id': company.id,
-            'rule_type': account_reconcile_model.rule_type,
-            'auto_reconcile': account_reconcile_model.auto_reconcile,
-            'to_check': account_reconcile_model.to_check,
-            'match_journal_ids': [(6, None, account_reconcile_model.match_journal_ids.ids)],
-            'match_nature': account_reconcile_model.match_nature,
-            'match_amount': account_reconcile_model.match_amount,
-            'match_amount_min': account_reconcile_model.match_amount_min,
-            'match_amount_max': account_reconcile_model.match_amount_max,
-            'match_label': account_reconcile_model.match_label,
-            'match_label_param': account_reconcile_model.match_label_param,
-            'match_note': account_reconcile_model.match_note,
-            'match_note_param': account_reconcile_model.match_note_param,
-            'match_transaction_type': account_reconcile_model.match_transaction_type,
-            'match_transaction_type_param': account_reconcile_model.match_transaction_type_param,
-            'match_same_currency': account_reconcile_model.match_same_currency,
-            'allow_payment_tolerance': account_reconcile_model.allow_payment_tolerance,
-            'payment_tolerance_type': account_reconcile_model.payment_tolerance_type,
-            'payment_tolerance_param': account_reconcile_model.payment_tolerance_param,
-            'match_partner': account_reconcile_model.match_partner,
-            'match_partner_ids': [(6, None, account_reconcile_model.match_partner_ids.ids)],
-            'match_partner_category_ids': [(6, None, account_reconcile_model.match_partner_category_ids.ids)],
-            'line_ids': [(0, 0, {
-                'account_id': acc_template_ref[line.account_id].id,
-                'label': line.label,
-                'amount_type': line.amount_type,
-                'force_tax_included': line.force_tax_included,
-                'amount_string': line.amount_string,
-                'tax_ids': [[4, tax_template_ref[tax].id, 0] for tax in line.tax_ids],
-            }) for line in account_reconcile_model_lines],
-        }
-
-    def generate_account_reconcile_model(self, tax_template_ref, acc_template_ref, company):
-        """ This method creates account reconcile models
-
-        :param tax_template_ref: Taxes templates reference for write taxes_id in account_account.
-        :param acc_template_ref: dictionary with the mapping between the account templates and the real accounts.
-        :param company_id: company to create models for
-        :returns: return new_account_reconcile_model for reference purpose.
-        :rtype: dict
-        """
-        self.ensure_one()
-        account_reconcile_models = self.env['account.reconcile.model.template'].search([
-            ('chart_template_id', '=', self.id)
-        ])
-        for account_reconcile_model in account_reconcile_models:
-            vals = self._prepare_reconcile_model_vals(company, account_reconcile_model, acc_template_ref, tax_template_ref)
-            self.create_record_with_xmlid(company, account_reconcile_model, 'account.reconcile.model', vals)
-
-        # Create default rules for the reconciliation widget matching invoices automatically.
-        if not self.parent_id:
-            self.env['account.reconcile.model'].sudo().create({
-                "name": _('Invoices/Bills Perfect Match'),
-                "sequence": '1',
-                "rule_type": 'invoice_matching',
-                "auto_reconcile": True,
-                "match_nature": 'both',
-                "match_same_currency": True,
-                "allow_payment_tolerance": True,
-                "payment_tolerance_type": 'percentage',
-                "payment_tolerance_param": 0,
-                "match_partner": True,
-                "company_id": company.id,
-            })
-
-            self.env['account.reconcile.model'].sudo().create({
-                "name": _('Invoices/Bills Partial Match if Underpaid'),
-                "sequence": '2',
-                "rule_type": 'invoice_matching',
-                "auto_reconcile": False,
-                "match_nature": 'both',
-                "match_same_currency": True,
-                "allow_payment_tolerance": False,
-                "match_partner": True,
-                "company_id": company.id,
-            })
-
-        return True
-
-    def _get_fp_vals(self, company, position):
-        return {
-            'company_id': company.id,
-            'sequence': position.sequence,
-            'name': position.name,
-            'note': position.note,
-            'auto_apply': position.auto_apply,
-            'vat_required': position.vat_required,
-            'country_id': position.country_id.id,
-            'country_group_id': position.country_group_id.id,
-            'state_ids': position.state_ids and [(6,0, position.state_ids.ids)] or [],
-            'zip_from': position.zip_from,
-            'zip_to': position.zip_to,
-        }
-
-    def generate_fiscal_position(self, tax_template_ref, acc_template_ref, company):
-        """ This method generates Fiscal Position, Fiscal Position Accounts
-        and Fiscal Position Taxes from templates.
-
-        :param taxes_ids: Taxes templates reference for generating account.fiscal.position.tax.
-        :param acc_template_ref: Account templates reference for generating account.fiscal.position.account.
-        :param company_id: the company to generate fiscal position data for
-        :returns: True
-        """
-        self.ensure_one()
-        positions = self.env['account.fiscal.position.template'].search([('chart_template_id', '=', self.id)])
-
-        # first create fiscal positions in batch
-        template_vals = []
-        for position in positions:
-            fp_vals = self._get_fp_vals(company, position)
-            template_vals.append((position, fp_vals))
-        fps = self._create_records_with_xmlid('account.fiscal.position', template_vals, company)
-
-        # then create fiscal position taxes and accounts
-        tax_template_vals = []
-        account_template_vals = []
-        for position, fp in zip(positions, fps):
-            for tax in position.tax_ids:
-                tax_template_vals.append((tax, {
-                    'tax_src_id': tax_template_ref[tax.tax_src_id].id,
-                    'tax_dest_id': tax.tax_dest_id and tax_template_ref[tax.tax_dest_id].id or False,
-                    'position_id': fp.id,
-                }))
-            for acc in position.account_ids:
-                account_template_vals.append((acc, {
-                    'account_src_id': acc_template_ref[acc.account_src_id].id,
-                    'account_dest_id': acc_template_ref[acc.account_dest_id].id,
-                    'position_id': fp.id,
-                }))
-        self._create_records_with_xmlid('account.fiscal.position.tax', tax_template_vals, company)
-        self._create_records_with_xmlid('account.fiscal.position.account', account_template_vals, company)
-
-        return True
-
-
-class AccountTaxTemplate(models.Model):
-    _name = 'account.tax.template'
-    _description = 'Templates for Taxes'
-    _order = 'id'
-
-    chart_template_id = fields.Many2one('account.chart.template', string='Chart Template', required=True)
-
-    name = fields.Char(string='Tax Name', required=True)
-    type_tax_use = fields.Selection(TYPE_TAX_USE, string='Tax Type', required=True, default="sale",
-        help="Determines where the tax is selectable. Note : 'None' means a tax can't be used by itself, however it can still be used in a group.")
-    tax_scope = fields.Selection([('service', 'Service'), ('consu', 'Consumable')], help="Restrict the use of taxes to a type of product.")
-    amount_type = fields.Selection(default='percent', string="Tax Computation", required=True,
-        selection=[('group', 'Group of Taxes'), ('fixed', 'Fixed'), ('percent', 'Percentage of Price'), ('division', 'Percentage of Price Tax Included')])
-    active = fields.Boolean(default=True, help="Set active to false to hide the tax without removing it.")
-    children_tax_ids = fields.Many2many('account.tax.template', 'account_tax_template_filiation_rel', 'parent_tax', 'child_tax', string='Children Taxes')
-    sequence = fields.Integer(required=True, default=1,
-        help="The sequence field is used to define order in which the tax lines are applied.")
-    amount = fields.Float(required=True, digits=(16, 4), default=0)
-    description = fields.Char(string='Display on Invoices')
-    price_include = fields.Boolean(string='Included in Price', default=False,
-        help="Check this if the price you use on the product and invoices includes this tax.")
-    include_base_amount = fields.Boolean(string='Affect Subsequent Taxes', default=False,
-        help="If set, taxes with a higher sequence than this one will be affected by it, provided they accept it.")
-    is_base_affected = fields.Boolean(
-        string="Base Affected by Previous Taxes",
-        default=True,
-        help="If set, taxes with a lower sequence might affect this one, provided they try to do it.")
-    analytic = fields.Boolean(string="Analytic Cost", help="If set, the amount computed by this tax will be assigned to the same analytic account as the invoice line (if any)")
-    invoice_repartition_line_ids = fields.One2many(string="Repartition for Invoices", comodel_name="account.tax.repartition.line.template", inverse_name="invoice_tax_id", copy=True, help="Repartition when the tax is used on an invoice")
-    refund_repartition_line_ids = fields.One2many(string="Repartition for Refund Invoices", comodel_name="account.tax.repartition.line.template", inverse_name="refund_tax_id", copy=True, help="Repartition when the tax is used on a refund")
-    tax_group_id = fields.Many2one('account.tax.group', string="Tax Group")
-    tax_exigibility = fields.Selection(
-        [('on_invoice', 'Based on Invoice'),
-         ('on_payment', 'Based on Payment'),
-        ], string='Tax Due', default='on_invoice',
-        help="Based on Invoice: the tax is due as soon as the invoice is validated.\n"
-        "Based on Payment: the tax is due as soon as the payment of the invoice is received.")
-    cash_basis_transition_account_id = fields.Many2one(
-        comodel_name='account.account.template',
-        string="Cash Basis Transition Account",
-        domain=[('deprecated', '=', False)],
-        help="Account used to transition the tax amount for cash basis taxes. It will contain the tax amount as long as the original invoice has not been reconciled ; at reconciliation, this amount cancelled on this account and put on the regular tax account.")
-
-    _sql_constraints = [
-        ('name_company_uniq', 'unique(name, type_tax_use, tax_scope, chart_template_id)', 'Tax names must be unique !'),
-    ]
-
-    @api.depends('name', 'description')
-    def name_get(self):
-        res = []
-        for record in self:
-            name = record.description and record.description or record.name
-            res.append((record.id, name))
-        return res
-
-    @api.model
-    def _try_instantiating_foreign_taxes(self, country, company):
-        """ This function is called in multivat setup, when a company needs to submit a
-        tax report in a foreign country.
-
-        It searches for tax templates in the provided countries and instantiates the
-        ones it find in the provided company.
-
-        Tax accounts are not kept from the templates (this wouldn't make sense,
-        as they don't belong to the same CoA as the one installed on the company).
-        Instead, we search existing tax accounts for approximately equivalent accounts
-        and use their prefix to create new accounts. Doing this gives a roughly correct suggestion
-        that then needs to be reviewed by the user to ensure its consistency.
-        It is intended as a shortcut to avoid hours of encoding, not as an out-of-the-box, always
+        Instantiate the taxes as they would be for the foreign localization only replacing the accounts used by the most
+        probable account we can retrieve from the company's localization.
+        This method is intended as a shortcut for instantiation, accelerating it, not as an out-of-the-box solution 100%
         correct solution.
         """
-        def create_foreign_tax_account(existing_account, additional_label):
-            new_code = self.env['account.account']._search_new_account_code(existing_account.company_id, len(existing_account.code), existing_account.code[:-2])
-            return self.env['account.account'].create({
-                'name': f"{existing_account.name} - {additional_label}",
-                'code': new_code,
-                'user_type_id': existing_account.user_type_id.id,
-                'company_id': existing_account.company_id.id,
-            })
-
-        def get_existing_tax_account(foreign_tax_rep_line, force_tax=None):
-            company = foreign_tax_rep_line.company_id
-            sign_comparator = '<' if foreign_tax_rep_line.factor_percent < 0 else '>'
-
-            search_domain = [
-                ('account_id', '!=', False),
-                ('factor_percent', sign_comparator, 0),
-                ('company_id', '=', company.id),
-                '|',
-                '&', ('invoice_tax_id.type_tax_use', '=', tax_rep_line.invoice_tax_id.type_tax_use),
-                     ('invoice_tax_id.country_id', '=', company.account_fiscal_country_id.id),
-                '&', ('refund_tax_id.type_tax_use', '=', tax_rep_line.refund_tax_id.type_tax_use),
-                     ('refund_tax_id.country_id', '=', company.account_fiscal_country_id.id),
-            ]
-
-            if force_tax:
-                search_domain += [
-                    '|', ('invoice_tax_id.id', 'in', force_tax.ids),
-                    ('refund_tax_id.id', 'in', force_tax.ids),
-                ]
-
-            return self.env['account.tax.repartition.line'].search(search_domain, limit=1).account_id
-
+        # Implementation:
+        # - Check if there is any tax for this country and stop the process if yes
+        # - Retrieve the tax group and tax template data
+        # - Try to create accounts at most probable location in the CoA
+        # - Assign those accounts to the data
+        # - Creates tax group and taxes with their ir.model.data
 
         taxes_in_country = self.env['account.tax'].search([
+            *self.env['account.tax']._check_company_domain(company),
             ('country_id', '=', country.id),
-            ('company_id', '=', company.id)
         ])
-
         if taxes_in_country:
             return
 
-        templates_to_instantiate = self.env['account.tax.template'].with_context(active_test=False).search([('chart_template_id.country_id', '=', country.id)])
+        existing_accounts = {'': None, None: None}  # keeps tracks of the created account by foreign xml_id
         default_company_taxes = company.account_sale_tax_id + company.account_purchase_tax_id
-        rep_lines_accounts = templates_to_instantiate._generate_tax(company)['account_dict']
+        chart_template_code = self._guess_chart_template(country=country)
+        tax_group_data = self._get_chart_template_data(chart_template_code)['account.tax.group']
+        tax_data = self._get_chart_template_data(chart_template_code)['account.tax']
 
-        new_accounts_map = {}
+        # Try to create repartition lines account if not mapped
+        for tax_template in tax_data.values():
+            for _command, _id, rep_line in tax_template.get('repartition_line_ids', []):
+                if 'account_id' in rep_line and rep_line['repartition_type'] == 'tax':
+                    type_tax_use, foreign_tax_rep_line = tax_template['type_tax_use'], rep_line
+                    account_template_xml_id = foreign_tax_rep_line['account_id']
+                    if account_template_xml_id in existing_accounts:
+                        continue
 
-        # Handle tax repartition line accounts
-        tax_rep_lines_accounts_dict = rep_lines_accounts['account.tax.repartition.line']
-        for tax_rep_line, account_dict in tax_rep_lines_accounts_dict.items():
-            account_template = account_dict['account_id']
-            rep_account = new_accounts_map.get(account_template)
+                    sign_comparator = '<' if float(foreign_tax_rep_line.get('factor_percent', 100)) < 0 else '>'
+                    minimal_domain = [
+                        *self.env['account.tax.repartition.line']._check_company_domain(company),
+                        ('account_id', '!=', False),
+                        ('factor_percent', sign_comparator, 0),
+                    ]
+                    additional_domain = [
+                        ('tax_id.type_tax_use', '=', type_tax_use),
+                        ('tax_id.country_id', '=', company.account_fiscal_country_id.id),
+                        ('tax_id', 'in', default_company_taxes.ids),
+                    ]
 
-            if not rep_account:
+                    # Trying to find an account being less restrictive on each iteration until the minimum acceptable is
+                    # reached. If nothing is found, don't fill it to avoid setting a wrong account
+                    similar_repartition_line = None
+                    while not similar_repartition_line and additional_domain:
+                        search_domain = minimal_domain + additional_domain
+                        similar_repartition_line = self.env['account.tax.repartition.line'].search(search_domain, limit=1)
+                        additional_domain.pop()
 
-                existing_account = get_existing_tax_account(tax_rep_line, force_tax=default_company_taxes)
+                    if similar_repartition_line:
+                        local_tax_account = similar_repartition_line.account_id
+                        similar_account_id = self._create_foreign_account(company, local_tax_account, _("Foreign tax account (%s)", country.code))
+                        existing_accounts[account_template_xml_id] = similar_account_id.id
 
-                if not existing_account:
-                    # If the default taxes were not enough to provide the account
-                    # we need, search on all other taxes.
-                    existing_account = get_existing_tax_account(tax_rep_line)
+        # Try to create cash basis account if not mapped
+        local_cash_basis_tax = self.env["account.tax"].search([
+            *self.env['account.tax']._check_company_domain(company),
+            ('country_id', '=', company.account_fiscal_country_id.id),
+            ('tax_exigibility', '=', 'on_payment'),
+            ('cash_basis_transition_account_id', '!=', False)
+        ], limit=1)
+        has_cash_basis = False
+        for tax_template in sorted(tax_data.values(), key=lambda x: any(rep_line.get('account_id') for _command, _id, rep_line in x.get('repartition_line_ids', [])), reverse=True):
+            if tax_template.get('tax_exigibility') == 'on_payment':
+                has_cash_basis = True
 
-                if existing_account:
-                    rep_account = create_foreign_tax_account(existing_account, _("Foreign tax account (%s)", country.code))
-                    new_accounts_map[account_template] = rep_account
+                account_xml_id = tax_template.get('cash_basis_transition_account_id')
+                if account_xml_id not in existing_accounts:
+                    if local_cash_basis_tax:
+                        existing_accounts[account_xml_id] = self._create_foreign_account(
+                            company,
+                            local_cash_basis_tax.cash_basis_transition_account_id,
+                            _("Cash basis transition account"),
+                            reconcilable=True,
+                        ).id
 
-            tax_rep_line.account_id = rep_account
+                    elif account_ids := [rep_line['account_id'] for _command, _id, rep_line in tax_template.get('repartition_line_ids', []) if rep_line.get('account_id')]:
+                        local_account = self.env['account.account'].browse(existing_accounts[account_ids[0]])
+                        existing_accounts[account_xml_id] = self._create_foreign_account(company, local_account, _("Cash basis transition account"), reconcilable=True).id
 
-        # Handle cash basis taxes transtion account
-        caba_transition_dict = rep_lines_accounts['account.tax']
-        for tax, account_dict in caba_transition_dict.items():
-            transition_account_template = account_dict['cash_basis_transition_account_id']
-
-            if transition_account_template:
-                transition_account = new_accounts_map.get(transition_account_template)
-
-                if not transition_account:
-                    rep_lines = tax.invoice_repartition_line_ids + tax.refund_repartition_line_ids
-                    tax_accounts = rep_lines.account_id
-
-                    if tax_accounts:
-                        transition_account = create_foreign_tax_account(tax_accounts[0], _("Cash basis transition account"))
-
-                tax.cash_basis_transition_account_id = transition_account
-
-        # Setup tax closing accounts on foreign tax groups ; we don't want to use the domestic accounts
-        groups = self.env['account.tax.group'].search([('country_id', '=', country.id)])
-        group_property_fields = [
-            'property_tax_payable_account_id',
-            'property_tax_receivable_account_id',
-            'property_advance_tax_payment_account_id'
-        ]
-
-        property_company = self.env['ir.property'].with_company(company)
-        groups_company = groups.with_company(company)
-        for property_field in group_property_fields:
-            default_acc = property_company._get(property_field, 'account.tax.group')
-            if default_acc:
-                groups_company.write({
-                    property_field: create_foreign_tax_account(default_acc, _("Foreign account (%s)", country.code))
-                })
-
-    def _get_tax_vals(self, company, tax_template_to_tax):
-        """ This method generates a dictionary of all the values for the tax that will be created.
-        """
-        # Compute children tax ids
-        children_ids = []
-        for child_tax in self.children_tax_ids:
-            if tax_template_to_tax.get(child_tax):
-                children_ids.append(tax_template_to_tax[child_tax].id)
-        self.ensure_one()
-        val = {
-            'name': self.name,
-            'type_tax_use': self.type_tax_use,
-            'tax_scope': self.tax_scope,
-            'amount_type': self.amount_type,
-            'active': self.active,
-            'company_id': company.id,
-            'sequence': self.sequence,
-            'amount': self.amount,
-            'description': self.description,
-            'price_include': self.price_include,
-            'include_base_amount': self.include_base_amount,
-            'is_base_affected': self.is_base_affected,
-            'analytic': self.analytic,
-            'children_tax_ids': [(6, 0, children_ids)],
-            'tax_exigibility': self.tax_exigibility,
-        }
-
-        # We add repartition lines if there are some, so that if there are none,
-        # default_get is called and creates the default ones properly.
-        if self.invoice_repartition_line_ids:
-            val['invoice_repartition_line_ids'] = self.invoice_repartition_line_ids.get_repartition_line_create_vals(company)
-        if self.refund_repartition_line_ids:
-            val['refund_repartition_line_ids'] = self.refund_repartition_line_ids.get_repartition_line_create_vals(company)
-
-        if self.tax_group_id:
-            val['tax_group_id'] = self.tax_group_id.id
-        return val
-
-    def _get_tax_vals_complete(self, company, tax_template_to_tax):
-        """
-        Returns a dict of values to be used to create the tax corresponding to the template, assuming the
-        account.account objects were already created.
-        It differs from function _get_tax_vals because here, we replace the references to account.template by their
-        corresponding account.account ids ('cash_basis_transition_account_id' and 'account_id' in the invoice and
-        refund repartition lines)
-        """
-        vals = self._get_tax_vals(company, tax_template_to_tax)
-
-        if self.cash_basis_transition_account_id.code:
-            cash_basis_account_id = self.env['account.account'].search([
-                ('code', '=like', self.cash_basis_transition_account_id.code + '%'),
-                ('company_id', '=', company.id)
-            ], limit=1)
-            if cash_basis_account_id:
-                vals.update({"cash_basis_transition_account_id": cash_basis_account_id.id})
-
-        vals.update({
-            "invoice_repartition_line_ids": self.invoice_repartition_line_ids._get_repartition_line_create_vals_complete(company),
-            "refund_repartition_line_ids": self.refund_repartition_line_ids._get_repartition_line_create_vals_complete(company),
-        })
-        return vals
-
-    def _generate_tax(self, company, accounts_exist=False, existing_template_to_tax=None):
-        """ This method generate taxes from templates.
-
-            :param company: the company for which the taxes should be created from templates in self
-            :account_exist: whether accounts have already been created
-            :existing_template_to_tax: mapping of already existing templates to taxes [(template, tax), ...]
-            :returns: {
-                'tax_template_to_tax': mapping between tax template and the newly generated taxes corresponding,
-                'account_dict': dictionary containing a to-do list with all the accounts to assign on new taxes
-            }
-        """
-        # default_company_id is needed in context to allow creation of default
-        # repartition lines on taxes
-        ChartTemplate = self.env['account.chart.template'].with_context(default_company_id=company.id)
-        todo_dict = {'account.tax': {}, 'account.tax.repartition.line': {}}
-        if not existing_template_to_tax:
-            existing_template_to_tax = []
-        tax_template_to_tax = {template: tax for (template, tax) in existing_template_to_tax}
-
-        templates_todo = list(self)
-        while templates_todo:
-            templates = templates_todo
-            templates_todo = []
-
-            # create taxes in batch
-            tax_template_vals = []
-            for template in templates:
-                if all(child in tax_template_to_tax for child in template.children_tax_ids):
-                    if accounts_exist:
-                        vals = template._get_tax_vals_complete(company, tax_template_to_tax)
                     else:
-                        vals = template._get_tax_vals(company, tax_template_to_tax)
+                        existing_accounts[account_xml_id] = None
 
-                    if self.chart_template_id.country_id:
-                        vals['country_id'] = self.chart_template_id.country_id.id
-                    elif company.account_fiscal_country_id:
-                        vals['country_id'] = company.account_fiscal_country_id.id
-                    else:
-                        # Will happen for generic CoAs such as syscohada (they are available for multiple countries, and don't have any country_id)
-                        raise UserError(_("Please first define a fiscal country for company %s.", company.name))
-
-                    tax_template_vals.append((template, vals))
-                else:
-                    # defer the creation of this tax to the next batch
-                    templates_todo.append(template)
-            taxes = ChartTemplate._create_records_with_xmlid('account.tax', tax_template_vals, company)
-
-            # fill in tax_template_to_tax and todo_dict
-            for tax, (template, vals) in zip(taxes, tax_template_vals):
-                tax_template_to_tax[template] = tax
-                # Since the accounts have not been created yet, we have to wait before filling these fields
-                todo_dict['account.tax'][tax] = {
-                    'cash_basis_transition_account_id': template.cash_basis_transition_account_id,
-                }
-                for existing_template, existing_tax in existing_template_to_tax:
-                    if template in existing_template.children_tax_ids and tax not in existing_tax.children_tax_ids:
-                        existing_tax.write({'children_tax_ids': [(4, tax.id, False)]})
-
-                if not accounts_exist:
-                    # We also have to delay the assignation of accounts to repartition lines
-                    # The below code assigns the account_id to the repartition lines according
-                    # to the corresponding repartition line in the template, based on the order.
-                    # As we just created the repartition lines, tax.invoice_repartition_line_ids is not well sorted.
-                    # But we can force the sort by calling sort()
-                    all_tax_rep_lines = tax.invoice_repartition_line_ids.sorted() + tax.refund_repartition_line_ids.sorted()
-                    all_template_rep_lines = template.invoice_repartition_line_ids + template.refund_repartition_line_ids
-                    for index, template_rep_line in enumerate(all_template_rep_lines):
-                        # We assume template and tax repartition lines are in the same order
-                        template_account = template_rep_line.account_id
-                        if template_account:
-                            todo_dict['account.tax.repartition.line'][all_tax_rep_lines[index]] = {
-                                'account_id': template_account,
-                            }
-
-        if any(template.tax_exigibility == 'on_payment' for template in self):
-            # When a CoA is being installed automatically and if it is creating account tax(es) whose field `Use Cash Basis`(tax_exigibility) is set to True by default
-            # (example of such CoA's are l10n_fr and l10n_mx) then in the `Accounting Settings` the option `Cash Basis` should be checked by default.
+        if has_cash_basis:
             company.tax_exigibility = True
 
+        for tax_template in tax_data.values():
+            # This is required because the country isn't provided directly by the template
+            tax_template['country_id'] = country.id
+
+            if tax_template.get('tax_group_id'):
+                tax_template['tax_group_id'] = f"{chart_template_code}_{tax_template['tax_group_id']}"
+
+            for _command, _id, rep_line in tax_template.get('repartition_line_ids', []):
+                rep_line['account_id'] = existing_accounts.get(rep_line.get('account_id'))
+
+            # Template fiscal positions should not be applied, and the tax mappings cannot be determined
+            tax_template.pop('fiscal_position_ids', None)
+            tax_template.pop('original_tax_ids', None)
+
+            account_xml_id = tax_template.get('cash_basis_transition_account_id')
+            if account_xml_id:
+                tax_template['cash_basis_transition_account_id'] = existing_accounts[account_xml_id]
+
+        data = {
+            'account.tax.group': tax_group_data,
+            'account.tax': tax_data,
+        }
+        # prefix the xml_id with the chart template code to avoid collision
+        # because since 16.2 xml_ids are regrouped under module account
+        data = {
+            model: {
+                f"{chart_template_code}_{xml_id}": template
+                for xml_id, template in templates.items()
+            }
+            for model, templates in data.items()
+        }
+        # add the prefix to the "children_tax_ids" value for group-type taxes
+        for tax_data in data['account.tax'].values():
+            if tax_data.get('amount_type') == 'group' and 'children_tax_ids' in tax_data:
+                children_taxes = tax_data['children_tax_ids'].split(',')
+                for idx, child_tax in enumerate(children_taxes):
+                    children_taxes[idx] = f"{chart_template_code}_{child_tax}"
+                tax_data['children_tax_ids'] = ','.join(children_taxes)
+        return self._load_data(data)
+
+    # --------------------------------------------------------------------------------
+    # Root template functions
+    # --------------------------------------------------------------------------------
+
+    @template(model='account.account')
+    def _get_account_account(self, template_code):
+        return self._parse_csv(template_code, 'account.account')
+
+    @template(model='account.tax.group')
+    def _get_account_tax_group(self, template_code):
+        return self._parse_csv(template_code, 'account.tax.group')
+
+    @template(model='account.tax')
+    def _get_account_tax(self, template_code):
+        tax_data = self._parse_csv(template_code, 'account.tax')
+        self._deref_account_tags(template_code, tax_data)
+        return tax_data
+
+    @template(model='account.fiscal.position')
+    def _get_account_fiscal_position(self, template_code):
+        return self._parse_csv(template_code, 'account.fiscal.position')
+
+    @template(model='account.journal')
+    def _get_account_journal(self, template_code):
         return {
-            'tax_template_to_tax': tax_template_to_tax,
-            'account_dict': todo_dict
+            "sale": {
+                'name': _('Sales'),
+                'type': 'sale',
+                'code': _('INV'),
+                'show_on_dashboard': True,
+                'color': 11,
+                'sequence': 5,
+            },
+            "purchase": {
+                'name': _('Purchases'),
+                'type': 'purchase',
+                'code': _('BILL'),
+                'show_on_dashboard': True,
+                'color': 11,
+                'sequence': 6,
+            },
+            "general": {
+                'name': _('Miscellaneous Operations'),
+                'type': 'general',
+                'code': _('MISC'),
+                'show_on_dashboard': False,
+                'sequence': 9,
+            },
+            "exch": {
+                'name': _('Exchange Difference'),
+                'type': 'general',
+                'code': _('EXCH'),
+                'show_on_dashboard': False,
+            },
+            "caba": {
+                'name': _('Cash Basis Taxes'),
+                'type': 'general',
+                'code': _('CABA'),
+                'show_on_dashboard': False,
+            },
+            "bank": {
+                'name': _('Bank'),
+                'type': 'bank',
+                'show_on_dashboard': True,
+                'sequence': 7,
+            },
+            "inventory_valuation": {
+                'name': _('Inventory Valuation'),
+                'code': 'STJ',
+                'type': 'general',
+                'sequence': 10,
+                'show_on_dashboard': False,
+            },
         }
 
-# Tax Repartition Line Template
+    @template(model='res.company')
+    def _get_account_res_company(self, template_code):
+        return {
+            self.env.company.id: {
+                'account_stock_journal_id': 'inventory_valuation',
+            },
+        }
 
+    @template(model='account.reconcile.model')
+    def _get_account_reconcile_model(self, template_code):
+        return {
+            'internal_transfer_reco': {
+                'name': _('Internal Transfers'),
+                'line_ids': [
+                    Command.create({
+                        'amount_type': 'percentage',
+                        'amount_string': '100',
+                        'label': _('Internal Transfers'),
+                    }),
+                ],
+            },
+            'bank_fees_reco': {
+                'name': _('Bank Fees'),
+                'match_label': 'contains',
+                'match_label_param': 'Bank Fees',
+                'line_ids': [
+                    Command.create({
+                        'label': _('Bank Fees'),
+                        'amount_type': 'percentage',
+                        'amount_string': '100',
+                    }),
+                ],
+            }
+        }
 
-class AccountTaxRepartitionLineTemplate(models.Model):
-    _name = "account.tax.repartition.line.template"
-    _description = "Tax Repartition Line Template"
+    # --------------------------------------------------------------------------------
+    # Tooling
+    # --------------------------------------------------------------------------------
 
-    factor_percent = fields.Float(string="%", required=True, help="Factor to apply on the account move lines generated from this distribution line, in percents")
-    repartition_type = fields.Selection(string="Based On", selection=[('base', 'Base'), ('tax', 'of tax')], required=True, default='tax', help="Base on which the factor will be applied.")
-    account_id = fields.Many2one(string="Account", comodel_name='account.account.template', help="Account on which to post the tax amount")
-    invoice_tax_id = fields.Many2one(comodel_name='account.tax.template', help="The tax set to apply this distribution on invoices. Mutually exclusive with refund_tax_id")
-    refund_tax_id = fields.Many2one(comodel_name='account.tax.template', help="The tax set to apply this distribution on refund invoices. Mutually exclusive with invoice_tax_id")
-    tag_ids = fields.Many2many(string="Financial Tags", relation='account_tax_repartition_financial_tags', comodel_name='account.account.tag', copy=True, help="Additional tags that will be assigned by this repartition line for use in financial reports")
-    use_in_tax_closing = fields.Boolean(string="Tax Closing Entry")
+    def company_xmlid(self, xmlid, company=None):
+        if '.' in xmlid:
+            return xmlid
+        company = company or self.env.company
+        return f"account.{company.id}_{xmlid}"
 
-    # These last two fields are helpers used to ease the declaration of account.account.tag objects in XML.
-    # They are directly linked to account.tax.report.line objects, which create corresponding + and - tags
-    # at creation. This way, we avoid declaring + and - separately every time.
-    plus_report_line_ids = fields.Many2many(string="Plus Tax Report Lines", relation='account_tax_repartition_plus_report_line', comodel_name='account.tax.report.line', copy=True, help="Tax report lines whose '+' tag will be assigned to move lines by this repartition line")
-    minus_report_line_ids = fields.Many2many(string="Minus Report Lines", relation='account_tax_repartition_minus_report_line', comodel_name='account.tax.report.line', copy=True, help="Tax report lines whose '-' tag will be assigned to move lines by this repartition line")
+    def ref(self, xmlid, raise_if_not_found=True):
+        return (
+            self.env.ref(self.company_xmlid(xmlid), raise_if_not_found=False)
+            or self.env.ref(self.company_xmlid(xmlid, self.env.company.root_id), raise_if_not_found)
+        )
 
-    @api.model
-    def create(self, vals):
-        if vals.get('plus_report_line_ids'):
-            vals['plus_report_line_ids'] = self._convert_tag_syntax_to_orm(vals['plus_report_line_ids'])
+    def _get_parent_template(self, code):
+        parents = []
+        template_mapping = self._get_chart_template_mapping(get_all=True)
+        while template_mapping.get(code):
+            parents.append(code)
+            code = template_mapping.get(code).get('parent')
+        return parents
 
-        if vals.get('minus_report_line_ids'):
-            vals['minus_report_line_ids'] = self._convert_tag_syntax_to_orm(vals['minus_report_line_ids'])
+    def _get_tag_mapper(self, country_id):
+        tags = {x.name: x.id for x in self.env['account.account.tag'].with_context(active_test=False, lang='en_US').search([
+            ('applicability', '=', 'taxes'),
+            ('country_id', '=', country_id),
+        ])}
 
-        if vals.get('tag_ids'):
-            vals['tag_ids'] = self._convert_tag_syntax_to_orm(vals['tag_ids'])
+        def mapping_getter(*args):
+            res = []
+            for tag in args:
+                # make sure that it is a xmlid and not a random tag containing a `.` by checking the module name exists
+                if (match := re.match(r"^(?P<module>\w+)\.\w+$", tag)) and self.env['ir.module.module']._get(match.group('module')):
+                    # xml_id => explicit data, doesn't need to be mapped
+                    res.append(tag)
+                else:
+                    format_tag = re.sub(r'\s+', ' ', tag.strip())
+                    mapped_tag = tags.get(format_tag)
+                    if not mapped_tag:
+                        country = self.env['res.country'].browse(country_id)
+                        if not self.env.context.get('ignore_missing_tags'):
+                            raise RedirectWarning(
+                                message=self.env._(
+                                    'Error while loading the localization: missing tax tag %(tag_name)s for country %(country_name)s.'
+                                    ' You should probably update your localization app first.',
+                                    tag_name=format_tag, country_name=country.name
+                                ),
+                                action={
+                                    'name': self.env._('Need to update'),
+                                    'res_model': 'ir.module.module',
+                                    'type': 'ir.actions.act_window',
+                                    'views': [(self.env.ref('base.module_view_kanban').id, 'kanban')],
+                                    'context': {
+                                        'search_default_name': country.name,
+                                        'search_default_category_id': self.env.ref(
+                                            'base.module_category_accounting_localizations_account_charts'
+                                        ).id,
+                                    },
+                                },
+                                button_text=self.env._("Update app"),
+                            )
+                        else:
+                            _logger.error(
+                                'Error while loading the localization: missing tax tag %s for country %s.'
+                                ' You should probably update your localization app first.',
+                                format_tag, country.name
+                            )
+                            continue
+                    res.append(mapped_tag)
+            return res
+        return mapping_getter
 
-        if vals.get('use_in_tax_closing') is None:
-            if not vals.get('account_id'):
-                vals['use_in_tax_closing'] = False
-            else:
-                internal_group = self.env['account.account.template'].browse(vals.get('account_id')).user_type_id.internal_group
-                vals['use_in_tax_closing'] = not (internal_group == 'income' or internal_group == 'expense')
+    def _deref_account_tags(self, template_code, tax_data):
+        mapper = self._get_tag_mapper(self._get_chart_template_mapping()[template_code]['country_id'])
+        for tax_values in tax_data.values():
+            for field_name in ('repartition_line_ids', 'invoice_repartition_line_ids', 'refund_repartition_line_ids'):
+                for element in tax_values.get(field_name, []):
+                    match element:
+                        case int() as command, _, {'tag_ids': str() as tags} as values if command in tuple(Command):
+                            values['tag_ids'] = [Command.set(mapper(*tags.split(TAX_TAG_DELIMITER)))]
 
-        return super(AccountTaxRepartitionLineTemplate, self).create(vals)
+    def _parse_csv(self, template_code, model, module=None):
+        Model = self.env[model]
+        model_fields = Model._fields
 
-    @api.model
-    def _convert_tag_syntax_to_orm(self, tags_list):
-        """ Repartition lines give the possibility to directly give
-        a list of ids to create for tags instead of a list of ORM commands.
+        if module is None:
+            module = self._get_chart_template_mapping().get(template_code)['module']
+        assert re.fullmatch(r"[a-z0-9_]+", module)
 
-        This function checks that tags_list uses this syntactic sugar and returns
-        an ORM-compliant version of it if it does.
+        def evaluate(key, value, model_fields):
+            if not value:
+                return value
+            if '@' in key:
+                return value
+            if '/' in key:
+                return []
+            if model_fields:
+                if model_fields[key].type in ('boolean', 'int', 'float'):
+                    return ast.literal_eval(value)
+                if model_fields[key].type == 'char':
+                    return value.strip()
+            return value
+
+        res = defaultdict(dict)
+        for template in self._get_parent_template(template_code)[::-1] or ['']:
+            try:
+                with file_open(f"{module}/data/template/{model}{f'-{template}' if template else ''}.csv", 'r') as csv_file:
+                    for row in csv.DictReader(csv_file):
+                        if row['id']:
+                            last_id = row['id']
+                            res[row['id']].update({
+                                key.split('/')[0]: evaluate(key, value, model_fields)
+                                for key, value in row.items()
+                                if key != 'id' and value and ('@' in key or key in model_fields)
+                            })
+                        create_added = set()
+                        for key, value in row.items():
+                            if '/' in key and value:
+                                CurrentModel = Model
+                                sub = res[last_id]
+                                *model_path, fname = key.split('/')
+                                path_str = "/".join(model_path)
+                                for path_component in model_path:
+                                    if path_str not in create_added:
+                                        create_added.add(path_str)
+                                        sub.setdefault(path_component, [])
+                                        sub[path_component].append(Command.create({}))
+                                    sub = sub[path_component][-1][2]
+                                    CurrentModel = self.env[CurrentModel[path_component]._name]
+                                sub[fname] = evaluate(fname, value, CurrentModel._fields)
+
+            except FileNotFoundError:
+                _logger.debug("No file %s found for template '%s'", model, module)
+        return res
+
+    def _load_pre_defined_data(self, spec):
+        for company in self.env['res.company'].search([('chart_template', '!=', False)], order="parent_path"):
+            ChartTemplate = self.with_company(company)
+            pre_defined_data = {
+                model: {
+                    xmlid: filtered_vals
+                    for xmlid, vals in ChartTemplate._get_chart_template_model_data(company.chart_template, model).items()
+                    if (filtered_vals := {
+                        fname: value
+                        for fname, value in vals.items()
+                        if fname in fnames
+                    })
+                }
+                for model, fnames in spec.items()
+            }
+            ChartTemplate._pre_reload_data(company, {}, pre_defined_data, force_update=True)
+            ChartTemplate._pre_load_data(company.chart_template, company, {}, pre_defined_data)
+            ChartTemplate._load_data(pre_defined_data)
+
+    # --------------------------------------------------------------------------------
+    # Translation
+    # --------------------------------------------------------------------------------
+
+    def _get_untranslatable_fields_target_language(self, template_code, company):
+        """Return the code of the language we want to translate the untranslatable fields into.
         """
-        if tags_list and all(isinstance(elem, int) for elem in tags_list):
-            return [(6, False, tags_list)]
-        return tags_list
+        # Note: In case this function is called during module installation
+        #   * The active user is the super user.
+        #   * There is no 'lang' in the context.
+        return company.partner_id.lang or get_lang(self.env).code
 
-    @api.constrains('invoice_tax_id', 'refund_tax_id')
-    def validate_tax_template_link(self):
-        for record in self:
-            if record.invoice_tax_id and record.refund_tax_id:
-                raise ValidationError(_("Tax distribution line templates should apply to either invoices or refunds, not both at the same time. invoice_tax_id and refund_tax_id should not be set together."))
+    def _get_untranslatable_fields_to_translate(self):
+        """Return information about the untranslatable fields we want to translate anyway.
 
-    @api.constrains('plus_report_line_ids', 'minus_report_line_ids')
-    def validate_tags(self):
-        all_tax_rep_lines = self.mapped('plus_report_line_ids') + self.mapped('minus_report_line_ids')
-        lines_without_tag = all_tax_rep_lines.filtered(lambda x: not x.tag_name)
-        if lines_without_tag:
-            raise ValidationError(_("The following tax report lines are used in some tax distribution template though they don't generate any tag: %s . This probably means you forgot to set a tag_name on these lines.", str(lines_without_tag.mapped('name'))))
-
-    def get_repartition_line_create_vals(self, company):
-        rslt = [(5, 0, 0)]
-        for record in self:
-            tags_to_add = record._get_tags_to_add()
-
-            rslt.append((0, 0, {
-                'factor_percent': record.factor_percent,
-                'repartition_type': record.repartition_type,
-                'tag_ids': [(6, 0, tags_to_add.ids)],
-                'company_id': company.id,
-                'use_in_tax_closing': record.use_in_tax_closing
-            }))
-        return rslt
-
-    def _get_repartition_line_create_vals_complete(self, company):
+        :return: Dictionary mapping the model name to the list of all its untranslatable fields
+                 that we want to translate anyway
+        :rtype: dict[str, list[str]]
         """
-        This function returns a list of values to create the repartition lines of a tax based on
-        one or several account.tax.repartition.line.template. It mimicks the function get_repartition_line_create_vals
-        but adds the missing field account_id (account.account)
+        return {
+            'account.journal': [
+                'code',
+            ],
+        }
 
-        Returns a list of (0,0, x) ORM commands to create the repartition lines starting with a (5,0,0)
-        command to clear the repartition.
+    def _get_translatable_template_model_fields(self):
+        return {
+            model: [fieldname for (fieldname, field) in self.env[model]._fields.items() if field.translate]
+            for model in TEMPLATE_MODELS
+        }
+
+    def _get_untranslated_translatable_template_model_records(self, langs, companies):
+        """Return information about the records of any model in TEMPLATE_MODELS (and belonging to companies) that need to be translated.
+        Records are in need of translation if they have a translatable field which is missing a translation (into any of the languages given in langs).
+
+        :param langs: The codes of the languages into which we want to translate the records.
+        :type langs: list[str]
+        :param companies: Records belonging to these companies will be considered.
+        :type companies: Model<res.company>
+        :return: The records which information will be returned are those records that have at least 1 untranslated translatable field.
+                 A field is 'untranslated' if it does not have a translation for all languages in langs.
+                 The returned value is a List of tuples:
+                     (model, xmlid (without module prefix), module, dictionary from name to value for each translatable field)
+        :rtype: list[tuple(str, str, str, dict[str, str])]
         """
-        rslt = self.get_repartition_line_create_vals(company)
-        for idx, template_line in zip(range(1, len(rslt)), self):  # ignore first ORM command ( (5, 0, 0) )
-            account_id = False
-            if template_line.account_id:
-                # take the first account.account which code begins with the correct code
-                account_id = self.env['account.account'].search([
-                    ('code', '=like', template_line.account_id.code + '%'),
-                    ('company_id', '=', company.id)
-                ], limit=1).id
-                if not account_id:
-                    _logger.warning("The account with code '%s' was not found but is supposed to be linked to a tax",
-                                    template_line.account_id.code)
-            rslt[idx][2].update({
-                "account_id": account_id,
-            })
-        return rslt
+        if not langs or not companies:
+            return []
 
-    def _get_tags_to_add(self):
-        self.ensure_one()
-        tags_to_add = self.env["account.account.tag"]
-        tags_to_add += self.plus_report_line_ids.mapped("tag_ids").filtered(lambda x: not x.tax_negate)
-        tags_to_add += self.minus_report_line_ids.mapped("tag_ids").filtered(lambda x: x.tax_negate)
-        tags_to_add += self.tag_ids
-        return tags_to_add
+        company_ids = tuple(companies.ids)
 
-# Fiscal Position Templates
+        translatable_model_fields = self._get_translatable_template_model_fields()
 
-class AccountFiscalPositionTemplate(models.Model):
-    _name = 'account.fiscal.position.template'
-    _description = 'Template for Fiscal Position'
+        # Generate a list of queries; exactly 1 per model
+        queries = []
+        for model in TEMPLATE_MODELS:
+            translatable_fields = translatable_model_fields[model]
+            if not translatable_fields:
+                continue
+            company_id_field = 'company_ids' if model == 'account.account' else 'company_id'
 
-    sequence = fields.Integer()
-    name = fields.Char(string='Fiscal Position Template', required=True)
-    chart_template_id = fields.Many2one('account.chart.template', string='Chart Template', required=True)
-    account_ids = fields.One2many('account.fiscal.position.account.template', 'position_id', string='Account Mapping')
-    tax_ids = fields.One2many('account.fiscal.position.tax.template', 'position_id', string='Tax Mapping')
-    note = fields.Text(string='Notes')
-    auto_apply = fields.Boolean(string='Detect Automatically', help="Apply automatically this fiscal position.")
-    vat_required = fields.Boolean(string='VAT required', help="Apply only if partner has a VAT number.")
-    country_id = fields.Many2one('res.country', string='Country',
-        help="Apply only if delivery country matches.")
-    country_group_id = fields.Many2one('res.country.group', string='Country Group',
-        help="Apply only if delivery country matches the group.")
-    state_ids = fields.Many2many('res.country.state', string='Federal States')
-    zip_from = fields.Char(string='Zip Range From')
-    zip_to = fields.Char(string='Zip Range To')
+            self.env[model].flush_model(['id', company_id_field] + translatable_model_fields[model])
 
+            query = self.env[model]._search([(company_id_field, 'in', company_ids)], bypass_access=True)
 
-class AccountFiscalPositionTaxTemplate(models.Model):
-    _name = 'account.fiscal.position.tax.template'
-    _description = 'Tax Mapping Template of Fiscal Position'
-    _rec_name = 'position_id'
+            # We only want records that have at least 1 missing translation in any of its translatable fields
+            raw_table = query.table._with_model(query.table._model.with_context(prefetch_langs=True))
+            missing_translation_clauses = [
+                SQL("(%s ->> %s) IS NULL", raw_table[field], lang)
+                for field in translatable_fields
+                for lang in langs
+            ]
 
-    position_id = fields.Many2one('account.fiscal.position.template', string='Fiscal Position', required=True, ondelete='cascade')
-    tax_src_id = fields.Many2one('account.tax.template', string='Tax Source', required=True)
-    tax_dest_id = fields.Many2one('account.tax.template', string='Replacement Tax')
+            translatable_field_column_args = []
+            for field in translatable_fields:
+                translatable_field_column_args.extend((SQL("%s", field), raw_table[field]))
 
+            queries.append(SQL(
+                """
+                 SELECT %(model)s AS model,
+                        model_data.name AS xmlid,
+                        model_data.module AS module,
+                        json_build_object(%(translatable_field_column_args)s) AS fields
+                   FROM %(from_clause)s
+                   JOIN ir_model_data model_data ON model_data.model = %(model)s
+                                                AND %(model_id)s = model_data.res_id
+                  WHERE %(where_clause)s
+                        AND (%(missing_translation_clauses)s)
+                """,
+                model=model,
+                translatable_field_column_args=SQL(", ").join(translatable_field_column_args),
+                from_clause=query.from_clause,
+                model_id=query.table.id,
+                where_clause=query.where_clause or SQL("TRUE"),
+                missing_translation_clauses=SQL(" OR ").join(missing_translation_clauses),
+            ))
 
-class AccountFiscalPositionAccountTemplate(models.Model):
-    _name = 'account.fiscal.position.account.template'
-    _description = 'Accounts Mapping Template of Fiscal Position'
-    _rec_name = 'position_id'
+        query = (SQL(' UNION ALL ').join(queries))
+        # the queried models have been flushed already as part of the loop building the queries per model
+        self.env['ir.model.data'].flush_model(['res_id', 'model', 'name'])
 
-    position_id = fields.Many2one('account.fiscal.position.template', string='Fiscal Mapping', required=True, ondelete='cascade')
-    account_src_id = fields.Many2one('account.account.template', string='Account Source', required=True)
-    account_dest_id = fields.Many2one('account.account.template', string='Account Destination', required=True)
+        self.env.cr.execute(query)
+        return self.env.cr.fetchall()
 
+    def _get_field_translation(self, record, fname, lang):
+        """Return the value for language lang for field with fname from record (or None if none exists).
 
-class AccountReconcileModelTemplate(models.Model):
-    _name = "account.reconcile.model.template"
-    _description = 'Reconcile Model Template'
+        :param record: record formatted like in the template data (generated by _get_chart_template_data)
+        :type record: dict
+        :param fname: the name of a field (in record) as string
+        :type str
+        :param lang: the code of a res.lang
+        :type str
+        :return record[fname] translated into lang (or None)
+        :rtype str
+        """
+        generic_lang = lang.split('_')[0]  # manage generic locale (i.e. `fr` instead of `fr_BE`)
+        translation_module = record.get('__translation_module__', {}).get(fname, 'account')
+        translation = record.get(f"{fname}@{lang}") or record.get(f"{fname}@{generic_lang}")
+        if translation or fname not in record:
+            return translation
+        else:
+            return (
+                code_translations.get_python_translations(translation_module, lang).get(record[fname])
+                or code_translations.get_python_translations(translation_module, generic_lang).get(record[fname])
+            )
 
-    # Base fields.
-    chart_template_id = fields.Many2one('account.chart.template', string='Chart Template', required=True)
-    name = fields.Char(string='Button Label', required=True)
-    sequence = fields.Integer(required=True, default=10)
+    def _load_translations(self, langs=None, companies=None, template_data=None):
+        """Load the translations of the chart template.
 
-    rule_type = fields.Selection(selection=[
-        ('writeoff_button', 'Button to generate counterpart entry'),
-        ('writeoff_suggestion', 'Rule to suggest counterpart entry'),
-        ('invoice_matching', 'Rule to match invoices/bills'),
-    ], string='Type', default='writeoff_button', required=True)
-    auto_reconcile = fields.Boolean(string='Auto-validate',
-        help='Validate the statement line automatically (reconciliation based on your rule).')
-    to_check = fields.Boolean(string='To Check', default=False, help='This matching rule is used when the user is not certain of all the information of the counterpart.')
-    matching_order = fields.Selection(
-        selection=[
-            ('old_first', 'Oldest first'),
-            ('new_first', 'Newest first'),
-        ]
-    )
+        :param langs: the lang code to load the translations for. If one of the codes is not present,
+                      we are looking for it more generic locale (i.e. `en` instead of `en_US`)
+        :type langs: list[str]
+        :param companies: the companies to load the translations for
+        :type companies: Model<res.company>
+        """
+        langs = langs or [code for code, _name in self.env['res.lang'].get_installed()]
+        available_template_codes = list(self._get_chart_template_mapping(get_all=True))
+        companies = companies or self.env['res.company'].search([('chart_template', 'in', available_template_codes)])
 
-    # ===== Conditions =====
-    match_text_location_label = fields.Boolean(
-        default=True,
-        help="Search in the Statement's Label to find the Invoice/Payment's reference",
-    )
-    match_text_location_note = fields.Boolean(
-        default=False,
-        help="Search in the Statement's Note to find the Invoice/Payment's reference",
-    )
-    match_text_location_reference = fields.Boolean(
-        default=False,
-        help="Search in the Statement's Reference to find the Invoice/Payment's reference",
-    )
-    match_journal_ids = fields.Many2many('account.journal', string='Journals Availability',
-        domain="[('type', 'in', ('bank', 'cash'))]",
-        help='The reconciliation model will only be available from the selected journals.')
-    match_nature = fields.Selection(selection=[
-        ('amount_received', 'Amount Received'),
-        ('amount_paid', 'Amount Paid'),
-        ('both', 'Amount Paid/Received')
-    ], string='Amount Type', required=True, default='both',
-        help='''The reconciliation model will only be applied to the selected transaction type:
-        * Amount Received: Only applied when receiving an amount.
-        * Amount Paid: Only applied when paying an amount.
-        * Amount Paid/Received: Applied in both cases.''')
-    match_amount = fields.Selection(selection=[
-        ('lower', 'Is Lower Than'),
-        ('greater', 'Is Greater Than'),
-        ('between', 'Is Between'),
-    ], string='Amount Condition',
-        help='The reconciliation model will only be applied when the amount being lower than, greater than or between specified amount(s).')
-    match_amount_min = fields.Float(string='Amount Min Parameter')
-    match_amount_max = fields.Float(string='Amount Max Parameter')
-    match_label = fields.Selection(selection=[
-        ('contains', 'Contains'),
-        ('not_contains', 'Not Contains'),
-        ('match_regex', 'Match Regex'),
-    ], string='Label', help='''The reconciliation model will only be applied when the label:
-        * Contains: The proposition label must contains this string (case insensitive).
-        * Not Contains: Negation of "Contains".
-        * Match Regex: Define your own regular expression.''')
-    match_label_param = fields.Char(string='Label Parameter')
-    match_note = fields.Selection(selection=[
-        ('contains', 'Contains'),
-        ('not_contains', 'Not Contains'),
-        ('match_regex', 'Match Regex'),
-    ], string='Note', help='''The reconciliation model will only be applied when the note:
-        * Contains: The proposition note must contains this string (case insensitive).
-        * Not Contains: Negation of "Contains".
-        * Match Regex: Define your own regular expression.''')
-    match_note_param = fields.Char(string='Note Parameter')
-    match_transaction_type = fields.Selection(selection=[
-        ('contains', 'Contains'),
-        ('not_contains', 'Not Contains'),
-        ('match_regex', 'Match Regex'),
-    ], string='Transaction Type', help='''The reconciliation model will only be applied when the transaction type:
-        * Contains: The proposition transaction type must contains this string (case insensitive).
-        * Not Contains: Negation of "Contains".
-        * Match Regex: Define your own regular expression.''')
-    match_transaction_type_param = fields.Char(string='Transaction Type Parameter')
-    match_same_currency = fields.Boolean(string='Same Currency', default=True,
-        help='Restrict to propositions having the same currency as the statement line.')
-    allow_payment_tolerance = fields.Boolean(
-        string="Allow Payment Gap",
-        default=True,
-        help="Difference accepted in case of underpayment.",
-    )
-    payment_tolerance_param = fields.Float(
-        string="Gap",
-        default=0.0,
-        help="The sum of total residual amount propositions matches the statement line amount under this amount/percentage.",
-    )
-    payment_tolerance_type = fields.Selection(
-        selection=[('percentage', "in percentage"), ('fixed_amount', "in amount")],
-        required=True,
-        default='percentage',
-        help="The sum of total residual amount propositions and the statement line amount allowed gap type.",
-    )
-    match_partner = fields.Boolean(string='Partner Is Set',
-        help='The reconciliation model will only be applied when a customer/vendor is set.')
-    match_partner_ids = fields.Many2many('res.partner', string='Restrict Partners to',
-        help='The reconciliation model will only be applied to the selected customers/vendors.')
-    match_partner_category_ids = fields.Many2many('res.partner.category', string='Restrict Partner Categories to',
-        help='The reconciliation model will only be applied to the selected customer/vendor categories.')
+        translation_importer = TranslationImporter(self.env.cr, verbose=False)
 
-    line_ids = fields.One2many('account.reconcile.model.line.template', 'model_id')
-    decimal_separator = fields.Char(help="Every character that is nor a digit nor this separator will be removed from the matching string")
+        # Gather translations for records that are created from the chart_template data
+        for company in companies:
+            chart_template_data = template_data or self.env['account.chart.template'] \
+                .with_context(ignore_missing_tags=True) \
+                .with_company(company) \
+                .sudo() \
+                ._get_chart_template_data(company.chart_template)
+            chart_template_data.pop('template_data', None)
+            for mname, data in chart_template_data.items():
+                for _xml_id, record in data.items():
+                    fnames = {fname.split('@')[0] for fname in record if fname != '__translation_module__'}
+                    for lang in langs:
+                        for fname in fnames:
+                            field = self.env[mname]._fields.get(fname)
+                            if not field or not field.translate:
+                                continue
+                            field_translation = self._get_field_translation(record, fname, lang)
+                            if field_translation:
+                                xml_id = _xml_id if '.' in _xml_id else self.company_xmlid(_xml_id, company)
+                                translation_importer.model_translations[mname][fname][xml_id][lang] = field_translation
 
+        # Gather translations for the TEMPLATE_MODELS records that are not created from the chart_template data
+        translation_langs = [lang for lang in langs if lang != 'en_US']  # there are no code translations for 'en_US' (original language)
+        for (mname, _xml_id, module, fields) in self._get_untranslated_translatable_template_model_records(translation_langs, companies):
+            for (field, value) in fields.items():
+                if not value or 'en_US' not in value:
+                    continue
+                value_en_US = value['en_US']
+                xml_id = f"{module}.{_xml_id}"
+                for lang in [lang for lang in translation_langs if lang not in value]:
+                    if lang in translation_importer.model_translations[mname][field][xml_id]:
+                        continue
+                    value_translated = None
+                    for code_module in ([module, 'account'] if module != 'account' else ['account']):
+                        value_translated = get_python_translation(code_module, lang, value_en_US)
+                        if not value_translated and (re.match(r"<div>.*</div>", value_en_US)):
+                            # Manage HTML fields sanitized when no html tag was provided
+                            value_translated = get_python_translation(code_module, lang, value_en_US[5:-6])
+                            if value_translated:
+                                value_translated = f"<div>{value_translated}</div>"
+                        if value_translated:
+                            translation_importer.model_translations[mname][field][xml_id][lang] = value_translated
+                            break
 
-class AccountReconcileModelLineTemplate(models.Model):
-    _name = "account.reconcile.model.line.template"
-    _description = 'Reconcile Model Line Template'
-
-    model_id = fields.Many2one('account.reconcile.model.template')
-    sequence = fields.Integer(required=True, default=10)
-    account_id = fields.Many2one('account.account.template', string='Account', ondelete='cascade', domain=[('deprecated', '=', False)])
-    label = fields.Char(string='Journal Item Label')
-    amount_type = fields.Selection([
-        ('fixed', 'Fixed'),
-        ('percentage', 'Percentage of balance'),
-        ('regex', 'From label'),
-    ], required=True, default='percentage')
-    amount_string = fields.Char(string="Amount")
-    force_tax_included = fields.Boolean(string='Tax Included in Price', help='Force the tax to be managed as a price included tax.')
-    tax_ids = fields.Many2many('account.tax.template', string='Taxes', ondelete='restrict')
+        translation_importer.save(overwrite=False)

@@ -1,5 +1,3 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from . import account_payment_method
-from . import payment_acquirer
-from . import payment_transaction
+from . import payment_provider, payment_token, payment_transaction

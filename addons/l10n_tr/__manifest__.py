@@ -1,33 +1,44 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-
 {
-    'name': 'Turkey - Accounting',
-    'version': '1.1',
+    'name': 'Türkiye - Accounting',
+    'icon': '/account/static/description/l10n.png',
+    'countries': ['tr'],
+    'version': '1.3',
     'category': 'Accounting/Localizations/Account Charts',
     'description': """
-Türkiye için Tek düzen hesap planı şablonu Odoo Modülü.
-==========================================================
+This is the base module to manage the accounting chart for Türkiye in Odoo
+==========================================================================
 
-Bu modül kurulduktan sonra, Muhasebe yapılandırma sihirbazı çalışır
-    * Sihirbaz sizden hesap planı şablonu, planın kurulacağı şirket, banka hesap
-      bilgileriniz, ilgili para birimi gibi bilgiler isteyecek.
+Türkiye accounting basic charts and localizations
+-------------------------------------------------
+Activates:
+
+- Chart of Accounts
+- Taxes
+- Tax Report
     """,
-    'author': 'Ahmet Altınışık, Can Tecim',
-    'maintainer':'https://launchpad.net/~openerp-turkey, http://www.cantecim.com',
+    'author': 'Odoo S.A., Drysharks Consulting and Trading Ltd.',
     'depends': [
         'account',
+        'contacts',
     ],
+    'auto_install': ['account'],
     'data': [
-        'data/l10n_tr_chart_data.xml',
-        'data/account.account.template.csv',
-        'data/l10n_tr_chart_post_data.xml',
-        'data/account_tax_group_data.xml',
-        'data/account_tax_template_data.xml',
-        'data/account_chart_template_data.xml',
+        'security/ir.access.csv',
+        'data/account_tax_report_data.xml',
+        'data/account_tax_report_stamp_tax.xml',
+        'data/l10n_tr.tax.office.csv',
+        'views/l10n_tr_tax_office_views.xml',
+        'views/res_company_views.xml',
+        'views/res_partner_views.xml',
     ],
     'demo': [
         'demo/demo_company.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'l10n_tr/static/src/js/dynamic_list.js',
+        ],
+    },
     'license': 'LGPL-3',
 }

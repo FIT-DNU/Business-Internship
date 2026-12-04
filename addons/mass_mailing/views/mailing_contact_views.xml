@@ -1,67 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!--  MAILING CONTACT SUBSCRIPTION -->
-    <record model="ir.ui.view" id="mailing_contact_subscription_view_form">
-        <field name="name">mailing.contact.subscription.view.form</field>
-        <field name="model">mailing.contact.subscription</field>
-        <field name="priority">10</field>
-        <field name="arch" type="xml">
-            <form string="Mailing List Subscription">
-                <sheet>
-                    <group>
-                        <field name="list_id"/>
-                        <field name="is_blacklisted" invisible="1"/>
-                        <label for="contact_id" class="oe_inline"/>
-                        <div class="o_row o_row_readonly">
-                            <i class="fa fa-ban text-danger" role="img" title="This email is blacklisted for mass mailings"
-                                aria-label="Blacklisted" attrs="{'invisible': [('is_blacklisted', '=', False)]}" groups="base.group_user"></i>
-                            <field name="contact_id"/>
-                        </div>
-                        <field name="unsubscription_date" readonly="1"/>
-                        <field name="opt_out"/>
-                        <field name="message_bounce" readonly="1"/>
-                    </group>
-                </sheet>
-            </form>
-        </field>
-    </record>
-
-    <record model="ir.ui.view" id="mailing_contact_subscription_view_tree">
-        <field name="name">mailing.contact.subscription.view.tree</field>
-        <field name="model">mailing.contact.subscription</field>
-        <field name="arch" type="xml">
-            <tree string="Mailing List Subscriptions">
-                <field name="contact_id"/>
-                <field name="unsubscription_date"/>
-                <field name="opt_out"/>
-                <field name="message_bounce"/>
-                <field name="is_blacklisted"/>
-            </tree>
-        </field>
-    </record>
-
-    <record model="ir.ui.view" id="mailing_contact_subscription_view_search">
-        <field name="name">mailing.contact.subscription.view.search</field>
-        <field name="model">mailing.contact.subscription</field>
-        <field name="arch" type="xml">
-           <search string="Mailing List Subscriptions">
-                <field name="contact_id"/>
-                <field name="opt_out"/>
-                <field name="list_id"/>
-            </search>
-        </field>
-    </record>
-
-    <record id="mailing_contact_view_search" model="ir.ui.view">
+     <record id="mailing_contact_view_search" model="ir.ui.view">
         <field name="name">mailing.contact.view.search</field>
         <field name="model">mailing.contact</field>
         <field name="arch" type="xml">
-           <search string="Mailing List Contacts">
+           <search string="Mailing Contacts">
                 <field name="name"
                     filter_domain="['|', '|', ('name','ilike',self), ('company_name','ilike',self), ('email_normalized','ilike',self)]"
                     string="Name / Email"/>
+                <field name="partner_id"/>
                 <field name="tag_ids"/>
                 <field name="list_ids"/>
+                <field name="properties"/>
                 <separator/>
                 <filter string="Valid Email Recipients"
                     name="filter_valid_email_recipient"
@@ -80,31 +30,53 @@
                     name="filter_not_optout"
                     domain="[('opt_out', '=', False)]"
                     invisible="not context.get('default_list_ids')"/>
-                <group expand="0" string="Group By">
+                <group>
                     <filter string="Creation Date" name="group_create_date"
                         context="{'group_by': 'create_date'}"/>
+                    <filter string="Properties" name="group_properties"
+                        context="{'group_by': 'properties'}"/>
                 </group>
             </search>
         </field>
     </record>
 
     <record id="mailing_contact_view_tree" model="ir.ui.view">
-        <field name="name">mailing.contact.view.tree</field>
+        <field name="name">mailing.contact.view.list</field>
         <field name="model">mailing.contact</field>
         <field name="priority">10</field>
         <field name="arch" type="xml">
-            <tree string="Mailing List Contacts" sample="1">
+            <list string="Mailing Contacts" sample="1" multi_edit="1">
                 <header>
+                    <button name="action_import" string="Paste" type="object" display="always"
+                        context="{'from_mailing_list_ids': context.get('active_ids') if context.get('active_model') == 'mailing.list' else False}"/>
+                    <button name="action_open_base_import" string="Upload" type="object" display="always"/>
                     <button name="action_add_to_mailing_list" string="Add to List" type="object"/>
                 </header>
-                <field name="create_date"/>
-                <field name="name"/>
-                <field name="company_name"/>
-                <field name="email"/>
-                <field name="is_blacklisted" string="Email Blacklisted"/>
-                <field name="message_bounce" sum="Total Bounces"/>
-                <field name="opt_out" invisible="'default_list_ids' not in context"/>
-            </tree>
+                <field name="create_date" string="Create Date" optional="show"/>
+                <field name="partner_id" optional="hide"/>
+                <field name="name" optional="show" readonly="1"/>
+                <field name="company_name" optional="hide"/>
+                <field name="email" readonly="1"/>
+                <field name="is_blacklisted" string="&#x2709; Blacklisted"/>
+                <field name="tag_ids" widget="many2many_tags" options="{'color_field': 'color'}" optional="hide"/>
+                <field name="country_id" optional="hide"/>
+                <field name="message_bounce" sum="Total Bounces" readonly="1" optional="hide"/>
+                <field name="opt_out" readonly="1" column_invisible="'default_list_ids' not in context"/>
+                <field name="list_ids" widget="many2many_tags" options="{'color_field': 'color'}" optional="hide"/>
+                <field name="properties" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mailing_contact_view_list_from_filter" model="ir.ui.view">
+        <field name="name">mailing.contact.view.list.from.filter</field>
+        <field name="model">mailing.contact</field>
+        <field name="mode">primary</field>
+        <field name="priority">20</field>
+        <field name="inherit_id" ref="mailing_contact_view_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_import']" position="replace"/>
+            <xpath expr="//header/button[@name='action_open_base_import']" position="replace"/>
         </field>
     </record>
 
@@ -113,37 +85,20 @@
         <field name="model">mailing.contact</field>
         <field name="arch" type="xml">
             <kanban sample="1">
-                <field name="name"/>
-                <field name="company_name"/>
-                <field name="email"/>
-                <field name="message_bounce"/>
+                <header>
+                    <button name="action_import" string="Import" type="object" display="always"
+                        context="{'from_mailing_list_ids': context.get('active_ids') if context.get('active_model') == 'mailing.list' else False}"/>
+                </header>
                 <templates>
-                    <t t-name="kanban-box">
-                        <div t-attf-class="oe_kanban_global_click">
-                            <div class="o_kanban_record_top">
-                                <div class="o_kanban_record_headings">
-                                    <strong class="o_kanban_record_title">
-                                        <t t-esc="record.name.value"/>
-                                    </strong>
-                                </div>
-                                <span class="badge badge-pill" title="Number of bounced email.">
-                                    <i class="fa fa-exclamation-triangle" role="img" aria-label="Warning" title="Warning"/> <t t-esc="record.message_bounce.value" title=""/>
-                                </span>
-                            </div>
-                            <div class="o_kanban_record_body">
-                                <field name="tag_ids"/>
-                            </div>
-                            <div class="o_kanban_record_bottom">
-                                <div class="oe_kanban_bottom_left">
-                                    <strong>
-                                        <t t-esc="record.email.value"/>
-                                    </strong>
-                                </div>
-                                <div class="oe_kanban_bottom_right">
-                                    <t t-esc="record.company_name.value"/>
-                                </div>
-                            </div>
+                    <t t-name="card">
+                        <field name="name" class="fw-bolder fs-5 mb-1"/>
+                        <div name="contact_email" invisible="not email">
+                            <i class="oi oi-filled text-primary me-2" data-icon="mail" title="Email"/>
+                            <field name="email"/>
                         </div>
+                        <field name="tag_ids" class="mb-1" options="{'color_field': 'color'}"/>
+                        <field name="company_name" class="ms-auto"/>
+                        <field name="properties" widget="properties"/>
                     </t>
                 </templates>
             </kanban>
@@ -155,50 +110,83 @@
         <field name="model">mailing.contact</field>
         <field name="priority">10</field>
         <field name="arch" type="xml">
-            <form string="Mailing List Contacts">
+            <form string="Mailing Contacts">
                 <field name="id" invisible="1"/>
                 <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_mailings"
+                            type="object"
+                            class="oe_stat_button"
+                            icon="mail">
+                            <field name="mailing_count" string="Mailings" widget="statinfo"/>
+                        </button>
+                         <button name="action_view_received"
+                            type="object"
+                            class="oe_stat_button">
+                            <field name="received_ratio" string="Received" widget="percentpie"/>
+                        </button>
+                        <button name="action_view_opened"
+                            type="object"
+                            class="oe_stat_button">
+                            <field name="opened_ratio" string="Opened" widget="percentpie"/>
+                        </button>
+                        <button name="action_view_clicked"
+                            type="object"
+                            class="oe_stat_button">
+                            <field name="clicks_ratio" string="Clicked" widget="percentpie"/>
+                        </button>
+                        <button name="action_view_replied"
+                            type="object"
+                            class="oe_stat_button">
+                            <field name="replied_ratio" string="Replied" widget="percentpie"/>
+                        </button>
+                    </div>
                     <div class="oe_title">
                         <label for="name" string="Contact Name"/>
                         <h1>
                             <field class="text-break" name="name" placeholder="e.g. John Smith"/>
                         </h1>
-                        <div>
-                            <field name="tag_ids" widget="many2many_tags" options="{'color_field': 'color'}" placeholder="Tags" style="width: 100%%"/>
-                        </div>
                     </div>
                     <group>
                         <group>
+                            <field name="partner_id"/>
                             <label for="email" class="oe_inline"/>
                             <div class="o_row o_row_readonly" name="email_details">
-                                 <button name="mail_action_blacklist_remove" class="fa fa-ban text-danger"
+                                 <button name="mail_action_blacklist_remove" class="oi text-danger" data-icon="block"
                                     title="This email is blacklisted for mass mailings. Click to unblacklist."
                                     type="object" context="{'default_email': email}" groups="base.group_user"
-                                    attrs="{'invisible': [('is_blacklisted', '=', False)]}"/>
+                                    invisible="not is_blacklisted"/>
                                 <field name="email" widget="email"/>
                                 <field name="is_blacklisted" invisible="1"/>
                             </div>
-                            <field name="title_id"/>
-                            <field name="company_name"/>
-                            <field name="country_id" options="{'no_open': True, 'no_create': True}"/>
+                            <field name="tag_ids" widget="many2many_tags" options="{'color_field': 'color', 'on_tag_click': 'edit_color'}"
+                                   placeholder="e.g. Roadshow"/>
                         </group>
                         <group>
-                            <field name="create_date" attrs="{'invisible': [('id', '=', False)]}" readonly="1"/>
-                            <field name="message_bounce" attrs="{'invisible': [('id', '=', False)]}" readonly="1"/>
+                            <field name="company_name" placeholder="e.g. Azure Interior"/>
+                            <field name="country_id" options="{'no_open': True, 'no_create': True}"/>
+                            <field name="create_date" string="Create Date" readonly="1" invisible="not id"/>
+                            <field name="message_bounce" readonly="1" invisible="message_bounce == 0"/>
                         </group>
                     </group>
-                    <field name="subscription_list_ids">
-                        <tree editable="bottom">
-                           <field name="list_id"/>
-                           <field name="unsubscription_date"/>
-                           <field name="opt_out"/>
-                        </tree>
-                    </field>
+                    <div class="d-flex">
+                        <field name="properties" nolabel="1" columns="2"/>
+                    </div>
+                    <notebook>
+                        <page string="Subscriptions">
+                            <field name="subscription_ids">
+                                <list editable="bottom">
+                                    <field name="list_id"/>
+                                    <field name="create_date" string="Subscription Date"/>
+                                    <field name="opt_out_datetime" readonly="1"/>
+                                    <field name="opt_out" optional="hide"/>
+                                    <field name="opt_out_reason_id" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids"/>
-                    <field name="message_ids"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -208,7 +196,7 @@
         <field name="model">mailing.contact</field>
         <field name="priority">10</field>
         <field name="arch" type="xml">
-            <pivot string="Mailing List Contacts" stacked="1" sample="1">
+            <pivot string="Mailing Contacts" stacked="1" sample="1">
                 <field name="create_date" type="row"/>
             </pivot>
         </field>
@@ -219,16 +207,16 @@
         <field name="model">mailing.contact</field>
         <field name="priority">10</field>
         <field name="arch" type="xml">
-            <graph string="Mailing List Contacts" sample="1">
+            <graph string="Mailing Contacts" sample="1">
                 <field name="create_date"/>
             </graph>
         </field>
     </record>
 
     <record model="ir.actions.act_window" id="action_view_mass_mailing_contacts">
-        <field name="name">Mailing List Contacts</field>
+        <field name="name">Mailing Contacts</field>
         <field name="res_model">mailing.contact</field>
-        <field name="view_mode">tree,kanban,form,graph,pivot</field>
+        <field name="view_mode">list,kanban,form,graph,pivot</field>
         <field name="context">{'search_default_filter_not_email_bl': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -239,7 +227,43 @@
         </field>
     </record>
 
-    <menuitem name="Mailing List Contacts" id="menu_email_mass_mailing_contacts"
-        parent="mass_mailing_mailing_list_menu" sequence="4"
-        action="action_view_mass_mailing_contacts"/>
+<data noupdate="1">
+    <!-- Activated dynamically when the option that splits name into first and last name is enabled. -->
+    <!-- We set them into a noupdate block to avoid the configuration to be reset after an update. -->
+    <record id="mailing_contact_view_tree_split_name" model="ir.ui.view">
+        <field name="name">mailing.contact.view.list.split.name</field>
+        <field name="model">mailing.contact</field>
+        <field name="inherit_id" ref="mass_mailing.mailing_contact_view_tree"/>
+        <field name="active">False</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="first_name" optional="hide" readonly="1"/>
+                <field name="last_name" optional="hide" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="mailing_contact_view_form_split_name" model="ir.ui.view">
+        <field name="name">mailing.contact.view.form.split.name</field>
+        <field name="model">mailing.contact</field>
+        <field name="inherit_id" ref="mass_mailing.mailing_contact_view_form"/>
+        <field name="active">False</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="attributes">
+                <attribute name="readonly">1</attribute>
+                <attribute name="invisible">not name</attribute>
+            </xpath>
+            <xpath expr="//field[@name='name']" position="after">
+                <!-- simulate the placeholder on the readonly field -->
+                <span class="opacity-50" invisible="name">e.g. "John Smith"</span>
+            </xpath>
+            <xpath expr="//group/label[@for='email']" position="before">
+                <field name="first_name" placeholder="e.g. &quot;John&quot;"/>
+            </xpath>
+            <xpath expr="//group/field[@name='country_id']" position="before">
+                <field name="last_name" placeholder="e.g. &quot;Smith&quot;"/>
+            </xpath>
+        </field>
+    </record>
+</data>
 </odoo>

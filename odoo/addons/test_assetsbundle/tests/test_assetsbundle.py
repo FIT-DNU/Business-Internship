@@ -1,111 +1,119 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from collections import Counter
-from lxml import etree
 import os
 import time
 from unittest import skip
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import textwrap
 import pathlib
 import lxml
-import base64
+import unittest
 
-from odoo import api, http
-from odoo.addons import __path__ as ADDONS_PATH
-from odoo.addons.base.models.assetsbundle import AssetsBundle
+import odoo.modules
+from odoo import api
+from odoo.addons.base.models.assetsbundle import AssetsBundle, XMLAssetError, ANY_UNIQUE
 from odoo.addons.base.models.ir_asset import AssetPaths
 from odoo.addons.base.models.ir_attachment import IrAttachment
-from odoo.modules.module import get_resource_path, read_manifest
+from odoo.modules import Manifest
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import TransactionCase
-from odoo.addons.base.models.qweb import QWebException
-from odoo.tools import mute_logger, func
-
+from odoo.tools import mute_logger
+from odoo.tools.misc import file_path
 
 GETMTINE = os.path.getmtime
 
+# ruff: noqa: S320
 
+
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestAddonPaths(TransactionCase):
     def test_operations(self):
         asset_paths = AssetPaths()
         self.assertFalse(asset_paths.list)
 
-        asset_paths.append(['a', 'c', 'd'], 'module1', 'bundle1')
+        asset_paths.append([
+            ('/home/user/odoo/addons/web/a', '/web/a', 1),
+            ('/home/user/odoo/addons/web/c', '/web/c', 1),
+            ('/home/user/odoo/addons/web/d', '/web/d', 1),
+        ], 'bundle1')
         self.assertEqual(asset_paths.list, [
-            ('a', 'module1', 'bundle1'),
-            ('c', 'module1', 'bundle1'),
-            ('d', 'module1', 'bundle1'),
+            ('/home/user/odoo/addons/web/a', '/web/a', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/c', '/web/c', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/d', '/web/d', 'bundle1', 1),
         ])
 
         # append with a duplicate of 'c'
-        asset_paths.append(['c', 'f'], 'module2', 'bundle2')
+        asset_paths.append([
+            ('/home/user/odoo/addons/web/c', '/web/c', 1),
+            ('/home/user/odoo/addons/web/f', '/web/f', 1),
+        ], 'bundle2')
         self.assertEqual(asset_paths.list, [
-            ('a', 'module1', 'bundle1'),
-            ('c', 'module1', 'bundle1'),
-            ('d', 'module1', 'bundle1'),
-            ('f', 'module2', 'bundle2'),
+            ('/home/user/odoo/addons/web/a', '/web/a', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/c', '/web/c', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/d', '/web/d', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/f', '/web/f', 'bundle2', 1),
         ])
 
         # insert with a duplicate of 'c' after 'c'
-        asset_paths.insert(['c', 'e'], 'module3', 'bundle3', 3)
+        asset_paths.insert([
+            ('/home/user/odoo/addons/web/c', '/web/c', 1),
+            ('/home/user/odoo/addons/web/e', '/web/e', 1),
+        ], 'bundle3', 3)
         self.assertEqual(asset_paths.list, [
-            ('a', 'module1', 'bundle1'),
-            ('c', 'module1', 'bundle1'),
-            ('d', 'module1', 'bundle1'),
-            ('e', 'module3', 'bundle3'),
-            ('f', 'module2', 'bundle2'),
+            ('/home/user/odoo/addons/web/a', '/web/a', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/c', '/web/c', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/d', '/web/d', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/e', '/web/e', 'bundle3', 1),
+            ('/home/user/odoo/addons/web/f', '/web/f', 'bundle2', 1),
         ])
 
         # insert with a duplicate of 'd' before 'd'
-        asset_paths.insert(['b', 'd'], 'module4', 'bundle4', 1)
+        asset_paths.insert([
+            ('/home/user/odoo/addons/web/b', '/web/b', 1),
+            ('/home/user/odoo/addons/web/d', '/web/d', 1),
+        ], 'bundle4', 1)
         self.assertEqual(asset_paths.list, [
-            ('a', 'module1', 'bundle1'),
-            ('b', 'module4', 'bundle4'),
-            ('c', 'module1', 'bundle1'),
-            ('d', 'module1', 'bundle1'),
-            ('e', 'module3', 'bundle3'),
-            ('f', 'module2', 'bundle2'),
+
+            ('/home/user/odoo/addons/web/a', '/web/a', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/b', '/web/b', 'bundle4', 1),
+            ('/home/user/odoo/addons/web/c', '/web/c', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/d', '/web/d', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/e', '/web/e', 'bundle3', 1),
+            ('/home/user/odoo/addons/web/f', '/web/f', 'bundle2', 1),
         ])
 
         # remove
-        asset_paths.remove(['c', 'd', 'g'], 'module5', 'bundle5')
+        asset_paths.remove([
+            ('/home/user/odoo/addons/web/c', '/web/c', 1),
+            ('/home/user/odoo/addons/web/d', '/web/d', 1),
+            ('/home/user/odoo/addons/web/g', '/web/g', 1),
+        ], 'bundle5')
         self.assertEqual(asset_paths.list, [
-            ('a', 'module1', 'bundle1'),
-            ('b', 'module4', 'bundle4'),
-            ('e', 'module3', 'bundle3'),
-            ('f', 'module2', 'bundle2'),
+            ('/home/user/odoo/addons/web/a', '/web/a', 'bundle1', 1),
+            ('/home/user/odoo/addons/web/b', '/web/b', 'bundle4', 1),
+            ('/home/user/odoo/addons/web/e', '/web/e', 'bundle3', 1),
+            ('/home/user/odoo/addons/web/f', '/web/f', 'bundle2', 1),
         ])
 
 
 class AddonManifestPatched(TransactionCase):
-
-    test_assetsbundle_manifest = None
-    for path in ADDONS_PATH:
-        manifest = read_manifest(path, 'test_assetsbundle')
-        if manifest:
-            manifest['addons_path'] = path
-            test_assetsbundle_manifest = manifest
-            break
-
-    def tearDown(self):
-        super().tearDown()
-        self.env.registry._init_modules = self.__genuine_registry_modules
-        http.addons_manifest = self.__genuine_addons_manifest
-
     def setUp(self):
         super().setUp()
-        self.__genuine_registry_modules = self.env.registry._init_modules
-        self.env.registry._init_modules = func.lazy(lambda: set(self.installed_modules))
 
-        self.__genuine_addons_manifest = http.addons_manifest
-        http.addons_manifest = func.lazy(lambda: self.manifests)
+        self.installed_modules = {'base', 'test_assetsbundle'}
+        self.manifests = {}
 
-        self.installed_modules = ['base', 'test_assetsbundle']
-        self.manifests = {
-            'test_assetsbundle': self.test_assetsbundle_manifest,
-        }
+        self.patch(self.env.registry, '_init_modules', self.installed_modules)
+
+        default_for_addon = odoo.modules.Manifest.for_addon
+
+        def for_addon(module, **kwargs):
+            if manifest := self.manifests.get(module):
+                return Manifest(path=__file__.rsplit(os.sep, 2)[0], manifest_content={'author': 'test_assetsbundle', 'license': 'LGPL-3', **manifest})
+            return default_for_addon(module)
+
+        self.patch(odoo.modules.Manifest, 'for_addon', for_addon)
 
 
 class FileTouchable(AddonManifestPatched):
@@ -118,40 +126,39 @@ class FileTouchable(AddonManifestPatched):
         return patch('os.path.getmtime', lambda filename: self.touches.get(filename) or GETMTINE(filename))
 
 
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestJavascriptAssetsBundle(FileTouchable):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # this is mainly to avoid tests breaking when executed after pre-generate
+        cls.maxDiff = 10000
+        cls.env['ir.attachment'].search([('url', '=like', '/web/assets/%test_assetsbundle%')]).unlink()
+
     def setUp(self):
         super(TestJavascriptAssetsBundle, self).setUp()
         self.jsbundle_name = 'test_assetsbundle.bundle1'
         self.cssbundle_name = 'test_assetsbundle.bundle2'
-        self.env['res.lang']._activate_lang('ar_SY')
 
-    def _get_asset(self, bundle, env=None):
-        env = (env or self.env)
-        files, _ = env['ir.qweb']._get_asset_content(bundle)
-        return AssetsBundle(bundle, files, env=env)
+    def _get_asset(self, bundle, rtl=False, debug_assets=False):
+        files, _ = self.env['ir.qweb']._get_asset_content(bundle)
+        return AssetsBundle(bundle, files, env=self.env, debug_assets=debug_assets, rtl=rtl)
 
-    def _any_ira_for_bundle(self, extension, lang=None):
+    def _any_ira_for_bundle(self, extension, rtl=False):
         """ Returns all ir.attachments associated to a bundle, regardless of the verion.
         """
-        user_direction = self.env['res.lang']._lang_get(lang or self.env.user.lang).direction
         bundle = self.jsbundle_name if extension in ['js', 'min.js'] else self.cssbundle_name
-        rtl = 'rtl/' if extension in ['css', 'min.css'] and user_direction == 'rtl' else ''
-        url = f'/web/assets/%-%/{rtl}{bundle}.{extension}'
+        direction = '.rtl' if rtl else ''
+        bundle_name = f"{bundle}{direction}.{extension}"
+        url = self.env['ir.asset']._get_asset_bundle_url(bundle_name, ANY_UNIQUE, {})
         domain = [('url', '=like', url)]
         return self.env['ir.attachment'].search(domain)
-
-    def _node_to_list(self, nodes):
-        res = []
-        for index, (tagName, t_attrs, content) in enumerate(nodes):
-            for name, value in t_attrs.items():
-                res.append(value)
-        return res
 
     def test_01_generation(self):
         """ Checks that a bundle creates an ir.attachment record when its `js` method is called
         for the first time and this ir.attachment is different depending on `is_minified` param.
         """
-        self.bundle = self._get_asset(self.jsbundle_name, env=self.env)
+        self.bundle = self._get_asset(self.jsbundle_name, debug_assets=False)
 
         # there shouldn't be any minified attachment associated to this bundle
         self.assertEqual(len(self._any_ira_for_bundle('min.js')), 0,
@@ -175,7 +182,8 @@ class TestJavascriptAssetsBundle(FileTouchable):
                          "there shouldn't be any non-minified attachment associated to this bundle")
 
         # trigger the first generation and, thus, the first save in database for the non-minified version.
-        self.bundle.js(is_minified=False)
+        self.bundle_debug = self._get_asset(self.jsbundle_name, debug_assets=True)
+        self.bundle_debug.js()
 
         # there should be one non-minified attachment associated to this bundle
         self.assertEqual(len(self._any_ira_for_bundle('js')), 1,
@@ -187,23 +195,23 @@ class TestJavascriptAssetsBundle(FileTouchable):
         """ Checks that the bundle's cache is working, i.e. that the bundle creates only one
         ir.attachment record when rendered multiple times.
         """
-        bundle0 = self._get_asset(self.jsbundle_name)
+        bundle0 = self._get_asset(self.jsbundle_name, debug_assets=False)
         bundle0.js()
 
         self.assertEqual(len(self._any_ira_for_bundle('min.js')), 1,
                          "there should be one minified attachment associated to this bundle")
 
-        version0 = bundle0.version
+        version0 = bundle0.get_version('js')
         ira0 = self._any_ira_for_bundle('min.js')
         date0 = ira0.create_date
 
-        bundle1 = self._get_asset(self.jsbundle_name)
+        bundle1 = self._get_asset(self.jsbundle_name, debug_assets=False)
         bundle1.js()
 
         self.assertEqual(len(self._any_ira_for_bundle('min.js')), 1,
                          "there should be one minified attachment associated to this bundle")
 
-        version1 = bundle1.version
+        version1 = bundle1.get_version('js')
         ira1 = self._any_ira_for_bundle('min.js')
         date1 = ira1.create_date
 
@@ -215,25 +223,25 @@ class TestJavascriptAssetsBundle(FileTouchable):
     def test_03_date_invalidation(self):
         """ Checks that a bundle is invalidated when one of its assets' modification date is changed.
         """
-        bundle0 = self._get_asset(self.jsbundle_name)
+        bundle0 = self._get_asset(self.jsbundle_name, debug_assets=True)
         bundle0.js()
-        last_modified0 = bundle0.last_modified
-        version0 = bundle0.version
+        last_modified0 = bundle0.get_checksum('js')
+        version0 = bundle0.get_version('js')
 
-        path = get_resource_path('test_assetsbundle', 'static', 'src', 'js', 'test_jsfile1.js')
-        bundle1 = self._get_asset(self.jsbundle_name)
+        path = file_path('test_assetsbundle/static/src/js/test_jsfile1.js')
+        bundle1 = self._get_asset(self.jsbundle_name, debug_assets=True)
 
         with self._touch(path):
             bundle1.js()
-            last_modified1 = bundle1.last_modified
-            version1 = bundle1.version
+            last_modified1 = bundle1.get_checksum('js')
+            version1 = bundle1.get_version('js')
             self.assertNotEqual(last_modified0, last_modified1,
                                 "the creation date of the ir.attachment should change because the bundle has changed.")
             self.assertNotEqual(version0, version1,
                                 "the version must should because the bundle has changed.")
 
             # check if the previous attachment is correctly cleaned
-            self.assertEqual(len(self._any_ira_for_bundle('min.js')), 1,
+            self.assertEqual(len(self._any_ira_for_bundle('js')), 1,
                              "there should be one minified attachment associated to this bundle")
 
     def test_04_content_invalidation(self):
@@ -243,7 +251,7 @@ class TestJavascriptAssetsBundle(FileTouchable):
         bundle0 = self._get_asset(self.jsbundle_name)
         bundle0.js()
         files0 = bundle0.files
-        version0 = bundle0.version
+        version0 = bundle0.get_version('js')
 
         self.assertEqual(len(self._any_ira_for_bundle('min.js')), 1,
                          "there should be one minified attachment associated to this bundle")
@@ -257,7 +265,7 @@ class TestJavascriptAssetsBundle(FileTouchable):
         bundle1 = self._get_asset(self.jsbundle_name)
         bundle1.js()
         files1 = bundle1.files
-        version1 = bundle1.version
+        version1 = bundle1.get_version('js')
 
         self.assertNotEqual(files0, files1,
                             "the list of files should be different because a file has been added to the bundle")
@@ -273,10 +281,10 @@ class TestJavascriptAssetsBundle(FileTouchable):
             and create a minified ir.attachment.
         """
         debug_bundle = self._get_asset(self.jsbundle_name)
-        nodes = debug_bundle.to_node()
-        content = self._node_to_list(nodes)
+        content = debug_bundle.get_links()
+        debug_bundle.js()
         # there should be a minified file
-        self.assertEqual(content[3].count('test_assetsbundle.bundle1.min.js'), 1)
+        self.assertIn('test_assetsbundle.bundle1.min.js', content[0])
 
         # there should be one minified assets created in normal mode
         self.assertEqual(len(self._any_ira_for_bundle('min.js')), 1,
@@ -286,35 +294,44 @@ class TestJavascriptAssetsBundle(FileTouchable):
         self.assertEqual(len(self._any_ira_for_bundle('js')), 0,
                          "there shouldn't be any non-minified assets created in normal mode")
 
-    def test_06_debug(self):
-        """ Checks that a bundle rendered in debug 1 mode outputs non-minified assets
-            and create an non-minified ir.attachment.
+    def test_06_defer_assets_loading(self):
+        """ The main purpose of this test is to check the defer attribute does
+            not end up being added *again* on an asset which is lazy-loaded as
+            this is not W3C-valid.
         """
-        debug_bundle = self._get_asset(self.jsbundle_name)
-        nodes = debug_bundle.to_node(debug='1')
-        content = self._node_to_list(nodes)
-        # there should be a minified file
-        self.assertEqual(content[3].count('test_assetsbundle.bundle1.min.js'), 1,
-                         "there should be one minified assets created in debug mode")
+        nodes = self.env['ir.qweb']._get_asset_nodes(self.jsbundle_name)
+        self.assertEqual(len(nodes), 1, "there should be one node generated")
+        self.assertEqual(nodes[0][0], 'script', "the node should be a script")
+        attrs = nodes[0][1]
+        self.assertIn('src', attrs, "there should be a src on the script")
+        self.assertNotIn('data-src', attrs, "there should not be a fake src on the script")
+        self.assertNotIn('defer', attrs, "the script should not have defer loading")
 
-        # there should be one minified assets created in debug mode
-        self.assertEqual(len(self._any_ira_for_bundle('min.js')), 1,
-                         "there should be one minified assets created in debug mode")
+        nodes = self.env['ir.qweb']._get_asset_nodes(self.jsbundle_name, defer_load=True)
+        self.assertEqual(len(nodes), 1, "there should be one node generated")
+        self.assertEqual(nodes[0][0], 'script', "the node should be a script")
+        attrs = nodes[0][1]
+        self.assertIn('src', attrs, "there should be a src on the script")
+        self.assertNotIn('data-src', attrs, "there should not be a fake src on the script")
+        self.assertIn('defer', attrs, "the script should have defer loading")
 
-        # there shouldn't be any non-minified assets created in debug mode
-        self.assertEqual(len(self._any_ira_for_bundle('js')), 0,
-                         "there shouldn't be any non-minified assets created in debug mode")
+        nodes = self.env['ir.qweb']._get_asset_nodes(self.jsbundle_name, lazy_load=True)
+        self.assertEqual(len(nodes), 1, "there should be one node generated")
+        self.assertEqual(nodes[0][0], 'script', "the node should be a script")
+        attrs = nodes[0][1]
+        self.assertNotIn('src', attrs, "there should not be a src on the script")
+        self.assertIn('data-src', attrs, "there should be a fake src on the script")
+        self.assertNotIn('defer', attrs, "the script should not have defer loading, this is not valid without src")
 
     def test_07_debug_assets(self):
         """ Checks that a bundle rendered in debug assets mode outputs non-minified assets
             and create an non-minified ir.attachment at the .
         """
-        debug_bundle = self._get_asset(self.jsbundle_name)
-        nodes = debug_bundle.to_node(debug='assets')
-        content = self._node_to_list(nodes)
-        # there should be a non-minified file (not .min.js)
-        self.assertEqual(content[3].count('test_assetsbundle.bundle1.js'), 1,
-                         "there should be one non-minified assets created in debug assets mode")
+        debug_bundle = self._get_asset(self.jsbundle_name, debug_assets=True)
+        content = debug_bundle.get_links()
+        debug_bundle.js()
+        # there should be a minified file
+        self.assertIn('test_assetsbundle.bundle1.js', content[0], "there should be one non-minified assets created in debug assets mode")
 
         # there shouldn't be any minified assets created in debug mode
         self.assertEqual(len(self._any_ira_for_bundle('min.js')), 0,
@@ -340,7 +357,7 @@ class TestJavascriptAssetsBundle(FileTouchable):
 
         self.assertEqual(len(self._any_ira_for_bundle('min.css')), 1)
 
-        version0 = bundle0.version
+        version0 = bundle0.get_version('css')
         ira0 = self._any_ira_for_bundle('min.css')
         date0 = ira0.create_date
 
@@ -349,7 +366,7 @@ class TestJavascriptAssetsBundle(FileTouchable):
 
         self.assertEqual(len(self._any_ira_for_bundle('min.css')), 1)
 
-        version1 = bundle1.version
+        version1 = bundle1.get_version('css')
         ira1 = self._any_ira_for_bundle('min.css')
         date1 = ira1.create_date
 
@@ -363,7 +380,7 @@ class TestJavascriptAssetsBundle(FileTouchable):
         bundle0 = self._get_asset(self.cssbundle_name)
         bundle0.css()
         files0 = bundle0.files
-        version0 = bundle0.version
+        version0 = bundle0.get_version('css')
 
         self.assertEqual(len(self._any_ira_for_bundle('min.css')), 1)
 
@@ -376,7 +393,7 @@ class TestJavascriptAssetsBundle(FileTouchable):
         bundle1 = self._get_asset(self.cssbundle_name)
         bundle1.css()
         files1 = bundle1.files
-        version1 = bundle1.version
+        version1 = bundle1.get_version('css')
 
         self.assertNotEqual(files0, files1)
         self.assertNotEqual(version0, version1)
@@ -387,13 +404,13 @@ class TestJavascriptAssetsBundle(FileTouchable):
     def test_12_css_debug(self):
         """ Check that a bundle in debug mode outputs non-minified assets.
         """
-        debug_bundle = self._get_asset(self.cssbundle_name)
-        nodes = debug_bundle.to_node(debug='assets')
-        content = self._node_to_list(nodes)
-        # find back one of the original asset file
-        self.assertIn('/web/assets/debug/test_assetsbundle.bundle2.css', content)
+        debug_bundle = self._get_asset(self.cssbundle_name, debug_assets=True)
+        links = debug_bundle.get_links()
+        # there should be a minified file
+        self.assertEqual(links[0], '/web/assets/debug/test_assetsbundle.bundle2.css')
 
         # there should be one css asset created in debug mode
+        debug_bundle.css()
         self.assertEqual(len(self._any_ira_for_bundle('css')), 1,
                          'there should be one css asset created in debug mode')
 
@@ -412,9 +429,8 @@ class TestJavascriptAssetsBundle(FileTouchable):
         self.assertEqual(ira0.store_fname, ira1.store_fname)
 
         # the ir.attachment records should be deduplicated in the bundle's content
-        nodes = bundle0.to_node()
-        content = self._node_to_list(nodes)
-        self.assertEqual(content[2].count('test_assetsbundle.bundle2.min.css'), 1)
+        content = bundle0.get_links()
+        self.assertIn('test_assetsbundle.bundle2.min.css', content[0])
 
     # Language direction specific tests
 
@@ -422,18 +438,29 @@ class TestJavascriptAssetsBundle(FileTouchable):
         """ Checks that a bundle creates an ir.attachment record when its `css` method is called
         for the first time for language with different direction and separate bundle is created for rtl direction.
         """
-        self.bundle = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
+        self.bundle = self._get_asset(self.cssbundle_name, rtl=True)
 
         # there shouldn't be any attachment associated to this bundle
-        self.assertEqual(len(self._any_ira_for_bundle('min.css', lang='ar_SY')), 0)
+        self.assertEqual(len(self._any_ira_for_bundle('min.css', rtl=True)), 0)
         self.assertEqual(len(self.bundle.get_attachments('min.css')), 0)
 
         # trigger the first generation and, thus, the first save in database
         self.bundle.css()
 
+        # there should be no compilation errors
+        self.assertEqual(len(self.bundle.css_errors), 0)
+
         # there should be one attachment associated to this bundle
-        self.assertEqual(len(self._any_ira_for_bundle('min.css', lang='ar_SY')), 1)
+        self.assertEqual(len(self._any_ira_for_bundle('min.css', rtl=True)), 1)
         self.assertEqual(len(self.bundle.get_attachments('min.css')), 1)
+
+    def test_15_rtl_invalid_css_generation(self):
+        """ Checks that erroneous css cannot be compiled by rtlcss and that errors are registered """
+        self.bundle = self._get_asset('test_assetsbundle.broken_css', rtl=True)
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            self.bundle.css()
+        self.assertEqual(len(self.bundle.css_errors), 1)
+        self.assertIn('rtlcss: error processing payload', self.bundle.css_errors[0])
 
     def test_16_ltr_and_rtl_css_access(self):
         """ Checks that the bundle's cache is working, i.e. that the bundle creates only one
@@ -441,92 +468,85 @@ class TestJavascriptAssetsBundle(FileTouchable):
         one for ltr and one for rtl.
         """
         # Assets access for en_US language
-        ltr_bundle0 = self._get_asset(self.cssbundle_name)
+        ltr_bundle0 = self._get_asset(self.cssbundle_name, debug_assets=False)
         ltr_bundle0.css()
 
         self.assertEqual(len(self._any_ira_for_bundle('min.css')), 1)
 
-        ltr_version0 = ltr_bundle0.version
+        ltr_version0 = ltr_bundle0.get_version('css')
         ltr_ira0 = self._any_ira_for_bundle('min.css')
-        ltr_date0 = ltr_ira0.create_date
+        self.assertTrue(ltr_ira0)
 
-        ltr_bundle1 = self._get_asset(self.cssbundle_name)
+        ltr_bundle1 = self._get_asset(self.cssbundle_name, debug_assets=False)
         ltr_bundle1.css()
 
         self.assertEqual(len(self._any_ira_for_bundle('min.css')), 1)
 
-        ltr_version1 = ltr_bundle1.version
+        ltr_version1 = ltr_bundle1.get_version('css')
         ltr_ira1 = self._any_ira_for_bundle('min.css')
-        ltr_date1 = ltr_ira1.create_date
+        self.assertTrue(ltr_ira1)
 
         self.assertEqual(ltr_version0, ltr_version1)
-        self.assertEqual(ltr_date0, ltr_date1)
 
-        # Assets access for ar_SY language
-        rtl_bundle0 = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
+        rtl_bundle0 = self._get_asset(self.cssbundle_name, rtl=True, debug_assets=False)
         rtl_bundle0.css()
 
-        self.assertEqual(len(self._any_ira_for_bundle('min.css', lang='ar_SY')), 1)
+        self.assertEqual(len(self._any_ira_for_bundle('min.css', rtl=True)), 1)
 
-        rtl_version0 = rtl_bundle0.version
-        rtl_ira0 = self._any_ira_for_bundle('min.css', lang='ar_SY')
-        rtl_date0 = rtl_ira0.create_date
+        rtl_version0 = rtl_bundle0.get_version('css')
+        self._any_ira_for_bundle('min.css', rtl=True)
 
-        rtl_bundle1 = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
+        rtl_bundle1 = self._get_asset(self.cssbundle_name, rtl=True, debug_assets=False)
         rtl_bundle1.css()
 
-        self.assertEqual(len(self._any_ira_for_bundle('min.css', lang='ar_SY')), 1)
+        self.assertEqual(len(self._any_ira_for_bundle('min.css', rtl=True)), 1)
 
-        rtl_version1 = rtl_bundle1.version
-        rtl_ira1 = self._any_ira_for_bundle('min.css', lang='ar_SY')
-        rtl_date1 = rtl_ira1.create_date
+        rtl_version1 = rtl_bundle1.get_version('css')
+        rtl_ira1 = self._any_ira_for_bundle('min.css', rtl=True)
 
         self.assertEqual(rtl_version0, rtl_version1)
-        self.assertEqual(rtl_date0, rtl_date1)
 
         # Checks rtl and ltr bundles are different
         self.assertNotEqual(ltr_ira1.id, rtl_ira1.id)
 
         # Check two bundles are available, one for ltr and one for rtl
         css_bundles = self.env['ir.attachment'].search([
-            ('url', '=like', '/web/assets/%-%/{0}%.{1}'.format(self.cssbundle_name, 'min.css'))
+            ('url', '=like', f'/web/assets/%/{self.cssbundle_name}%.min.css'),
         ])
         self.assertEqual(len(css_bundles), 2)
 
     def test_17_css_bundle_date_invalidation(self):
         """ Checks that both css bundles are invalidated when one of its assets' modification date is changed
         """
-        # Assets access for en_US language
-        ltr_bundle0 = self._get_asset(self.cssbundle_name)
+        ltr_bundle0 = self._get_asset(self.cssbundle_name, debug_assets=True)
         ltr_bundle0.css()
-        ltr_last_modified0 = ltr_bundle0.last_modified
-        ltr_version0 = ltr_bundle0.version
+        ltr_last_modified0 = ltr_bundle0.get_checksum('css')
+        ltr_version0 = ltr_bundle0.get_version('css')
 
-        # Assets access for ar_SY language
-        rtl_bundle0 = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
+        rtl_bundle0 = self._get_asset(self.cssbundle_name, rtl=True, debug_assets=True)
         rtl_bundle0.css()
-        rtl_last_modified0 = rtl_bundle0.last_modified
-        rtl_version0 = rtl_bundle0.version
+        rtl_last_modified0 = rtl_bundle0.get_checksum('css')
+        rtl_version0 = rtl_bundle0.get_version('css')
 
         # Touch test_cssfile1.css
         # Note: No lang specific context given while calling _get_asset so it will load assets for en_US
-        path = get_resource_path('test_assetsbundle', 'static', 'src', 'css', 'test_cssfile1.css')
-        ltr_bundle1 = self._get_asset(self.cssbundle_name)
+        path = file_path('test_assetsbundle/static/src/css/test_cssfile1.css')
+        ltr_bundle1 = self._get_asset(self.cssbundle_name, debug_assets=True)
 
         with self._touch(path):
             ltr_bundle1.css()
-            ltr_last_modified1 = ltr_bundle1.last_modified
-            ltr_version1 = ltr_bundle1.version
-            ltr_ira1 = self._any_ira_for_bundle('min.css')
+            ltr_last_modified1 = ltr_bundle1.get_checksum('css')
+            ltr_version1 = ltr_bundle1.get_version('css')
+            ltr_ira1 = self._any_ira_for_bundle('css')
             self.assertNotEqual(ltr_last_modified0, ltr_last_modified1)
             self.assertNotEqual(ltr_version0, ltr_version1)
 
-            rtl_bundle1 = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
+            rtl_bundle1 = self._get_asset(self.cssbundle_name, rtl=True, debug_assets=True)
 
             rtl_bundle1.css()
-            rtl_last_modified1 = rtl_bundle1.last_modified
-            rtl_version1 = rtl_bundle1.version
-            rtl_ira1 = self._any_ira_for_bundle('min.css', lang='ar_SY')
+            rtl_last_modified1 = rtl_bundle1.get_checksum('css')
+            rtl_version1 = rtl_bundle1.get_version('css')
+            rtl_ira1 = self._any_ira_for_bundle('css', rtl=True)
             self.assertNotEqual(rtl_last_modified0, rtl_last_modified1)
             self.assertNotEqual(rtl_version0, rtl_version1)
 
@@ -535,7 +555,7 @@ class TestJavascriptAssetsBundle(FileTouchable):
 
             # check if the previous attachment is correctly cleaned
             css_bundles = self.env['ir.attachment'].search([
-                ('url', '=like', '/web/assets/%-%/{0}%.{1}'.format(self.cssbundle_name, 'min.css'))
+                ('url', '=like', f'/web/assets/%/{self.cssbundle_name}%.css'),
             ])
             self.assertEqual(len(css_bundles), 2)
 
@@ -547,15 +567,15 @@ class TestJavascriptAssetsBundle(FileTouchable):
         ltr_bundle0 = self._get_asset(self.cssbundle_name)
         ltr_bundle0.css()
         ltr_files0 = ltr_bundle0.files
-        ltr_version0 = ltr_bundle0.version
+        ltr_version0 = ltr_bundle0.get_version('css')
 
-        rtl_bundle0 = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
+        rtl_bundle0 = self._get_asset(self.cssbundle_name, rtl=True)
         rtl_bundle0.css()
         rtl_files0 = rtl_bundle0.files
-        rtl_version0 = rtl_bundle0.version
+        rtl_version0 = rtl_bundle0.get_version('css')
 
         css_bundles = self.env['ir.attachment'].search([
-            ('url', '=like', '/web/assets/%-%/{0}%.{1}'.format(self.cssbundle_name, 'min.css'))
+            ('url', '=like', f'/web/assets/%/{self.cssbundle_name}%.min.css'),
         ])
         self.assertEqual(len(css_bundles), 2)
 
@@ -568,17 +588,17 @@ class TestJavascriptAssetsBundle(FileTouchable):
         ltr_bundle1 = self._get_asset(self.cssbundle_name)
         ltr_bundle1.css()
         ltr_files1 = ltr_bundle1.files
-        ltr_version1 = ltr_bundle1.version
+        ltr_version1 = ltr_bundle1.get_version('css')
         ltr_ira1 = self._any_ira_for_bundle('min.css')
 
         self.assertNotEqual(ltr_files0, ltr_files1)
         self.assertNotEqual(ltr_version0, ltr_version1)
 
-        rtl_bundle1 = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
+        rtl_bundle1 = self._get_asset(self.cssbundle_name, rtl=True)
         rtl_bundle1.css()
         rtl_files1 = rtl_bundle1.files
-        rtl_version1 = rtl_bundle1.version
-        rtl_ira1 = self._any_ira_for_bundle('min.css', lang='ar_SY')
+        rtl_version1 = rtl_bundle1.get_version('css')
+        rtl_ira1 = self._any_ira_for_bundle('min.css', rtl=True)
 
         self.assertNotEqual(rtl_files0, rtl_files1)
         self.assertNotEqual(rtl_version0, rtl_version1)
@@ -588,92 +608,119 @@ class TestJavascriptAssetsBundle(FileTouchable):
 
         # check if the previous attachment are correctly cleaned
         css_bundles = self.env['ir.attachment'].search([
-            ('url', '=like', '/web/assets/%-%/{0}%.{1}'.format(self.cssbundle_name, 'min.css'))
+            ('url', '=like', f'/web/assets/%/{self.cssbundle_name}%.min.css'),
         ])
         self.assertEqual(len(css_bundles), 2)
 
     def test_19_css_in_debug_assets(self):
         """ Checks that a bundle rendered in debug mode(assets) with right to left language direction stores css files in assets bundle.
         """
-        debug_bundle = self._get_asset(self.cssbundle_name, env=self.env(context={'lang': 'ar_SY'}))
-        nodes = debug_bundle.to_node(debug='assets')
-        content = self._node_to_list(nodes)
+        debug_bundle = self._get_asset(self.cssbundle_name, rtl=True, debug_assets=True)
+        content = debug_bundle.get_links()
 
         # there should be an css assets bundle in /debug/rtl if user's lang direction is rtl and debug=assets
-        self.assertIn('/web/assets/debug/rtl/{0}.css'.format(self.cssbundle_name), content,
+        self.assertEqual(f'/web/assets/debug/{self.cssbundle_name}.rtl.css', content[0],
                       "there should be an css assets bundle in /debug/rtl if user's lang direction is rtl and debug=assets")
 
+        debug_bundle.css()
         # there should be an css assets bundle created in /rtl if user's lang direction is rtl and debug=assets
         css_bundle = self.env['ir.attachment'].search([
-            ('url', '=like', '/web/assets/%-%/rtl/{0}.css'.format(self.cssbundle_name))
+            ('url', '=like', f'/web/assets/%/{self.cssbundle_name}.rtl.css'),
         ])
         self.assertEqual(len(css_bundle), 1,
                          "there should be an css assets bundle created in /rtl if user's lang direction is rtl and debug=assets")
 
     def test_20_external_lib_assets(self):
         html = self.env['ir.ui.view']._render_template('test_assetsbundle.template2')
-        attachments = self.env['ir.attachment'].search([('url', '=like', '/web/assets/%-%/test_assetsbundle.bundle4.%')])
-        self.assertEqual(len(attachments), 2)
 
-        asset_data_css = etree.HTML(html).xpath('//*[@data-asset-bundle]')[0]
-        asset_data_js = etree.HTML(html).xpath('//*[@data-asset-bundle]')[1]
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        links = bundle.get_links()
+        self.assertEqual(len(links), 6)
 
-        format_data = {
-            "js": attachments[0].url,
-            "css": attachments[1].url,
-            "asset_bundle_css": asset_data_css.attrib.get('data-asset-bundle'),
-            "asset_version_css": asset_data_css.attrib.get('data-asset-version'),
-            "asset_bundle_js": asset_data_js.attrib.get('data-asset-bundle'),
-            "asset_version_js": asset_data_js.attrib.get('data-asset-version'),
-
-        }
-
-        self.assertEqual(html.strip(), ("""<!DOCTYPE html>
+        self.assertEqual(str(html.strip()), (f"""<!DOCTYPE html>
 <html>
     <head>
         <link type="text/css" rel="stylesheet" href="http://test.external.link/style1.css"/>
         <link type="text/css" rel="stylesheet" href="http://test.external.link/style2.css"/>
-        <link type="text/css" rel="stylesheet" href="%(css)s" data-asset-bundle="%(asset_bundle_css)s" data-asset-version="%(asset_version_css)s"/>
+        <link type="text/css" rel="stylesheet" href="{links[4]}"/>
         <meta/>
         <script type="text/javascript" src="http://test.external.link/javascript1.js"></script>
         <script type="text/javascript" src="http://test.external.link/javascript2.js"></script>
-        <script type="text/javascript" src="%(js)s" data-asset-bundle="%(asset_bundle_js)s" data-asset-version="%(asset_version_js)s"></script>
+        <script type="text/javascript" src="{links[5]}" onerror="__odooAssetError=1"></script>
     </head>
     <body>
     </body>
-</html>""" % format_data))
+</html>"""))
 
     def test_21_external_lib_assets_debug_mode(self):
         html = self.env['ir.ui.view']._render_template('test_assetsbundle.template2', {"debug": "assets"})
-        attachments = self.env['ir.attachment'].search([('url', '=like', '%/test_assetsbundle.bundle4.js')])
-        self.assertEqual(len(attachments), 1)
-
-        asset_data_css = etree.HTML(html).xpath('//*[@data-asset-bundle]')[0]
-        asset_data_js = etree.HTML(html).xpath('//*[@data-asset-bundle]')[1]
-
-        format_data = {
-            "asset_bundle_css": asset_data_css.attrib.get('data-asset-bundle'),
-            "asset_version_css": asset_data_css.attrib.get('data-asset-version'),
-            "asset_bundle_js": asset_data_js.attrib.get('data-asset-bundle'),
-            "asset_version_js": asset_data_js.attrib.get('data-asset-version'),
-            "css": '/web/assets/debug/test_assetsbundle.bundle4.css',
-            "js": '/web/assets/debug/test_assetsbundle.bundle4.js',
-        }
-        self.assertEqual(html.strip(), ("""<!DOCTYPE html>
+        self.assertEqual(str(html.strip()), ("""<!DOCTYPE html>
 <html>
     <head>
         <link type="text/css" rel="stylesheet" href="http://test.external.link/style1.css"/>
         <link type="text/css" rel="stylesheet" href="http://test.external.link/style2.css"/>
-        <link type="text/css" rel="stylesheet" href="%(css)s" data-asset-bundle="%(asset_bundle_css)s" data-asset-version="%(asset_version_css)s"/>
+        <link type="text/css" rel="stylesheet" href="/web/assets/debug/test_assetsbundle.bundle4.css"/>
         <meta/>
         <script type="text/javascript" src="http://test.external.link/javascript1.js"></script>
         <script type="text/javascript" src="http://test.external.link/javascript2.js"></script>
-        <script type="text/javascript" src="%(js)s" data-asset-bundle="%(asset_bundle_js)s" data-asset-version="%(asset_version_js)s"></script>
+        <script type="text/javascript" src="/web/assets/debug/test_assetsbundle.bundle4.js" onerror="__odooAssetError=1"></script>
     </head>
     <body>
     </body>
-</html>""" % format_data))
+</html>"""))
 
+
+@tagged('at_install', '-post_install')  # LEGACY at_install
+class TestXMLAssetsBundle(FileTouchable):
+
+    def _get_asset(self, bundle, rtl=False, debug_assets=False):
+        files, _ = self.env['ir.qweb']._get_asset_content(bundle)
+        return AssetsBundle(bundle, files, env=self.env, debug_assets=debug_assets, rtl=rtl)
+
+    def test_01_broken_xml(self):
+        """ Checks that a bundle don't try hard to parse broken xml, and returns a comprehensive
+        error message.
+        """
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            self.bundle = self._get_asset('test_assetsbundle.broken_xml')
+
+            # there shouldn't be any test_assetsbundle.invalid_xml template.
+            # there should be an parsing_error template with the parsing error message.
+            with self.assertRaisesRegex(XMLAssetError, "Invalid XML template: Opening and ending tag mismatch: SomeComponent line 4 and t, line 5, column 7\' in file \'/test_assetsbundle/static/invalid_src/xml/invalid_xml.xml"):
+                self.bundle.xml()
+
+    def test_02_multiple_broken_xml(self):
+        """ Checks that a bundle with multiple broken xml returns a comprehensive error message.
+        """
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            self.bundle = self._get_asset('test_assetsbundle.multiple_broken_xml')
+
+            # there shouldn't be any test_assetsbundle.invalid_xml template or test_assetsbundle.second_invalid_xml template.
+            # there should be one parsing_error templates with the parsing error message for the first file.
+            with self.assertRaisesRegex(XMLAssetError, "Invalid XML template: Opening and ending tag mismatch: SomeComponent line 4 and t, line 5, column 7\' in file \'/test_assetsbundle/static/invalid_src/xml/invalid_xml.xml"):
+                self.bundle.xml()
+
+    def test_04_template_wo_name(self):
+        """ Checks that a bundle with template without name returns a comprehensive error message.
+        """
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            self.bundle = self._get_asset('test_assetsbundle.wo_name')
+
+            # there shouldn't be raise a ValueError, there should a parsing_error template with
+            # the error message.
+            with self.assertRaisesRegex(XMLAssetError, "'Template name is missing.' in file \'/test_assetsbundle/static/invalid_src/xml/template_wo_name.xml\'"):
+                self.bundle.xml()
+
+    def test_05_file_not_found(self):
+        """ Checks that a bundle with a file in error (file not found, encoding error, or other) returns a comprehensive error message.
+        """
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            self.bundle = self._get_asset('test_assetsbundle.file_not_found')
+
+            # there shouldn't be raise a ValueError, there should a parsing_error template with
+            # the error message.
+            with self.assertRaisesRegex(XMLAssetError, "Could not get content for test_assetsbundle/static/invalid_src/xml/file_not_found.xml."):
+                self.bundle.xml()
 
 @tagged('-at_install', 'post_install')
 class TestAssetsBundleInBrowser(HttpCase):
@@ -705,7 +752,7 @@ class TestAssetsBundleInBrowser(HttpCase):
             'arch': view_arch,
             'inherit_id': self.browse_ref('test_assetsbundle.bundle1').id,
         })
-        self.env.user.flush()
+        self.env.flush_all()
 
         self.browser_js(
             "/test_assetsbundle/js",
@@ -723,7 +770,7 @@ class TestAssetsBundleInBrowser(HttpCase):
         attach = self.env['ir.attachment'].create({
             'name': 'CustomJscode.js',
             'mimetype': 'text/javascript',
-            'datas': base64.b64encode(code),
+            'raw': code,
         })
         # Use this route (filename is necessary)
         custom_url = '/web/content/%s/%s' % (attach.id, attach.name)
@@ -741,6 +788,7 @@ class TestAssetsBundleInBrowser(HttpCase):
         )
 
 
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestAssetsBundleWithIRAMock(FileTouchable):
     def setUp(self):
         super(TestAssetsBundleWithIRAMock, self).setUp()
@@ -751,10 +799,10 @@ class TestAssetsBundleWithIRAMock(FileTouchable):
         origin_create = IrAttachment.create
         origin_unlink = AssetsBundle._unlink_attachments
 
-        @api.model
-        def create(self, vals):
-            counter.update(['create'])
-            return origin_create(self, vals)
+        @api.model_create_multi
+        def create(self, vals_list):
+            counter.update(['create'] * len(vals_list))
+            return origin_create(self, vals_list)
 
         def unlink(self, attachments):
             counter.update(['unlink'])
@@ -763,28 +811,35 @@ class TestAssetsBundleWithIRAMock(FileTouchable):
         self.patch(IrAttachment, 'create', create)
         self.patch(AssetsBundle, '_unlink_attachments', unlink)
 
-    def _get_asset(self):
-        files, _ = self.env['ir.qweb']._get_asset_content(self.stylebundle_name)
-        return AssetsBundle(self.stylebundle_name, files, env=self.env)
+    def _get_asset(self, debug_assets=True):
+        with patch.object(type(self.env['ir.asset']), '_get_installed_addons_list', Mock(return_value=self.installed_modules)):
+            return self.env['ir.qweb']._get_asset_bundle(self.stylebundle_name, debug_assets=debug_assets)
 
-    def _bundle(self, asset, should_create, should_unlink):
+    def _bundle(self, bundle, should_create, should_unlink, reason=''):
         self.counter.clear()
-        asset.to_node(debug='assets')
-        self.assertEqual(self.counter['create'], 2 if should_create else 0)
-        self.assertEqual(self.counter['unlink'], 2 if should_unlink else 0)
+        bundle.css()
+        if should_create:
+            self.assertEqual(self.counter['create'], 2, f'An attachment should have been created {reason}')
+        else:
+            self.assertEqual(self.counter['create'], 0, f'No attachment should have been created {reason}')
+
+        if should_unlink:
+            self.assertEqual(self.counter['unlink'], 2, f'An attachment should have been unlink {reason}')
+        else:
+            self.assertEqual(self.counter['unlink'], 0, f'No attachment should have been unlink {reason}')
 
     def test_01_debug_mode_assets(self):
         """ Checks that the ir.attachments records created for compiled assets in debug mode
         are correctly invalidated.
         """
         # Compile for the first time
-        self._bundle(self._get_asset(), True, False)
+        self._bundle(self._get_asset(), True, False, '(First access)')
 
         # Compile a second time, without changes
-        self._bundle(self._get_asset(), False, False)
+        self._bundle(self._get_asset(), False, False, '(Second access, no change)')
 
         # Touch the file and compile a third time
-        path = get_resource_path('test_assetsbundle', 'static', 'src', 'scss', 'test_file1.scss')
+        path = file_path('test_assetsbundle/static/src/scss/test_file1.scss')
         t = time.time() + 5
         asset = self._get_asset()
         with self._touch(path, t):
@@ -795,15 +850,16 @@ class TestAssetsBundleWithIRAMock(FileTouchable):
             # has really been modified. If we do not update the write_date to a posterior date, we are
             # not able to reproduce the case where we compile this bundle again without changing
             # anything.
-            self.env['ir.attachment'].flush(['checksum', 'write_date'])
+            self.env['ir.attachment'].flush_model(['checksum', 'write_date'])
             self.cr.execute("update ir_attachment set write_date=clock_timestamp() + interval '10 seconds' where id = (select max(id) from ir_attachment)")
-            self.env['ir.attachment'].invalidate_cache(['write_date'])
+            self.env['ir.attachment'].invalidate_model(['write_date'])
 
             # Compile a fourth time, without changes
             self._bundle(self._get_asset(), False, False)
 
 
 @tagged('assets_manifest')
+@tagged('at_install', '-post_install')  # LEGACY at_install
 class TestAssetsManifest(AddonManifestPatched):
 
     def make_asset_view(self, asset_key, t_call_assets_attrs=None):
@@ -837,112 +893,107 @@ class TestAssetsManifest(AddonManifestPatched):
         self.assertEqual(tested, reference)
 
     def test_01_globmanifest(self):
-        view = self.make_asset_view('test_assetsbundle.manifest1')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest1.min.js')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest1')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.manifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.manifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;
             '''
         )
 
     def test_02_globmanifest_no_duplicates(self):
-        view = self.make_asset_view('test_assetsbundle.manifest2')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest2.min.js')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest2')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest2' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.manifest2' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest2' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.manifest2' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;
             '''
         )
 
     def test_03_globmanifest_file_before(self):
-        view = self.make_asset_view('test_assetsbundle.manifest3')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest3.min.js')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest3')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest3' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest3' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.manifest3' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.manifest3' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;
             '''
         )
 
     def test_04_globmanifest_with_irasset(self):
-        view = self.make_asset_view('test_assetsbundle.manifest4')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'bundle': 'test_assetsbundle.manifest4',
             'path': 'test_assetsbundle/static/src/js/test_jsfile1.js',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4.min.js')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;
             '''
         )
 
     def test_05_only_irasset(self):
-        view = self.make_asset_view('test_assetsbundle.irasset1')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'bundle': 'test_assetsbundle.irasset1',
             'path': 'test_assetsbundle/static/src/js/test_jsfile1.js',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irasset1.min.js')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irasset1')
+        attach = bundle.js()
+
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.irasset1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;
             '''
         )
 
-    def test_06_replace(self):
-        view = self.make_asset_view('test_assetsbundle.manifest1')
+    def test_06_1_replace(self):
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'bundle': 'test_assetsbundle.manifest1',
@@ -950,30 +1001,28 @@ class TestAssetsManifest(AddonManifestPatched):
             'target': 'test_assetsbundle/static/src/js/test_jsfile1.js',
             'path': 'http://external.link/external.js',
         })
-        rendered = view._render()
-        html_tree = lxml.etree.fromstring(rendered)
-        scripts = html_tree.findall('script')
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest1')
+        scripts = [link for link in bundle.get_links() if link.endswith('js')]
         self.assertEqual(len(scripts), 2)
-        self.assertEqual(scripts[0].get('src'), 'http://external.link/external.js')
-
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest1')], order='create_date DESC', limit=1)
+        self.assertEqual(scripts[0], 'http://external.link/external.js')
+        attach = bundle.js()
+        self.assertEqual(scripts[1], attach.url)
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.manifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.manifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;
             '''
         )
 
     def test_06_2_replace(self):
-        view = self.make_asset_view('test_assetsbundle.manifest4')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'bundle': 'test_assetsbundle.manifest4',
@@ -981,19 +1030,19 @@ class TestAssetsManifest(AddonManifestPatched):
             'path': 'test_assetsbundle/static/src/js/test_jsfile1.js',
             'target': 'test_assetsbundle/static/src/js/test_jsfile3.js',
         })
-        view._render()
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;
             '''
         )
 
     def test_06_3_replace_globs(self):
-        view = self.make_asset_view('test_assetsbundle.manifest4')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'directive': 'prepend',
@@ -1010,44 +1059,43 @@ class TestAssetsManifest(AddonManifestPatched):
         })
         # asset is now: js_file1 ; js_file2 ; js_file3
         # because js_file is replaced by 1 and 2
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_07_remove(self):
-        view = self.make_asset_view('test_assetsbundle.manifest5')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'bundle': 'test_assetsbundle.manifest5',
             'directive': 'remove',
             'path': 'test_assetsbundle/static/src/js/test_jsfile2.js',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest5')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest5')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest5' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest5' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.manifest5' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;
             '''
         )
@@ -1059,7 +1107,6 @@ class TestAssetsManifest(AddonManifestPatched):
             'path': '/test_assetsbundle/static/src/js/test_jsfile1.js',
         })
 
-        view = self.make_asset_view('test_assetsbundle.remove_error')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'bundle': 'test_assetsbundle.remove_error',
@@ -1067,80 +1114,76 @@ class TestAssetsManifest(AddonManifestPatched):
             'path': 'test_assetsbundle/static/src/js/test_doesntexist.js',
         })
         with self.assertRaises(Exception) as cm:
-            view._render()
+            bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.remove_error')
+            bundle.js()
         self.assertTrue(
-            "['test_assetsbundle/static/src/js/test_doesntexist.js'] not found" in cm.exception.message
+            "['test_assetsbundle/static/src/js/test_doesntexist.js'] not found" in str(cm.exception)
         )
 
     def test_09_remove_wholeglob(self):
-        view = self.make_asset_view('test_assetsbundle.manifest2')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'bundle': 'test_assetsbundle.manifest2',
             'directive': 'remove',
-            'path': 'test_assetsbundle/static/src/**/*',
+            'path': 'test_assetsbundle/static/src/*/**',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest2.js')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest2')
         # indeed everything in the bundle matches the glob, so there is no attachment
-        self.assertFalse(attach)
+        self.assertFalse(bundle.javascripts)
+        self.assertFalse(bundle.get_links())
 
     def test_10_prepend(self):
-        view = self.make_asset_view('test_assetsbundle.manifest4')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'directive': 'prepend',
             'bundle': 'test_assetsbundle.manifest4',
             'path': 'test_assetsbundle/static/src/js/test_jsfile1.js',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_11_include(self):
-        view = self.make_asset_view('test_assetsbundle.irasset_include1')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'directive': 'include',
             'bundle': 'test_assetsbundle.irasset_include1',
             'path': 'test_assetsbundle.manifest6',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irasset_include1')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irasset_include1')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.irasset_include1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_12_include2(self):
-        view = self.make_asset_view('test_assetsbundle.manifest6')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest6')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest6')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest6' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_13_include_circular(self):
-        view = self.make_asset_view('test_assetsbundle.irasset_include1')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'directive': 'include',
@@ -1154,16 +1197,15 @@ class TestAssetsManifest(AddonManifestPatched):
             'path': 'test_assetsbundle.irasset_include1',
         })
 
-        with self.assertRaises(QWebException) as cm:
-            view._render()
-        self.assertTrue(cm.exception.error)
-        self.assertFalse(isinstance(cm.exception.error, RecursionError))
-        self.assertTrue(
-            'Circular assets bundle declaration:' in cm.exception.message
-        )
+        with self.assertRaises(Exception) as cm:
+            bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irasset_include1')
+            bundle.js()
+        error = str(cm.exception)
+        self.assertTrue(error)
+        self.assertFalse(isinstance(error, RecursionError))
+        self.assertIn('Circular assets bundle declaration:', error)
 
     def test_13_2_include_recursive_sibling(self):
-        view = self.make_asset_view('test_assetsbundle.irasset_include1')
         self.env['ir.asset'].create({
             'name': 'test_jsfile4',
             'directive': 'include',
@@ -1193,19 +1235,19 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irasset_include3',
             'path': 'test_assetsbundle/static/src/js/test_jsfile1.js',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irasset_include1')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irasset_include1')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.irasset_include1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;
             '''
         )
 
     def test_14_other_module(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1216,20 +1258,19 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_other.mockmanifest1')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_other.mockmanifest1')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_other.mockmanifest1')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_other.mockmanifest1' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_15_other_module_append(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1240,23 +1281,22 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.manifest4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;
             '''
         )
 
     def test_16_other_module_prepend(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1267,23 +1307,22 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.manifest4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_17_other_module_replace(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1294,20 +1333,19 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.manifest4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;
             '''
         )
 
     def test_17_other_module_remove(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1319,20 +1357,19 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.manifest4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;
             '''
         )
 
     def test_18_other_module_external(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1343,18 +1380,16 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.manifest4')
-        rendered = view._render()
-        html_tree = lxml.etree.fromstring(rendered)
-        scripts = html_tree.findall('script')
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        scripts = [link for link in bundle.get_links() if link.endswith('js')]
         self.assertEqual(len(scripts), 2)
-        self.assertEqual(scripts[0].get('src'), 'http://external.link/external.js')
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        self.assertEqual(scripts[0], 'http://external.link/external.js')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
@@ -1385,15 +1420,12 @@ class TestAssetsManifest(AddonManifestPatched):
             'media': 'print',
         })
 
-        rendered = view._render()
+        rendered = self.env['ir.qweb']._render(view.id)
         html_tree = lxml.etree.fromstring(rendered)
         stylesheets = html_tree.findall('link')
         self.assertEqual(len(stylesheets), 2)
         self.assertEqual(stylesheets[0].get('href'), 'http://external.css/externalstyle.css')
         self.assertEqual(stylesheets[0].get('media'), 'print')
-
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irasset2')], order='create_date DESC', limit=1)
-        self.assertEqual(len(attach), 1)
 
     def test_20_css_base(self):
         self.env['ir.asset'].create({
@@ -1406,32 +1438,61 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irasset2',
             'path': 'test_assetsbundle/static/src/scss/test_file1.scss',
         })
-        view = self.make_asset_view('test_assetsbundle.irasset2', {
-            't-js': 'false',
-            't-css': 'true',
-        })
-
-        rendered = view._render()
-        html_tree = lxml.etree.fromstring(rendered)
-        stylesheets = html_tree.findall('link')
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irasset2')
+        stylesheets = [link for link in bundle.get_links() if link.endswith('css')]
         self.assertEqual(len(stylesheets), 2)
-        self.assertEqual(stylesheets[0].get('href'), 'http://external.css/externalstyle.css')
-        for css in stylesheets:
-            self.assertFalse(css.get('media'))
-
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irasset2')], order='create_date DESC', limit=1)
+        attach = bundle.css()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/scss/test_file1.scss defined in bundle 'test_assetsbundle.irasset2' */
+            /* /test_assetsbundle/static/src/scss/test_file1.scss */
              .rule1{color: black;}
             '''
         )
 
+    def test_20_css_compatibility_prefix(self):
+        self.env['ir.asset'].create({
+            'name': '1',
+            'bundle': 'test_assetsbundle.irasset2',
+            'path': 'test_assetsbundle/static/src/scss/test_prefix.scss',
+        })
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irasset2', js=False, autoprefix=True)
+        content = bundle.css().raw.decode()
+        self.assertRegex(content, '.appearance-none{-webkit-appearance: none; -moz-appearance: none; appearance: none;}')
+        self.assertRegex(content, '.appearance-auto{-webkit-appearance: auto; -moz-appearance: auto; appearance: auto;}')
+        self.assertRegex(content, '.appearance-none-prefixed{-webkit-appearance: none;}')
+
+        self.assertRegex(content, '.display-flex{display: -webkit-box; display: -webkit-flex; display: flex;}')
+        self.assertRegex(content, '.display-inline-flex{display: -webkit-inline-box; display: -webkit-inline-flex; display: inline-flex;}')
+        self.assertRegex(content, '.display-inline{display: inline;}')
+        self.assertRegex(content, '.display-var-flex{--dummy-display: flex;}')
+        self.assertRegex(content, '.display-var-inline-flex{--dummy-display: inline-flex;}')
+        self.assertRegex(content, '.display-var-inline{--dummy-display: inline;}')
+
+        self.assertRegex(content, '.flex-flow-row-nowrap{-webkit-flex-flow: row nowrap; flex-flow: row nowrap;}')
+        self.assertRegex(content, '.flex-flow-column-wrap{-webkit-flex-flow: column wrap; flex-flow: column wrap;}')
+        self.assertRegex(content, '.flex-flow-column-reverse-wrap-reverse{flex-flow: column-reverse wrap-reverse;}')
+        self.assertRegex(content, '.flex-flow-row{flex-flow: row;}')
+
+        self.assertRegex(content, '.flex-direction-column{-webkit-box-orient: vertical; -webkit-box-direction: normal; -webkit-flex-direction: column; flex-direction: column;}')
+        self.assertRegex(content, '.flex-direction-column-reverse{flex-direction: column-reverse;}')
+        self.assertRegex(content, '.flex-direction-row{flex-direction: row;}')
+
+        self.assertRegex(content, '.flex-wrap-wrap{-webkit-flex-wrap: wrap; flex-wrap: wrap;}')
+        self.assertRegex(content, '.flex-wrap-nowrap{-webkit-flex-wrap: nowrap; flex-wrap: nowrap;}')
+        self.assertRegex(content, '.flex-wrap-wrap-reverse{flex-wrap: wrap-reverse;}')
+
+        self.assertRegex(content, '.flex-0-0-auto{-webkit-box-flex: 0; -webkit-flex: 0 0 auto; flex: 0 0 auto;}')
+        self.assertRegex(content, '.flex-0-1-auto{-webkit-box-flex: 0; -webkit-flex: 0 1 auto; flex: 0 1 auto;}')
+        self.assertRegex(content, '.flex-1-1-100{-webkit-box-flex: 1; -webkit-flex: 1 1 100; flex: 1 1 100;}')
+        self.assertRegex(content, '.flex-1-1-100percent{flex: 1 1 100%;}')
+        self.assertRegex(content, '.flex-auto{flex: auto;}')
+        self.assertRegex(content, '.flex-1-30px{flex: 1 30px;}')
+
     def test_21_js_before_css(self):
         '''Non existing target node: ignore the manifest line'''
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1442,26 +1503,25 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.bundle4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.bundle4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_22_js_before_js(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1472,30 +1532,29 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.bundle4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.bundle4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_23_js_after_css(self):
         '''Non existing target node: ignore the manifest line'''
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1506,26 +1565,25 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.bundle4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.bundle4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     def test_24_js_after_js(self):
-        self.installed_modules.append('test_other')
+        self.installed_modules.add('test_other')
         self.manifests['test_other'] = {
             'name': 'test_other',
             'depends': ['test_assetsbundle'],
@@ -1536,23 +1594,22 @@ class TestAssetsManifest(AddonManifestPatched):
                 ]
             }
         }
-        view = self.make_asset_view('test_assetsbundle.bundle4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.bundle4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
@@ -1565,23 +1622,22 @@ class TestAssetsManifest(AddonManifestPatched):
             'target': '/test_assetsbundle/static/src/js/test_jsfile3.js',
             'directive': 'before',
         })
-        view = self.make_asset_view('test_assetsbundle.bundle4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.bundle4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
@@ -1594,23 +1650,22 @@ class TestAssetsManifest(AddonManifestPatched):
             'target': '/test_assetsbundle/static/src/js/test_jsfile2.js',
             'directive': 'after',
         })
-        view = self.make_asset_view('test_assetsbundle.bundle4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.bundle4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
@@ -1634,30 +1689,24 @@ class TestAssetsManifest(AddonManifestPatched):
             't-js': 'true',
             't-css': 'true',
         })
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.bundle4')], order='create_date DESC', limit=2)
-        attach_css = None
-        attach_js = None
-        for a in attach:
-            if '.css' in a.url:
-                attach_css = a
-            elif '.js' in a.url:
-                attach_js = a
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.bundle4')
+        attach_css = bundle.css()
+        attach_js = bundle.js()
 
         js_content = attach_js.raw.decode()
         self.assertStringEqual(
             js_content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
@@ -1666,13 +1715,13 @@ class TestAssetsManifest(AddonManifestPatched):
         self.assertStringEqual(
             css_content,
             '''
-            /* /test_assetsbundle/static/src/css/test_cssfile3.css defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/css/test_cssfile3.css */
             .rule4{color: green;}
 
-            /* /test_assetsbundle/static/src/css/test_cssfile1.css defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/css/test_cssfile1.css */
             .rule1{color: black;}.rule2{color: yellow;}.rule3{color: red;}
 
-            /* /test_assetsbundle/static/src/css/test_cssfile2.css defined in bundle 'test_assetsbundle.bundle4' */
+            /* /test_assetsbundle/static/src/css/test_cssfile2.css */
             .rule4{color: blue;}
             '''
         )
@@ -1690,11 +1739,11 @@ class TestAssetsManifest(AddonManifestPatched):
             'target': '/test_assetsbundle/static/src/js/doesnt_exist.js',
             'directive': 'after',
         })
-        view = self.make_asset_view('test_assetsbundle.wrong_path')
         with self.assertRaises(Exception) as cm:
-            view._render()
+            bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.wrong_path')
+            bundle.js()
         self.assertTrue(
-            "test_assetsbundle/static/src/js/doesnt_exist.js not found" in cm.exception.message
+            "test_assetsbundle/static/src/js/doesnt_exist.js not found" in str(cm.exception)
         )
 
     def test_29_js_after_js_in_irasset_glob(self):
@@ -1705,23 +1754,22 @@ class TestAssetsManifest(AddonManifestPatched):
             'target': '/test_assetsbundle/static/src/js/test_jsfile3.js',
             'directive': 'after',
         })
-        view = self.make_asset_view('test_assetsbundle.manifest4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;
             '''
         )
@@ -1734,29 +1782,28 @@ class TestAssetsManifest(AddonManifestPatched):
             'target': '/test_assetsbundle/static/src/js/test_jsfile3.js',
             'directive': 'before',
         })
-        view = self.make_asset_view('test_assetsbundle.manifest4')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.manifest4')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.manifest4')
+        attach = bundle.js()
         content = attach.raw.decode()
         self.assertStringEqual(
             content,
             '''
-            /* /test_assetsbundle/static/src/js/test_jsfile1.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile1.js */
             var a=1;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile2.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile2.js */
             var b=2;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile4.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile4.js */
             var d=4;;
 
-            /* /test_assetsbundle/static/src/js/test_jsfile3.js defined in bundle 'test_assetsbundle.manifest4' */
+            /* /test_assetsbundle/static/src/js/test_jsfile3.js */
             var c=3;
             '''
         )
 
     @mute_logger('odoo.addons.base.models.ir_asset')
-    def test_31(self):
+    def test_31_a_relative_path_in_addon(self):
         path_to_dummy = '../../tests/dummy.js'
         me = pathlib.Path(__file__).parent.absolute()
         file_path = me.joinpath("..", path_to_dummy)  # assuming me = test_assetsbundle/tests
@@ -1767,13 +1814,13 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irassetsec',
             'path': '/test_assetsbundle/%s' % path_to_dummy,
         })
-        view = self.make_asset_view('test_assetsbundle.irassetsec')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irassetsec')], order='create_date DESC', limit=1)
-        self.assertFalse(attach.exists())
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irassetsec')
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            attach = bundle.js()
+            self.assertIn(b"Could not get content for /test_assetsbundle/../../tests/dummy.js", attach.exists().raw.content)
 
     @mute_logger('odoo.addons.base.models.ir_asset')
-    def test_32(self):
+    def test_32_a_relative_path_in_addon(self):
         path_to_dummy = '../../tests/dummy.xml'
         me = pathlib.Path(__file__).parent.absolute()
         file_path = me.joinpath("..", path_to_dummy)  # assuming me = test_assetsbundle/tests
@@ -1785,8 +1832,25 @@ class TestAssetsManifest(AddonManifestPatched):
             'path': '/test_assetsbundle/%s' % path_to_dummy,
         })
 
-        files = self.env['ir.asset']._get_asset_paths('test_assetsbundle.irassetsec', addons=self.installed_modules, xml=False)
-        self.assertFalse(files)
+        files = self.env['ir.asset']._get_asset_paths('test_assetsbundle.irassetsec', {})
+        self.assertEqual(files, [('/test_assetsbundle/../../tests/dummy.xml', None, 'test_assetsbundle.irassetsec', None)])
+        # TODO, validate this behaviour
+        # the idea is that if the second element is False (not None) it will be added to the assetbundle, but considered in any case as an attachment url)
+
+    @mute_logger('odoo.addons.base.models.ir_asset')
+    def test_32_b_relative_path_outsied_addon(self):
+        path_to_dummy = '../../tests/dummy.xml'
+        me = pathlib.Path(__file__).parent.absolute()
+        file_path = me.joinpath("..", path_to_dummy)  # assuming me = test_assetsbundle/tests
+        self.assertTrue(os.path.isfile(file_path))
+
+        self.env['ir.asset'].create({
+            'name': '1',
+            'bundle': 'test_assetsbundle.irassetsec',
+            'path': '%s' % path_to_dummy,
+        })
+        files = self.env['ir.asset']._get_asset_paths('test_assetsbundle.irassetsec', {})
+        self.assertEqual(files, [('../../tests/dummy.xml', None, 'test_assetsbundle.irassetsec', None)])
 
     def test_33(self):
         self.manifests['notinstalled_module'] = {
@@ -1799,11 +1863,10 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irassetsec',
             'path': '/notinstalled_module/somejsfile.js',
         })
-        view = self.make_asset_view('test_assetsbundle.irassetsec')
-        with self.assertRaises(QWebException) as cm:
-            view._render()
-
-        self.assertTrue('Unallowed to fetch files from addon notinstalled_module' in cm.exception.message)
+        with self.assertRaises(Exception) as cm:
+            bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irassetsec')
+            bundle.js()
+        self.assertTrue('Unallowed to fetch files from addon notinstalled_module' in str(cm.exception))
 
     def test_33bis_notinstalled_not_in_manifests(self):
         self.env['ir.asset'].create({
@@ -1822,10 +1885,9 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irassetsec',
             'path': '/test_assetsbundle/__manifest__.py',
         })
-        view = self.make_asset_view('test_assetsbundle.irassetsec')
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irassetsec')], order='create_date DESC', limit=1)
-        self.assertFalse(attach.exists())
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irassetsec')
+        links = bundle.get_links()
+        self.assertFalse(links)
 
     @mute_logger('odoo.addons.base.models.ir_asset')
     def test_35(self):
@@ -1834,8 +1896,8 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irassetsec',
             'path': '/test_assetsbundle/data/ir_asset.xml',
         })
-        files = self.env['ir.asset']._get_asset_paths('test_assetsbundle.irassetsec', addons=self.installed_modules, xml=False)
-        self.assertFalse(files)
+        files = self.env['ir.asset']._get_asset_paths('test_assetsbundle.irassetsec', {})
+        self.assertEqual(files, [('/test_assetsbundle/data/ir_asset.xml', None, 'test_assetsbundle.irassetsec', None)])
 
     def test_36(self):
         self.env['ir.asset'].create({
@@ -1843,24 +1905,32 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irassetsec',
             'path': '/test_assetsbundle/static/accessible.xml',
         })
-        files = self.env['ir.asset']._get_asset_paths('test_assetsbundle.irassetsec', addons=self.installed_modules, xml=False)
-        self.assertEqual(len(files), 1)
-        self.assertTrue('test_assetsbundle/static/accessible.xml' in files[0][0])
+        files = self.env['ir.asset']._get_asset_paths('test_assetsbundle.irassetsec', {})
+        modified = files[0][3]
+
+        base_path = __file__.replace('/tests/test_assetsbundle.py', '')
+
+        self.assertEqual(files, [(
+            '/test_assetsbundle/static/accessible.xml',
+            f'{base_path}/static/accessible.xml',
+            'test_assetsbundle.irassetsec',
+            modified
+        )])
 
     def test_37_path_can_be_an_attachment(self):
-        scss_code = base64.b64encode(b"""
+        scss_code = b"""
             .my_div {
                 &.subdiv {
                     color: blue;
                 }
             }
-        """)
+        """
         self.env['ir.attachment'].create({
             'name': 'my custom scss',
             'mimetype': 'text/scss',
             'type': 'binary',
             'url': 'test_assetsbundle/my_style_attach.scss',
-            'datas': scss_code
+            'raw': scss_code,
         })
 
         self.env['ir.asset'].create({
@@ -1868,15 +1938,156 @@ class TestAssetsManifest(AddonManifestPatched):
             'bundle': 'test_assetsbundle.irasset_custom_attach',
             'path': 'test_assetsbundle/my_style_attach.scss',
         })
-        view = self.make_asset_view('test_assetsbundle.irasset_custom_attach', {'t-css': True})
-        view._render()
-        attach = self.env['ir.attachment'].search([('name', 'ilike', 'test_assetsbundle.irasset_custom_attach')], order='create_date DESC', limit=1)
+        bundle = self.env['ir.qweb']._get_asset_bundle('test_assetsbundle.irasset_custom_attach')
+        attach = bundle.css()
         content = attach.raw.decode()
         # The scss should be compiled
         self.assertStringEqual(
             content,
             """
-            /* test_assetsbundle/my_style_attach.scss defined in bundle 'test_assetsbundle.irasset_custom_attach' */
+            /* test_assetsbundle/my_style_attach.scss */
              .my_div.subdiv{color: blue;}
             """
         )
+
+
+@tagged('-at_install', 'post_install')
+class AssetsNodeOrmCacheUsage(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.env.transaction.invalidate_ormcache('assets')
+
+    def cache_keys(self):
+        keys = list(self.env.transaction.ormcaches__['assets'])
+
+        asset_keys = [key for key in keys if key[0] == 'ir.asset' and '_get_asset_paths' in str(key[1])]  # ignore topological sort entry
+        qweb_keys = [key for key in keys if key[0] == 'ir.qweb']
+        return asset_keys, qweb_keys
+
+    def test_assets_node_orm_cache_usage_debug(self):
+        self.env['ir.qweb']._get_asset_nodes('test_assetsbundle.manifest1')
+        asset_keys, qweb_keys = self.cache_keys()
+        asset_keys_length = len(asset_keys)
+        qweb_keys_length = len(qweb_keys)
+        self.assertEqual(asset_keys_length, 1)
+        self.assertEqual(qweb_keys_length, 1)
+
+        def check_no_new_cache_entry(debug):
+            self.env['ir.qweb']._get_asset_nodes('test_assetsbundle.manifest1', debug=debug)
+            asset_keys, qweb_keys = self.cache_keys()
+            self.assertEqual(len(asset_keys), asset_keys_length)
+            self.assertEqual(len(qweb_keys), qweb_keys_length)
+
+        check_no_new_cache_entry(debug='tests')
+        check_no_new_cache_entry(debug='1')
+        # in debug=assets, the ormcache is not used for _generate_asset_links_cache
+        check_no_new_cache_entry(debug='assets')
+
+    def test_assets_node_orm_cache_usage_file_type(self):
+        self.env['ir.qweb']._get_asset_nodes('test_assetsbundle.manifest1', js=True, css=False)
+        asset_keys, qweb_keys = self.cache_keys()
+        self.assertEqual(len(asset_keys), 1)
+        self.assertEqual(len(qweb_keys), 1)
+
+        self.env['ir.qweb']._get_asset_nodes('test_assetsbundle.manifest1', js=False, css=True)
+        asset_keys, qweb_keys = self.cache_keys()
+        self.assertEqual(len(asset_keys), 1)
+        self.assertEqual(len(qweb_keys), 2)
+
+        # NOTE: this result is not really desired but this is the current
+        # behavior. In practice, we usually only generate one of them.
+        # This could be enforced or avoided
+        self.env['ir.qweb']._get_asset_nodes('test_assetsbundle.manifest1', js=True, css=True)
+        asset_keys, qweb_keys = self.cache_keys()
+        self.assertEqual(len(asset_keys), 1)
+        self.assertEqual(len(qweb_keys), 3)
+
+    def test_assets_node_orm_cache_usage_lang(self):
+        self.env['res.lang']._activate_lang('ar_SY')
+        self.env['res.lang']._activate_lang('fr_FR')
+        self.env['res.lang']._activate_lang('en_US')
+
+        asset_keys, qweb_keys = self.cache_keys()
+        self.assertEqual(len(asset_keys), 0)
+        self.assertEqual(len(qweb_keys), 0)
+
+        self.env['ir.qweb'].with_context(lang='fr_FR')._get_asset_nodes('test_assetsbundle.manifest1')
+        asset_keys, qweb_keys = self.cache_keys()
+        asset_keys_length = len(asset_keys)
+        qweb_keys_length = len(qweb_keys)
+        self.assertEqual(asset_keys_length, 1)
+        self.assertEqual(qweb_keys_length, 1)
+
+        def check_no_new_cache_entry(lang, is_rtl):
+            self.env['ir.qweb'].with_context(lang=lang)._get_asset_nodes('test_assetsbundle.manifest1')
+            asset_keys, qweb_keys = self.cache_keys()
+            self.assertEqual(len(asset_keys), asset_keys_length)
+            # A second cache entry is created for rtl
+            self.assertEqual(len(qweb_keys), qweb_keys_length + (1 if is_rtl else 0))
+
+        check_no_new_cache_entry('en_US', is_rtl=False)
+        check_no_new_cache_entry('ar_SY', is_rtl=True)
+
+    def test_assets_node_orm_cache_usage_website(self):
+        if self.env['ir.module.module'].search([('name', '=', 'website'), ('state', '=', 'uninstalled')]):
+            return  # only makes sence if website is installed
+
+        self.env['ir.qweb'].with_context(website_id=None)._get_asset_nodes('test_assetsbundle.manifest1')
+        asset_keys, qweb_keys = self.cache_keys()
+        asset_keys_length = len(asset_keys)
+        qweb_keys_length = len(qweb_keys)
+        self.assertEqual(asset_keys_length, 1)
+        self.assertEqual(qweb_keys_length, 1)
+
+        self.env['ir.qweb'].with_context(website_id=self.ref('base.default_website'))._get_asset_nodes('test_assetsbundle.manifest1')
+        asset_keys, qweb_keys = self.cache_keys()
+        # The content may be different for different websites, even if it is not
+        # always the case.
+        self.assertEqual(len(asset_keys), asset_keys_length + 1)
+        self.assertEqual(len(qweb_keys), qweb_keys_length + 1)
+
+    def test_assets_node_orm_cache_usage_node_flags(self):
+        self.env['ir.qweb']._get_asset_nodes('test_assetsbundle.manifest1')
+        asset_keys, qweb_keys = self.cache_keys()
+        asset_keys_length = len(asset_keys)
+        qweb_keys_length = len(qweb_keys)
+        self.assertEqual(asset_keys_length, 1)
+        self.assertEqual(qweb_keys_length, 1)
+
+        def check_no_new_cache_entry(error_message, **kwargs):
+            self.env['ir.qweb']._get_asset_nodes('test_assetsbundle.manifest1', **kwargs)
+            asset_keys, qweb_keys = self.cache_keys()
+            self.assertEqual(len(asset_keys), asset_keys_length, error_message)
+            self.assertEqual(len(qweb_keys), qweb_keys_length, error_message)
+
+        check_no_new_cache_entry("media shouldn't create another entry", media='print')
+        check_no_new_cache_entry("defer_load shouldn't create another entry", defer_load=True)
+        check_no_new_cache_entry("lazy_load shouldn't create another entry", lazy_load=True)
+
+
+@tagged('-at_install', 'post_install')
+@unittest.skipIf(os.getenv("ODOO_FAKETIME_TEST_MODE"), "This test cannot work with faketime")
+class TestErrorManagement(HttpCase):
+
+    def test_assets_bundle_css_error_backend(self):
+        self.env['ir.qweb']._get_asset_bundle('web.assets_backend', assets_params={}).css() # force pregeneration so that we have the base style
+        self.env['ir.asset'].create({
+            'name': 'Css error',
+            'bundle': 'web.assets_backend',
+            'path': 'test_assetsbundle/static/src/css/test_error.scss',
+        })
+
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            self.start_tour('/odoo', 'css_error_tour', login='admin')
+
+    def test_assets_bundle_css_error_frontend(self):
+        whatever = {'website_id': website.search([], limit=1).id} if (website := self.env.get('website')) else {}
+        self.env['ir.qweb']._get_asset_bundle('web.assets_frontend', assets_params=whatever).css()  # force pregeneration so that we have the base style
+        self.env['ir.asset'].create({
+            'name': 'Css error',
+            'bundle': 'web.assets_frontend',
+            'path': 'test_assetsbundle/static/src/css/test_error.scss',
+        })
+        with mute_logger('odoo.addons.base.models.assetsbundle'):
+            self.start_tour('/', 'css_error_tour_frontend')

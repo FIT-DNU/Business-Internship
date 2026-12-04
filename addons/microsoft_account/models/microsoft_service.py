@@ -20,98 +20,107 @@ DEFAULT_MICROSOFT_GRAPH_ENDPOINT = 'https://graph.microsoft.com'
 
 RESOURCE_NOT_FOUND_STATUSES = (204, 404)
 
+
+def _get_microsoft_client_secret(ICP_sudo, service):
+    """ Return the client_secret for a specific service.
+
+    Note: This method serves as a hook for modules that would like share their own keys.
+        This method should never be callable from a method that return it in clear, it
+        should only be used directly in a request.
+
+    :param ICP_sudo: the model ir.config_parameters in sudo
+    :param service: the service that we need the secret key
+    :return: The ICP value
+    :rtype: str
+    """
+    return ICP_sudo.get_str('microsoft_%s_client_secret' % service)
+
+
 class MicrosoftService(models.AbstractModel):
     _name = 'microsoft.service'
     _description = 'Microsoft Service'
 
+    def _get_microsoft_client_id(self, service):
+        # client id is not a secret, and can be leaked without risk. e.g. in clear in authorize uri.
+        ICP = self.env['ir.config_parameter'].sudo()
+        return ICP.get_str('microsoft_%s_client_id' % service)
+
     def _get_calendar_scope(self):
-        return 'offline_access openid Calendars.ReadWrite'
+        return 'offline_access openid profile email User.Read Calendars.ReadWrite'
 
     @api.model
     def _get_auth_endpoint(self):
-        return self.env["ir.config_parameter"].sudo().get_param('microsoft_account.auth_endpoint', DEFAULT_MICROSOFT_AUTH_ENDPOINT)
+        return self.env["ir.config_parameter"].sudo().get_str('microsoft_account.auth_endpoint') or DEFAULT_MICROSOFT_AUTH_ENDPOINT
 
     @api.model
     def _get_token_endpoint(self):
-        return self.env["ir.config_parameter"].sudo().get_param('microsoft_account.token_endpoint', DEFAULT_MICROSOFT_TOKEN_ENDPOINT)
+        return self.env["ir.config_parameter"].sudo().get_str('microsoft_account.token_endpoint') or DEFAULT_MICROSOFT_TOKEN_ENDPOINT
 
     @api.model
-    def generate_refresh_token(self, service, authorization_code):
+    def _refresh_microsoft_token(self, service, rtoken):
         """ Call Microsoft API to refresh the token, with the given authorization code
             :param service : the name of the microsoft service to actualize
-            :param authorization_code : the code to exchange against the new refresh token
-            :returns the new refresh token
+            :param rtoken : the code to exchange against the new refresh token
+            :returns the new access token, its time to live and the new refresh token
         """
-        Parameters = self.env['ir.config_parameter'].sudo()
-        client_id = Parameters.get_param('microsoft_%s_client_id' % service)
-        client_secret = Parameters.get_param('microsoft_%s_client_secret' % service)
-        redirect_uri = Parameters.get_param('microsoft_redirect_uri')
+        ICP_sudo = self.env['ir.config_parameter'].sudo()
 
-        scope = self._get_calendar_scope()
-
-        # Get the Refresh Token From Microsoft And store it in ir.config_parameter
         headers = {"Content-type": "application/x-www-form-urlencoded"}
         data = {
-            'client_id': client_id,
-            'redirect_uri': redirect_uri,
-            'client_secret': client_secret,
-            'scope': scope,
-            'grant_type': "refresh_token"
+            'client_id': self._get_microsoft_client_id(service),
+            'client_secret': _get_microsoft_client_secret(ICP_sudo, service),
+            'grant_type': 'refresh_token',
+            'refresh_token': rtoken,
         }
-        try:
-            req = requests.post(self._get_token_endpoint(), data=data, headers=headers, timeout=TIMEOUT)
-            req.raise_for_status()
-            content = req.json()
-        except IOError:
-            error_msg = _("Something went wrong during your token generation. Maybe your Authorization Code is invalid or already expired")
-            raise self.env['res.config.settings'].get_config_warning(error_msg)
-
-        return content.get('refresh_token')
+        microsoft_data = self._do_request(
+            self._get_token_endpoint(),
+            params=data,
+            headers=headers,
+            method='POST',
+            preuri=''
+        )
+        response = microsoft_data[1]
+        return response.get('access_token'), response.get('expires_in'), response.get('refresh_token')
 
     @api.model
-    def _get_authorize_uri(self, from_url, service, scope):
+    def _get_authorize_uri(self, from_url, service, scope, redirect_uri, prompt):
         """ This method return the url needed to allow this instance of Odoo to access to the scope
             of gmail specified as parameters
         """
         state = {
             'd': self.env.cr.dbname,
             's': service,
-            'f': from_url
+            'f': from_url,
+            'u': self.env['ir.config_parameter'].sudo().get_str('database.uuid'),
         }
-
-        get_param = self.env['ir.config_parameter'].sudo().get_param
-        base_url = get_param('web.base.url', default='http://www.odoo.com?NoBaseUrl')
-        client_id = get_param('microsoft_%s_client_id' % (service,), default=False)
 
         encoded_params = urls.url_encode({
             'response_type': 'code',
-            'client_id': client_id,
+            'client_id': self._get_microsoft_client_id(service),
             'state': json.dumps(state),
             'scope': scope,
-            'redirect_uri': base_url + '/microsoft_account/authentication',
-            'access_type': 'offline'
+            'redirect_uri': redirect_uri,
+            'access_type': 'offline',
+            'prompt': prompt,
         })
         return "%s?%s" % (self._get_auth_endpoint(), encoded_params)
 
     @api.model
-    def _get_microsoft_tokens(self, authorize_code, service):
+    def _get_microsoft_tokens(self, authorize_code, service, redirect_uri):
         """ Call Microsoft API to exchange authorization code against token, with POST request, to
             not be redirected.
         """
-        get_param = self.env['ir.config_parameter'].sudo().get_param
-        base_url = get_param('web.base.url', default='http://www.odoo.com?NoBaseUrl')
-        client_id = get_param('microsoft_%s_client_id' % (service,), default=False)
-        client_secret = get_param('microsoft_%s_client_secret' % (service,), default=False)
+        ICP_sudo = self.env['ir.config_parameter'].sudo()
         scope = self._get_calendar_scope()
 
         headers = {"content-type": "application/x-www-form-urlencoded"}
         data = {
             'code': authorize_code,
-            'client_id': client_id,
-            'client_secret': client_secret,
+            'client_id': self._get_microsoft_client_id(service),
+            'client_secret': _get_microsoft_client_secret(ICP_sudo, service),
             'grant_type': 'authorization_code',
             'scope': scope,
-            'redirect_uri': base_url + '/microsoft_account/authentication'
+            'redirect_uri': redirect_uri
         }
         try:
             dummy, response, dummy = self._do_request(self._get_token_endpoint(), params=data, headers=headers, method='POST', preuri='')
@@ -169,6 +178,6 @@ class MicrosoftService(models.AbstractModel):
                 status = error.response.status_code
                 response = {}
             else:
-                _logger.exception("Bad microsoft request : %s !", error.response.content)
+                _logger.exception("Bad microsoft request: %s!", error.response.content)
                 raise error
         return (status, response, ask_time)

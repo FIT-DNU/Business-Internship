@@ -1,31 +1,22 @@
-/** @odoo-module **/
-
-import { Dialog } from "../../core/dialog/dialog";
+import { Component, markup, usePlugin, t, useProps } from "@odoo/owl";
+import { isDisplayStandalone, isMacOS } from "@web/core/browser/feature_detection";
+import { _t } from "@web/core/l10n/translation";
+import { user } from "@web/core/user";
+import { session } from "@web/session";
+import { router } from "@web/core/browser/router";
 import { browser } from "../../core/browser/browser";
 import { registry } from "../../core/registry";
-import { _lt } from "../../core/l10n/translation";
-import { session } from "@web/session";
+import { post } from "@web/core/network/http_service";
+import { redirect } from "@web/core/utils/urls";
+import { useService } from "@web/core/utils/hooks";
+import { ORM } from "@web/core/orm_plugin";
 
-function documentationItem(env) {
-    const documentationURL = "https://www.odoo.com/documentation/15.0";
-    return {
-        type: "item",
-        id: "documentation",
-        description: env._t("Documentation"),
-        href: documentationURL,
-        callback: () => {
-            browser.open(documentationURL, "_blank");
-        },
-        sequence: 10,
-    };
-}
-
-function supportItem(env) {
+function supportItem() {
     const url = session.support_url;
     return {
         type: "item",
         id: "support",
-        description: env._t("Support"),
+        description: _t("Help"),
         href: url,
         callback: () => {
             browser.open(url, "_blank");
@@ -34,18 +25,31 @@ function supportItem(env) {
     };
 }
 
-class ShortCutsDialog extends Dialog {}
-ShortCutsDialog.bodyTemplate = "web.UserMenu.shortcutsTable";
-ShortCutsDialog.title = _lt("Shortcuts");
+class ShortcutsFooterComponent extends Component {
+    static template = "web.UserMenu.ShortcutsFooterComponent";
+    props = useProps({
+        switchNamespace: t.function().optional(),
+    });
+    setup() {
+        this.runShortcutKey = isMacOS() ? "CONTROL" : "ALT";
+    }
+}
 
-function shortCutsItem(env) {
+function shortCutsItem() {
+    const command = useService("command");
+    const ui = useService("ui");
+    const label = _t("Shortcuts");
     return {
         type: "item",
         id: "shortcuts",
-        hide: env.isSmall,
-        description: env._t("Shortcuts"),
+        hide: ui.isSmall,
+        description: markup`
+            <div class="d-flex align-items-center justify-content-between gap-2 p-0 w-100">
+                <span>${label}</span>
+                <span class="fw-bold">${isMacOS() ? "CMD" : "CTRL"}+K</span>
+            </div>`,
         callback: () => {
-            env.services.dialog.add(ShortCutsDialog);
+            command.openMainPalette({ FooterComponent: ShortcutsFooterComponent });
         },
         sequence: 30,
     };
@@ -58,59 +62,95 @@ function separator() {
     };
 }
 
-export function preferencesItem(env) {
+export function preferencesItem() {
+    const action = useService("action");
+    const orm = usePlugin(ORM);
+
     return {
         type: "item",
-        id: "settings",
-        description: env._t("Preferences"),
+        id: "preferences",
+        description: _t("My Preferences"),
         callback: async function () {
-            const actionDescription = await env.services.orm.call("res.users", "action_get");
-            actionDescription.res_id = env.services.user.userId;
-            env.services.action.doAction(actionDescription);
+            const actionDescription = await orm.call("res.users", "action_get");
+            actionDescription.res_id = user.userId;
+            action.doAction(actionDescription);
         },
         sequence: 50,
     };
 }
 
-function odooAccountItem(env) {
+function installPWAItem() {
+    const pwa = useService("pwa");
+    const menu = useService("menu");
+    let description = _t("Install App");
+    let callback = () => pwa.show();
+    let hide = !pwa.isAvailable || isDisplayStandalone();
+    const currentApp = menu.getCurrentApp();
+    if (currentApp && ["barcode", "field-service", "shop-floor"].includes(currentApp.actionPath)) {
+        // While the feature could work with all apps, we have decided to only
+        // support the installation of the apps contained in this list
+        // The list can grow in the future, by simply adding their path
+        description = _t("Install %s", currentApp.name);
+        callback = () => {
+            window.open(
+                `/scoped_app?app_id=${currentApp.webIcon.split(",")[0]}&path=${encodeURIComponent(
+                    "scoped_app/" + currentApp.actionPath
+                )}`
+            );
+        };
+        hide = pwa.isScopedApp;
+    }
     return {
         type: "item",
-        id: "account",
-        description: env._t("My Odoo.com account"),
-        callback: () => {
-            env.services
-                .rpc("/web/session/account")
-                .then((url) => {
-                    browser.location.href = url;
-                })
-                .catch(() => {
-                    browser.location.href = "https://accounts.odoo.com/account";
-                });
-        },
-        sequence: 60,
+        id: "install_pwa",
+        description,
+        callback,
+        hide,
+        sequence: 65,
     };
 }
 
-function logOutItem(env) {
-    const route = "/web/session/logout";
+function logOutItem() {
+    const pwa = useService("pwa");
+    let route = "/web/session/logout";
+    if (pwa.isScopedApp) {
+        route += `?redirect=${encodeURIComponent(pwa.startUrl)}`;
+    }
     return {
         type: "item",
         id: "logout",
-        description: env._t("Log out"),
-        href: `${browser.location.origin}${route}`,
-        callback: () => {
-            browser.location.href = route;
+        description: _t("Log out"),
+        callback: async () => {
+            browser.navigator.serviceWorker?.controller?.postMessage("user_logout");
+            const url = await post(route, { csrf_token: odoo.csrf_token }, "url");
+            redirect(url);
         },
         sequence: 70,
     };
 }
 
+export function shareUrlMenuItem() {
+    const ui = useService("ui");
+    return {
+        type: "item",
+        hide: !router.shareUrl || ui.isSmall || !isDisplayStandalone(),
+        id: "share_url",
+        description: markup`
+            <div class="d-flex align-items-center justify-content-between w-100">
+                <span>${_t("Share")}</span>
+                <span class="oi" data-icon="family_history"></span>
+            </div>`,
+        callback: router.shareUrl,
+        sequence: 25,
+    };
+}
+
 registry
     .category("user_menuitems")
-    .add("documentation", documentationItem)
     .add("support", supportItem)
     .add("shortcuts", shortCutsItem)
     .add("separator", separator)
-    .add("profile", preferencesItem)
-    .add("odoo_account", odooAccountItem)
-    .add("log_out", logOutItem);
+    .add("preferences", preferencesItem)
+    .add("install_pwa", installPWAItem)
+    .add("log_out", logOutItem)
+    .add("share_url", shareUrlMenuItem);

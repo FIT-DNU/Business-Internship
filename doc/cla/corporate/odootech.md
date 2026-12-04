@@ -1,4 +1,4 @@
-Hungary, 2023-05-24
+Hungary, 2026-06-29
 
 OdooTech Zrt. agrees to the terms of the Odoo Corporate Contributor License Agreement v1.0.
 
@@ -11,4 +11,6 @@ Csaba Tóth csaba.toth@odootech.hu https://github.com/tsabi
 List of contributors:
 
 Csaba Tóth csaba.toth@odootech.hu https://github.com/tsabi
-Krisztián Juhász juhasz.krisztian@odootech.hu https://github.com/odootechnology
+Csaba Geier geier.csaba@dotech.hu https://github.com/geiercsaba
+Tamás Ágoston agoston.tamas@dotech.hu https://github.com/odootechatamas
+Tamás Bajusz bajusz.tamas@dotech.hu https://github.com/bajusztamas-odootech

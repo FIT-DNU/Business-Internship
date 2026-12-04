@@ -2,7 +2,6 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models
-from odoo.tools.float_utils import float_compare
 
 
 class StockBackorderConfirmationLine(models.TransientModel):
@@ -40,11 +39,10 @@ class StockBackorderConfirmation(models.TransientModel):
     def _check_less_quantities_than_expected(self, pickings):
         for pick_id in pickings:
             moves_to_log = {}
-            for move in pick_id.move_lines:
-                if float_compare(move.product_uom_qty,
-                                 move.quantity_done,
-                                 precision_rounding=move.product_uom.rounding) > 0:
-                    moves_to_log[move] = (move.quantity_done, move.product_uom_qty)
+            for move in pick_id.move_ids:
+                picked_qty = move._get_picked_quantity()
+                if move.uom_id.compare(move.product_uom_qty, picked_qty) > 0:
+                    moves_to_log[move] = (picked_qty, move.product_uom_qty)
             if moves_to_log:
                 pick_id._log_less_quantities_than_expected(moves_to_log)
 
@@ -75,4 +73,3 @@ class StockBackorderConfirmation(models.TransientModel):
                 .with_context(skip_backorder=True, picking_ids_not_to_backorder=self.pick_ids.ids)\
                 .button_validate()
         return True
-

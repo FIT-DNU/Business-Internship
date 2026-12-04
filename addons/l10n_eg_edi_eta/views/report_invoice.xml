@@ -1,14 +1,14 @@
 <odoo>
     <data>
         <template id="egyptian_invoice" inherit_id="account.report_invoice_document">
-            <xpath expr="//t[@t-set='address']" position="after">
-                <t t-set="information_block">
+            <xpath expr="//div[@id='qrcode']" position="after">
+                <t t-set="eg_qrcode" t-value="o._l10n_eg_eta_qr_code()"/>
+                <div id="qrcode_eg" t-if="eg_qrcode">
                     <p>
-                        <img t-if="o.l10n_eg_qr_code"
-                             style="display:block;"
-                             t-att-src="'/report/barcode/?type=%s&amp;value=%s&amp;width=%s&amp;height=%s'%('QR', o.l10n_eg_qr_code, 130, 130)"/>
+                        <strong class="text-center">ETA QR Code</strong>
+                        <img class="d-block" t-att-src="eg_qrcode"/>
                     </p>
-                </t>
+                </div>
             </xpath>
         </template>
     </data>

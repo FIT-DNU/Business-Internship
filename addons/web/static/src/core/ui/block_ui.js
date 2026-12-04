@@ -1,49 +1,55 @@
-/** @odoo-module **/
-
+import { _t } from "@web/core/l10n/translation";
 import { browser } from "@web/core/browser/browser";
 
-const { Component, tags, useState } = owl;
+import { Component, EventBus, proxy, t, useListener, useProps } from "@odoo/owl";
 
 export class BlockUI extends Component {
+    props = useProps({
+        bus: t.instanceOf(EventBus),
+    });
+
+    static template = "web.BlockUI";
+
     setup() {
         this.messagesByDuration = [
-            { time: 20, l1: this.env._t("Loading...") },
-            { time: 40, l1: this.env._t("Still loading...") },
+            { time: 20, l1: _t("Loading...") },
+            { time: 40, l1: _t("Still loading...") },
             {
                 time: 60,
-                l1: this.env._t("Still loading..."),
-                l2: this.env._t("Please be patient."),
+                l1: _t("Still loading..."),
+                l2: _t("Please be patient."),
             },
             {
                 time: 180,
-                l1: this.env._t("Don't leave yet,"),
-                l2: this.env._t("it's still loading..."),
+                l1: _t("Don't leave yet,"),
+                l2: _t("it's still loading..."),
             },
             {
                 time: 120,
-                l1: this.env._t("You may not believe it,"),
-                l2: this.env._t("but the application is actually loading..."),
+                l1: _t("You may not believe it,"),
+                l2: _t("but the application is actually loading..."),
             },
             {
                 time: 3180,
-                l1: this.env._t("Take a minute to get a coffee,"),
-                l2: this.env._t("because it's loading..."),
+                l1: _t("Take a minute to get a coffee,"),
+                l2: _t("because it's loading..."),
             },
             {
                 time: null,
-                l1: this.env._t(
-                    "Maybe you should consider reloading the application by pressing F5..."
-                ),
+                l1: _t("Maybe you should consider reloading the application by pressing F5..."),
             },
         ];
-        this.state = useState({
-            blockUI: false,
+        this.BLOCK_STATES = { UNBLOCKED: 0, BLOCKED: 1, VISIBLY_BLOCKED: 2 };
+        this.state = proxy({
+            blockState: this.BLOCK_STATES.UNBLOCKED,
+            /** @type {TranslatedString} */
             line1: "",
+            /** @type {TranslatedString} */
             line2: "",
         });
 
-        this.props.bus.on("BLOCK", this, this.block);
-        this.props.bus.on("UNBLOCK", this, this.unblock);
+        useListener(this.props.bus, "BLOCK", this.block.bind(this));
+        useListener(this.props.bus, "UNBLOCK", this.unblock.bind(this));
     }
 
     replaceMessage(index) {
@@ -57,28 +63,28 @@ export class BlockUI extends Component {
         }
     }
 
-    block() {
-        this.state.blockUI = true;
-        this.replaceMessage(0);
+    block(ev) {
+        const showBlockedUI = () => (this.state.blockState = this.BLOCK_STATES.VISIBLY_BLOCKED);
+        const delay = ev.detail?.delay;
+        if (delay) {
+            this.state.blockState = this.BLOCK_STATES.BLOCKED;
+            this.showBlockedUITimer = setTimeout(showBlockedUI, delay);
+        } else {
+            showBlockedUI();
+        }
+
+        if (ev.detail?.message) {
+            this.state.line1 = ev.detail.message;
+        } else {
+            this.replaceMessage(0);
+        }
     }
 
     unblock() {
-        this.state.blockUI = false;
+        this.state.blockState = this.BLOCK_STATES.UNBLOCKED;
+        clearTimeout(this.showBlockedUITimer);
         clearTimeout(this.msgTimer);
         this.state.line1 = "";
         this.state.line2 = "";
     }
 }
-
-BlockUI.template = tags.xml`
-    <div t-att-class="state.blockUI ? 'o_blockUI' : ''">
-      <t t-if="state.blockUI">
-        <div class="o_spinner">
-            <img src="/web/static/img/spin.png" alt="Loading..."/>
-        </div>
-        <div class="o_message">
-            <t t-raw="state.line1"/> <br/>
-            <t t-raw="state.line2"/>
-        </div>
-      </t>
-    </div>`;

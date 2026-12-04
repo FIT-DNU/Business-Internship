@@ -1,40 +1,25 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-
-# Copyright (C) 2016 Onestein (<http://www.onestein.eu>).
-
 {
     'name': 'Netherlands - Accounting',
-    'version': '3.0',
+    'icon': '/account/static/description/l10n.png',
+    'countries': ['nl'],
+    'version': '3.4',
     'category': 'Accounting/Localizations/Account Charts',
-    'author': 'Onestein',
-    'website': 'http://www.onestein.eu',
+    'author': 'Onestein (http://www.onestein.eu)',
+    'website': 'https://www.odoo.com/documentation/latest/applications/finance/fiscal_localizations/netherlands.html',
     'depends': [
         'account',
-        'base_iban',
-        'base_vat',
-        'base_address_extended',
+        'account_edi_ubl_cii',
     ],
+    'auto_install': ['account'],
     'data': [
         'data/account_account_tag.xml',
-        'data/account_chart_template.xml',
-        'data/account.account.template.csv',
-        'data/account_chart_template_post_data.xml',
-        'data/account_tax_group_data.xml',
         'data/account_tax_report_data.xml',
-        'data/account_tax_template.xml',
-        'data/account_fiscal_position_template.xml',
-        'data/account_fiscal_position_tax_template.xml',
-        'data/account_fiscal_position_account_template.xml',
-        'data/account_chart_template_data.xml',
-        'data/menuitem.xml',
-        'views/res_partner_views.xml',
-        'views/res_company_views.xml',
+        'data/res_country_group.xml',
+        'views/res_config_settings_view.xml',
     ],
     'demo': [
         'demo/demo_company.xml',
     ],
-    'auto_install': False,
-    'installable': True,
     'license': 'LGPL-3',
 }

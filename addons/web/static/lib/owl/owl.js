@@ -1,5610 +1,7376 @@
-(function (exports) {
-    'use strict';
-
-    /**
-     * We define here a simple event bus: it can
-     * - emit events
-     * - add/remove listeners.
-     *
-     * This is a useful pattern of communication in many cases.  For OWL, each
-     * components and stores are event buses.
-     */
-    //------------------------------------------------------------------------------
-    // EventBus
-    //------------------------------------------------------------------------------
-    class EventBus {
-        constructor() {
-            this.subscriptions = {};
-        }
-        /**
-         * Add a listener for the 'eventType' events.
-         *
-         * Note that the 'owner' of this event can be anything, but will more likely
-         * be a component or a class. The idea is that the callback will be called with
-         * the proper owner bound.
-         *
-         * Also, the owner should be kind of unique. This will be used to remove the
-         * listener.
-         */
-        on(eventType, owner, callback) {
-            if (!callback) {
-                throw new Error("Missing callback");
-            }
-            if (!this.subscriptions[eventType]) {
-                this.subscriptions[eventType] = [];
-            }
-            this.subscriptions[eventType].push({
-                owner,
-                callback,
-            });
-        }
-        /**
-         * Remove a listener
-         */
-        off(eventType, owner) {
-            const subs = this.subscriptions[eventType];
-            if (subs) {
-                this.subscriptions[eventType] = subs.filter((s) => s.owner !== owner);
-            }
-        }
-        /**
-         * Emit an event of type 'eventType'.  Any extra arguments will be passed to
-         * the listeners callback.
-         */
-        trigger(eventType, ...args) {
-            const subs = this.subscriptions[eventType] || [];
-            for (let i = 0, iLen = subs.length; i < iLen; i++) {
-                const sub = subs[i];
-                sub.callback.call(sub.owner, ...args);
-            }
-        }
-        /**
-         * Remove all subscriptions.
-         */
-        clear() {
-            this.subscriptions = {};
-        }
+"use strict";
+var owl = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
     }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-    /**
-     * Owl Observer
-     *
-     * This code contains the logic that allows Owl to observe and react to state
-     * changes.
-     *
-     * This is a Observer class that can observe any JS values.  The way it works
-     * can be summarized thusly:
-     * - primitive values are not observed at all
-     * - Objects and arrays are observed by replacing them with a Proxy
-     * - each object/array metadata are tracked in a weakmap, and keep a revision
-     *   number
-     *
-     * Note that this code is loosely inspired by Vue.
-     */
-    //------------------------------------------------------------------------------
-    // Observer
-    //------------------------------------------------------------------------------
-    class Observer {
-        constructor() {
-            this.rev = 1;
-            this.allowMutations = true;
-            this.weakMap = new WeakMap();
-        }
-        notifyCB() { }
-        observe(value, parent) {
-            if (value === null ||
-                typeof value !== "object" ||
-                value instanceof Date ||
-                value instanceof Promise) {
-                // fun fact: typeof null === 'object'
-                return value;
-            }
-            let metadata = this.weakMap.get(value) || this._observe(value, parent);
-            return metadata.proxy;
-        }
-        revNumber(value) {
-            const metadata = this.weakMap.get(value);
-            return metadata ? metadata.rev : 0;
-        }
-        _observe(value, parent) {
-            var self = this;
-            const proxy = new Proxy(value, {
-                get(target, k) {
-                    const targetValue = target[k];
-                    return self.observe(targetValue, value);
-                },
-                set(target, key, newVal) {
-                    const value = target[key];
-                    if (newVal !== value) {
-                        if (!self.allowMutations) {
-                            throw new Error(`Observed state cannot be changed here! (key: "${key}", val: "${newVal}")`);
-                        }
-                        self._updateRevNumber(target);
-                        target[key] = newVal;
-                        self.notifyCB();
-                    }
-                    return true;
-                },
-                deleteProperty(target, key) {
-                    if (key in target) {
-                        delete target[key];
-                        self._updateRevNumber(target);
-                        self.notifyCB();
-                    }
-                    return true;
-                },
-            });
-            const metadata = {
-                value,
-                proxy,
-                rev: this.rev,
-                parent,
-            };
-            this.weakMap.set(value, metadata);
-            this.weakMap.set(metadata.proxy, metadata);
-            return metadata;
-        }
-        _updateRevNumber(target) {
-            this.rev++;
-            let metadata = this.weakMap.get(target);
-            let parent = target;
-            do {
-                metadata = this.weakMap.get(parent);
-                metadata.rev++;
-            } while ((parent = metadata.parent) && parent !== target);
-        }
+  // src/index.ts
+  var index_exports = {};
+  __export(index_exports, {
+    App: () => App,
+    Component: () => Component,
+    ErrorBoundary: () => ErrorBoundary,
+    EventBus: () => EventBus,
+    OwlError: () => OwlError,
+    Plugin: () => Plugin,
+    Portal: () => Portal,
+    Registry: () => Registry,
+    Resource: () => Resource,
+    STATUS: () => STATUS,
+    Scope: () => Scope,
+    Suspense: () => Suspense,
+    TemplateSet: () => TemplateSet,
+    __info__: () => __info__,
+    applyDefaults: () => applyDefaults,
+    assertType: () => assertType,
+    asyncComputed: () => asyncComputed,
+    batched: () => batched,
+    blockDom: () => blockDom,
+    computed: () => computed,
+    effect: () => effect,
+    getDefault: () => getDefault,
+    getScope: () => getScope,
+    globalTemplates: () => globalTemplates,
+    htmlEscape: () => htmlEscape,
+    immediateEffect: () => immediateEffect,
+    markRaw: () => markRaw,
+    markup: () => markup,
+    mount: () => mount2,
+    onError: () => onError,
+    onMounted: () => onMounted,
+    onPatched: () => onPatched,
+    onWillDestroy: () => onWillDestroy,
+    onWillPatch: () => onWillPatch,
+    onWillStart: () => onWillStart,
+    onWillUnmount: () => onWillUnmount,
+    onWillUpdateProps: () => onWillUpdateProps,
+    providePlugins: () => providePlugins,
+    proxy: () => proxy,
+    shallowEqual: () => shallowEqual,
+    signal: () => signal,
+    t: () => types2,
+    toRaw: () => toRaw,
+    types: () => types2,
+    untrack: () => untrack,
+    useApp: () => useApp2,
+    useConfig: () => useConfig,
+    useEffect: () => useEffect,
+    useImmediateEffect: () => useImmediateEffect,
+    useListener: () => useListener,
+    useOnChange: () => useOnChange,
+    usePlugin: () => usePlugin,
+    useProps: () => useProps,
+    useScope: () => useScope,
+    validateType: () => validateType,
+    whenReady: () => whenReady,
+    xml: () => xml
+  });
+
+  // ../owl-core/dist/owl-core.es.js
+  var OwlError = class extends Error {
+    cause;
+  };
+  var STATUS = {
+    NEW: 0,
+    MOUNTED: 1,
+    // is ready, and in DOM. It has a valid el
+    DESTROYED: 2
+  };
+  function batched(callback) {
+    let scheduled = false;
+    return function batchedCall(...args) {
+      if (!scheduled) {
+        scheduled = true;
+        Promise.resolve().then(() => {
+          scheduled = false;
+          callback(...args);
+        });
+      }
+    };
+  }
+  function neverEqual() {
+    return false;
+  }
+  function toEqualsFn(equals) {
+    if (equals === false) {
+      return neverEqual;
     }
-
+    if (!equals) {
+      return Object.is;
+    }
+    return (a, b) => {
+      const previousComputation = currentComputation;
+      currentComputation = void 0;
+      try {
+        return equals(a, b);
+      } finally {
+        currentComputation = previousComputation;
+      }
+    };
+  }
+  var ComputationFlags = /* @__PURE__ */ ((ComputationFlags2) => {
+    ComputationFlags2[ComputationFlags2["EXECUTED"] = 0] = "EXECUTED";
+    ComputationFlags2[ComputationFlags2["STALE"] = 1] = "STALE";
+    ComputationFlags2[ComputationFlags2["PENDING"] = 2] = "PENDING";
+    ComputationFlags2[ComputationFlags2["STATE_MASK"] = 3] = "STATE_MASK";
+    ComputationFlags2[ComputationFlags2["DERIVED"] = 4] = "DERIVED";
+    ComputationFlags2[ComputationFlags2["IMMEDIATE"] = 8] = "IMMEDIATE";
+    ComputationFlags2[ComputationFlags2["DISPOSED"] = 16] = "DISPOSED";
+    return ComputationFlags2;
+  })(ComputationFlags || {});
+  var atomSymbol = /* @__PURE__ */ Symbol("Atom");
+  var observers = [];
+  var immediateObservers = [];
+  var currentComputation;
+  var pendingDisposals = /* @__PURE__ */ new Set();
+  function createComputation(compute, flags = 1) {
+    return {
+      flags,
+      value: void 0,
+      compute,
+      sources: /* @__PURE__ */ new Set(),
+      observers: /* @__PURE__ */ new Set()
+    };
+  }
+  function onReadAtom(atom) {
+    if (!currentComputation) {
+      return;
+    }
+    currentComputation.sources.add(atom);
+    atom.observers.add(currentComputation);
+  }
+  function onWriteAtom(atom) {
+    for (const ctx of atom.observers) {
+      const flags = ctx.flags;
+      if (!(flags & 3)) {
+        if (flags & 4) {
+          markDownstream(ctx);
+        } else if (flags & 8) {
+          immediateObservers.push(ctx);
+        } else {
+          observers.push(ctx);
+        }
+      }
+      ctx.flags = flags & ~3 | 1;
+      if (flags & 4 && ctx.observers.size === 0) {
+        pendingDisposals.add(ctx);
+      }
+    }
+    let hasError = false;
+    let error;
+    if (immediateObservers.length) {
+      const toRun = immediateObservers;
+      immediateObservers = [];
+      for (let i = 0; i < toRun.length; i++) {
+        try {
+          updateComputation(toRun[i]);
+        } catch (e) {
+          if (!hasError) {
+            hasError = true;
+            error = e;
+          }
+        }
+      }
+    }
+    batchProcessEffects();
+    if (hasError) {
+      throw error;
+    }
+  }
+  function invalidateComputation(computation) {
+    onWriteAtom({ value: void 0, observers: /* @__PURE__ */ new Set([computation]) });
+  }
+  var batchProcessEffects = batched(processEffects);
+  function processEffects() {
+    const pending = observers;
+    observers = [];
+    let hasError = false;
+    let error;
+    for (let i = 0; i < pending.length; i++) {
+      try {
+        updateComputation(pending[i]);
+      } catch (e) {
+        if (!hasError) {
+          hasError = true;
+          error = e;
+        }
+      }
+    }
+    if (pendingDisposals.size !== 0) {
+      const candidates = pendingDisposals;
+      pendingDisposals = /* @__PURE__ */ new Set();
+      for (const computation of candidates) {
+        if (computation.observers.size === 0) {
+          disposeComputation(computation);
+        }
+      }
+    }
+    if (hasError) {
+      throw error;
+    }
+  }
+  function getCurrentComputation() {
+    return currentComputation;
+  }
+  function setComputation(computation) {
+    currentComputation = computation;
+  }
+  function updateComputation(computation) {
+    const state = computation.flags & 3;
+    if (state === 0) {
+      return;
+    }
+    if (state === 2) {
+      for (const source of computation.sources) {
+        if (!("compute" in source)) {
+          continue;
+        }
+        updateComputation(source);
+        if ((computation.flags & 3) === 1) {
+          break;
+        }
+      }
+      if ((computation.flags & 3) !== 1) {
+        computation.flags &= ~3;
+        return;
+      }
+    }
+    removeSources(computation);
+    const previousComputation = currentComputation;
+    currentComputation = computation;
+    try {
+      computation.value = computation.compute();
+    } finally {
+      computation.flags &= ~3;
+      currentComputation = previousComputation;
+    }
+  }
+  function removeSources(computation) {
+    const sources = computation.sources;
+    for (const source of sources) {
+      const observers2 = source.observers;
+      observers2.delete(computation);
+    }
+    sources.clear();
+  }
+  function disposeComputation(computation) {
+    const sources = computation.sources;
+    for (const source of sources) {
+      source.observers.delete(computation);
+      const derived = source;
+      if (derived.flags & 4 && derived.observers.size === 0) {
+        disposeComputation(derived);
+      }
+    }
+    sources.clear();
+    computation.flags = computation.flags & ~3 | 1;
+  }
+  function markDownstream(computation) {
+    const stack = [computation];
+    let current;
+    while (current = stack.pop()) {
+      for (const observer of current.observers) {
+        const flags = observer.flags;
+        if (flags & 4 && observer.observers.size === 0) {
+          pendingDisposals.add(observer);
+        }
+        if (flags & 3) {
+          continue;
+        }
+        observer.flags = flags | 2;
+        if (flags & 4) {
+          stack.push(observer);
+        } else if (flags & 8) {
+          immediateObservers.push(observer);
+        } else {
+          observers.push(observer);
+        }
+      }
+    }
+  }
+  function untrack(fn) {
+    const previousComputation = currentComputation;
+    currentComputation = void 0;
+    let result;
+    try {
+      result = fn();
+    } finally {
+      currentComputation = previousComputation;
+    }
+    return result;
+  }
+  var scopeStack = [];
+  function useScope() {
+    const scope = getScope();
+    if (!scope) {
+      throw new OwlError("No active scope");
+    }
+    return scope;
+  }
+  var Scope = class {
+    app;
+    pluginManager;
+    status = STATUS.NEW;
+    computations = [];
+    willStart = [];
+    _controller = null;
+    _destroyCbs = null;
+    constructor(app) {
+      this.app = app;
+      this.pluginManager = app.pluginManager;
+    }
     /**
-     * Owl QWeb Expression Parser
+     * Pushes this scope on the stack for the duration of `fn`, invoking it with
+     * the given arguments. Any code executed synchronously inside `fn` can reach
+     * this scope via `useScope()`.
      *
-     * Owl needs in various contexts to be able to understand the structure of a
-     * string representing a javascript expression.  The usual goal is to be able
-     * to rewrite some variables.  For example, if a template has
+     * If the scope is already dead when `run` is called, it throws an
+     * `OwlError` (a programming error — nothing should schedule work in a
+     * destroyed scope). This is deliberately *not* an AbortError.
      *
-     *  ```xml
-     *  <t t-if="computeSomething({val: state.val})">...</t>
-     * ```
-     *
-     * this needs to be translated in something like this:
-     *
-     * ```js
-     *   if (context["computeSomething"]({val: context["state"].val})) { ... }
-     * ```
-     *
-     * This file contains the implementation of an extremely naive tokenizer/parser
-     * and evaluator for javascript expressions.  The supported grammar is basically
-     * only expressive enough to understand the shape of objects, of arrays, and
-     * various operators.
+     * If `fn` returns a promise, `run` guards the await with the scope's
+     * lifetime: the returned promise rejects with an AbortError if the scope
+     * dies during the await. AbortError is part of the normal async workflow,
+     * unlike the up-front OwlError above. This does not allocate an
+     * AbortController — status checks are sufficient for guarding between awaits.
      */
-    //------------------------------------------------------------------------------
-    // Misc types, constants and helpers
-    //------------------------------------------------------------------------------
-    const RESERVED_WORDS = "true,false,NaN,null,undefined,debugger,console,window,in,instanceof,new,function,return,this,eval,void,Math,RegExp,Array,Object,Date".split(",");
-    const WORD_REPLACEMENT = Object.assign(Object.create(null), {
-        and: "&&",
-        or: "||",
-        gt: ">",
-        gte: ">=",
-        lt: "<",
-        lte: "<=",
-    });
-    const STATIC_TOKEN_MAP = Object.assign(Object.create(null), {
-        "{": "LEFT_BRACE",
-        "}": "RIGHT_BRACE",
-        "[": "LEFT_BRACKET",
-        "]": "RIGHT_BRACKET",
-        ":": "COLON",
-        ",": "COMMA",
-        "(": "LEFT_PAREN",
-        ")": "RIGHT_PAREN",
-    });
-    // note that the space after typeof is relevant. It makes sure that the formatted
-    // expression has a space after typeof
-    const OPERATORS = "...,.,===,==,+,!==,!=,!,||,&&,>=,>,<=,<,?,-,*,/,%,typeof ,=>,=,;,in ".split(",");
-    let tokenizeString = function (expr) {
-        let s = expr[0];
-        let start = s;
-        if (s !== "'" && s !== '"' && s !== "`") {
-            return false;
-        }
-        let i = 1;
-        let cur;
-        while (expr[i] && expr[i] !== start) {
-            cur = expr[i];
-            s += cur;
-            if (cur === "\\") {
-                i++;
-                cur = expr[i];
-                if (!cur) {
-                    throw new Error("Invalid expression");
-                }
-                s += cur;
-            }
-            i++;
-        }
-        if (expr[i] !== start) {
-            throw new Error("Invalid expression");
-        }
-        s += start;
-        if (start === "`") {
-            return {
-                type: "TEMPLATE_STRING",
-                value: s,
-                replace(replacer) {
-                    return s.replace(/\$\{(.*?)\}/g, (match, group) => {
-                        return "${" + replacer(group) + "}";
-                    });
-                },
-            };
-        }
-        return { type: "VALUE", value: s };
-    };
-    let tokenizeNumber = function (expr) {
-        let s = expr[0];
-        if (s && s.match(/[0-9]/)) {
-            let i = 1;
-            while (expr[i] && expr[i].match(/[0-9]|\./)) {
-                s += expr[i];
-                i++;
-            }
-            return { type: "VALUE", value: s };
-        }
-        else {
-            return false;
-        }
-    };
-    let tokenizeSymbol = function (expr) {
-        let s = expr[0];
-        if (s && s.match(/[a-zA-Z_\$]/)) {
-            let i = 1;
-            while (expr[i] && expr[i].match(/\w/)) {
-                s += expr[i];
-                i++;
-            }
-            if (s in WORD_REPLACEMENT) {
-                return { type: "OPERATOR", value: WORD_REPLACEMENT[s], size: s.length };
-            }
-            return { type: "SYMBOL", value: s };
-        }
-        else {
-            return false;
-        }
-    };
-    const tokenizeStatic = function (expr) {
-        const char = expr[0];
-        if (char && char in STATIC_TOKEN_MAP) {
-            return { type: STATIC_TOKEN_MAP[char], value: char };
-        }
-        return false;
-    };
-    const tokenizeOperator = function (expr) {
-        for (let op of OPERATORS) {
-            if (expr.startsWith(op)) {
-                return { type: "OPERATOR", value: op };
-            }
-        }
-        return false;
-    };
-    const TOKENIZERS = [
-        tokenizeString,
-        tokenizeNumber,
-        tokenizeOperator,
-        tokenizeSymbol,
-        tokenizeStatic,
-    ];
+    run(fn, ...args) {
+      if (this.status > STATUS.MOUNTED) {
+        throw new OwlError("Cannot run a callback in a destroyed scope");
+      }
+      scopeStack.push(this);
+      let result;
+      try {
+        result = fn(...args);
+      } finally {
+        scopeStack.pop();
+      }
+      if (result !== null && typeof result?.then === "function") {
+        return this._guard(result);
+      }
+      return result;
+    }
+    async _guard(p) {
+      const result = await p;
+      if (this.status > STATUS.MOUNTED) {
+        throw makeAbortError();
+      }
+      return result;
+    }
     /**
-     * Convert a javascript expression (as a string) into a list of tokens. For
-     * example: `tokenize("1 + b")` will return:
-     * ```js
-     *  [
-     *   {type: "VALUE", value: "1"},
-     *   {type: "OPERATOR", value: "+"},
-     *   {type: "SYMBOL", value: "b"}
-     * ]
-     * ```
+     * An AbortSignal tied to this scope's lifetime. If the scope is already
+     * dead, returns a pre-aborted signal. Lazily allocates an AbortController
+     * on first access.
      */
-    function tokenize(expr) {
-        const result = [];
-        let token = true;
-        while (token) {
-            expr = expr.trim();
-            if (expr) {
-                for (let tokenizer of TOKENIZERS) {
-                    token = tokenizer(expr);
-                    if (token) {
-                        result.push(token);
-                        expr = expr.slice(token.size || token.value.length);
-                        break;
-                    }
-                }
-            }
-            else {
-                token = false;
-            }
+    get abortSignal() {
+      if (this.status > STATUS.MOUNTED) {
+        if (!this._controller) {
+          this._controller = new AbortController();
+          this._controller.abort();
         }
-        if (expr.length) {
-            throw new Error(`Tokenizer error: could not tokenize "${expr}"`);
+        return this._controller.signal;
+      }
+      return (this._controller ??= new AbortController()).signal;
+    }
+    /**
+     * Returns true once the scope has been destroyed, i.e. `finalize` has run:
+     * the abort signal is aborted, onDestroy callbacks have executed and
+     * computations are disposed.
+     */
+    isDestroyed() {
+      return this.status >= STATUS.DESTROYED;
+    }
+    /**
+     * Registers a callback to run when the scope is destroyed. If the scope is
+     * already destroyed, the callback is invoked immediately.
+     */
+    onDestroy(cb) {
+      if (this.status >= STATUS.DESTROYED) {
+        cb();
+        return;
+      }
+      (this._destroyCbs ??= []).push(cb);
+    }
+    /**
+     * Aborts the scope's signal, runs all registered onDestroy callbacks in
+     * reverse registration order, disposes any computations attached to this
+     * scope, and transitions status to DESTROYED. Callbacks run *before* the
+     * status transition so they can still observe the pre-destroyed state
+     * (matching the prior onWillDestroy contract). Errors in callbacks are
+     * routed to `reportError`.
+     */
+    finalize(reportError) {
+      if (this.status >= STATUS.DESTROYED) {
+        return;
+      }
+      if (this._controller && !this._controller.signal.aborted) {
+        this._controller.abort();
+      }
+      const cbs = this._destroyCbs;
+      if (cbs) {
+        this._destroyCbs = null;
+        for (let i = cbs.length - 1; i >= 0; i--) {
+          try {
+            cbs[i]();
+          } catch (e) {
+            reportError(e);
+          }
+        }
+      }
+      for (const computation of this.computations) {
+        disposeComputation(computation);
+      }
+      this.status = STATUS.DESTROYED;
+    }
+    /**
+     * Wrapper applied to lifecycle callbacks before they are stored. The base
+     * implementation prepends the scope as the first argument, so every
+     * lifecycle callback receives the scope it was registered in.
+     * ComponentNode overrides to additionally bind `this` to the component and,
+     * in dev mode, to rename the bound function so the hook shows up as
+     * `ComponentName.hookName` in stack traces.
+     */
+    decorate(fn, _hookName) {
+      return fn.bind(void 0, this);
+    }
+  };
+  function getScope() {
+    const len = scopeStack.length;
+    return len ? scopeStack[len - 1] : null;
+  }
+  function isAbortError(e) {
+    return typeof e === "object" && e !== null && e.name === "AbortError";
+  }
+  function makeAbortError() {
+    const err = new Error("The operation was aborted");
+    err.name = "AbortError";
+    return err;
+  }
+  var KEYCHANGES = /* @__PURE__ */ Symbol("Key changes");
+  var objectToString = Object.prototype.toString;
+  var objectHasOwnProperty = Object.prototype.hasOwnProperty;
+  function canBeMadeReactive(value) {
+    if (typeof value !== "object" || value === null) {
+      return false;
+    }
+    const raw = toRaw(value);
+    if (Array.isArray(raw) || raw instanceof Set || raw instanceof Map || raw instanceof WeakMap) {
+      return true;
+    }
+    return objectToString.call(raw) === "[object Object]";
+  }
+  function possiblyReactive(val, atom) {
+    return !atom && canBeMadeReactive(val) ? proxy(val) : val;
+  }
+  var skipped = /* @__PURE__ */ new WeakSet();
+  function markRaw(value) {
+    skipped.add(value);
+    return value;
+  }
+  function toRaw(value) {
+    return targets.has(value) ? targets.get(value) : value;
+  }
+  var targetToKeysToAtomItem = /* @__PURE__ */ new WeakMap();
+  function getTargetKeyAtom(target, key) {
+    let keyToAtomItem = targetToKeysToAtomItem.get(target);
+    if (!keyToAtomItem) {
+      keyToAtomItem = /* @__PURE__ */ new Map();
+      targetToKeysToAtomItem.set(target, keyToAtomItem);
+    }
+    let atom = keyToAtomItem.get(key);
+    if (!atom) {
+      atom = {
+        value: void 0,
+        observers: /* @__PURE__ */ new Set()
+      };
+      keyToAtomItem.set(key, atom);
+    }
+    return atom;
+  }
+  function onReadTargetKey(target, key) {
+    onReadAtom(getTargetKeyAtom(target, key));
+  }
+  function onWriteTargetKey(target, key) {
+    const keyToAtomItem = targetToKeysToAtomItem.get(target);
+    if (!keyToAtomItem) {
+      return;
+    }
+    if (!keyToAtomItem.has(key)) {
+      return;
+    }
+    onWriteAtom(keyToAtomItem.get(key));
+  }
+  function onWriteDroppedIndices(target, newLength) {
+    const keyToAtomItem = targetToKeysToAtomItem.get(target);
+    if (!keyToAtomItem) {
+      return;
+    }
+    const droppedKeys = [...keyToAtomItem.keys()].filter(
+      (key) => typeof key === "string" && Number(key) >= newLength && String(Number(key)) === key
+    );
+    for (const key of droppedKeys) {
+      onWriteTargetKey(target, key);
+    }
+  }
+  var targets = /* @__PURE__ */ new WeakMap();
+  var proxyCache = /* @__PURE__ */ new WeakMap();
+  function proxifyTarget(target, atom) {
+    if (!canBeMadeReactive(target)) {
+      throw new OwlError(`Cannot make the given value reactive`);
+    }
+    if (skipped.has(target)) {
+      return target;
+    }
+    if (targets.has(target)) {
+      return target;
+    }
+    const reactive = proxyCache.get(target);
+    if (reactive) {
+      return reactive;
+    }
+    let handler;
+    if (target instanceof Map) {
+      handler = collectionsProxyHandler(target, "Map", atom);
+    } else if (target instanceof Set) {
+      handler = collectionsProxyHandler(target, "Set", atom);
+    } else if (target instanceof WeakMap) {
+      handler = collectionsProxyHandler(target, "WeakMap", atom);
+    } else {
+      handler = basicProxyHandler(atom);
+    }
+    const proxy2 = new Proxy(target, handler);
+    proxyCache.set(target, proxy2);
+    targets.set(proxy2, target);
+    return proxy2;
+  }
+  function proxy(target) {
+    return proxifyTarget(target, null);
+  }
+  function basicProxyHandler(atom) {
+    return {
+      get(target, key, receiver) {
+        onReadTargetKey(target, key);
+        const value = Reflect.get(target, key, receiver);
+        if (atom || typeof value !== "object" || value === null) {
+          return value;
+        }
+        if (!canBeMadeReactive(value)) {
+          return value;
+        }
+        const desc = Object.getOwnPropertyDescriptor(target, key);
+        if (desc && !desc.writable && !desc.configurable) {
+          return value;
+        }
+        return proxifyTarget(value, null);
+      },
+      set(target, key, value, receiver) {
+        const hadKey = objectHasOwnProperty.call(target, key);
+        const originalValue = Reflect.get(target, key, receiver);
+        const originalLength = !hadKey && Array.isArray(target) ? target.length : -1;
+        const ret = Reflect.set(target, key, toRaw(value), receiver);
+        const keyCreated = !hadKey && objectHasOwnProperty.call(target, key);
+        const valueChanged = originalValue !== Reflect.get(target, key, receiver);
+        if (keyCreated) {
+          onWriteTargetKey(target, KEYCHANGES);
+          if (originalLength !== -1 && target.length !== originalLength) {
+            onWriteTargetKey(target, "length");
+          }
+        }
+        if (valueChanged) {
+          onWriteTargetKey(target, key);
+          if (key === "length" && Array.isArray(target) && target.length < originalValue) {
+            onWriteTargetKey(target, KEYCHANGES);
+            onWriteDroppedIndices(target, target.length);
+          }
+        }
+        return ret;
+      },
+      deleteProperty(target, key) {
+        const ret = Reflect.deleteProperty(target, key);
+        onWriteTargetKey(target, KEYCHANGES);
+        onWriteTargetKey(target, key);
+        return ret;
+      },
+      ownKeys(target) {
+        onReadTargetKey(target, KEYCHANGES);
+        return Reflect.ownKeys(target);
+      },
+      has(target, key) {
+        onReadTargetKey(target, KEYCHANGES);
+        return Reflect.has(target, key);
+      }
+    };
+  }
+  function makeKeyObserver(methodName, target, atom) {
+    return (key) => {
+      key = toRaw(key);
+      onReadTargetKey(target, key);
+      return possiblyReactive(target[methodName](key), atom);
+    };
+  }
+  function makeIteratorObserver(methodName, target, atom) {
+    return function* () {
+      onReadTargetKey(target, KEYCHANGES);
+      const keys = target.keys();
+      for (const item of target[methodName]()) {
+        const key = keys.next().value;
+        onReadTargetKey(target, key);
+        yield possiblyReactive(item, atom);
+      }
+    };
+  }
+  function makeForEachObserver(target, atom) {
+    return function forEach(forEachCb, thisArg) {
+      onReadTargetKey(target, KEYCHANGES);
+      target.forEach(function(val, key, targetObj) {
+        onReadTargetKey(target, key);
+        forEachCb.call(
+          thisArg,
+          possiblyReactive(val, atom),
+          possiblyReactive(key, atom),
+          possiblyReactive(targetObj, atom)
+        );
+      }, thisArg);
+    };
+  }
+  function delegateAndNotify(setterName, getterName, target) {
+    return (key, value) => {
+      key = toRaw(key);
+      const hadKey = target.has(key);
+      const originalValue = target[getterName](key);
+      const ret = target[setterName](key, value);
+      const hasKey = target.has(key);
+      if (hadKey !== hasKey) {
+        onWriteTargetKey(target, KEYCHANGES);
+      }
+      if (originalValue !== target[getterName](key)) {
+        onWriteTargetKey(target, key);
+      }
+      return ret;
+    };
+  }
+  function makeClearNotifier(target) {
+    return () => {
+      const allKeys = [...target.keys()];
+      target.clear();
+      onWriteTargetKey(target, KEYCHANGES);
+      for (const key of allKeys) {
+        onWriteTargetKey(target, key);
+      }
+    };
+  }
+  var rawTypeToFuncHandlers = {
+    Set: (target, atom) => ({
+      has: makeKeyObserver("has", target, atom),
+      add: delegateAndNotify("add", "has", target),
+      delete: delegateAndNotify("delete", "has", target),
+      keys: makeIteratorObserver("keys", target, atom),
+      values: makeIteratorObserver("values", target, atom),
+      entries: makeIteratorObserver("entries", target, atom),
+      [Symbol.iterator]: makeIteratorObserver(Symbol.iterator, target, atom),
+      forEach: makeForEachObserver(target, atom),
+      clear: makeClearNotifier(target),
+      get size() {
+        onReadTargetKey(target, KEYCHANGES);
+        return target.size;
+      }
+    }),
+    Map: (target, atom) => ({
+      has: makeKeyObserver("has", target, atom),
+      get: makeKeyObserver("get", target, atom),
+      set: delegateAndNotify("set", "get", target),
+      delete: delegateAndNotify("delete", "has", target),
+      keys: makeIteratorObserver("keys", target, atom),
+      values: makeIteratorObserver("values", target, atom),
+      entries: makeIteratorObserver("entries", target, atom),
+      [Symbol.iterator]: makeIteratorObserver(Symbol.iterator, target, atom),
+      forEach: makeForEachObserver(target, atom),
+      clear: makeClearNotifier(target),
+      get size() {
+        onReadTargetKey(target, KEYCHANGES);
+        return target.size;
+      }
+    }),
+    WeakMap: (target, atom) => ({
+      has: makeKeyObserver("has", target, atom),
+      get: makeKeyObserver("get", target, atom),
+      set: delegateAndNotify("set", "get", target),
+      delete: delegateAndNotify("delete", "has", target)
+    })
+  };
+  function collectionsProxyHandler(target, targetRawType, atom) {
+    const specialHandlers = rawTypeToFuncHandlers[targetRawType](target, atom);
+    return Object.assign(basicProxyHandler(atom), {
+      // FIXME: probably broken when part of prototype chain since we ignore the receiver
+      get(target2, key) {
+        if (objectHasOwnProperty.call(specialHandlers, key)) {
+          return specialHandlers[key];
+        }
+        onReadTargetKey(target2, key);
+        return possiblyReactive(target2[key], atom);
+      }
+    });
+  }
+  function buildSignal(value, set, equals) {
+    const atom = {
+      type: "signal",
+      value,
+      observers: /* @__PURE__ */ new Set()
+    };
+    const equalsFn = toEqualsFn(equals);
+    let readValue = set(atom);
+    const readSignal = () => {
+      onReadAtom(atom);
+      return readValue;
+    };
+    readSignal[atomSymbol] = atom;
+    readSignal.set = function writeSignal(newValue) {
+      if (equalsFn(atom.value, newValue)) {
+        return;
+      }
+      atom.value = newValue;
+      readValue = set(atom);
+      onWriteAtom(atom);
+    };
+    return readSignal;
+  }
+  function triggerSignal(value) {
+    const atom = typeof value === "function" ? value[atomSymbol] : void 0;
+    if (atom?.type === "signal") {
+      onWriteAtom(atom);
+    } else if (atom?.flags & 4) {
+      invalidateComputation(atom);
+    } else {
+      throw new OwlError(`Value is not a signal or a computed (${value})`);
+    }
+  }
+  function signalRef() {
+    return buildSignal(null, (atom) => atom.value);
+  }
+  function signalArray(initialValue = [], options = {}) {
+    return buildSignal(initialValue, (atom) => proxifyTarget(atom.value, atom), options.equals);
+  }
+  function signalObject(initialValue = {}, options = {}) {
+    return buildSignal(initialValue, (atom) => proxifyTarget(atom.value, atom), options.equals);
+  }
+  function signalMap(initialValue = /* @__PURE__ */ new Map(), options = {}) {
+    return buildSignal(
+      initialValue,
+      (atom) => proxifyTarget(atom.value, atom),
+      options.equals
+    );
+  }
+  function signalSet(initialValue = /* @__PURE__ */ new Set(), options = {}) {
+    return buildSignal(
+      initialValue,
+      (atom) => proxifyTarget(atom.value, atom),
+      options.equals
+    );
+  }
+  function signal(value, options = {}) {
+    return buildSignal(value, (atom) => atom.value, options.equals);
+  }
+  signal.trigger = triggerSignal;
+  signal.ref = signalRef;
+  signal.Array = signalArray;
+  signal.Map = signalMap;
+  signal.Object = signalObject;
+  signal.Set = signalSet;
+  function readonlySetter() {
+    throw new OwlError(
+      "Cannot write to a read-only computed value. Pass a `set` option to make it writable."
+    );
+  }
+  function computed(getter, options = {}) {
+    const equalsFn = toEqualsFn(options.equals);
+    let hasValue = false;
+    let hasError = false;
+    const computation = createComputation(
+      () => {
+        let newValue;
+        try {
+          newValue = getter();
+          if (!hasError && hasValue && equalsFn(computation.value, newValue)) {
+            return computation.value;
+          }
+        } catch (error) {
+          hasError = true;
+          onWriteAtom(computation);
+          return error;
+        }
+        if (hasError || hasValue) {
+          onWriteAtom(computation);
+        }
+        hasError = false;
+        hasValue = true;
+        return newValue;
+      },
+      4 | 1
+      /* STALE */
+    );
+    function readComputed() {
+      if (computation.flags & 3) {
+        updateComputation(computation);
+      }
+      onReadAtom(computation);
+      if (hasError) {
+        throw computation.value;
+      }
+      return computation.value;
+    }
+    readComputed[atomSymbol] = computation;
+    readComputed.set = options.set ?? readonlySetter;
+    getScope()?.computations.push(computation);
+    return readComputed;
+  }
+  function effect(fn) {
+    return createEffect(fn, false);
+  }
+  function immediateEffect(fn) {
+    return createEffect(fn, true);
+  }
+  function createEffect(fn, immediate) {
+    const computation = createComputation(
+      () => {
+        if (computation.value || computation.observers.size) {
+          setComputation(void 0);
+          unsubscribeEffect(computation);
+          setComputation(computation);
+        } else {
+          removeSources(computation);
+        }
+        if (computation.flags & 16) {
+          return void 0;
+        }
+        let result;
+        try {
+          result = fn();
+        } finally {
+          if (computation.flags & 16) {
+            setComputation(void 0);
+            unsubscribeEffect(computation);
+            setComputation(computation);
+          }
+        }
+        if (computation.flags & 16 && typeof result === "function") {
+          setComputation(void 0);
+          result();
+          setComputation(computation);
+          return void 0;
         }
         return result;
+      },
+      immediate ? 8 | 1 : 1
+      /* STALE */
+    );
+    const parent = getCurrentComputation();
+    parent?.observers.add(computation);
+    try {
+      updateComputation(computation);
+    } catch (error) {
+      if (!parent) {
+        unsubscribeEffect(computation);
+      }
+      throw error;
     }
-    //------------------------------------------------------------------------------
-    // Expression "evaluator"
-    //------------------------------------------------------------------------------
-    const isLeftSeparator = (token) => token && (token.type === "LEFT_BRACE" || token.type === "COMMA");
-    const isRightSeparator = (token) => token && (token.type === "RIGHT_BRACE" || token.type === "COMMA");
-    /**
-     * This is the main function exported by this file. This is the code that will
-     * process an expression (given as a string) and returns another expression with
-     * proper lookups in the context.
-     *
-     * Usually, this kind of code would be very simple to do if we had an AST (so,
-     * if we had a javascript parser), since then, we would only need to find the
-     * variables and replace them.  However, a parser is more complicated, and there
-     * are no standard builtin parser API.
-     *
-     * Since this method is applied to simple javasript expressions, and the work to
-     * be done is actually quite simple, we actually can get away with not using a
-     * parser, which helps with the code size.
-     *
-     * Here is the heuristic used by this method to determine if a token is a
-     * variable:
-     * - by default, all symbols are considered a variable
-     * - unless the previous token is a dot (in that case, this is a property: `a.b`)
-     * - or if the previous token is a left brace or a comma, and the next token is
-     *   a colon (in that case, this is an object key: `{a: b}`)
-     *
-     * Some specific code is also required to support arrow functions. If we detect
-     * the arrow operator, then we add the current (or some previous tokens) token to
-     * the list of variables so it does not get replaced by a lookup in the context
-     */
-    function compileExprToArray(expr, scope) {
-        const localVars = new Set();
-        scope = Object.create(scope);
-        const tokens = tokenize(expr);
-        let i = 0;
-        let stack = []; // to track last opening [ or {
-        while (i < tokens.length) {
-            let token = tokens[i];
-            let prevToken = tokens[i - 1];
-            let nextToken = tokens[i + 1];
-            let groupType = stack[stack.length - 1];
-            switch (token.type) {
-                case "LEFT_BRACE":
-                case "LEFT_BRACKET":
-                    stack.push(token.type);
-                    break;
-                case "RIGHT_BRACE":
-                case "RIGHT_BRACKET":
-                    stack.pop();
-            }
-            let isVar = token.type === "SYMBOL" && !RESERVED_WORDS.includes(token.value);
-            if (token.type === "SYMBOL" && !RESERVED_WORDS.includes(token.value)) {
-                if (prevToken) {
-                    // normalize missing tokens: {a} should be equivalent to {a:a}
-                    if (groupType === "LEFT_BRACE" &&
-                        isLeftSeparator(prevToken) &&
-                        isRightSeparator(nextToken)) {
-                        tokens.splice(i + 1, 0, { type: "COLON", value: ":" }, Object.assign({}, token));
-                        nextToken = tokens[i + 1];
-                    }
-                    if (prevToken.type === "OPERATOR" && prevToken.value === ".") {
-                        isVar = false;
-                    }
-                    else if (prevToken.type === "LEFT_BRACE" || prevToken.type === "COMMA") {
-                        if (nextToken && nextToken.type === "COLON") {
-                            isVar = false;
-                        }
-                    }
-                }
-            }
-            if (token.type === "TEMPLATE_STRING") {
-                token.value = token.replace((expr) => compileExpr(expr, scope));
-            }
-            if (nextToken && nextToken.type === "OPERATOR" && nextToken.value === "=>") {
-                if (token.type === "RIGHT_PAREN") {
-                    let j = i - 1;
-                    while (j > 0 && tokens[j].type !== "LEFT_PAREN") {
-                        if (tokens[j].type === "SYMBOL" && tokens[j].originalValue) {
-                            tokens[j].value = tokens[j].originalValue;
-                            scope[tokens[j].value] = { id: tokens[j].value, expr: tokens[j].value };
-                            localVars.add(tokens[j].value);
-                        }
-                        j--;
-                    }
-                }
-                else {
-                    scope[token.value] = { id: token.value, expr: token.value };
-                    localVars.add(token.value);
-                }
-            }
-            if (isVar) {
-                token.varName = token.value;
-                if (token.value in scope && "id" in scope[token.value]) {
-                    token.value = scope[token.value].expr;
-                }
-                else {
-                    token.originalValue = token.value;
-                    token.value = `scope['${token.value}']`;
-                }
-            }
-            i++;
-        }
-        // Mark all variables that have been used locally.
-        // This assumes the expression has only one scope (incorrect but "good enough for now")
-        for (const token of tokens) {
-            if (token.type === "SYMBOL" && localVars.has(token.value)) {
-                token.isLocal = true;
-            }
-        }
-        return tokens;
-    }
-    function compileExpr(expr, scope) {
-        return compileExprToArray(expr, scope)
-            .map((t) => t.value)
-            .join("");
-    }
-
-    const INTERP_REGEXP = /\{\{.*?\}\}/g;
-    //------------------------------------------------------------------------------
-    // Compilation Context
-    //------------------------------------------------------------------------------
-    class CompilationContext {
-        constructor(name) {
-            this.code = [];
-            this.variables = {};
-            this.escaping = false;
-            this.parentNode = null;
-            this.parentTextNode = null;
-            this.rootNode = null;
-            this.indentLevel = 0;
-            this.shouldDefineParent = false;
-            this.shouldDefineScope = false;
-            this.protectedScopeNumber = 0;
-            this.shouldDefineQWeb = false;
-            this.shouldDefineUtils = false;
-            this.shouldDefineRefs = false;
-            this.shouldDefineResult = true;
-            this.loopNumber = 0;
-            this.inPreTag = false;
-            this.allowMultipleRoots = false;
-            this.hasParentWidget = false;
-            this.hasKey0 = false;
-            this.keyStack = [];
-            this.rootContext = this;
-            this.templateName = name || "noname";
-            this.addLine("let h = this.h;");
-        }
-        generateID() {
-            return CompilationContext.nextID++;
-        }
-        /**
-         * This method generates a "template key", which is basically a unique key
-         * which depends on the currently set keys, and on the iteration numbers (if
-         * we are in a loop).
-         *
-         * Such a key is necessary when we need to associate an id to some element
-         * generated by a template (for example, a component)
-         */
-        generateTemplateKey(prefix = "") {
-            const id = this.generateID();
-            if (this.loopNumber === 0 && !this.hasKey0) {
-                return `'${prefix}__${id}__'`;
-            }
-            let key = `\`${prefix}__${id}__`;
-            let start = this.hasKey0 ? 0 : 1;
-            for (let i = start; i < this.loopNumber + 1; i++) {
-                key += `\${key${i}}__`;
-            }
-            this.addLine(`let k${id} = ${key}\`;`);
-            return `k${id}`;
-        }
-        generateCode() {
-            if (this.shouldDefineResult) {
-                this.code.unshift("    let result;");
-            }
-            if (this.shouldDefineScope) {
-                this.code.unshift("    let scope = Object.create(context);");
-            }
-            if (this.shouldDefineRefs) {
-                this.code.unshift("    context.__owl__.refs = context.__owl__.refs || {};");
-            }
-            if (this.shouldDefineParent) {
-                if (this.hasParentWidget) {
-                    this.code.unshift("    let parent = extra.parent;");
-                }
-                else {
-                    this.code.unshift("    let parent = context;");
-                }
-            }
-            if (this.shouldDefineQWeb) {
-                this.code.unshift("    let QWeb = this.constructor;");
-            }
-            if (this.shouldDefineUtils) {
-                this.code.unshift("    let utils = this.constructor.utils;");
-            }
-            return this.code;
-        }
-        withParent(node) {
-            if (!this.allowMultipleRoots &&
-                this === this.rootContext &&
-                (this.parentNode || this.parentTextNode)) {
-                throw new Error("A template should not have more than one root node");
-            }
-            if (!this.rootContext.rootNode) {
-                this.rootContext.rootNode = node;
-            }
-            if (!this.parentNode && this.rootContext.shouldDefineResult) {
-                this.addLine(`result = vn${node};`);
-            }
-            return this.subContext("parentNode", node);
-        }
-        subContext(key, value) {
-            const newContext = Object.create(this);
-            newContext[key] = value;
-            return newContext;
-        }
-        indent() {
-            this.rootContext.indentLevel++;
-        }
-        dedent() {
-            this.rootContext.indentLevel--;
-        }
-        addLine(line) {
-            const prefix = new Array(this.indentLevel + 2).join("    ");
-            this.code.push(prefix + line);
-            return this.code.length - 1;
-        }
-        addIf(condition) {
-            this.addLine(`if (${condition}) {`);
-            this.indent();
-        }
-        addElse() {
-            this.dedent();
-            this.addLine("} else {");
-            this.indent();
-        }
-        closeIf() {
-            this.dedent();
-            this.addLine("}");
-        }
-        getValue(val) {
-            return val in this.variables ? this.getValue(this.variables[val]) : val;
-        }
-        /**
-         * Prepare an expression for being consumed at render time.  Its main job
-         * is to
-         * - replace unknown variables by a lookup in the context
-         * - replace already defined variables by their internal name
-         */
-        formatExpression(expr) {
-            this.rootContext.shouldDefineScope = true;
-            return compileExpr(expr, this.variables);
-        }
-        captureExpression(expr) {
-            this.rootContext.shouldDefineScope = true;
-            const argId = this.generateID();
-            const tokens = compileExprToArray(expr, this.variables);
-            const done = new Set();
-            return tokens
-                .map((tok, i) => {
-                // "this" in captured expressions should be the current component
-                if (tok.value === "this") {
-                    if (!done.has("this")) {
-                        done.add("this");
-                        this.addLine(`const this_${argId} = utils.getComponent(context);`);
-                    }
-                    tok.value = `this_${argId}`;
-                }
-                // Variables that should be looked up in the scope. isLocal is for arrow
-                // function arguments that should stay untouched (eg "ev => ev" should
-                // not become "const ev_1 = scope['ev']; ev_1 => ev_1")
-                if (tok.varName &&
-                    !tok.isLocal &&
-                    // HACK: for backwards compatibility, we don't capture bare methods
-                    // this allows them to be called with the rendering context/scope
-                    // as their this value.
-                    (!tokens[i + 1] || tokens[i + 1].type !== "LEFT_PAREN")) {
-                    if (!done.has(tok.varName)) {
-                        done.add(tok.varName);
-                        this.addLine(`const ${tok.varName}_${argId} = ${tok.value};`);
-                    }
-                    tok.value = `${tok.varName}_${argId}`;
-                }
-                return tok.value;
-            })
-                .join("");
-        }
-        /**
-         * Perform string interpolation on the given string. Note that if the whole
-         * string is an expression, it simply returns it (formatted and enclosed in
-         * parentheses).
-         * For instance:
-         *   'Hello {{x}}!' -> `Hello ${x}`
-         *   '{{x ? 'a': 'b'}}' -> (x ? 'a' : 'b')
-         */
-        interpolate(s) {
-            let matches = s.match(INTERP_REGEXP);
-            if (matches && matches[0].length === s.length) {
-                return `(${this.formatExpression(s.slice(2, -2))})`;
-            }
-            let r = s.replace(/\{\{.*?\}\}/g, (s) => "${" + this.formatExpression(s.slice(2, -2)) + "}");
-            return "`" + r + "`";
-        }
-        startProtectScope(codeBlock) {
-            const protectID = this.generateID();
-            this.rootContext.protectedScopeNumber++;
-            this.rootContext.shouldDefineScope = true;
-            const scopeExpr = `Object.create(scope);`;
-            this.addLine(`let _origScope${protectID} = scope;`);
-            this.addLine(`scope = ${scopeExpr}`);
-            if (!codeBlock) {
-                this.addLine(`scope.__access_mode__ = 'ro';`);
-            }
-            return protectID;
-        }
-        stopProtectScope(protectID) {
-            this.rootContext.protectedScopeNumber--;
-            this.addLine(`scope = _origScope${protectID};`);
-        }
-    }
-    CompilationContext.nextID = 1;
-
-    //------------------------------------------------------------------------------
-    // module/props.ts
-    //------------------------------------------------------------------------------
-    function updateProps(oldVnode, vnode) {
-        var key, cur, old, elm = vnode.elm, oldProps = oldVnode.data.props, props = vnode.data.props;
-        if (!oldProps && !props)
-            return;
-        if (oldProps === props)
-            return;
-        oldProps = oldProps || {};
-        props = props || {};
-        for (key in oldProps) {
-            if (!props[key]) {
-                delete elm[key];
-            }
-        }
-        for (key in props) {
-            cur = props[key];
-            old = oldProps[key];
-            if (old !== cur && (key !== "value" || elm[key] !== cur)) {
-                elm[key] = cur;
-            }
-        }
-    }
-    const propsModule = {
-        create: updateProps,
-        update: updateProps,
+    return function cleanupEffect2() {
+      computation.flags = computation.flags & ~3 | 16;
+      const previousComputation = getCurrentComputation();
+      setComputation(void 0);
+      unsubscribeEffect(computation);
+      setComputation(previousComputation);
     };
-    //------------------------------------------------------------------------------
-    // module/eventlisteners.ts
-    //------------------------------------------------------------------------------
-    function invokeHandler(handler, vnode, event) {
-        if (typeof handler === "function") {
-            // call function handler
-            handler.call(vnode, event, vnode);
+  }
+  function unsubscribeEffect(effect2) {
+    removeSources(effect2);
+    cleanupEffect(effect2);
+    for (const childEffect of effect2.observers) {
+      childEffect.flags = childEffect.flags & ~3 | 16;
+      unsubscribeEffect(childEffect);
+    }
+    effect2.observers.clear();
+  }
+  function cleanupEffect(effect2) {
+    const cleanupFn = effect2.value;
+    if (cleanupFn && typeof cleanupFn === "function") {
+      effect2.value = void 0;
+      cleanupFn();
+    }
+  }
+  function asyncComputed(fetcher, options = {}) {
+    const value = signal(options.initial, { equals: options.equals });
+    const loading = signal(false);
+    const error = signal(null);
+    const refreshTick = signal(0);
+    const scope = getScope();
+    let runId = 0;
+    let runController = null;
+    let isDisposed = false;
+    let inFlight = false;
+    let pending = null;
+    function beginRun() {
+      loading.set(true);
+      inFlight = true;
+    }
+    function endRun() {
+      loading.set(false);
+      inFlight = false;
+      pending?.resolve();
+      pending = null;
+    }
+    const stopEffect = effect(() => {
+      refreshTick();
+      const myRunId = ++runId;
+      if (runController) {
+        runController.abort();
+      }
+      const controller = new AbortController();
+      runController = controller;
+      const abortSignals = [controller.signal];
+      if (scope?.abortSignal) {
+        abortSignals.push(scope.abortSignal);
+      }
+      beginRun();
+      error.set(null);
+      let promise;
+      try {
+        promise = fetcher({ abortSignal: AbortSignal.any(abortSignals) });
+      } catch (e) {
+        if (myRunId !== runId) return;
+        if (isAbortError(e)) {
+          endRun();
+          return;
         }
-        else if (typeof handler === "object") {
-            // call handler with arguments
-            if (typeof handler[0] === "function") {
-                // special case for single argument for performance
-                if (handler.length === 2) {
-                    handler[0].call(vnode, handler[1], event, vnode);
-                }
-                else {
-                    var args = handler.slice(1);
-                    args.push(event);
-                    args.push(vnode);
-                    handler[0].apply(vnode, args);
-                }
-            }
-            else {
-                // call multiple handlers
-                for (let i = 0, iLen = handler.length; i < iLen; i++) {
-                    invokeHandler(handler[i], vnode, event);
-                }
-            }
-        }
-    }
-    function handleEvent(event, vnode) {
-        var name = event.type, on = vnode.data.on;
-        // call event handler(s) if exists
-        if (on) {
-            if (on[name]) {
-                invokeHandler(on[name], vnode, event);
-            }
-            else if (on["!" + name]) {
-                invokeHandler(on["!" + name], vnode, event);
-            }
-        }
-    }
-    function createListener() {
-        return function handler(event) {
-            handleEvent(event, handler.vnode);
-        };
-    }
-    function updateEventListeners(oldVnode, vnode) {
-        var oldOn = oldVnode.data.on, oldListener = oldVnode.listener, oldElm = oldVnode.elm, on = vnode && vnode.data.on, elm = (vnode && vnode.elm), name;
-        // optimization for reused immutable handlers
-        if (oldOn === on) {
-            return;
-        }
-        // remove existing listeners which no longer used
-        if (oldOn && oldListener) {
-            // if element changed or deleted we remove all existing listeners unconditionally
-            if (!on) {
-                for (name in oldOn) {
-                    // remove listener if element was changed or existing listeners removed
-                    const capture = name.charAt(0) === "!";
-                    name = capture ? name.slice(1) : name;
-                    oldElm.removeEventListener(name, oldListener, capture);
-                }
-            }
-            else {
-                for (name in oldOn) {
-                    // remove listener if existing listener removed
-                    if (!on[name]) {
-                        const capture = name.charAt(0) === "!";
-                        name = capture ? name.slice(1) : name;
-                        oldElm.removeEventListener(name, oldListener, capture);
-                    }
-                }
-            }
-        }
-        // add new listeners which has not already attached
-        if (on) {
-            // reuse existing listener or create new
-            var listener = (vnode.listener = oldVnode.listener || createListener());
-            // update vnode for listener
-            listener.vnode = vnode;
-            // if element changed or added we add all needed listeners unconditionally
-            if (!oldOn) {
-                for (name in on) {
-                    // add listener if element was changed or new listeners added
-                    const capture = name.charAt(0) === "!";
-                    name = capture ? name.slice(1) : name;
-                    elm.addEventListener(name, listener, capture);
-                }
-            }
-            else {
-                for (name in on) {
-                    // add listener if new listener added
-                    if (!oldOn[name]) {
-                        const capture = name.charAt(0) === "!";
-                        name = capture ? name.slice(1) : name;
-                        elm.addEventListener(name, listener, capture);
-                    }
-                }
-            }
-        }
-    }
-    const eventListenersModule = {
-        create: updateEventListeners,
-        update: updateEventListeners,
-        destroy: updateEventListeners,
-    };
-    //------------------------------------------------------------------------------
-    // attributes.ts
-    //------------------------------------------------------------------------------
-    const xlinkNS = "http://www.w3.org/1999/xlink";
-    const xmlNS = "http://www.w3.org/XML/1998/namespace";
-    const colonChar = 58;
-    const xChar = 120;
-    function updateAttrs(oldVnode, vnode) {
-        var key, elm = vnode.elm, oldAttrs = oldVnode.data.attrs, attrs = vnode.data.attrs;
-        if (!oldAttrs && !attrs)
-            return;
-        if (oldAttrs === attrs)
-            return;
-        oldAttrs = oldAttrs || {};
-        attrs = attrs || {};
-        // update modified attributes, add new attributes
-        for (key in attrs) {
-            const cur = attrs[key];
-            const old = oldAttrs[key];
-            if (old !== cur) {
-                if (cur === true) {
-                    elm.setAttribute(key, "");
-                }
-                else if (cur === false) {
-                    elm.removeAttribute(key);
-                }
-                else {
-                    if (key.charCodeAt(0) !== xChar) {
-                        elm.setAttribute(key, cur);
-                    }
-                    else if (key.charCodeAt(3) === colonChar) {
-                        // Assume xml namespace
-                        elm.setAttributeNS(xmlNS, key, cur);
-                    }
-                    else if (key.charCodeAt(5) === colonChar) {
-                        // Assume xlink namespace
-                        elm.setAttributeNS(xlinkNS, key, cur);
-                    }
-                    else {
-                        elm.setAttribute(key, cur);
-                    }
-                }
-            }
-        }
-        // remove removed attributes
-        // use `in` operator since the previous `for` iteration uses it (.i.e. add even attributes with undefined value)
-        // the other option is to remove all attributes with value == undefined
-        for (key in oldAttrs) {
-            if (!(key in attrs)) {
-                elm.removeAttribute(key);
-            }
-        }
-    }
-    const attrsModule = {
-        create: updateAttrs,
-        update: updateAttrs,
-    };
-    //------------------------------------------------------------------------------
-    // class.ts
-    //------------------------------------------------------------------------------
-    function updateClass(oldVnode, vnode) {
-        var cur, name, elm, oldClass = oldVnode.data.class, klass = vnode.data.class;
-        if (!oldClass && !klass)
-            return;
-        if (oldClass === klass)
-            return;
-        oldClass = oldClass || {};
-        klass = klass || {};
-        elm = vnode.elm;
-        for (name in oldClass) {
-            if (name && !klass[name] && !Object.prototype.hasOwnProperty.call(klass, name)) {
-                // was `true` and now not provided
-                elm.classList.remove(name);
-            }
-        }
-        for (name in klass) {
-            cur = klass[name];
-            if (cur !== oldClass[name]) {
-                elm.classList[cur ? "add" : "remove"](name);
-            }
-        }
-    }
-    const classModule = { create: updateClass, update: updateClass };
-
-    /**
-     * Owl VDOM
-     *
-     * This file contains an implementation of a virtual DOM, which is a system that
-     * can generate in-memory representations of a DOM tree, compare them, and
-     * eventually change a concrete DOM tree to match its representation, in an
-     * hopefully efficient way.
-     *
-     * Note that this code is a fork of Snabbdom, slightly tweaked/optimized for our
-     * needs (see https://github.com/snabbdom/snabbdom).
-     *
-     * The main exported values are:
-     * - interface VNode
-     * - h function (a helper function to generate a vnode)
-     * - patch function (to apply a vnode to an actual DOM node)
-     */
-    function vnode(sel, data, children, text, elm) {
-        let key = data === undefined ? undefined : data.key;
-        return { sel, data, children, text, elm, key };
-    }
-    //------------------------------------------------------------------------------
-    // snabbdom.ts
-    //------------------------------------------------------------------------------
-    function isUndef(s) {
-        return s === undefined;
-    }
-    function isDef(s) {
-        return s !== undefined;
-    }
-    const emptyNode = vnode("", {}, [], undefined, undefined);
-    function sameVnode(vnode1, vnode2) {
-        return vnode1.key === vnode2.key && vnode1.sel === vnode2.sel;
-    }
-    function isVnode(vnode) {
-        return vnode.sel !== undefined;
-    }
-    function createKeyToOldIdx(children, beginIdx, endIdx) {
-        let i, map = {}, key, ch;
-        for (i = beginIdx; i <= endIdx; ++i) {
-            ch = children[i];
-            if (ch != null) {
-                key = ch.key;
-                if (key !== undefined)
-                    map[key] = i;
-            }
-        }
-        return map;
-    }
-    const hooks$1 = ["create", "update", "remove", "destroy", "pre", "post"];
-    function init(modules, domApi) {
-        let i, j, cbs = {};
-        const api = domApi !== undefined ? domApi : htmlDomApi;
-        for (i = 0; i < hooks$1.length; ++i) {
-            cbs[hooks$1[i]] = [];
-            for (j = 0; j < modules.length; ++j) {
-                const hook = modules[j][hooks$1[i]];
-                if (hook !== undefined) {
-                    cbs[hooks$1[i]].push(hook);
-                }
-            }
-        }
-        function emptyNodeAt(elm) {
-            const id = elm.id ? "#" + elm.id : "";
-            const c = elm.className ? "." + elm.className.split(" ").join(".") : "";
-            return vnode(api.tagName(elm).toLowerCase() + id + c, {}, [], undefined, elm);
-        }
-        function createRmCb(childElm, listeners) {
-            return function rmCb() {
-                if (--listeners === 0) {
-                    const parent = api.parentNode(childElm);
-                    api.removeChild(parent, childElm);
-                }
-            };
-        }
-        function createElm(vnode, insertedVnodeQueue) {
-            let i, iLen, data = vnode.data;
-            if (data !== undefined) {
-                if (isDef((i = data.hook)) && isDef((i = i.init))) {
-                    i(vnode);
-                    data = vnode.data;
-                }
-            }
-            let children = vnode.children, sel = vnode.sel;
-            if (sel === "!") {
-                if (isUndef(vnode.text)) {
-                    vnode.text = "";
-                }
-                vnode.elm = api.createComment(vnode.text);
-            }
-            else if (sel !== undefined) {
-                const elm = vnode.elm ||
-                    (vnode.elm =
-                        isDef(data) && isDef((i = data.ns))
-                            ? api.createElementNS(i, sel)
-                            : api.createElement(sel));
-                for (i = 0, iLen = cbs.create.length; i < iLen; ++i)
-                    cbs.create[i](emptyNode, vnode);
-                if (array(children)) {
-                    for (i = 0, iLen = children.length; i < iLen; ++i) {
-                        const ch = children[i];
-                        if (ch != null) {
-                            api.appendChild(elm, createElm(ch, insertedVnodeQueue));
-                        }
-                    }
-                }
-                else if (primitive(vnode.text)) {
-                    api.appendChild(elm, api.createTextNode(vnode.text));
-                }
-                i = vnode.data.hook; // Reuse variable
-                if (isDef(i)) {
-                    if (i.create)
-                        i.create(emptyNode, vnode);
-                    if (i.insert)
-                        insertedVnodeQueue.push(vnode);
-                }
-            }
-            else {
-                vnode.elm = api.createTextNode(vnode.text);
-            }
-            return vnode.elm;
-        }
-        function addVnodes(parentElm, before, vnodes, startIdx, endIdx, insertedVnodeQueue) {
-            for (; startIdx <= endIdx; ++startIdx) {
-                const ch = vnodes[startIdx];
-                if (ch != null) {
-                    api.insertBefore(parentElm, createElm(ch, insertedVnodeQueue), before);
-                }
-            }
-        }
-        function invokeDestroyHook(vnode) {
-            let i, iLen, j, jLen, data = vnode.data;
-            if (data !== undefined) {
-                if (isDef((i = data.hook)) && isDef((i = i.destroy)))
-                    i(vnode);
-                for (i = 0, iLen = cbs.destroy.length; i < iLen; ++i)
-                    cbs.destroy[i](vnode);
-                if (vnode.children !== undefined) {
-                    for (j = 0, jLen = vnode.children.length; j < jLen; ++j) {
-                        i = vnode.children[j];
-                        if (i != null && typeof i !== "string") {
-                            invokeDestroyHook(i);
-                        }
-                    }
-                }
-            }
-        }
-        function removeVnodes(parentElm, vnodes, startIdx, endIdx) {
-            for (; startIdx <= endIdx; ++startIdx) {
-                let i, iLen, listeners, rm, ch = vnodes[startIdx];
-                if (ch != null) {
-                    if (isDef(ch.sel)) {
-                        invokeDestroyHook(ch);
-                        listeners = cbs.remove.length + 1;
-                        rm = createRmCb(ch.elm, listeners);
-                        for (i = 0, iLen = cbs.remove.length; i < iLen; ++i)
-                            cbs.remove[i](ch, rm);
-                        if (isDef((i = ch.data)) && isDef((i = i.hook)) && isDef((i = i.remove))) {
-                            i(ch, rm);
-                        }
-                        else {
-                            rm();
-                        }
-                    }
-                    else {
-                        // Text node
-                        api.removeChild(parentElm, ch.elm);
-                    }
-                }
-            }
-        }
-        function updateChildren(parentElm, oldCh, newCh, insertedVnodeQueue) {
-            let oldStartIdx = 0, newStartIdx = 0;
-            let oldEndIdx = oldCh.length - 1;
-            let oldStartVnode = oldCh[0];
-            let oldEndVnode = oldCh[oldEndIdx];
-            let newEndIdx = newCh.length - 1;
-            let newStartVnode = newCh[0];
-            let newEndVnode = newCh[newEndIdx];
-            let oldKeyToIdx;
-            let idxInOld;
-            let elmToMove;
-            let before;
-            while (oldStartIdx <= oldEndIdx && newStartIdx <= newEndIdx) {
-                if (oldStartVnode == null) {
-                    oldStartVnode = oldCh[++oldStartIdx]; // Vnode might have been moved left
-                }
-                else if (oldEndVnode == null) {
-                    oldEndVnode = oldCh[--oldEndIdx];
-                }
-                else if (newStartVnode == null) {
-                    newStartVnode = newCh[++newStartIdx];
-                }
-                else if (newEndVnode == null) {
-                    newEndVnode = newCh[--newEndIdx];
-                }
-                else if (sameVnode(oldStartVnode, newStartVnode)) {
-                    patchVnode(oldStartVnode, newStartVnode, insertedVnodeQueue);
-                    oldStartVnode = oldCh[++oldStartIdx];
-                    newStartVnode = newCh[++newStartIdx];
-                }
-                else if (sameVnode(oldEndVnode, newEndVnode)) {
-                    patchVnode(oldEndVnode, newEndVnode, insertedVnodeQueue);
-                    oldEndVnode = oldCh[--oldEndIdx];
-                    newEndVnode = newCh[--newEndIdx];
-                }
-                else if (sameVnode(oldStartVnode, newEndVnode)) {
-                    // Vnode moved right
-                    patchVnode(oldStartVnode, newEndVnode, insertedVnodeQueue);
-                    api.insertBefore(parentElm, oldStartVnode.elm, api.nextSibling(oldEndVnode.elm));
-                    oldStartVnode = oldCh[++oldStartIdx];
-                    newEndVnode = newCh[--newEndIdx];
-                }
-                else if (sameVnode(oldEndVnode, newStartVnode)) {
-                    // Vnode moved left
-                    patchVnode(oldEndVnode, newStartVnode, insertedVnodeQueue);
-                    api.insertBefore(parentElm, oldEndVnode.elm, oldStartVnode.elm);
-                    oldEndVnode = oldCh[--oldEndIdx];
-                    newStartVnode = newCh[++newStartIdx];
-                }
-                else {
-                    if (oldKeyToIdx === undefined) {
-                        oldKeyToIdx = createKeyToOldIdx(oldCh, oldStartIdx, oldEndIdx);
-                    }
-                    idxInOld = oldKeyToIdx[newStartVnode.key];
-                    if (isUndef(idxInOld)) {
-                        // New element
-                        api.insertBefore(parentElm, createElm(newStartVnode, insertedVnodeQueue), oldStartVnode.elm);
-                        newStartVnode = newCh[++newStartIdx];
-                    }
-                    else {
-                        elmToMove = oldCh[idxInOld];
-                        if (elmToMove.sel !== newStartVnode.sel) {
-                            api.insertBefore(parentElm, createElm(newStartVnode, insertedVnodeQueue), oldStartVnode.elm);
-                        }
-                        else {
-                            patchVnode(elmToMove, newStartVnode, insertedVnodeQueue);
-                            oldCh[idxInOld] = undefined;
-                            api.insertBefore(parentElm, elmToMove.elm, oldStartVnode.elm);
-                        }
-                        newStartVnode = newCh[++newStartIdx];
-                    }
-                }
-            }
-            if (oldStartIdx <= oldEndIdx || newStartIdx <= newEndIdx) {
-                if (oldStartIdx > oldEndIdx) {
-                    before = newCh[newEndIdx + 1] == null ? null : newCh[newEndIdx + 1].elm;
-                    addVnodes(parentElm, before, newCh, newStartIdx, newEndIdx, insertedVnodeQueue);
-                }
-                else {
-                    removeVnodes(parentElm, oldCh, oldStartIdx, oldEndIdx);
-                }
-            }
-        }
-        function patchVnode(oldVnode, vnode, insertedVnodeQueue) {
-            let i, iLen, hook;
-            if (isDef((i = vnode.data)) && isDef((hook = i.hook)) && isDef((i = hook.prepatch))) {
-                i(oldVnode, vnode);
-            }
-            const elm = (vnode.elm = oldVnode.elm);
-            let oldCh = oldVnode.children;
-            let ch = vnode.children;
-            if (oldVnode === vnode)
-                return;
-            if (vnode.data !== undefined) {
-                for (i = 0, iLen = cbs.update.length; i < iLen; ++i)
-                    cbs.update[i](oldVnode, vnode);
-                i = vnode.data.hook;
-                if (isDef(i) && isDef((i = i.update)))
-                    i(oldVnode, vnode);
-            }
-            if (isUndef(vnode.text)) {
-                if (isDef(oldCh) && isDef(ch)) {
-                    if (oldCh !== ch)
-                        updateChildren(elm, oldCh, ch, insertedVnodeQueue);
-                }
-                else if (isDef(ch)) {
-                    if (isDef(oldVnode.text))
-                        api.setTextContent(elm, "");
-                    addVnodes(elm, null, ch, 0, ch.length - 1, insertedVnodeQueue);
-                }
-                else if (isDef(oldCh)) {
-                    removeVnodes(elm, oldCh, 0, oldCh.length - 1);
-                }
-                else if (isDef(oldVnode.text)) {
-                    api.setTextContent(elm, "");
-                }
-            }
-            else if (oldVnode.text !== vnode.text) {
-                if (isDef(oldCh)) {
-                    removeVnodes(elm, oldCh, 0, oldCh.length - 1);
-                }
-                api.setTextContent(elm, vnode.text);
-            }
-            if (isDef(hook) && isDef((i = hook.postpatch))) {
-                i(oldVnode, vnode);
-            }
-        }
-        return function patch(oldVnode, vnode) {
-            let i, iLen, elm, parent;
-            const insertedVnodeQueue = [];
-            for (i = 0, iLen = cbs.pre.length; i < iLen; ++i)
-                cbs.pre[i]();
-            if (!isVnode(oldVnode)) {
-                oldVnode = emptyNodeAt(oldVnode);
-            }
-            if (sameVnode(oldVnode, vnode)) {
-                patchVnode(oldVnode, vnode, insertedVnodeQueue);
-            }
-            else {
-                elm = oldVnode.elm;
-                parent = api.parentNode(elm);
-                createElm(vnode, insertedVnodeQueue);
-                if (parent !== null) {
-                    api.insertBefore(parent, vnode.elm, api.nextSibling(elm));
-                    removeVnodes(parent, [oldVnode], 0, 0);
-                }
-            }
-            for (i = 0, iLen = insertedVnodeQueue.length; i < iLen; ++i) {
-                insertedVnodeQueue[i].data.hook.insert(insertedVnodeQueue[i]);
-            }
-            for (i = 0, iLen = cbs.post.length; i < iLen; ++i)
-                cbs.post[i]();
-            return vnode;
-        };
-    }
-    //------------------------------------------------------------------------------
-    // is.ts
-    //------------------------------------------------------------------------------
-    const array = Array.isArray;
-    function primitive(s) {
-        return typeof s === "string" || typeof s === "number";
-    }
-    function createElement(tagName) {
-        return document.createElement(tagName);
-    }
-    function createElementNS(namespaceURI, qualifiedName) {
-        return document.createElementNS(namespaceURI, qualifiedName);
-    }
-    function createTextNode(text) {
-        return document.createTextNode(text);
-    }
-    function createComment(text) {
-        return document.createComment(text);
-    }
-    function insertBefore(parentNode, newNode, referenceNode) {
-        parentNode.insertBefore(newNode, referenceNode);
-    }
-    function removeChild(node, child) {
-        node.removeChild(child);
-    }
-    function appendChild(node, child) {
-        node.appendChild(child);
-    }
-    function parentNode(node) {
-        return node.parentNode;
-    }
-    function nextSibling(node) {
-        return node.nextSibling;
-    }
-    function tagName(elm) {
-        return elm.tagName;
-    }
-    function setTextContent(node, text) {
-        node.textContent = text;
-    }
-    const htmlDomApi = {
-        createElement,
-        createElementNS,
-        createTextNode,
-        createComment,
-        insertBefore,
-        removeChild,
-        appendChild,
-        parentNode,
-        nextSibling,
-        tagName,
-        setTextContent,
-    };
-    function addNS(data, children, sel) {
-        if (sel === "dummy") {
-            // we do not need to add the namespace on dummy elements, they come from a
-            // subcomponent, which will handle the namespace itself
-            return;
-        }
-        data.ns = "http://www.w3.org/2000/svg";
-        if (sel !== "foreignObject" && children !== undefined) {
-            for (let i = 0, iLen = children.length; i < iLen; ++i) {
-                const child = children[i];
-                let childData = child.data;
-                if (childData !== undefined) {
-                    addNS(childData, child.children, child.sel);
-                }
-            }
-        }
-    }
-    function h(sel, b, c) {
-        var data = {}, children, text, i, iLen;
-        if (c !== undefined) {
-            data = b;
-            if (array(c)) {
-                children = c;
-            }
-            else if (primitive(c)) {
-                text = c;
-            }
-            else if (c && c.sel) {
-                children = [c];
-            }
-        }
-        else if (b !== undefined) {
-            if (array(b)) {
-                children = b;
-            }
-            else if (primitive(b)) {
-                text = b;
-            }
-            else if (b && b.sel) {
-                children = [b];
-            }
-            else {
-                data = b;
-            }
-        }
-        if (children !== undefined) {
-            for (i = 0, iLen = children.length; i < iLen; ++i) {
-                if (primitive(children[i]))
-                    children[i] = vnode(undefined, undefined, undefined, children[i], undefined);
-            }
-        }
-        return vnode(sel, data, children, text, undefined);
-    }
-
-    const patch = init([eventListenersModule, attrsModule, propsModule, classModule]);
-
-    let localStorage = null;
-    const browser = {
-        setTimeout: window.setTimeout.bind(window),
-        clearTimeout: window.clearTimeout.bind(window),
-        setInterval: window.setInterval.bind(window),
-        clearInterval: window.clearInterval.bind(window),
-        requestAnimationFrame: window.requestAnimationFrame.bind(window),
-        random: Math.random,
-        Date: window.Date,
-        fetch: (window.fetch || (() => { })).bind(window),
-        get localStorage() {
-            return localStorage || window.localStorage;
+        error.set(e);
+        endRun();
+        return;
+      }
+      promise.then(
+        (result) => {
+          if (myRunId !== runId) return;
+          value.set(result);
+          endRun();
         },
-        set localStorage(newLocalStorage) {
-            localStorage = newLocalStorage;
-        },
-    };
-
-    /**
-     * Owl Utils
-     *
-     * We have here a small collection of utility functions:
-     *
-     * - whenReady
-     * - loadJS
-     * - loadFile
-     * - escape
-     * - debounce
-     */
-    function whenReady(fn) {
-        return new Promise(function (resolve) {
-            if (document.readyState !== "loading") {
-                resolve();
-            }
-            else {
-                document.addEventListener("DOMContentLoaded", resolve, false);
-            }
-        }).then(fn || function () { });
-    }
-    const loadedScripts = {};
-    function loadJS(url) {
-        if (url in loadedScripts) {
-            return loadedScripts[url];
+        (e) => {
+          if (myRunId !== runId) return;
+          if (isAbortError(e)) {
+            endRun();
+            return;
+          }
+          error.set(e);
+          endRun();
         }
-        const promise = new Promise(function (resolve, reject) {
-            const script = document.createElement("script");
-            script.type = "text/javascript";
-            script.src = url;
-            script.onload = function () {
-                resolve();
-            };
-            script.onerror = function () {
-                reject(`Error loading file '${url}'`);
-            };
-            const head = document.head || document.getElementsByTagName("head")[0];
-            head.appendChild(script);
+      );
+    });
+    function dispose() {
+      isDisposed = true;
+      runId++;
+      stopEffect();
+      runController?.abort();
+      runController = null;
+      inFlight = false;
+      pending?.resolve();
+      pending = null;
+    }
+    scope?.onDestroy(dispose);
+    const read = (() => value());
+    read.loading = () => loading();
+    read.error = () => error();
+    read.refresh = () => {
+      if (isDisposed) {
+        return Promise.resolve();
+      }
+      refreshTick.set(refreshTick() + 1);
+      runId++;
+      beginRun();
+      return read.currentPromise();
+    };
+    read.dispose = dispose;
+    read.currentPromise = () => {
+      if (!inFlight) {
+        return Promise.resolve();
+      }
+      if (!pending) {
+        let resolve;
+        pending = { promise: new Promise((res) => resolve = res), resolve };
+      }
+      return pending.promise;
+    };
+    return read;
+  }
+  function safeReplacer(knownObjects, _key, value) {
+    if (typeof value === "function") {
+      return value.name || "[Function]";
+    }
+    if (value && typeof value === "object") {
+      const ctor = value.constructor;
+      if (ctor && ctor !== Object && ctor !== Array) {
+        return `[Instance of ${ctor.name || "anonymous"}]`;
+      }
+      if (knownObjects.includes(value)) {
+        return `[Known object]`;
+      }
+      knownObjects.push(value);
+    }
+    return value;
+  }
+  function assertType(value, validation, errorMessage = "Value does not match the type") {
+    const issues = validateType(value, validation);
+    if (issues.length) {
+      const knownObjects = [];
+      const issueStrings = JSON.stringify(issues, safeReplacer.bind(null, knownObjects), 2);
+      throw new OwlError(`${errorMessage}
+${issueStrings}`);
+    }
+  }
+  function createContext(issues, value, path, parent, depthOffset = 1) {
+    return {
+      issueDepth: 0,
+      path,
+      value,
+      get isValid() {
+        return !issues.length;
+      },
+      addIssue(issue) {
+        issues.push({
+          received: this.value,
+          path: this.path.join(" > "),
+          ...issue
         });
-        loadedScripts[url] = promise;
-        return promise;
-    }
-    async function loadFile(url) {
-        const result = await browser.fetch(url);
-        if (!result.ok) {
-            throw new Error("Error while fetching xml templates");
+      },
+      mergeIssues(newIssues) {
+        issues.push(...newIssues);
+      },
+      validate(type) {
+        type(this);
+        if (!this.isValid && parent) {
+          parent.issueDepth = this.issueDepth + depthOffset;
         }
-        return await result.text();
-    }
-    function escape(str) {
-        if (str === undefined) {
-            return "";
-        }
-        if (typeof str === "number") {
-            return String(str);
-        }
-        const p = document.createElement("p");
-        p.textContent = str;
-        return p.innerHTML;
-    }
-    /**
-     * Returns a function, that, as long as it continues to be invoked, will not
-     * be triggered. The function will be called after it stops being called for
-     * N milliseconds. If `immediate` is passed, trigger the function on the
-     * leading edge, instead of the trailing.
-     *
-     * Inspired by https://davidwalsh.name/javascript-debounce-function
-     */
-    function debounce(func, wait, immediate) {
-        let timeout;
-        return function () {
-            const context = this;
-            const args = arguments;
-            function later() {
-                timeout = null;
-                if (!immediate) {
-                    func.apply(context, args);
-                }
-            }
-            const callNow = immediate && !timeout;
-            browser.clearTimeout(timeout);
-            timeout = browser.setTimeout(later, wait);
-            if (callNow) {
-                func.apply(context, args);
-            }
-        };
-    }
-    function shallowEqual(p1, p2) {
-        for (let k in p1) {
-            if (p1[k] !== p2[k]) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    var _utils = /*#__PURE__*/Object.freeze({
-        __proto__: null,
-        whenReady: whenReady,
-        loadJS: loadJS,
-        loadFile: loadFile,
-        escape: escape,
-        debounce: debounce,
-        shallowEqual: shallowEqual
-    });
-
-    //------------------------------------------------------------------------------
-    // Const/global stuff/helpers
-    //------------------------------------------------------------------------------
-    const TRANSLATABLE_ATTRS = ["label", "title", "placeholder", "alt"];
-    const lineBreakRE = /[\r\n]/;
-    const whitespaceRE = /\s+/g;
-    const translationRE = /^(\s*)([\s\S]+?)(\s*)$/;
-    const NODE_HOOKS_PARAMS = {
-        create: "(_, n)",
-        insert: "vn",
-        remove: "(vn, rm)",
-        destroy: "()",
+      },
+      withEntry(key, value2) {
+        return createContext(issues, value2, this.path.concat(key), this);
+      },
+      withIssues(issues2) {
+        return createContext(issues2, this.value, this.path, this, 0);
+      },
+      withKey(key) {
+        return this.withEntry(key, this.value[key]);
+      }
     };
-    function isComponent(obj) {
-        return obj && obj.hasOwnProperty("__owl__");
-    }
-    class VDomArray extends Array {
-        toString() {
-            return vDomToString(this);
-        }
-    }
-    function vDomToString(vdom) {
-        return vdom
-            .map((vnode) => {
-            if (vnode.sel) {
-                const node = document.createElement(vnode.sel);
-                const result = patch(node, vnode);
-                return result.elm.outerHTML;
-            }
-            else {
-                return vnode.text;
-            }
-        })
-            .join("");
-    }
-    const UTILS = {
-        zero: Symbol("zero"),
-        toClassObj(expr) {
-            const result = {};
-            if (typeof expr === "string") {
-                // we transform here a list of classes into an object:
-                //  'hey you' becomes {hey: true, you: true}
-                expr = expr.trim();
-                if (!expr) {
-                    return {};
-                }
-                let words = expr.split(/\s+/);
-                for (let i = 0; i < words.length; i++) {
-                    result[words[i]] = true;
-                }
-                return result;
-            }
-            // this is already an object, but we may need to split keys:
-            // {'a b': true, 'a c': false} should become {a: true, b: true, c: false}
-            for (let key in expr) {
-                const value = expr[key];
-                const words = key.split(/\s+/);
-                for (let word of words) {
-                    result[word] = result[word] || value;
-                }
-            }
-            return result;
-        },
-        /**
-         * This method combines the current context with the variables defined in a
-         * scope for use in a slot.
-         *
-         * The implementation is kind of tricky because we want to preserve the
-         * prototype chain structure of the cloned result. So we need to traverse the
-         * prototype chain, cloning each level respectively.
-         */
-        combine(context, scope) {
-            let clone = context;
-            const scopeStack = [];
-            while (!isComponent(scope)) {
-                scopeStack.push(scope);
-                scope = scope.__proto__;
-            }
-            while (scopeStack.length) {
-                let scope = scopeStack.pop();
-                clone = Object.create(clone);
-                Object.assign(clone, scope);
-            }
-            return clone;
-        },
-        shallowEqual,
-        addNameSpace(vnode) {
-            addNS(vnode.data, vnode.children, vnode.sel);
-        },
-        VDomArray,
-        vDomToString,
-        getComponent(obj) {
-            while (obj && !isComponent(obj)) {
-                obj = obj.__proto__;
-            }
-            return obj;
-        },
-        getScope(obj, property) {
-            const obj0 = obj;
-            while (obj &&
-                !obj.hasOwnProperty(property) &&
-                !(obj.hasOwnProperty("__access_mode__") && obj.__access_mode__ === "ro")) {
-                const newObj = obj.__proto__;
-                if (!newObj || isComponent(newObj)) {
-                    return obj0;
-                }
-                obj = newObj;
-            }
-            return obj;
-        },
+  }
+  function validateType(value, validation) {
+    const issues = [];
+    validation(createContext(issues, value, []));
+    return issues;
+  }
+  var defaultSymbol = /* @__PURE__ */ Symbol("default");
+  var innerTypeSymbol = /* @__PURE__ */ Symbol("innerType");
+  var shapeSymbol = /* @__PURE__ */ Symbol("shape");
+  var elementTypeSymbol = /* @__PURE__ */ Symbol("elementType");
+  var optionalSymbol = /* @__PURE__ */ Symbol("optional");
+  var intersectionSymbol = /* @__PURE__ */ Symbol("intersection");
+  function getDefault(type) {
+    return typeof type === "function" ? type[defaultSymbol] : void 0;
+  }
+  function makeOptional(type, value) {
+    const validate = function validateOptional(context) {
+      if (context.value === void 0) {
+        return;
+      }
+      context.validate(type);
     };
-    function parseXML(xml) {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(xml, "text/xml");
-        if (doc.getElementsByTagName("parsererror").length) {
-            let msg = "Invalid XML in template.";
-            const parsererrorText = doc.getElementsByTagName("parsererror")[0].textContent;
-            if (parsererrorText) {
-                msg += "\nThe parser has produced the following error message:\n" + parsererrorText;
-                const re = /\d+/g;
-                const firstMatch = re.exec(parsererrorText);
-                if (firstMatch) {
-                    const lineNumber = Number(firstMatch[0]);
-                    const line = xml.split("\n")[lineNumber - 1];
-                    const secondMatch = re.exec(parsererrorText);
-                    if (line && secondMatch) {
-                        const columnIndex = Number(secondMatch[0]) - 1;
-                        if (line[columnIndex]) {
-                            msg +=
-                                `\nThe error might be located at xml line ${lineNumber} column ${columnIndex}\n` +
-                                    `${line}\n${"-".repeat(columnIndex - 1)}^`;
-                        }
-                    }
-                }
-            }
-            throw new Error(msg);
-        }
-        return doc;
+    validate[optionalSymbol] = true;
+    validate[innerTypeSymbol] = type;
+    if (value !== void 0) {
+      validate[defaultSymbol] = typeof value === "function" ? value : () => value;
     }
-    function escapeQuotes(str) {
-        return str.replace(/\'/g, "\\'");
+    return validate;
+  }
+  function isOptionalType(type) {
+    return typeof type === "function" && optionalSymbol in type;
+  }
+  function makeType(validate) {
+    validate.optional = (value) => makeOptional(validate, value);
+    return validate;
+  }
+  function applyDefaults(value, type) {
+    return applyDefaultsRec(value, type);
+  }
+  function applyDefaultsRec(value, type) {
+    if (typeof type !== "function") {
+      return value;
     }
-    //------------------------------------------------------------------------------
-    // QWeb rendering engine
-    //------------------------------------------------------------------------------
-    class QWeb extends EventBus {
-        constructor(config = {}) {
-            super();
-            this.h = h;
-            // subTemplates are stored in two objects: a (local) mapping from a name to an
-            // id, and a (global) mapping from an id to the compiled function.  This is
-            // necessary to ensure that global templates can be called with more than one
-            // QWeb instance.
-            this.subTemplates = {};
-            this.isUpdating = false;
-            this.templates = Object.create(QWeb.TEMPLATES);
-            if (config.templates) {
-                this.addTemplates(config.templates);
-            }
-            if (config.translateFn) {
-                this.translateFn = config.translateFn;
-            }
-        }
-        static addDirective(directive) {
-            if (directive.name in QWeb.DIRECTIVE_NAMES) {
-                throw new Error(`Directive "${directive.name} already registered`);
-            }
-            QWeb.DIRECTIVES.push(directive);
-            QWeb.DIRECTIVE_NAMES[directive.name] = 1;
-            QWeb.DIRECTIVES.sort((d1, d2) => d1.priority - d2.priority);
-            if (directive.extraNames) {
-                directive.extraNames.forEach((n) => (QWeb.DIRECTIVE_NAMES[n] = 1));
-            }
-        }
-        static registerComponent(name, Component) {
-            if (QWeb.components[name]) {
-                throw new Error(`Component '${name}' has already been registered`);
-            }
-            QWeb.components[name] = Component;
-        }
-        /**
-         * Register globally a template.  All QWeb instances will obtain their
-         * templates from their own template map, and then, from the global static
-         * TEMPLATES property.
-         */
-        static registerTemplate(name, template) {
-            if (QWeb.TEMPLATES[name]) {
-                throw new Error(`Template '${name}' has already been registered`);
-            }
-            const qweb = new QWeb();
-            qweb.addTemplate(name, template);
-            QWeb.TEMPLATES[name] = qweb.templates[name];
-        }
-        /**
-         * Add a template to the internal template map.  Note that it is not
-         * immediately compiled.
-         */
-        addTemplate(name, xmlString, allowDuplicate) {
-            if (allowDuplicate && name in this.templates) {
-                return;
-            }
-            const doc = parseXML(xmlString);
-            if (!doc.firstChild) {
-                throw new Error("Invalid template (should not be empty)");
-            }
-            this._addTemplate(name, doc.firstChild);
-        }
-        /**
-         * Load templates from a xml (as a string or xml document).  This will look up
-         * for the first <templates> tag, and will consider each child of this as a
-         * template, with the name given by the t-name attribute.
-         */
-        addTemplates(xmlstr) {
-            if (!xmlstr) {
-                return;
-            }
-            const doc = typeof xmlstr === "string" ? parseXML(xmlstr) : xmlstr;
-            const templates = doc.getElementsByTagName("templates")[0];
-            if (!templates) {
-                return;
-            }
-            for (let elem of templates.children) {
-                const name = elem.getAttribute("t-name");
-                this._addTemplate(name, elem);
-            }
-        }
-        _addTemplate(name, elem) {
-            if (name in this.templates) {
-                throw new Error(`Template ${name} already defined`);
-            }
-            this._processTemplate(elem);
-            const template = {
-                elem,
-                fn: function (context, extra) {
-                    const compiledFunction = this._compile(name);
-                    template.fn = compiledFunction;
-                    return compiledFunction.call(this, context, extra);
-                },
-            };
-            this.templates[name] = template;
-        }
-        _processTemplate(elem) {
-            let tbranch = elem.querySelectorAll("[t-elif], [t-else]");
-            for (let i = 0, ilen = tbranch.length; i < ilen; i++) {
-                let node = tbranch[i];
-                let prevElem = node.previousElementSibling;
-                let pattr = function (name) {
-                    return prevElem.getAttribute(name);
-                };
-                let nattr = function (name) {
-                    return +!!node.getAttribute(name);
-                };
-                if (prevElem && (pattr("t-if") || pattr("t-elif"))) {
-                    if (pattr("t-foreach")) {
-                        throw new Error("t-if cannot stay at the same level as t-foreach when using t-elif or t-else");
-                    }
-                    if (["t-if", "t-elif", "t-else"].map(nattr).reduce(function (a, b) {
-                        return a + b;
-                    }) > 1) {
-                        throw new Error("Only one conditional branching directive is allowed per node");
-                    }
-                    // All text (with only spaces) and comment nodes (nodeType 8) between
-                    // branch nodes are removed
-                    let textNode;
-                    while ((textNode = node.previousSibling) !== prevElem) {
-                        if (textNode.nodeValue.trim().length && textNode.nodeType !== 8) {
-                            throw new Error("text is not allowed between branching directives");
-                        }
-                        textNode.remove();
-                    }
-                }
-                else {
-                    throw new Error("t-elif and t-else directives must be preceded by a t-if or t-elif directive");
-                }
-            }
-        }
-        /**
-         * Render a template
-         *
-         * @param {string} name the template should already have been added
-         */
-        render(name, context = {}, extra = null) {
-            const template = this.templates[name];
-            if (!template) {
-                throw new Error(`Template ${name} does not exist`);
-            }
-            return template.fn.call(this, context, extra);
-        }
-        /**
-         * Render a template to a html string.
-         *
-         * Note that this is more limited than the `render` method: it is not suitable
-         * to render a full component tree, since this is an asynchronous operation.
-         * This method can only render templates without components.
-         */
-        renderToString(name, context = {}, extra) {
-            const vnode = this.render(name, context, extra);
-            if (vnode.sel === undefined) {
-                return vnode.text;
-            }
-            const node = document.createElement(vnode.sel);
-            const result = patch(node, vnode);
-            return result.elm.outerHTML;
-        }
-        /**
-         * Force all widgets connected to this QWeb instance to rerender themselves.
-         *
-         * This method is mostly useful for external code that want to modify the
-         * application in some cases.  For example, a router plugin.
-         */
-        forceUpdate() {
-            this.isUpdating = true;
-            Promise.resolve().then(() => {
-                if (this.isUpdating) {
-                    this.isUpdating = false;
-                    this.trigger("update");
-                }
-            });
-        }
-        _compile(name, options = {}) {
-            const elem = options.elem || this.templates[name].elem;
-            const isDebug = elem.attributes.hasOwnProperty("t-debug");
-            const ctx = new CompilationContext(name);
-            if (elem.tagName !== "t") {
-                ctx.shouldDefineResult = false;
-            }
-            if (options.hasParent) {
-                ctx.variables = Object.create(null);
-                ctx.parentNode = ctx.generateID();
-                ctx.allowMultipleRoots = true;
-                ctx.shouldDefineParent = true;
-                ctx.hasParentWidget = true;
-                ctx.shouldDefineResult = false;
-                ctx.addLine(`let c${ctx.parentNode} = extra.parentNode;`);
-                if (options.defineKey) {
-                    ctx.addLine(`let key0 = extra.key || "";`);
-                    ctx.hasKey0 = true;
-                }
-            }
-            this._compileNode(elem, ctx);
-            if (!options.hasParent) {
-                if (ctx.shouldDefineResult) {
-                    ctx.addLine(`return result;`);
-                }
-                else {
-                    if (!ctx.rootNode) {
-                        throw new Error(`A template should have one root node (${ctx.templateName})`);
-                    }
-                    ctx.addLine(`return vn${ctx.rootNode};`);
-                }
-            }
-            let code = ctx.generateCode();
-            const templateName = ctx.templateName.replace(/`/g, "'").slice(0, 200);
-            code.unshift(`    // Template name: "${templateName}"`);
-            let template;
-            try {
-                template = new Function("context, extra", code.join("\n"));
-            }
-            catch (e) {
-                console.groupCollapsed(`Invalid Code generated by ${templateName}`);
-                console.warn(code.join("\n"));
-                console.groupEnd();
-                throw new Error(`Invalid generated code while compiling template '${templateName}': ${e.message}`);
-            }
-            if (isDebug) {
-                const tpl = this.templates[name];
-                if (tpl) {
-                    const msg = `Template: ${tpl.elem.outerHTML}\nCompiled code:\n${template.toString()}`;
-                    console.log(msg);
-                }
-            }
-            return template;
-        }
-        /**
-         * Generate code from an xml node
-         *
-         */
-        _compileNode(node, ctx) {
-            if (!(node instanceof Element)) {
-                // this is a text node, there are no directive to apply
-                let text = node.textContent;
-                if (!ctx.inPreTag) {
-                    if (lineBreakRE.test(text) && !text.trim()) {
-                        return;
-                    }
-                    text = text.replace(whitespaceRE, " ");
-                }
-                if (this.translateFn) {
-                    if (node.parentNode.getAttribute("t-translation") !== "off") {
-                        const match = translationRE.exec(text);
-                        text = match[1] + this.translateFn(match[2]) + match[3];
-                    }
-                }
-                if (ctx.parentNode) {
-                    if (node.nodeType === 3) {
-                        ctx.addLine(`c${ctx.parentNode}.push({text: \`${text}\`});`);
-                    }
-                    else if (node.nodeType === 8) {
-                        ctx.addLine(`c${ctx.parentNode}.push(h('!', \`${text}\`));`);
-                    }
-                }
-                else if (ctx.parentTextNode) {
-                    ctx.addLine(`vn${ctx.parentTextNode}.text += \`${text}\`;`);
-                }
-                else {
-                    // this is an unusual situation: this text node is the result of the
-                    // template rendering.
-                    let nodeID = ctx.generateID();
-                    ctx.addLine(`let vn${nodeID} = {text: \`${text}\`};`);
-                    ctx.addLine(`result = vn${nodeID};`);
-                    ctx.rootContext.rootNode = nodeID;
-                    ctx.rootContext.parentTextNode = nodeID;
-                }
-                return;
-            }
-            if (node.tagName !== "t" && node.hasAttribute("t-call")) {
-                const tCallNode = document.implementation.createDocument("http://www.w3.org/1999/xhtml", "t", null).documentElement;
-                tCallNode.setAttribute("t-call", node.getAttribute("t-call"));
-                node.removeAttribute("t-call");
-                node.prepend(tCallNode);
-            }
-            const firstLetter = node.tagName[0];
-            if (firstLetter === firstLetter.toUpperCase()) {
-                // this is a component, we modify in place the xml document to change
-                // <SomeComponent ... /> to <SomeComponent t-component="SomeComponent" ... />
-                node.setAttribute("t-component", node.tagName);
-            }
-            else if (node.tagName !== "t" && node.hasAttribute("t-component")) {
-                throw new Error(`Directive 't-component' can only be used on <t> nodes (used on a <${node.tagName}>)`);
-            }
-            const attributes = node.attributes;
-            const validDirectives = [];
-            const finalizers = [];
-            // maybe this is not optimal: we iterate on all attributes here, and again
-            // just after for each directive.
-            for (let i = 0; i < attributes.length; i++) {
-                let attrName = attributes[i].name;
-                if (attrName.startsWith("t-")) {
-                    let dName = attrName.slice(2).split(/-|\./)[0];
-                    if (!(dName in QWeb.DIRECTIVE_NAMES)) {
-                        throw new Error(`Unknown QWeb directive: '${attrName}'`);
-                    }
-                    if (node.tagName !== "t" && (attrName === "t-esc" || attrName === "t-raw")) {
-                        const tNode = document.implementation.createDocument("http://www.w3.org/1999/xhtml", "t", null).documentElement;
-                        tNode.setAttribute(attrName, node.getAttribute(attrName));
-                        for (let child of Array.from(node.childNodes)) {
-                            tNode.appendChild(child);
-                        }
-                        node.appendChild(tNode);
-                        node.removeAttribute(attrName);
-                    }
-                }
-            }
-            const DIR_N = QWeb.DIRECTIVES.length;
-            const ATTR_N = attributes.length;
-            let withHandlers = false;
-            for (let i = 0; i < DIR_N; i++) {
-                let directive = QWeb.DIRECTIVES[i];
-                let fullName;
-                let value;
-                for (let j = 0; j < ATTR_N; j++) {
-                    const name = attributes[j].name;
-                    if (name === "t-" + directive.name ||
-                        name.startsWith("t-" + directive.name + "-") ||
-                        name.startsWith("t-" + directive.name + ".")) {
-                        fullName = name;
-                        value = attributes[j].textContent;
-                        validDirectives.push({ directive, value, fullName });
-                        if (directive.name === "on" || directive.name === "model") {
-                            withHandlers = true;
-                        }
-                    }
-                }
-            }
-            for (let { directive, value, fullName } of validDirectives) {
-                if (directive.finalize) {
-                    finalizers.push({ directive, value, fullName });
-                }
-                if (directive.atNodeEncounter) {
-                    const isDone = directive.atNodeEncounter({
-                        node,
-                        qweb: this,
-                        ctx,
-                        fullName,
-                        value,
-                    });
-                    if (isDone) {
-                        for (let { directive, value, fullName } of finalizers) {
-                            directive.finalize({ node, qweb: this, ctx, fullName, value });
-                        }
-                        return;
-                    }
-                }
-            }
-            if (node.nodeName !== "t" || node.hasAttribute("t-tag")) {
-                let nodeHooks = {};
-                let addNodeHook = function (hook, handler) {
-                    nodeHooks[hook] = nodeHooks[hook] || [];
-                    nodeHooks[hook].push(handler);
-                };
-                if (node.tagName === "select" && node.hasAttribute("t-att-value")) {
-                    const value = node.getAttribute("t-att-value");
-                    let exprId = ctx.generateID();
-                    ctx.addLine(`let expr${exprId} = ${ctx.formatExpression(value)};`);
-                    let expr = `expr${exprId}`;
-                    node.setAttribute("t-att-value", expr);
-                    addNodeHook("create", `n.elm.value=${expr};`);
-                }
-                let nodeID = this._compileGenericNode(node, ctx, withHandlers);
-                ctx = ctx.withParent(nodeID);
-                for (let { directive, value, fullName } of validDirectives) {
-                    if (directive.atNodeCreation) {
-                        directive.atNodeCreation({
-                            node,
-                            qweb: this,
-                            ctx,
-                            fullName,
-                            value,
-                            nodeID,
-                            addNodeHook,
-                        });
-                    }
-                }
-                if (Object.keys(nodeHooks).length) {
-                    ctx.addLine(`p${nodeID}.hook = {`);
-                    for (let hook in nodeHooks) {
-                        ctx.addLine(`  ${hook}: ${NODE_HOOKS_PARAMS[hook]} => {`);
-                        for (let handler of nodeHooks[hook]) {
-                            ctx.addLine(`    ${handler}`);
-                        }
-                        ctx.addLine(`  },`);
-                    }
-                    ctx.addLine(`};`);
-                }
-            }
-            if (node.nodeName === "pre") {
-                ctx = ctx.subContext("inPreTag", true);
-            }
-            this._compileChildren(node, ctx);
-            // svg support
-            // we hadd svg namespace if it is a svg or if it is a g, but only if it is
-            // the root node.  This is the easiest way to support svg sub components:
-            // they need to have a g tag as root. Otherwise, we would need a complete
-            // list of allowed svg tags.
-            const shouldAddNS = node.nodeName === "svg" || (node.nodeName === "g" && ctx.rootNode === ctx.parentNode);
-            if (shouldAddNS) {
-                ctx.rootContext.shouldDefineUtils = true;
-                ctx.addLine(`utils.addNameSpace(vn${ctx.parentNode});`);
-            }
-            for (let { directive, value, fullName } of finalizers) {
-                directive.finalize({ node, qweb: this, ctx, fullName, value });
-            }
-        }
-        _compileGenericNode(node, ctx, withHandlers = true) {
-            // nodeType 1 is generic tag
-            if (node.nodeType !== 1) {
-                throw new Error("unsupported node type");
-            }
-            const attributes = node.attributes;
-            const attrs = [];
-            const props = [];
-            const tattrs = [];
-            function handleProperties(key, val) {
-                let isProp = false;
-                switch (node.nodeName) {
-                    case "input":
-                        let type = node.getAttribute("type");
-                        if (type === "checkbox" || type === "radio") {
-                            if (key === "checked" || key === "indeterminate") {
-                                isProp = true;
-                            }
-                        }
-                        if (key === "value" || key === "readonly" || key === "disabled") {
-                            isProp = true;
-                        }
-                        break;
-                    case "option":
-                        isProp = key === "selected" || key === "disabled";
-                        break;
-                    case "textarea":
-                        isProp = key === "readonly" || key === "disabled" || key === "value";
-                        break;
-                    case "select":
-                        isProp = key === "disabled" || key === "value";
-                        break;
-                    case "button":
-                    case "optgroup":
-                        isProp = key === "disabled";
-                        break;
-                }
-                if (isProp) {
-                    props.push(`${key}: ${val}`);
-                }
-            }
-            let classObj = "";
-            for (let i = 0; i < attributes.length; i++) {
-                let name = attributes[i].name;
-                let value = attributes[i].textContent;
-                if (this.translateFn && TRANSLATABLE_ATTRS.includes(name)) {
-                    value = this.translateFn(value);
-                }
-                // regular attributes
-                if (!name.startsWith("t-") && !node.getAttribute("t-attf-" + name)) {
-                    const attID = ctx.generateID();
-                    if (name === "class") {
-                        if ((value = value.trim())) {
-                            let classDef = value
-                                .split(/\s+/)
-                                .map((a) => `'${escapeQuotes(a)}':true`)
-                                .join(",");
-                            if (classObj) {
-                                ctx.addLine(`Object.assign(${classObj}, {${classDef}})`);
-                            }
-                            else {
-                                classObj = `_${ctx.generateID()}`;
-                                ctx.addLine(`let ${classObj} = {${classDef}};`);
-                            }
-                        }
-                    }
-                    else {
-                        ctx.addLine(`let _${attID} = '${escapeQuotes(value)}';`);
-                        if (!name.match(/^[a-zA-Z]+$/)) {
-                            // attribute contains 'non letters' => we want to quote it
-                            name = '"' + name + '"';
-                        }
-                        attrs.push(`${name}: _${attID}`);
-                        handleProperties(name, `_${attID}`);
-                    }
-                }
-                // dynamic attributes
-                if (name.startsWith("t-att-")) {
-                    let attName = name.slice(6);
-                    const v = ctx.getValue(value);
-                    let formattedValue = typeof v === "string" ? ctx.formatExpression(v) : `scope.${v.id}`;
-                    if (attName === "class") {
-                        ctx.rootContext.shouldDefineUtils = true;
-                        formattedValue = `utils.toClassObj(${formattedValue})`;
-                        if (classObj) {
-                            ctx.addLine(`Object.assign(${classObj}, ${formattedValue})`);
-                        }
-                        else {
-                            classObj = `_${ctx.generateID()}`;
-                            ctx.addLine(`let ${classObj} = ${formattedValue};`);
-                        }
-                    }
-                    else {
-                        const attID = ctx.generateID();
-                        if (!attName.match(/^[a-zA-Z]+$/)) {
-                            // attribute contains 'non letters' => we want to quote it
-                            attName = '"' + attName + '"';
-                        }
-                        // we need to combine dynamic with non dynamic attributes:
-                        // class="a" t-att-class="'yop'" should be rendered as class="a yop"
-                        const attValue = node.getAttribute(attName);
-                        if (attValue) {
-                            const attValueID = ctx.generateID();
-                            ctx.addLine(`let _${attValueID} = ${formattedValue};`);
-                            formattedValue = `'${attValue}' + (_${attValueID} ? ' ' + _${attValueID} : '')`;
-                            const attrIndex = attrs.findIndex((att) => att.startsWith(attName + ":"));
-                            attrs.splice(attrIndex, 1);
-                        }
-                        if (node.nodeName === "select" && attName === "value") {
-                            attrs.push(`${attName}: ${v}`);
-                            handleProperties(attName, v);
-                        }
-                        else {
-                            ctx.addLine(`let _${attID} = ${formattedValue};`);
-                            attrs.push(`${attName}: _${attID}`);
-                            handleProperties(attName, "_" + attID);
-                        }
-                    }
-                }
-                if (name.startsWith("t-attf-")) {
-                    let attName = name.slice(7);
-                    if (!attName.match(/^[a-zA-Z]+$/)) {
-                        // attribute contains 'non letters' => we want to quote it
-                        attName = '"' + attName + '"';
-                    }
-                    const formattedExpr = ctx.interpolate(value);
-                    const attID = ctx.generateID();
-                    let staticVal = node.getAttribute(attName);
-                    if (staticVal) {
-                        ctx.addLine(`let _${attID} = '${staticVal} ' + ${formattedExpr};`);
-                    }
-                    else {
-                        ctx.addLine(`let _${attID} = ${formattedExpr};`);
-                    }
-                    attrs.push(`${attName}: _${attID}`);
-                }
-                // t-att= attributes
-                if (name === "t-att") {
-                    let id = ctx.generateID();
-                    ctx.addLine(`let _${id} = ${ctx.formatExpression(value)};`);
-                    tattrs.push(id);
-                }
-            }
-            let nodeID = ctx.generateID();
-            let key = ctx.loopNumber || ctx.hasKey0 ? `\`\${key${ctx.loopNumber}}_${nodeID}\`` : nodeID;
-            const parts = [`key:${key}`];
-            if (attrs.length + tattrs.length > 0) {
-                parts.push(`attrs:{${attrs.join(",")}}`);
-            }
-            if (props.length > 0) {
-                parts.push(`props:{${props.join(",")}}`);
-            }
-            if (classObj) {
-                parts.push(`class:${classObj}`);
-            }
-            if (withHandlers) {
-                parts.push(`on:{}`);
-            }
-            ctx.addLine(`let c${nodeID} = [], p${nodeID} = {${parts.join(",")}};`);
-            for (let id of tattrs) {
-                ctx.addIf(`_${id} instanceof Array`);
-                ctx.addLine(`p${nodeID}.attrs[_${id}[0]] = _${id}[1];`);
-                ctx.addElse();
-                ctx.addLine(`for (let key in _${id}) {`);
-                ctx.indent();
-                ctx.addLine(`p${nodeID}.attrs[key] = _${id}[key];`);
-                ctx.dedent();
-                ctx.addLine(`}`);
-                ctx.closeIf();
-            }
-            let nodeName = `'${node.nodeName}'`;
-            if (node.hasAttribute("t-tag")) {
-                const tagExpr = node.getAttribute("t-tag");
-                node.removeAttribute("t-tag");
-                nodeName = `tag${ctx.generateID()}`;
-                ctx.addLine(`let ${nodeName} = ${ctx.formatExpression(tagExpr)};`);
-            }
-            ctx.addLine(`let vn${nodeID} = h(${nodeName}, p${nodeID}, c${nodeID});`);
-            if (ctx.parentNode) {
-                ctx.addLine(`c${ctx.parentNode}.push(vn${nodeID});`);
-            }
-            else if (ctx.loopNumber || ctx.hasKey0) {
-                ctx.rootContext.shouldDefineResult = true;
-                ctx.addLine(`result = vn${nodeID};`);
-            }
-            return nodeID;
-        }
-        _compileChildren(node, ctx) {
-            if (node.childNodes.length > 0) {
-                for (let child of Array.from(node.childNodes)) {
-                    this._compileNode(child, ctx);
-                }
-            }
-        }
+    if (value === void 0) {
+      const factory = type[defaultSymbol];
+      if (!factory) {
+        return value;
+      }
+      value = factory();
     }
-    QWeb.utils = UTILS;
-    QWeb.components = Object.create(null);
-    QWeb.DIRECTIVE_NAMES = {
-        name: 1,
-        att: 1,
-        attf: 1,
-        translation: 1,
-        tag: 1,
+    const inner = type[innerTypeSymbol] || type;
+    if (typeof inner !== "function" || !value || typeof value !== "object") {
+      return value;
+    }
+    const members = inner[intersectionSymbol];
+    if (members) {
+      let result2 = value;
+      for (const member of members) {
+        result2 = applyDefaultsRec(result2, member);
+      }
+      return result2;
+    }
+    const elementType = inner[elementTypeSymbol];
+    if (elementType && Array.isArray(value)) {
+      let result2 = value;
+      for (let index = 0; index < value.length; index++) {
+        const newValue = applyDefaultsRec(value[index], elementType);
+        if (newValue !== value[index]) {
+          if (result2 === value) {
+            result2 = [...value];
+          }
+          result2[index] = newValue;
+        }
+      }
+      return result2;
+    }
+    const shape = inner[shapeSymbol];
+    if (!shape) {
+      return value;
+    }
+    let result = value;
+    for (const key in shape) {
+      const subValue = result[key];
+      const newValue = applyDefaultsRec(subValue, shape[key]);
+      if (newValue !== subValue) {
+        if (result === value) {
+          result = Array.isArray(value) ? [...value] : { ...value };
+        }
+        result[key] = newValue;
+      }
+    }
+    return result;
+  }
+  function anyType() {
+    return makeType(function validateAny() {
+    });
+  }
+  function booleanType() {
+    return makeType(function validateBoolean(context) {
+      if (typeof context.value !== "boolean") {
+        context.addIssue({ message: "value is not a boolean" });
+      }
+    });
+  }
+  function numberType() {
+    return makeType(function validateNumber(context) {
+      if (typeof context.value !== "number") {
+        context.addIssue({ message: "value is not a number" });
+      }
+    });
+  }
+  function stringType() {
+    return makeType(function validateString(context) {
+      if (typeof context.value !== "string" && !(context.value instanceof String)) {
+        context.addIssue({ message: "value is not a string" });
+      }
+    });
+  }
+  function arrayType(elementType) {
+    const validate = makeType(function validateArray(context) {
+      if (!Array.isArray(context.value)) {
+        context.addIssue({ message: "value is not an array" });
+        return;
+      }
+      if (!elementType) {
+        return;
+      }
+      for (let index = 0; index < context.value.length; index++) {
+        context.withKey(index).validate(elementType);
+      }
+    });
+    if (elementType) {
+      validate[elementTypeSymbol] = elementType;
+    }
+    return validate;
+  }
+  function constructorType(constructor) {
+    return makeType(function validateConstructor(context) {
+      if (!(typeof context.value === "function") || !(context.value === constructor || context.value.prototype instanceof constructor)) {
+        context.addIssue({ message: `value is not '${constructor.name}' or an extension` });
+      }
+    });
+  }
+  function customValidator(type, validator, errorMessage = "value does not match custom validation") {
+    return makeType(function validateCustom(context) {
+      context.validate(type);
+      if (!context.isValid) {
+        return;
+      }
+      if (!validator(context.value)) {
+        context.addIssue({ message: errorMessage });
+      }
+    });
+  }
+  function functionType(parameters = [], result = void 0) {
+    return makeType(function validateFunction(context) {
+      if (typeof context.value !== "function") {
+        context.addIssue({ message: "value is not a function" });
+      }
+    });
+  }
+  function instanceType(constructor) {
+    return makeType(function validateInstanceType(context) {
+      if (!(context.value instanceof constructor)) {
+        context.addIssue({ message: `value is not an instance of '${constructor.name}'` });
+      }
+    });
+  }
+  function intersection(types22) {
+    const validate = makeType(function validateIntersection(context) {
+      for (const type of types22) {
+        context.validate(type);
+      }
+    });
+    validate[intersectionSymbol] = types22;
+    validate.toShape = () => {
+      const shape = {};
+      for (const member of types22) {
+        const memberShape = typeof member.toShape === "function" ? member.toShape() : void 0;
+        if (memberShape && !Array.isArray(memberShape)) {
+          Object.assign(shape, memberShape);
+        }
+      }
+      return shape;
     };
-    QWeb.DIRECTIVES = [];
-    QWeb.TEMPLATES = {};
-    QWeb.nextId = 1;
-    // dev mode enables better error messages or more costly validations
-    QWeb.dev = false;
-    QWeb.enableTransitions = true;
-    // slots contains sub templates defined with t-set inside t-component nodes, and
-    // are meant to be used by the t-slot directive.
-    QWeb.slots = {};
-    QWeb.nextSlotId = 1;
-    QWeb.subTemplates = {};
-
-    const parser = new DOMParser();
-    function htmlToVDOM(html) {
-        const doc = parser.parseFromString(html, "text/html");
-        const result = [];
-        for (let child of doc.body.childNodes) {
-            result.push(htmlToVNode(child));
-        }
-        return result;
-    }
-    function htmlToVNode(node) {
-        if (!(node instanceof Element)) {
-            if (node instanceof Comment) {
-                return h("!", node.textContent);
-            }
-            return { text: node.textContent };
-        }
-        const attrs = {};
-        for (let attr of node.attributes) {
-            attrs[attr.name] = attr.textContent;
-        }
-        const children = [];
-        for (let c of node.childNodes) {
-            children.push(htmlToVNode(c));
-        }
-        const vnode = h(node.tagName, { attrs }, children);
-        if (vnode.sel === "svg") {
-            addNS(vnode.data, vnode.children, vnode.sel);
-        }
-        return vnode;
-    }
-
-    /**
-     * Owl QWeb Directives
-     *
-     * This file contains the implementation of most standard QWeb directives:
-     * - t-esc
-     * - t-raw
-     * - t-set/t-value
-     * - t-if/t-elif/t-else
-     * - t-call
-     * - t-foreach/t-as
-     * - t-debug
-     * - t-log
-     */
-    //------------------------------------------------------------------------------
-    // t-esc and t-raw
-    //------------------------------------------------------------------------------
-    QWeb.utils.htmlToVDOM = htmlToVDOM;
-    function compileValueNode(value, node, qweb, ctx) {
-        ctx.rootContext.shouldDefineScope = true;
-        if (value === "0") {
-            if (ctx.parentNode) {
-                // the 'zero' magical symbol is where we can find the result of the rendering
-                // of  the body of the t-call.
-                ctx.rootContext.shouldDefineUtils = true;
-                const zeroArgs = ctx.escaping
-                    ? `{text: utils.vDomToString(scope[utils.zero])}`
-                    : `...scope[utils.zero]`;
-                ctx.addLine(`c${ctx.parentNode}.push(${zeroArgs});`);
-            }
-            return;
-        }
-        let exprID;
-        if (typeof value === "string") {
-            exprID = `_${ctx.generateID()}`;
-            ctx.addLine(`let ${exprID} = ${ctx.formatExpression(value)};`);
-        }
-        else {
-            exprID = `scope.${value.id}`;
-        }
-        ctx.addIf(`${exprID} != null`);
-        if (ctx.escaping) {
-            let protectID;
-            if (value.hasBody) {
-                ctx.rootContext.shouldDefineUtils = true;
-                protectID = ctx.startProtectScope();
-                ctx.addLine(`${exprID} = ${exprID} instanceof utils.VDomArray ? utils.vDomToString(${exprID}) : ${exprID};`);
-            }
-            if (ctx.parentTextNode) {
-                ctx.addLine(`vn${ctx.parentTextNode}.text += ${exprID};`);
-            }
-            else if (ctx.parentNode) {
-                ctx.addLine(`c${ctx.parentNode}.push({text: ${exprID}});`);
-            }
-            else {
-                let nodeID = ctx.generateID();
-                ctx.rootContext.rootNode = nodeID;
-                ctx.rootContext.parentTextNode = nodeID;
-                ctx.addLine(`let vn${nodeID} = {text: ${exprID}};`);
-                if (ctx.rootContext.shouldDefineResult) {
-                    ctx.addLine(`result = vn${nodeID}`);
-                }
-            }
-            if (value.hasBody) {
-                ctx.stopProtectScope(protectID);
-            }
-        }
-        else {
-            ctx.rootContext.shouldDefineUtils = true;
-            if (value.hasBody) {
-                ctx.addLine(`const vnodeArray = ${exprID} instanceof utils.VDomArray ? ${exprID} : utils.htmlToVDOM(${exprID});`);
-                ctx.addLine(`c${ctx.parentNode}.push(...vnodeArray);`);
-            }
-            else {
-                ctx.addLine(`c${ctx.parentNode}.push(...utils.htmlToVDOM(${exprID}));`);
-            }
-        }
-        if (node.childNodes.length) {
-            ctx.addElse();
-            qweb._compileChildren(node, ctx);
-        }
-        ctx.closeIf();
-    }
-    QWeb.addDirective({
-        name: "esc",
-        priority: 70,
-        atNodeEncounter({ node, qweb, ctx }) {
-            let value = ctx.getValue(node.getAttribute("t-esc"));
-            compileValueNode(value, node, qweb, ctx.subContext("escaping", true));
-            return true;
-        },
-    });
-    QWeb.addDirective({
-        name: "raw",
-        priority: 80,
-        atNodeEncounter({ node, qweb, ctx }) {
-            let value = ctx.getValue(node.getAttribute("t-raw"));
-            compileValueNode(value, node, qweb, ctx);
-            return true;
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-set
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "set",
-        extraNames: ["value"],
-        priority: 60,
-        atNodeEncounter({ node, qweb, ctx }) {
-            ctx.rootContext.shouldDefineScope = true;
-            const variable = node.getAttribute("t-set");
-            let value = node.getAttribute("t-value");
-            ctx.variables[variable] = ctx.variables[variable] || {};
-            let qwebvar = ctx.variables[variable];
-            const hasBody = node.hasChildNodes();
-            qwebvar.id = variable;
-            qwebvar.expr = `scope.${variable}`;
-            if (value) {
-                const formattedValue = ctx.formatExpression(value);
-                let scopeExpr = `scope`;
-                if (ctx.protectedScopeNumber) {
-                    ctx.rootContext.shouldDefineUtils = true;
-                    scopeExpr = `utils.getScope(scope, '${variable}')`;
-                }
-                ctx.addLine(`${scopeExpr}.${variable} = ${formattedValue};`);
-                qwebvar.value = formattedValue;
-            }
-            if (hasBody) {
-                ctx.rootContext.shouldDefineUtils = true;
-                if (value) {
-                    ctx.addIf(`!(${qwebvar.expr})`);
-                }
-                const tempParentNodeID = ctx.generateID();
-                const _parentNode = ctx.parentNode;
-                ctx.parentNode = tempParentNodeID;
-                ctx.addLine(`let c${tempParentNodeID} = new utils.VDomArray();`);
-                const nodeCopy = node.cloneNode(true);
-                for (let attr of ["t-set", "t-value", "t-if", "t-else", "t-elif"]) {
-                    nodeCopy.removeAttribute(attr);
-                }
-                qweb._compileNode(nodeCopy, ctx);
-                ctx.addLine(`${qwebvar.expr} = c${tempParentNodeID}`);
-                qwebvar.value = `c${tempParentNodeID}`;
-                qwebvar.hasBody = true;
-                ctx.parentNode = _parentNode;
-                if (value) {
-                    ctx.closeIf();
-                }
-            }
-            return true;
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-if, t-elif, t-else
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "if",
-        priority: 20,
-        atNodeEncounter({ node, ctx }) {
-            let cond = ctx.getValue(node.getAttribute("t-if"));
-            ctx.addIf(typeof cond === "string" ? ctx.formatExpression(cond) : `scope.${cond.id}`);
-            return false;
-        },
-        finalize({ ctx }) {
-            ctx.closeIf();
-        },
-    });
-    QWeb.addDirective({
-        name: "elif",
-        priority: 30,
-        atNodeEncounter({ node, ctx }) {
-            let cond = ctx.getValue(node.getAttribute("t-elif"));
-            ctx.addLine(`else if (${typeof cond === "string" ? ctx.formatExpression(cond) : `scope.${cond.id}`}) {`);
-            ctx.indent();
-            return false;
-        },
-        finalize({ ctx }) {
-            ctx.closeIf();
-        },
-    });
-    QWeb.addDirective({
-        name: "else",
-        priority: 40,
-        atNodeEncounter({ ctx }) {
-            ctx.addLine(`else {`);
-            ctx.indent();
-            return false;
-        },
-        finalize({ ctx }) {
-            ctx.closeIf();
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-call
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "call",
-        priority: 50,
-        atNodeEncounter({ node, qweb, ctx }) {
-            // Step 1: sanity checks
-            // ------------------------------------------------
-            ctx.rootContext.shouldDefineScope = true;
-            ctx.rootContext.shouldDefineUtils = true;
-            const subTemplate = node.getAttribute("t-call");
-            const isDynamic = INTERP_REGEXP.test(subTemplate);
-            const nodeTemplate = qweb.templates[subTemplate];
-            if (!isDynamic && !nodeTemplate) {
-                throw new Error(`Cannot find template "${subTemplate}" (t-call)`);
-            }
-            // Step 2: compile target template in sub templates
-            // ------------------------------------------------
-            let subIdstr;
-            if (isDynamic) {
-                const _id = ctx.generateID();
-                ctx.addLine(`let tname${_id} = ${ctx.interpolate(subTemplate)};`);
-                ctx.addLine(`let tid${_id} = this.subTemplates[tname${_id}];`);
-                ctx.addIf(`!tid${_id}`);
-                ctx.addLine(`tid${_id} = this.constructor.nextId++;`);
-                ctx.addLine(`this.subTemplates[tname${_id}] = tid${_id};`);
-                ctx.addLine(`this.constructor.subTemplates[tid${_id}] = this._compile(tname${_id}, {hasParent: true, defineKey: true});`);
-                ctx.closeIf();
-                subIdstr = `tid${_id}`;
-            }
-            else {
-                let subId = qweb.subTemplates[subTemplate];
-                if (!subId) {
-                    subId = QWeb.nextId++;
-                    qweb.subTemplates[subTemplate] = subId;
-                    const subTemplateFn = qweb._compile(subTemplate, { hasParent: true, defineKey: true });
-                    QWeb.subTemplates[subId] = subTemplateFn;
-                }
-                subIdstr = `'${subId}'`;
-            }
-            // Step 3: compile t-call body if necessary
-            // ------------------------------------------------
-            let hasBody = node.hasChildNodes();
-            const protectID = ctx.startProtectScope();
-            if (hasBody) {
-                // we add a sub scope to protect the ambient scope
-                ctx.addLine(`{`);
-                ctx.indent();
-                const nodeCopy = node.cloneNode(true);
-                for (let attr of ["t-if", "t-else", "t-elif", "t-call"]) {
-                    nodeCopy.removeAttribute(attr);
-                }
-                // this local scope is intended to trap c__0
-                ctx.addLine(`{`);
-                ctx.indent();
-                ctx.addLine("let c__0 = [];");
-                qweb._compileNode(nodeCopy, ctx.subContext("parentNode", "__0"));
-                ctx.rootContext.shouldDefineUtils = true;
-                ctx.addLine("scope[utils.zero] = c__0;");
-                ctx.dedent();
-                ctx.addLine(`}`);
-            }
-            // Step 4: add the appropriate function call to current component
-            // ------------------------------------------------
-            const parentComponent = ctx.rootContext.shouldDefineParent
-                ? `parent`
-                : `utils.getComponent(context)`;
-            const key = ctx.generateTemplateKey();
-            const parentNode = ctx.parentNode ? `c${ctx.parentNode}` : "result";
-            const extra = `Object.assign({}, extra, {parentNode: ${parentNode}, parent: ${parentComponent}, key: ${key}})`;
-            if (ctx.parentNode) {
-                ctx.addLine(`this.constructor.subTemplates[${subIdstr}].call(this, scope, ${extra});`);
-            }
-            else {
-                // this is a t-call with no parentnode, we need to extract the result
-                ctx.rootContext.shouldDefineResult = true;
-                ctx.addLine(`result = []`);
-                ctx.addLine(`this.constructor.subTemplates[${subIdstr}].call(this, scope, ${extra});`);
-                ctx.addLine(`result = result[0]`);
-            }
-            // Step 5: restore previous scope
-            // ------------------------------------------------
-            if (hasBody) {
-                ctx.dedent();
-                ctx.addLine(`}`);
-            }
-            ctx.stopProtectScope(protectID);
-            return true;
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-foreach
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "foreach",
-        extraNames: ["as"],
-        priority: 10,
-        atNodeEncounter({ node, qweb, ctx }) {
-            ctx.rootContext.shouldDefineScope = true;
-            ctx = ctx.subContext("loopNumber", ctx.loopNumber + 1);
-            const elems = node.getAttribute("t-foreach");
-            const name = node.getAttribute("t-as");
-            let arrayID = ctx.generateID();
-            ctx.addLine(`let _${arrayID} = ${ctx.formatExpression(elems)};`);
-            ctx.addLine(`if (!_${arrayID}) { throw new Error('QWeb error: Invalid loop expression')}`);
-            let keysID = ctx.generateID();
-            let valuesID = ctx.generateID();
-            ctx.addLine(`let _${keysID} = _${arrayID};`);
-            ctx.addLine(`let _${valuesID} = _${arrayID};`);
-            ctx.addIf(`!(_${arrayID} instanceof Array)`);
-            ctx.addLine(`_${keysID} = Object.keys(_${arrayID});`);
-            ctx.addLine(`_${valuesID} = Object.values(_${arrayID});`);
-            ctx.closeIf();
-            ctx.addLine(`let _length${keysID} = _${keysID}.length;`);
-            let varsID = ctx.startProtectScope(true);
-            const loopVar = `i${ctx.loopNumber}`;
-            ctx.addLine(`for (let ${loopVar} = 0; ${loopVar} < _length${keysID}; ${loopVar}++) {`);
-            ctx.indent();
-            ctx.addLine(`scope.${name}_first = ${loopVar} === 0`);
-            ctx.addLine(`scope.${name}_last = ${loopVar} === _length${keysID} - 1`);
-            ctx.addLine(`scope.${name}_index = ${loopVar}`);
-            ctx.addLine(`scope.${name} = _${keysID}[${loopVar}]`);
-            ctx.addLine(`scope.${name}_value = _${valuesID}[${loopVar}]`);
-            const nodeCopy = node.cloneNode(true);
-            let shouldWarn = !nodeCopy.hasAttribute("t-key") &&
-                node.children.length === 1 &&
-                node.children[0].tagName !== "t" &&
-                !node.children[0].hasAttribute("t-key");
-            if (shouldWarn) {
-                console.warn(`Directive t-foreach should always be used with a t-key! (in template: '${ctx.templateName}')`);
-            }
-            if (nodeCopy.hasAttribute("t-key")) {
-                const expr = ctx.formatExpression(nodeCopy.getAttribute("t-key"));
-                ctx.addLine(`let key${ctx.loopNumber} = ${expr};`);
-                nodeCopy.removeAttribute("t-key");
-            }
-            else {
-                ctx.addLine(`let key${ctx.loopNumber} = i${ctx.loopNumber};`);
-            }
-            nodeCopy.removeAttribute("t-foreach");
-            qweb._compileNode(nodeCopy, ctx);
-            ctx.dedent();
-            ctx.addLine("}");
-            ctx.stopProtectScope(varsID);
-            return true;
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-debug
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "debug",
-        priority: 1,
-        atNodeEncounter({ ctx }) {
-            ctx.addLine("debugger;");
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-log
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "log",
-        priority: 1,
-        atNodeEncounter({ ctx, value }) {
-            const expr = ctx.formatExpression(value);
-            ctx.addLine(`console.log(${expr})`);
-        },
-    });
-
-    /**
-     * Owl QWeb Extensions
-     *
-     * This file contains the implementation of non standard QWeb directives, added
-     * by Owl and that will only work on Owl projects:
-     *
-     * - t-on
-     * - t-ref
-     * - t-transition
-     * - t-mounted
-     * - t-slot
-     * - t-model
-     */
-    //------------------------------------------------------------------------------
-    // t-on
-    //------------------------------------------------------------------------------
-    // these are pieces of code that will be injected into the event handler if
-    // modifiers are specified
-    const MODS_CODE = {
-        prevent: "e.preventDefault();",
-        self: "if (e.target !== this.elm) {return}",
-        stop: "e.stopPropagation();",
-    };
-    const FNAMEREGEXP = /^[$A-Z_][0-9A-Z_$]*$/i;
-    function makeHandlerCode(ctx, fullName, value, putInCache, modcodes = MODS_CODE) {
-        let [event, ...mods] = fullName.slice(5).split(".");
-        if (mods.includes("capture")) {
-            event = "!" + event;
-        }
-        if (!event) {
-            throw new Error("Missing event name with t-on directive");
-        }
-        let code;
-        // check if it is a method with no args, a method with args or an expression
-        let args = "";
-        const name = value.replace(/\(.*\)/, function (_args) {
-            args = _args.slice(1, -1);
-            return "";
+    return validate;
+  }
+  function literalType(literal) {
+    return makeType(function validateLiteral(context) {
+      if (context.value !== literal) {
+        context.addIssue({
+          message: `value is not equal to ${typeof literal === "string" ? `'${literal}'` : literal}`
         });
-        const isMethodCall = name.match(FNAMEREGEXP);
-        // then generate code
-        if (isMethodCall) {
-            ctx.rootContext.shouldDefineUtils = true;
-            const comp = `utils.getComponent(context)`;
-            if (args) {
-                const argId = ctx.generateID();
-                ctx.addLine(`let args${argId} = [${ctx.formatExpression(args)}];`);
-                code = `${comp}['${name}'](...args${argId}, e);`;
-                putInCache = false;
-            }
-            else {
-                code = `${comp}['${name}'](e);`;
-            }
-        }
-        else {
-            // if we get here, then it is an expression
-            // we need to capture every variable in it
-            putInCache = false;
-            code = ctx.captureExpression(value);
-            code = `const res = (() => { return ${code} })(); if (typeof res === 'function') { res(e) }`;
-        }
-        const modCode = mods.map((mod) => modcodes[mod]).join("");
-        let handler = `function (e) {if (context.__owl__.status === ${5 /* DESTROYED */}){return}${modCode}${code}}`;
-        if (putInCache) {
-            const key = ctx.generateTemplateKey(event);
-            ctx.addLine(`extra.handlers[${key}] = extra.handlers[${key}] || ${handler};`);
-            handler = `extra.handlers[${key}]`;
-        }
-        return { event, handler };
+      }
+    });
+  }
+  function literalSelection(literals) {
+    return union(literals.map(literalType));
+  }
+  function validateObject(context, schema, isStrict) {
+    if (typeof context.value !== "object" || Array.isArray(context.value) || context.value === null) {
+      context.addIssue({ message: "value is not an object" });
+      return;
     }
-    QWeb.addDirective({
-        name: "on",
-        priority: 90,
-        atNodeCreation({ ctx, fullName, value, nodeID }) {
-            const { event, handler } = makeHandlerCode(ctx, fullName, value, true);
-            ctx.addLine(`p${nodeID}.on['${event}'] = ${handler};`);
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-ref
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "ref",
-        priority: 95,
-        atNodeCreation({ ctx, value, addNodeHook }) {
-            ctx.rootContext.shouldDefineRefs = true;
-            const refKey = `ref${ctx.generateID()}`;
-            ctx.addLine(`const ${refKey} = ${ctx.interpolate(value)};`);
-            addNodeHook("create", `context.__owl__.refs[${refKey}] = n.elm;`);
-            addNodeHook("destroy", `delete context.__owl__.refs[${refKey}];`);
-        },
-    });
-    //------------------------------------------------------------------------------
-    // t-transition
-    //------------------------------------------------------------------------------
-    QWeb.utils.nextFrame = function (cb) {
-        requestAnimationFrame(() => requestAnimationFrame(cb));
-    };
-    QWeb.utils.transitionInsert = function (vn, name) {
-        const elm = vn.elm;
-        // remove potential duplicated vnode that is currently being removed, to
-        // prevent from having twice the same node in the DOM during an animation
-        const dup = elm.parentElement && elm.parentElement.querySelector(`*[data-owl-key='${vn.key}']`);
-        if (dup) {
-            dup.remove();
+    if (!schema) {
+      return;
+    }
+    const isShape = !Array.isArray(schema);
+    let shape;
+    let keys;
+    if (isShape) {
+      keys = Object.keys(schema);
+      shape = schema;
+    } else {
+      keys = schema;
+      shape = {};
+      for (const key of keys) {
+        shape[key] = null;
+      }
+    }
+    const missingKeys = [];
+    for (const key of keys) {
+      if (context.value[key] === void 0) {
+        if (!isOptionalType(shape[key])) {
+          missingKeys.push(key);
         }
-        elm.classList.add(name + "-enter");
-        elm.classList.add(name + "-enter-active");
-        elm.classList.remove(name + "-leave-active");
-        elm.classList.remove(name + "-leave-to");
-        const finalize = () => {
-            elm.classList.remove(name + "-enter-active");
-            elm.classList.remove(name + "-enter-to");
-        };
-        this.nextFrame(() => {
-            elm.classList.remove(name + "-enter");
-            elm.classList.add(name + "-enter-to");
-            whenTransitionEnd(elm, finalize);
+        continue;
+      }
+      if (isShape) {
+        context.withKey(key).validate(shape[key]);
+      }
+    }
+    if (missingKeys.length) {
+      context.addIssue({
+        message: "object value has missing keys",
+        missingKeys
+      });
+    }
+    if (isStrict) {
+      const unknownKeys = [];
+      for (const key in context.value) {
+        if (!keys.includes(key)) {
+          unknownKeys.push(key);
+        }
+      }
+      if (unknownKeys.length) {
+        context.addIssue({
+          message: "object value has unknown keys",
+          unknownKeys
         });
-    };
-    QWeb.utils.transitionRemove = function (vn, name, rm) {
-        const elm = vn.elm;
-        elm.setAttribute("data-owl-key", vn.key);
-        elm.classList.add(name + "-leave");
-        elm.classList.add(name + "-leave-active");
-        const finalize = () => {
-            if (!elm.classList.contains(name + "-leave-active")) {
-                return;
-            }
-            elm.classList.remove(name + "-leave-active");
-            elm.classList.remove(name + "-leave-to");
-            rm();
-        };
-        this.nextFrame(() => {
-            elm.classList.remove(name + "-leave");
-            elm.classList.add(name + "-leave-to");
-            whenTransitionEnd(elm, finalize);
-        });
-    };
-    function getTimeout(delays, durations) {
-        /* istanbul ignore next */
-        while (delays.length < durations.length) {
-            delays = delays.concat(delays);
-        }
-        return Math.max.apply(null, durations.map((d, i) => {
-            return toMs(d) + toMs(delays[i]);
-        }));
+      }
     }
-    // Old versions of Chromium (below 61.0.3163.100) formats floating pointer numbers
-    // in a locale-dependent way, using a comma instead of a dot.
-    // If comma is not replaced with a dot, the input will be rounded down (i.e. acting
-    // as a floor function) causing unexpected behaviors
-    function toMs(s) {
-        return Number(s.slice(0, -1).replace(",", ".")) * 1000;
+  }
+  function objectType(schema = {}) {
+    const validate = makeType(function validateLooseObject(context) {
+      validateObject(context, schema, false);
+    });
+    if (!Array.isArray(schema)) {
+      validate[shapeSymbol] = schema;
     }
-    function whenTransitionEnd(elm, cb) {
-        if (!elm.parentNode) {
-            // if we get here, this means that the element was removed for some other
-            // reasons, and in that case, we don't want to work on animation since nothing
-            // will be displayed anyway.
-            return;
-        }
-        const styles = window.getComputedStyle(elm);
-        const delays = (styles.transitionDelay || "").split(", ");
-        const durations = (styles.transitionDuration || "").split(", ");
-        const timeout = getTimeout(delays, durations);
-        if (timeout > 0) {
-            const transitionEndCB = () => {
-                if (!elm.parentNode)
-                    return;
-                cb();
-                browser.clearTimeout(fallbackTimeout);
-                elm.removeEventListener("transitionend", transitionEndCB);
-            };
-            elm.addEventListener("transitionend", transitionEndCB, { once: true });
-            const fallbackTimeout = browser.setTimeout(transitionEndCB, timeout + 1);
-        }
-        else {
-            cb();
-        }
+    validate.toShape = () => schema;
+    return validate;
+  }
+  function strictObjectType(schema) {
+    const validate = makeType(function validateStrictObject(context) {
+      validateObject(context, schema, true);
+    });
+    if (!Array.isArray(schema)) {
+      validate[shapeSymbol] = schema;
     }
-    QWeb.addDirective({
-        name: "transition",
-        priority: 96,
-        atNodeCreation({ ctx, value, addNodeHook }) {
-            if (!QWeb.enableTransitions) {
-                return;
-            }
-            ctx.rootContext.shouldDefineUtils = true;
-            let name = value;
-            const hooks = {
-                insert: `utils.transitionInsert(vn, '${name}');`,
-                remove: `utils.transitionRemove(vn, '${name}', rm);`,
-            };
-            for (let hookName in hooks) {
-                addNodeHook(hookName, hooks[hookName]);
-            }
-        },
+    validate.toShape = () => schema;
+    return validate;
+  }
+  function promiseType(type) {
+    return makeType(function validatePromise(context) {
+      if (!(context.value instanceof Promise)) {
+        context.addIssue({ message: "value is not a promise" });
+      }
     });
-    //------------------------------------------------------------------------------
-    // t-slot
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "slot",
-        priority: 80,
-        atNodeEncounter({ ctx, value, node, qweb }) {
-            const slotKey = ctx.generateID();
-            const valueExpr = value.match(INTERP_REGEXP) ? ctx.interpolate(value) : `'${value}'`;
-            ctx.addLine(`const slot${slotKey} = this.constructor.slots[context.__owl__.slotId + '_' + ${valueExpr}];`);
-            ctx.addIf(`slot${slotKey}`);
-            let parentNode = `c${ctx.parentNode}`;
-            if (!ctx.parentNode) {
-                ctx.rootContext.shouldDefineResult = true;
-                ctx.rootContext.shouldDefineUtils = true;
-                parentNode = `children${ctx.generateID()}`;
-                ctx.addLine(`let ${parentNode}= []`);
-                ctx.addLine(`result = {}`);
-            }
-            ctx.addLine(`slot${slotKey}.call(this, context.__owl__.scope, Object.assign({}, extra, {parentNode: ${parentNode}, parent: extra.parent || context}));`);
-            if (!ctx.parentNode) {
-                ctx.addLine(`utils.defineProxy(result, ${parentNode}[0]);`);
-            }
-            if (node.hasChildNodes()) {
-                ctx.addElse();
-                const nodeCopy = node.cloneNode(true);
-                nodeCopy.removeAttribute("t-slot");
-                qweb._compileNode(nodeCopy, ctx);
-            }
-            ctx.closeIf();
-            return true;
-        },
+  }
+  function recordType(valueType) {
+    return makeType(function validateRecord(context) {
+      if (typeof context.value !== "object" || Array.isArray(context.value) || context.value === null) {
+        context.addIssue({ message: "value is not an object" });
+        return;
+      }
+      if (!valueType) {
+        return;
+      }
+      for (const key in context.value) {
+        context.withKey(key).validate(valueType);
+      }
     });
-    //------------------------------------------------------------------------------
-    // t-model
-    //------------------------------------------------------------------------------
-    QWeb.utils.toNumber = function (val) {
-        const n = parseFloat(val);
-        return isNaN(n) ? val : n;
-    };
-    const hasDotAtTheEnd = /\.[\w_]+\s*$/;
-    const hasBracketsAtTheEnd = /\[[^\[]+\]\s*$/;
-    QWeb.addDirective({
-        name: "model",
-        priority: 42,
-        atNodeCreation({ ctx, nodeID, value, node, fullName, addNodeHook }) {
-            const type = node.getAttribute("type");
-            let handler;
-            let event = fullName.includes(".lazy") ? "change" : "input";
-            // First step: we need to understand the structure of the expression, and
-            // from it, extract a base expression (that we can capture, which is
-            // important because it will be used in a handler later) and a formatted
-            // expression (which uses the captured base expression)
-            //
-            // Also, we support 2 kinds of values: some.expr.value or some.expr[value]
-            // For the first one, we have:
-            // - base expression = scope[some].expr
-            // - expression = exprX.value (where exprX is the var that captures the base expr)
-            // and for the expression with brackets:
-            // - base expression = scope[some].expr
-            // - expression = exprX[keyX] (where exprX is the var that captures the base expr
-            //        and keyX captures scope[value])
-            let expr;
-            let baseExpr;
-            if (hasDotAtTheEnd.test(value)) {
-                // we manage the case where the expr has a dot: some.expr.value
-                const index = value.lastIndexOf(".");
-                baseExpr = value.slice(0, index);
-                ctx.addLine(`let expr${nodeID} = ${ctx.formatExpression(baseExpr)};`);
-                expr = `expr${nodeID}${value.slice(index)}`;
-            }
-            else if (hasBracketsAtTheEnd.test(value)) {
-                // we manage here the case where the expr ends in a bracket expression:
-                //    some.expr[value]
-                const index = value.lastIndexOf("[");
-                baseExpr = value.slice(0, index);
-                ctx.addLine(`let expr${nodeID} = ${ctx.formatExpression(baseExpr)};`);
-                let exprKey = value.trimRight().slice(index + 1, -1);
-                ctx.addLine(`let exprKey${nodeID} = ${ctx.formatExpression(exprKey)};`);
-                expr = `expr${nodeID}[exprKey${nodeID}]`;
-            }
-            else {
-                throw new Error(`Invalid t-model expression: "${value}" (it should be assignable)`);
-            }
-            const key = ctx.generateTemplateKey();
-            if (node.tagName === "select") {
-                ctx.addLine(`p${nodeID}.props = {value: ${expr}};`);
-                addNodeHook("create", `n.elm.value=${expr};`);
-                event = "change";
-                handler = `(ev) => {${expr} = ev.target.value}`;
-            }
-            else if (type === "checkbox") {
-                ctx.addLine(`p${nodeID}.props = {checked: ${expr}};`);
-                handler = `(ev) => {${expr} = ev.target.checked}`;
-            }
-            else if (type === "radio") {
-                const nodeValue = node.getAttribute("value");
-                ctx.addLine(`p${nodeID}.props = {checked:${expr} === '${nodeValue}'};`);
-                handler = `(ev) => {${expr} = ev.target.value}`;
-                event = "click";
-            }
-            else {
-                ctx.addLine(`p${nodeID}.props = {value: ${expr}};`);
-                const trimCode = fullName.includes(".trim") ? ".trim()" : "";
-                let valueCode = `ev.target.value${trimCode}`;
-                if (fullName.includes(".number")) {
-                    ctx.rootContext.shouldDefineUtils = true;
-                    valueCode = `utils.toNumber(${valueCode})`;
-                }
-                handler = `(ev) => {${expr} = ${valueCode}}`;
-            }
-            ctx.addLine(`extra.handlers[${key}] = extra.handlers[${key}] || (${handler});`);
-            ctx.addLine(`p${nodeID}.on['${event}'] = extra.handlers[${key}];`);
-        },
+  }
+  function setType(valueType) {
+    return makeType(function validateSet(context) {
+      if (!(context.value instanceof Set)) {
+        context.addIssue({ message: "value is not a set" });
+        return;
+      }
+      if (!valueType) {
+        return;
+      }
+      let index = 0;
+      for (const value of context.value) {
+        context.withEntry(index++, value).validate(valueType);
+      }
     });
-    //------------------------------------------------------------------------------
-    // t-key
-    //------------------------------------------------------------------------------
-    QWeb.addDirective({
-        name: "key",
-        priority: 45,
-        atNodeEncounter({ ctx, value, node }) {
-            if (ctx.loopNumber === 0) {
-                ctx.keyStack.push(ctx.rootContext.hasKey0);
-                ctx.rootContext.hasKey0 = true;
-            }
-            ctx.addLine("{");
-            ctx.indent();
-            ctx.addLine(`let key${ctx.loopNumber} = ${ctx.formatExpression(value)};`);
-        },
-        finalize({ ctx }) {
-            ctx.dedent();
-            ctx.addLine("}");
-            if (ctx.loopNumber === 0) {
-                ctx.rootContext.hasKey0 = ctx.keyStack.pop();
-            }
-        },
-    });
-
-    const config = {
-        translatableAttributes: TRANSLATABLE_ATTRS,
-    };
-    Object.defineProperty(config, "mode", {
-        get() {
-            return QWeb.dev ? "dev" : "prod";
-        },
-        set(mode) {
-            QWeb.dev = mode === "dev";
-            if (QWeb.dev) {
-                console.info(`Owl is running in 'dev' mode.
-
-This is not suitable for production use.
-See https://github.com/odoo/owl/blob/owl-1.x/doc/reference/config.md#mode for more information.`);
-            }
-        },
-    });
-    Object.defineProperty(config, "enableTransitions", {
-        get() {
-            return QWeb.enableTransitions;
-        },
-        set(value) {
-            QWeb.enableTransitions = value;
-        },
-    });
-
-    /**
-     * We define here OwlEvent, a subclass of CustomEvent, with an additional
-     * attribute:
-     *  - originalComponent: the component that triggered the event
-     */
-    class OwlEvent extends CustomEvent {
-        constructor(component, eventType, options) {
-            super(eventType, options);
-            this.originalComponent = component;
+  }
+  function mapType(keyType, valueType) {
+    return makeType(function validateMap(context) {
+      if (!(context.value instanceof Map)) {
+        context.addIssue({ message: "value is not a map" });
+        return;
+      }
+      if (!keyType && !valueType) {
+        return;
+      }
+      let index = 0;
+      for (const [key, value] of context.value) {
+        if (keyType) {
+          context.withEntry([index, "key"], key).validate(keyType);
         }
+        if (valueType) {
+          context.withEntry([index, "value"], value).validate(valueType);
+        }
+        index++;
+      }
+    });
+  }
+  function tuple(types22) {
+    const validate = makeType(function validateTuple(context) {
+      if (!Array.isArray(context.value)) {
+        context.addIssue({ message: "value is not an array" });
+        return;
+      }
+      if (context.value.length !== types22.length) {
+        context.addIssue({ message: "tuple value does not have the correct length" });
+        return;
+      }
+      for (let index = 0; index < types22.length; index++) {
+        context.withKey(index).validate(types22[index]);
+      }
+    });
+    validate[shapeSymbol] = types22;
+    return validate;
+  }
+  function union(types22) {
+    return makeType(function validateUnion(context) {
+      let firstIssueIndex = 0;
+      const subIssues = [];
+      for (const type of types22) {
+        const subContext = context.withIssues(subIssues);
+        subContext.validate(type);
+        if (subIssues.length === firstIssueIndex || subContext.issueDepth > 0) {
+          context.mergeIssues(subIssues.slice(firstIssueIndex));
+          return;
+        }
+        firstIssueIndex = subIssues.length;
+      }
+      context.addIssue({
+        message: "value does not match union type",
+        subIssues
+      });
+    });
+  }
+  function reactiveValueType(type) {
+    return makeType(function validateReactiveValue(context) {
+      if (typeof context.value !== "function" || !context.value[atomSymbol]) {
+        context.addIssue({ message: "value is not a reactive value" });
+      }
+    });
+  }
+  function ref(type) {
+    if (typeof HTMLElement === "undefined") {
+      throw new Error("Cannot use ref in a non-DOM environment");
     }
-
-    //------------------------------------------------------------------------------
-    // t-component
-    //------------------------------------------------------------------------------
-    const T_COMPONENT_MODS_CODE = Object.assign({}, MODS_CODE, {
-        self: "if (e.target !== vn.elm) {return}",
-    });
-    QWeb.utils.defineProxy = function defineProxy(target, source) {
-        for (let k in source) {
-            Object.defineProperty(target, k, {
-                get() {
-                    return source[k];
-                },
-                set(val) {
-                    source[k] = val;
-                },
-            });
-        }
-    };
-    QWeb.utils.assignHooks = function assignHooks(dataObj, hooks) {
-        if ("hook" in dataObj) {
-            const hookObject = dataObj.hook;
-            for (let name in hooks) {
-                const current = hookObject[name];
-                const fn = hooks[name];
-                if (current) {
-                    hookObject[name] = (...args) => {
-                        current(...args);
-                        fn(...args);
-                    };
-                }
-                else {
-                    hookObject[name] = fn;
-                }
-            }
-        }
-        else {
-            dataObj.hook = hooks;
-        }
-    };
-    /**
-     * The t-component directive is certainly a complicated and hard to maintain piece
-     * of code.  To help you, fellow developer, if you have to maintain it, I offer
-     * you this advice: Good luck...
-     *
-     * Since it is not 'direct' code, but rather code that generates other code, it
-     * is not easy to understand.  To help you, here  is a detailed and commented
-     * explanation of the code generated by the t-component directive for the following
-     * situation:
-     * ```xml
-     *   <Child
-     *      t-key="'somestring'"
-     *      flag="state.flag"
-     *      t-transition="fade"/>
-     * ```
-     *
-     * ```js
-     * // we assign utils on top of the function because it will be useful for
-     * // each components
-     * let utils = this.utils;
-     *
-     * // this is the virtual node representing the parent div
-     * let c1 = [], p1 = { key: 1 };
-     * var vn1 = h("div", p1, c1);
-     *
-     * // t-component directive: we start by evaluating the expression given by t-key:
-     * let key5 = "somestring";
-     *
-     * // def3 is the promise that will contain later either the new component
-     * // creation, or the props update...
-     * let def3;
-     *
-     * // this is kind of tricky: we need here to find if the component was already
-     * // created by a previous rendering.  This is done by checking the internal
-     * // `cmap` (children map) of the parent component: it maps keys to component ids,
-     * // and, then, if there is an id, we look into the children list to get the
-     * // instance
-     * let w4 =
-     *   key5 in context.__owl__.cmap
-     *   ? context.__owl__.children[context.__owl__.cmap[key5]]
-     *   : false;
-     *
-     * // We keep the index of the position of the component in the closure.  We push
-     * // null to reserve the slot, and will replace it later by the component vnode,
-     * // when it will be ready (do not forget that preparing/rendering a component is
-     * // asynchronous)
-     * let _2_index = c1.length;
-     * c1.push(null);
-     *
-     * // we evaluate here the props given to the component. It is done here to be
-     * // able to easily reference it later, and also, it might be an expensive
-     * // computation, so it is certainly better to do it only once
-     * let props4 = { flag: context["state"].flag };
-     *
-     * // If we have a component, currently rendering, but not ready yet, we do not want
-     * // to wait for it to be ready if we can avoid it
-     * if (w4 && w4.__owl__.renderPromise && !w4.__owl__.vnode) {
-     *   // we check if the props are the same.  In that case, we can simply reuse
-     *   // the previous rendering and skip all useless work
-     *   if (utils.shallowEqual(props4, w4.__owl__.renderProps)) {
-     *     def3 = w4.__owl__.renderPromise;
-     *   } else {
-     *     // if the props are not the same, we destroy the component and starts anew.
-     *     // this will be faster than waiting for its rendering, then updating it
-     *     w4.destroy();
-     *     w4 = false;
-     *   }
-     * }
-     *
-     * if (!w4) {
-     *   // in this situation, we need to create a new component.  First step is
-     *   // to get a reference to the class, then create an instance with
-     *   // current context as parent, and the props.
-     *   let W4 = context.component && context.components[componentKey4] || QWeb.component[componentKey4];
-
-     *   if (!W4) {
-     *     throw new Error("Cannot find the definition of component 'child'");
-     *   }
-     *   w4 = new W4(owner, props4);
-     *
-     *   // Whenever we rerender the parent component, we need to be sure that we
-     *   // are able to find the component instance. To do that, we register it to
-     *   // the parent cmap (children map).  Note that the 'template' key is
-     *   // used here, since this is what identify the component from the template
-     *   // perspective.
-     *   context.__owl__.cmap[key5] = w4.__owl__.id;
-     *
-     *   // __prepare is called, to basically call willStart, then render the
-     *   // component
-     *   def3 = w4.__prepare();
-     *
-     *   def3 = def3.then(vnode => {
-     *     // we create here a virtual node for the parent (NOT the component). This
-     *     // means that the vdom of the parent will be stopped here, and from
-     *     // the parent's perspective, it simply is a vnode with no children.
-     *     // However, it shares the same dom element with the component root
-     *     // vnode.
-     *     let pvnode = h(vnode.sel, { key: key5 });
-     *
-     *     // we add hooks to the parent vnode so we can interact with the new
-     *     // component at the proper time
-     *     pvnode.data.hook = {
-     *       insert(vn) {
-     *         // the __mount method will patch the component vdom into the elm vn.elm,
-     *         // then call the mounted hooks. However, suprisingly, the snabbdom
-     *         // patch method actually replace the elm by a new elm, so we need
-     *         // to synchronise the pvnode elm with the resulting elm
-     *         let nvn = w4.__mount(vnode, vn.elm);
-     *         pvnode.elm = nvn.elm;
-     *         // what follows is only present if there are animations on the component
-     *         utils.transitionInsert(vn, "fade");
-     *       },
-     *       remove() {
-     *         // override with empty function to prevent from removing the node
-     *         // directly. It will be removed when destroy is called anyway, which
-     *         // delays the removal if there are animations.
-     *       },
-     *       destroy() {
-     *         // if there are animations, we delay the call to destroy on the
-     *         // component, if not, we call it directly.
-     *         let finalize = () => {
-     *           w4.destroy();
-     *         };
-     *         utils.transitionRemove(vn, "fade", finalize);
-     *       }
-     *     };
-     *     // the pvnode is inserted at the correct position in the div's children
-     *     c1[_2_index] = pvnode;
-     *
-     *     // we keep here a reference to the parent vnode (representing the
-     *     // component, so we can reuse it later whenever we update the component
-     *     w4.__owl__.pvnode = pvnode;
-     *   });
-     * } else {
-     *   // this is the 'update' path of the directive.
-     *   // the call to __updateProps is the actual component update
-     *   // Note that we only update the props if we cannot reuse the previous
-     *   // rendering work (in the case it was rendered with the same props)
-     *   def3 = def3 || w4.__updateProps(props4, extra.forceUpdate, extra.patchQueue);
-     *   def3 = def3.then(() => {
-     *     // if component was destroyed in the meantime, we do nothing (so, this
-     *     // means that the parent's element children list will have a null in
-     *     // the component's position, which will cause the pvnode to be removed
-     *     // when it is patched.
-     *     if (w4.__owl__.isDestroyed) {
-     *       return;
-     *     }
-     *     // like above, we register the pvnode to the children list, so it
-     *     // will not be patched out of the dom.
-     *     let pvnode = w4.__owl__.pvnode;
-     *     c1[_2_index] = pvnode;
-     *   });
-     * }
-     *
-     * // we register the deferred here so the parent can coordinate its patch operation
-     * // with all the children.
-     * extra.promises.push(def3);
-     * return vn1;
-     * ```
-     */
-    QWeb.addDirective({
-        name: "component",
-        extraNames: ["props"],
-        priority: 100,
-        atNodeEncounter({ ctx, value, node, qweb }) {
-            ctx.addLine(`// Component '${value}'`);
-            ctx.rootContext.shouldDefineQWeb = true;
-            ctx.rootContext.shouldDefineParent = true;
-            ctx.rootContext.shouldDefineUtils = true;
-            ctx.rootContext.shouldDefineScope = true;
-            let hasDynamicProps = node.getAttribute("t-props") ? true : false;
-            // t-on- events and t-transition
-            const events = [];
-            let transition = "";
-            const attributes = node.attributes;
-            const props = {};
-            for (let i = 0; i < attributes.length; i++) {
-                const name = attributes[i].name;
-                const value = attributes[i].textContent;
-                if (name.startsWith("t-on-")) {
-                    events.push([name, value]);
-                }
-                else if (name === "t-transition") {
-                    if (QWeb.enableTransitions) {
-                        transition = value;
-                    }
-                }
-                else if (!name.startsWith("t-")) {
-                    if (name !== "class" && name !== "style") {
-                        // this is a prop!
-                        if (value.includes("=>")) {
-                            props[name] = ctx.captureExpression(value);
-                        }
-                        else {
-                            props[name] = ctx.formatExpression(value) || "undefined";
-                        }
-                    }
-                }
-            }
-            // computing the props string representing the props object
-            let propStr = Object.keys(props)
-                .map((k) => k + ":" + props[k])
-                .join(",");
-            let componentID = ctx.generateID();
-            let hasDefinedKey = false;
-            let templateKey;
-            if (node.tagName === "t" && !node.hasAttribute("t-key") && value.match(INTERP_REGEXP)) {
-                defineComponentKey();
-                const id = ctx.generateID();
-                // the ___ is to make sure we have no possible conflict with normal
-                // template keys
-                ctx.addLine(`let k${id} = '___' + componentKey${componentID}`);
-                templateKey = `k${id}`;
-            }
-            else {
-                templateKey = ctx.generateTemplateKey();
-            }
-            let ref = node.getAttribute("t-ref");
-            let refExpr = "";
-            let refKey = "";
-            if (ref) {
-                ctx.rootContext.shouldDefineRefs = true;
-                refKey = `ref${ctx.generateID()}`;
-                ctx.addLine(`const ${refKey} = ${ctx.interpolate(ref)};`);
-                refExpr = `context.__owl__.refs[${refKey}] = w${componentID};`;
-            }
-            let finalizeComponentCode = `w${componentID}.destroy();`;
-            if (ref) {
-                finalizeComponentCode += `delete context.__owl__.refs[${refKey}];`;
-            }
-            if (transition) {
-                finalizeComponentCode = `let finalize = () => {
-          ${finalizeComponentCode}
-        };
-        delete w${componentID}.__owl__.transitionInserted;
-        utils.transitionRemove(vn, '${transition}', finalize);`;
-            }
-            let createHook = "";
-            let classAttr = node.getAttribute("class");
-            let tattClass = node.getAttribute("t-att-class");
-            let styleAttr = node.getAttribute("style");
-            let tattStyle = node.getAttribute("t-att-style");
-            if (tattStyle) {
-                const attVar = `_${ctx.generateID()}`;
-                ctx.addLine(`const ${attVar} = ${ctx.formatExpression(tattStyle)};`);
-                tattStyle = attVar;
-            }
-            let classObj = "";
-            if (classAttr || tattClass || styleAttr || tattStyle || events.length) {
-                if (classAttr) {
-                    let classDef = classAttr
-                        .trim()
-                        .split(/\s+/)
-                        .map((a) => `'${a}':true`)
-                        .join(",");
-                    classObj = `_${ctx.generateID()}`;
-                    ctx.addLine(`let ${classObj} = {${classDef}};`);
-                }
-                if (tattClass) {
-                    let tattExpr = ctx.formatExpression(tattClass);
-                    if (tattExpr[0] !== "{" || tattExpr[tattExpr.length - 1] !== "}") {
-                        tattExpr = `utils.toClassObj(${tattExpr})`;
-                    }
-                    if (classAttr) {
-                        ctx.addLine(`Object.assign(${classObj}, ${tattExpr})`);
-                    }
-                    else {
-                        classObj = `_${ctx.generateID()}`;
-                        ctx.addLine(`let ${classObj} = ${tattExpr};`);
-                    }
-                }
-                let eventsCode = events
-                    .map(function ([name, value]) {
-                    const capture = name.match(/\.capture/);
-                    name = capture ? name.replace(/\.capture/, "") : name;
-                    const { event, handler } = makeHandlerCode(ctx, name, value, false, T_COMPONENT_MODS_CODE);
-                    if (capture) {
-                        return `vn.elm.addEventListener('${event}', ${handler}, true);`;
-                    }
-                    return `vn.elm.addEventListener('${event}', ${handler});`;
-                })
-                    .join("");
-                const styleExpr = tattStyle || (styleAttr ? `'${styleAttr}'` : false);
-                const styleCode = styleExpr ? `vn.elm.style = ${styleExpr};` : "";
-                createHook = `utils.assignHooks(vnode.data, {create(_, vn){${styleCode}${eventsCode}}});`;
-            }
-            ctx.addLine(`let w${componentID} = ${templateKey} in parent.__owl__.cmap ? parent.__owl__.children[parent.__owl__.cmap[${templateKey}]] : false;`);
-            let shouldProxy = !ctx.parentNode;
-            if (shouldProxy) {
-                let id = ctx.generateID();
-                ctx.rootContext.rootNode = id;
-                shouldProxy = true;
-                ctx.rootContext.shouldDefineResult = true;
-                ctx.addLine(`let vn${id} = {};`);
-                ctx.addLine(`result = vn${id};`);
-            }
-            if (hasDynamicProps) {
-                const dynamicProp = ctx.formatExpression(node.getAttribute("t-props"));
-                ctx.addLine(`let props${componentID} = Object.assign({}, ${dynamicProp}, {${propStr}});`);
-            }
-            else {
-                ctx.addLine(`let props${componentID} = {${propStr}};`);
-            }
-            ctx.addIf(`w${componentID} && w${componentID}.__owl__.currentFiber && !w${componentID}.__owl__.vnode`);
-            ctx.addLine(`w${componentID}.destroy();`);
-            ctx.addLine(`w${componentID} = false;`);
-            ctx.closeIf();
-            let registerCode = "";
-            if (shouldProxy) {
-                registerCode = `utils.defineProxy(vn${ctx.rootNode}, pvnode);`;
-            }
-            // SLOTS
-            const hasSlots = node.childNodes.length;
-            let scope = hasSlots ? `utils.combine(context, scope)` : "undefined";
-            ctx.addIf(`w${componentID}`);
-            // need to update component
-            let styleCode = "";
-            if (tattStyle) {
-                styleCode = `.then(()=>{if (w${componentID}.__owl__.status === ${5 /* DESTROYED */}) {return};w${componentID}.el.style=${tattStyle};});`;
-            }
-            ctx.addLine(`w${componentID}.__updateProps(props${componentID}, extra.fiber, ${scope})${styleCode};`);
-            ctx.addLine(`let pvnode = w${componentID}.__owl__.pvnode;`);
-            if (registerCode) {
-                ctx.addLine(registerCode);
-            }
-            if (ctx.parentNode) {
-                ctx.addLine(`c${ctx.parentNode}.push(pvnode);`);
-            }
-            ctx.addElse();
-            // new component
-            function defineComponentKey() {
-                if (!hasDefinedKey) {
-                    const interpValue = ctx.interpolate(value);
-                    ctx.addLine(`let componentKey${componentID} = ${interpValue};`);
-                    hasDefinedKey = true;
-                }
-            }
-            defineComponentKey();
-            const contextualValue = value.match(INTERP_REGEXP) ? "false" : ctx.formatExpression(value);
-            ctx.addLine(`let W${componentID} = ${contextualValue} || context.constructor.components[componentKey${componentID}] || QWeb.components[componentKey${componentID}];`);
-            // maybe only do this in dev mode...
-            ctx.addLine(`if (!W${componentID}) {throw new Error('Cannot find the definition of component "' + componentKey${componentID} + '"')}`);
-            ctx.addLine(`w${componentID} = new W${componentID}(parent, props${componentID});`);
-            if (transition) {
-                ctx.addLine(`const __patch${componentID} = w${componentID}.__patch;`);
-                ctx.addLine(`w${componentID}.__patch = (t, vn) => {__patch${componentID}.call(w${componentID}, t, vn); if(!w${componentID}.__owl__.transitionInserted){w${componentID}.__owl__.transitionInserted = true;utils.transitionInsert(w${componentID}.__owl__.vnode, '${transition}');}};`);
-            }
-            ctx.addLine(`parent.__owl__.cmap[${templateKey}] = w${componentID}.__owl__.id;`);
-            if (hasSlots) {
-                const clone = node.cloneNode(true);
-                // The next code is a fallback for compatibility reason. It accepts t-set
-                // elements that are direct children with a non empty body as nodes defining
-                // the content of a slot.
-                //
-                // This is wrong, but is necessary to prevent breaking all existing Owl
-                // code using slots. This will be removed in v2.0 someday. Meanwhile,
-                // please use t-set-slot everywhere you need to set the content of a
-                // slot.
-                for (let node of clone.children) {
-                    if (node.hasAttribute("t-set") && node.hasChildNodes()) {
-                        node.setAttribute("t-set-slot", node.getAttribute("t-set"));
-                        node.removeAttribute("t-set");
-                    }
-                }
-                const slotNodes = Array.from(clone.querySelectorAll("[t-set-slot]"));
-                const slotNames = new Set();
-                const slotId = QWeb.nextSlotId++;
-                ctx.addLine(`w${componentID}.__owl__.slotId = ${slotId};`);
-                if (slotNodes.length) {
-                    for (let i = 0, length = slotNodes.length; i < length; i++) {
-                        const slotNode = slotNodes[i];
-                        // check if this is defined in a sub component (in which case it should
-                        // be ignored)
-                        let el = slotNode.parentElement;
-                        let isInSubComponent = false;
-                        while (el !== clone) {
-                            if (el.hasAttribute("t-component") ||
-                                el.tagName[0] === el.tagName[0].toUpperCase()) {
-                                isInSubComponent = true;
-                                break;
-                            }
-                            el = el.parentElement;
-                        }
-                        if (isInSubComponent) {
-                            continue;
-                        }
-                        let key = slotNode.getAttribute("t-set-slot");
-                        if (slotNames.has(key)) {
-                            continue;
-                        }
-                        slotNames.add(key);
-                        slotNode.removeAttribute("t-set-slot");
-                        slotNode.parentElement.removeChild(slotNode);
-                        const slotFn = qweb._compile(`slot_${key}_template`, { elem: slotNode, hasParent: true });
-                        QWeb.slots[`${slotId}_${key}`] = slotFn;
-                    }
-                }
-                if (clone.childNodes.length) {
-                    let hasContent = false;
-                    const t = clone.ownerDocument.createElement("t");
-                    for (let child of Object.values(clone.childNodes)) {
-                        hasContent =
-                            hasContent || (child instanceof Text ? Boolean(child.textContent.trim().length) : true);
-                        t.appendChild(child);
-                    }
-                    if (hasContent) {
-                        const slotFn = qweb._compile(`slot_default_template`, { elem: t, hasParent: true });
-                        QWeb.slots[`${slotId}_default`] = slotFn;
-                    }
-                }
-            }
-            ctx.addLine(`let fiber = w${componentID}.__prepare(extra.fiber, ${scope}, () => { const vnode = fiber.vnode; pvnode.sel = vnode.sel; ${createHook}});`);
-            // hack: specify empty remove hook to prevent the node from being removed from the DOM
-            const insertHook = refExpr ? `insert(vn) {${refExpr}},` : "";
-            ctx.addLine(`let pvnode = h('dummy', {key: ${templateKey}, hook: {${insertHook}remove() {},destroy(vn) {${finalizeComponentCode}}}});`);
-            if (registerCode) {
-                ctx.addLine(registerCode);
-            }
-            if (ctx.parentNode) {
-                ctx.addLine(`c${ctx.parentNode}.push(pvnode);`);
-            }
-            ctx.addLine(`w${componentID}.__owl__.pvnode = pvnode;`);
-            ctx.closeIf();
-            if (classObj) {
-                ctx.addLine(`w${componentID}.__owl__.classObj=${classObj};`);
-            }
-            ctx.addLine(`w${componentID}.__owl__.parentLastFiberId = extra.fiber.id;`);
-            return true;
-        },
-    });
-
-    class Scheduler {
-        constructor(requestAnimationFrame) {
-            this.tasks = [];
-            this.isRunning = false;
-            this.requestAnimationFrame = requestAnimationFrame;
-        }
-        start() {
-            this.isRunning = true;
-            this.scheduleTasks();
-        }
-        stop() {
-            this.isRunning = false;
-        }
-        addFiber(fiber) {
-            // if the fiber was remapped into a larger rendering fiber, it may not be a
-            // root fiber.  But we only want to register root fibers
-            fiber = fiber.root;
-            return new Promise((resolve, reject) => {
-                if (fiber.error) {
-                    return reject(fiber.error);
-                }
-                this.tasks.push({
-                    fiber,
-                    callback: () => {
-                        if (fiber.error) {
-                            return reject(fiber.error);
-                        }
-                        resolve();
-                    },
-                });
-                if (!this.isRunning) {
-                    this.start();
-                }
-            });
-        }
-        rejectFiber(fiber, reason) {
-            fiber = fiber.root;
-            const index = this.tasks.findIndex((t) => t.fiber === fiber);
-            if (index >= 0) {
-                const [task] = this.tasks.splice(index, 1);
-                fiber.cancel();
-                fiber.error = new Error(reason);
-                task.callback();
-            }
-        }
-        /**
-         * Process all current tasks. This only applies to the fibers that are ready.
-         * Other tasks are left unchanged.
-         */
-        flush() {
-            let tasks = this.tasks;
-            this.tasks = [];
-            tasks = tasks.filter((task) => {
-                if (task.fiber.isCompleted) {
-                    task.callback();
-                    return false;
-                }
-                if (task.fiber.counter === 0) {
-                    if (!task.fiber.error) {
-                        try {
-                            task.fiber.complete();
-                        }
-                        catch (e) {
-                            task.fiber.handleError(e);
-                        }
-                    }
-                    task.callback();
-                    return false;
-                }
-                return true;
-            });
-            this.tasks = tasks.concat(this.tasks);
-            if (this.tasks.length === 0) {
-                this.stop();
-            }
-        }
-        scheduleTasks() {
-            this.requestAnimationFrame(() => {
-                this.flush();
-                if (this.isRunning) {
-                    this.scheduleTasks();
-                }
-            });
-        }
+    return union([literalType(null), instanceType(type || HTMLElement)]);
+  }
+  var types = {
+    and: intersection,
+    any: anyType,
+    array: arrayType,
+    boolean: booleanType,
+    constructor: constructorType,
+    customValidator,
+    function: functionType,
+    instanceOf: instanceType,
+    literal: literalType,
+    map: mapType,
+    number: numberType,
+    object: objectType,
+    or: union,
+    promise: promiseType,
+    record: recordType,
+    ref,
+    selection: literalSelection,
+    set: setType,
+    signal: reactiveValueType,
+    strictObject: strictObjectType,
+    string: stringType,
+    tuple
+  };
+  var Registry = class {
+    _map = signal.Object(/* @__PURE__ */ Object.create(null));
+    _name;
+    _validation;
+    constructor(options = {}) {
+      this._name = options.name || "registry";
+      this._validation = options.validation;
     }
-    const scheduler = new Scheduler(browser.requestAnimationFrame);
-
-    /**
-     * Owl Fiber Class
-     *
-     * Fibers are small abstractions designed to contain all the internal state
-     * associated with a "rendering work unit", relative to a specific component.
-     *
-     * A rendering will cause the creation of a fiber for each impacted components.
-     *
-     * Fibers capture all that necessary information, which is critical to owl
-     * asynchronous rendering pipeline. Fibers can be cancelled, can be in different
-     * states and in general determine the state of the rendering.
-     */
-    class Fiber {
-        constructor(parent, component, force, target, position) {
-            this.id = Fiber.nextId++;
-            // isCompleted means that the rendering corresponding to this fiber's work is
-            // done, either because the component has been mounted or patched, or because
-            // fiber has been cancelled.
-            this.isCompleted = false;
-            // the fibers corresponding to component updates (updateProps) need to call
-            // the willPatch and patched hooks from the corresponding component. However,
-            // fibers corresponding to a new component do not need to do that. So, the
-            // shouldPatch hook is the boolean that we check whenever we need to apply
-            // a patch.
-            this.shouldPatch = true;
-            // isRendered is the last state of a fiber. If true, this means that it has
-            // been rendered and is inert (so, it should not be taken into account when
-            // counting the number of active fibers).
-            this.isRendered = false;
-            // the counter number is a critical information. It is only necessary for a
-            // root fiber.  For that fiber, this number counts the number of active sub
-            // fibers.  When that number reaches 0, the fiber can be applied by the
-            // scheduler.
-            this.counter = 0;
-            this.vnode = null;
-            this.child = null;
-            this.sibling = null;
-            this.lastChild = null;
-            this.parent = null;
-            this.component = component;
-            this.force = force;
-            this.target = target;
-            this.position = position;
-            const __owl__ = component.__owl__;
-            this.scope = __owl__.scope;
-            this.root = parent ? parent.root : this;
-            this.parent = parent;
-            let oldFiber = __owl__.currentFiber;
-            if (oldFiber && !oldFiber.isCompleted) {
-                this.force = true;
-                if (oldFiber.root === oldFiber && !parent) {
-                    // both oldFiber and this fiber are root fibers
-                    this._reuseFiber(oldFiber);
-                    return oldFiber;
-                }
-                else {
-                    this._remapFiber(oldFiber);
-                }
-            }
-            this.root.counter++;
-            __owl__.currentFiber = this;
-        }
-        /**
-         * When the oldFiber is not completed yet, and both oldFiber and this fiber
-         * are root fibers, we want to reuse the oldFiber instead of creating a new
-         * one. Doing so will guarantee that the initiator(s) of those renderings will
-         * be notified (the promise will resolve) when the last rendering will be done.
-         *
-         * This function thus assumes that oldFiber is a root fiber.
-         */
-        _reuseFiber(oldFiber) {
-            oldFiber.cancel(); // cancel children fibers
-            oldFiber.target = this.target || oldFiber.target;
-            oldFiber.position = this.position || oldFiber.position;
-            oldFiber.isCompleted = false; // keep the root fiber alive
-            oldFiber.isRendered = false; // the fiber has to be re-rendered
-            if (oldFiber.child) {
-                // remove relation to children
-                oldFiber.child.parent = null;
-                oldFiber.child = null;
-                oldFiber.lastChild = null;
-            }
-            oldFiber.counter = 1; // re-initialize counter
-            oldFiber.id = Fiber.nextId++;
-        }
-        /**
-         * In some cases, a rendering initiated at some component can detect that it
-         * should be part of a larger rendering initiated somewhere up the component
-         * tree.  In that case, it needs to cancel the previous rendering and
-         * remap itself as a part of the current parent rendering.
-         */
-        _remapFiber(oldFiber) {
-            oldFiber.cancel();
-            this.shouldPatch = oldFiber.shouldPatch;
-            if (oldFiber === oldFiber.root) {
-                oldFiber.counter++;
-            }
-            if (oldFiber.parent && !this.parent) {
-                // re-map links
-                this.parent = oldFiber.parent;
-                this.root = this.parent.root;
-                this.sibling = oldFiber.sibling;
-                if (this.parent.lastChild === oldFiber) {
-                    this.parent.lastChild = this;
-                }
-                if (this.parent.child === oldFiber) {
-                    this.parent.child = this;
-                }
-                else {
-                    let current = this.parent.child;
-                    while (true) {
-                        if (current.sibling === oldFiber) {
-                            current.sibling = this;
-                            break;
-                        }
-                        current = current.sibling;
-                    }
-                }
-            }
-        }
-        /**
-         * This function has been taken from
-         * https://medium.com/react-in-depth/the-how-and-why-on-reacts-usage-of-linked-list-in-fiber-67f1014d0eb7
-         */
-        _walk(doWork) {
-            let root = this;
-            let current = this;
-            while (true) {
-                const child = doWork(current);
-                if (child) {
-                    current = child;
-                    continue;
-                }
-                if (current === root) {
-                    return;
-                }
-                while (!current.sibling) {
-                    if (!current.parent || current.parent === root) {
-                        return;
-                    }
-                    current = current.parent;
-                }
-                current = current.sibling;
-            }
-        }
-        /**
-         * Successfully complete the work of the fiber: call the mount or patch hooks
-         * and patch the DOM. This function is called once the fiber and its children
-         * are ready, and the scheduler decides to process it.
-         */
-        complete() {
-            let component = this.component;
-            this.isCompleted = true;
-            const status = component.__owl__.status;
-            if (status === 5 /* DESTROYED */) {
-                return;
-            }
-            // build patchQueue
-            const patchQueue = [];
-            const doWork = function (f) {
-                f.component.__owl__.currentFiber = null;
-                patchQueue.push(f);
-                return f.child;
-            };
-            this._walk(doWork);
-            const patchLen = patchQueue.length;
-            // call willPatch hook on each fiber of patchQueue
-            if (status === 3 /* MOUNTED */) {
-                for (let i = 0; i < patchLen; i++) {
-                    const fiber = patchQueue[i];
-                    if (fiber.shouldPatch) {
-                        component = fiber.component;
-                        if (component.__owl__.willPatchCB) {
-                            component.__owl__.willPatchCB();
-                        }
-                        component.willPatch();
-                    }
-                }
-            }
-            // call __patch on each fiber of (reversed) patchQueue
-            for (let i = patchLen - 1; i >= 0; i--) {
-                const fiber = patchQueue[i];
-                component = fiber.component;
-                if (fiber.target && i === 0) {
-                    let target;
-                    if (fiber.position === "self") {
-                        target = fiber.target;
-                        if (target.tagName.toLowerCase() !== fiber.vnode.sel) {
-                            throw new Error(`Cannot attach '${component.constructor.name}' to target node (not same tag name)`);
-                        }
-                        // In self mode, we *know* we are to take possession of the target
-                        // Hence we manually create the corresponding VNode and copy the "key" in data
-                        const selfVnodeData = fiber.vnode.data ? { key: fiber.vnode.data.key } : {};
-                        const selfVnode = h(fiber.vnode.sel, selfVnodeData);
-                        selfVnode.elm = target;
-                        target = selfVnode;
-                    }
-                    else {
-                        target = component.__owl__.vnode || document.createElement(fiber.vnode.sel);
-                    }
-                    component.__patch(target, fiber.vnode);
-                }
-                else {
-                    const vnode = component.__owl__.vnode;
-                    if (fiber.shouldPatch && vnode) {
-                        component.__patch(vnode, fiber.vnode);
-                        // When updating a Component's props (in directive),
-                        // the component has a pvnode AND should be patched.
-                        // However, its pvnode.elm may have changed if it is a High Order Component
-                        if (component.__owl__.pvnode) {
-                            component.__owl__.pvnode.elm = component.__owl__.vnode.elm;
-                        }
-                    }
-                    else {
-                        component.__patch(document.createElement(fiber.vnode.sel), fiber.vnode);
-                        component.__owl__.pvnode.elm = component.__owl__.vnode.elm;
-                    }
-                }
-            }
-            // insert into the DOM (mount case)
-            let inDOM = false;
-            if (this.target) {
-                switch (this.position) {
-                    case "first-child":
-                        this.target.prepend(this.component.el);
-                        break;
-                    case "last-child":
-                        this.target.appendChild(this.component.el);
-                        break;
-                }
-                inDOM = document.body.contains(this.component.el);
-                this.component.env.qweb.trigger("dom-appended");
-            }
-            // call patched/mounted hook on each fiber of (reversed) patchQueue
-            if (status === 3 /* MOUNTED */ || inDOM) {
-                for (let i = patchLen - 1; i >= 0; i--) {
-                    const fiber = patchQueue[i];
-                    component = fiber.component;
-                    if (fiber.shouldPatch && !this.target) {
-                        component.patched();
-                        if (component.__owl__.patchedCB) {
-                            component.__owl__.patchedCB();
-                        }
-                    }
-                    else {
-                        component.__callMounted();
-                    }
-                }
-            }
-            else {
-                for (let i = patchLen - 1; i >= 0; i--) {
-                    const fiber = patchQueue[i];
-                    component = fiber.component;
-                    component.__owl__.status = 4 /* UNMOUNTED */;
-                }
-            }
-        }
-        /**
-         * Cancel a fiber and all its children.
-         */
-        cancel() {
-            this._walk((f) => {
-                if (!f.isRendered) {
-                    f.root.counter--;
-                }
-                f.isCompleted = true;
-                return f.child;
-            });
-        }
-        /**
-         * This is the global error handler for errors occurring in Owl main lifecycle
-         * methods.  Caught errors are triggered on the QWeb instance, and are
-         * potentially given to some parent component which implements `catchError`.
-         *
-         * If there are no such component, we destroy everything. This is better than
-         * being in a corrupted state.
-         */
-        handleError(error) {
-            let component = this.component;
-            this.vnode = component.__owl__.vnode || h("div");
-            const qweb = component.env.qweb;
-            let root = component;
-            function handle(error) {
-                let canCatch = false;
-                qweb.trigger("error", error);
-                while (component && !(canCatch = !!component.catchError)) {
-                    root = component;
-                    component = component.__owl__.parent;
-                }
-                if (canCatch) {
-                    try {
-                        component.catchError(error);
-                    }
-                    catch (e) {
-                        root = component;
-                        component = component.__owl__.parent;
-                        return handle(e);
-                    }
-                    return true;
-                }
-                return false;
-            }
-            let isHandled = handle(error);
-            if (!isHandled) {
-                // the 3 next lines aim to mark the root fiber as being in error, and
-                // to force it to end, without waiting for its children
-                this.root.counter = 0;
-                this.root.error = error;
-                scheduler.flush();
-                // at this point, the state of the application is corrupted and we could
-                // have a lot of issues or crashes. So we destroy the application in a try
-                // catch and swallow these errors because the fiber is already in error,
-                // and this is the actual issue that needs to be solved, not those followup
-                // errors.
-                try {
-                    root.destroy();
-                }
-                catch (e) { }
-            }
-        }
+    entries = computed(() => {
+      const entries = Object.entries(this._map()).sort((el1, el2) => el1[1][0] - el2[1][0]).map(([str, elem]) => [str, elem[1]]);
+      return entries;
+    });
+    items = computed(() => this.entries().map((e) => e[1]));
+    addById(item, options = {}) {
+      if (!item.id) {
+        throw new OwlError(`Item should have an id key (registry '${this._name}')`);
+      }
+      return this.add(item.id, item, options);
     }
-    Fiber.nextId = 1;
-
-    //------------------------------------------------------------------------------
-    // Prop validation helper
-    //------------------------------------------------------------------------------
-    /**
-     * Validate the component props (or next props) against the (static) props
-     * description.  This is potentially an expensive operation: it may needs to
-     * visit recursively the props and all the children to check if they are valid.
-     * This is why it is only done in 'dev' mode.
-     */
-    QWeb.utils.validateProps = function (Widget, props) {
-        const propsDef = Widget.props;
-        if (propsDef instanceof Array) {
-            // list of strings (prop names)
-            for (let i = 0, l = propsDef.length; i < l; i++) {
-                const propName = propsDef[i];
-                if (propName[propName.length - 1] === "?") {
-                    // optional prop
-                    break;
-                }
-                if (!(propName in props)) {
-                    throw new Error(`Missing props '${propsDef[i]}' (component '${Widget.name}')`);
-                }
-            }
-            for (let key in props) {
-                if (!propsDef.includes(key) && !propsDef.includes(key + "?")) {
-                    throw new Error(`Unknown prop '${key}' given to component '${Widget.name}'`);
-                }
-            }
+    add(key, value, options = {}) {
+      if (!options.force && untrack(() => key in this._map())) {
+        throw new OwlError(
+          `Key "${key}" is already registered (registry '${this._name}'). Use { force: true } to overwrite.`
+        );
+      }
+      if (this._validation) {
+        const info = this._name ? ` (registry '${this._name}', key: '${key}')` : ` (key: '${key}')`;
+        assertType(value, this._validation, `Registry entry does not match the type${info}`);
+      }
+      untrack(() => {
+        this._map()[key] = [options.sequence ?? 50, value];
+      });
+      return this;
+    }
+    get(key, defaultValue) {
+      const hasKey = key in this._map();
+      if (!hasKey && arguments.length < 2) {
+        throw new OwlError(`Cannot find key "${key}" (registry '${this._name}')`);
+      }
+      return hasKey ? this._map()[key][1] : defaultValue;
+    }
+    delete(key) {
+      untrack(() => {
+        delete this._map()[key];
+      });
+      return this;
+    }
+    clear() {
+      this._map.set(/* @__PURE__ */ Object.create(null));
+    }
+    has(key) {
+      return key in this._map();
+    }
+    use(key, value, options = {}) {
+      const scope = useScope();
+      this.add(key, value, options);
+      scope.onDestroy(() => {
+        if (untrack(() => this._map()[key]?.[1]) === value) {
+          this.delete(key);
         }
-        else if (propsDef) {
-            // propsDef is an object now
-            for (let propName in propsDef) {
-                if (props[propName] === undefined) {
-                    if (propsDef[propName] && !propsDef[propName].optional) {
-                        throw new Error(`Missing props '${propName}' (component '${Widget.name}')`);
-                    }
-                    else {
-                        continue;
-                    }
-                }
-                let whyInvalid;
-                try {
-                    whyInvalid = whyInvalidProp(props[propName], propsDef[propName]);
-                }
-                catch (e) {
-                    e.message = `Invalid prop '${propName}' in component ${Widget.name} (${e.message})`;
-                    throw e;
-                }
-                if (whyInvalid !== null) {
-                    whyInvalid = whyInvalid.replace(/\${propName}/g, propName);
-                    throw new Error(`Invalid Prop '${propName}' in component '${Widget.name}': ${whyInvalid}`);
-                }
-            }
-            for (let propName in props) {
-                if (!(propName in propsDef)) {
-                    throw new Error(`Unknown prop '${propName}' given to component '${Widget.name}'`);
-                }
-            }
-        }
-    };
-    /**
-     * Check why an invidual prop value doesn't match its (static) prop definition
-     */
-    function whyInvalidProp(prop, propDef) {
-        if (propDef === true) {
-            return null;
-        }
-        if (typeof propDef === "function") {
-            // Check if a value is constructed by some Constructor.  Note that there is a
-            // slight abuse of language: we want to consider primitive values as well.
-            //
-            // So, even though 1 is not an instance of Number, we want to consider that
-            // it is valid.
-            if (typeof prop === "object") {
-                if (prop instanceof propDef) {
-                    return null;
-                }
-                return `\${propName} is not an instance of ${propDef.name}`;
-            }
-            if (typeof prop === propDef.name.toLowerCase()) {
-                return null;
-            }
-            return `type of \${propName} is not ${propDef.name}`;
-        }
-        else if (propDef instanceof Array) {
-            // If this code is executed, this means that we want to check if a prop
-            // matches at least one of its descriptor.
-            let reasons = [];
-            for (let i = 0, iLen = propDef.length; i < iLen; i++) {
-                const why = whyInvalidProp(prop, propDef[i]);
-                if (why === null) {
-                    return null;
-                }
-                reasons.push(why);
-            }
-            if (reasons.length > 1) {
-                return reasons.slice(0, -1).join(", ") + " and " + reasons[reasons.length - 1];
-            }
-            else {
-                return reasons[0];
-            }
-        }
-        // propsDef is an object
-        if (propDef.optional && prop === undefined) {
-            return null;
-        }
-        if (propDef.type) {
-            const why = whyInvalidProp(prop, propDef.type);
-            if (why !== null) {
-                return why;
-            }
-        }
-        if (propDef.validate && !propDef.validate(prop)) {
-            return "${propName} could not be validated by `validate` function";
-        }
-        if (propDef.type === Array && propDef.element) {
-            for (let i = 0, iLen = prop.length; i < iLen; i++) {
-                const why = whyInvalidProp(prop[i], propDef.element);
-                if (why !== null) {
-                    return why.replace(/\${propName}/g, `\${propName}[${i}]`);
-                }
-            }
-        }
-        if (propDef.type === Object && propDef.shape) {
-            const shape = propDef.shape;
-            for (let key in shape) {
-                const why = whyInvalidProp(prop[key], shape[key]);
-                if (why !== null) {
-                    return why.replace(/\${propName}/g, `\${propName}['${key}']`);
-                }
-            }
-            for (let propName in prop) {
-                if (!(propName in shape)) {
-                    return `unknown prop \${propName}['${propName}']`;
-                }
-            }
+      });
+      return this;
+    }
+    useById(item, options = {}) {
+      if (!item.id) {
+        throw new OwlError(`Item should have an id key (registry '${this._name}')`);
+      }
+      return this.use(item.id, item, options);
+    }
+  };
+  var Resource = class {
+    _items = signal.Array([]);
+    _name;
+    _validation;
+    constructor(options = {}) {
+      this._name = options.name;
+      this._validation = options.validation;
+    }
+    items = computed(() => {
+      return this._items().sort((el1, el2) => el1[0] - el2[0]).map((elem) => elem[1]);
+    });
+    add(item, options = {}) {
+      if (this._validation) {
+        const info = this._name ? ` (resource '${this._name}')` : "";
+        assertType(item, this._validation, `Resource item does not match the type${info}`);
+      }
+      untrack(() => {
+        this._items().push([options.sequence ?? 50, item]);
+      });
+      return this;
+    }
+    delete(item) {
+      const items = untrack(this._items).filter(([seq, val]) => val !== item);
+      this._items.set(items);
+      return this;
+    }
+    clear() {
+      this._items.set([]);
+    }
+    has(item) {
+      return this._items().some(([s, value]) => value === item);
+    }
+    use(item, options = {}) {
+      const scope = useScope();
+      this.add(item, options);
+      scope.onDestroy(() => this.delete(item));
+      return this;
+    }
+  };
+  var Plugin = class {
+    static _shadowId;
+    static get id() {
+      return this._shadowId ?? this.name;
+    }
+    static set id(shadowId) {
+      this._shadowId = shadowId;
+    }
+    // Plugins passed to `startPlugins` are started in batches of equal sequence,
+    // ascending (lower first), like Resource/Registry. Each batch's onWillStart
+    // callbacks fully settle before the next batch is instantiated, so
+    // foundational plugins (low sequence) are ready before later plugins even
+    // run their setup. Explicit `usePlugin(X)` dependencies bypass batching and
+    // start immediately.
+    static sequence = 50;
+    setup() {
+    }
+  };
+  var PluginManager = class extends Scope {
+    config;
+    plugins;
+    // Resolves once all batches of plugins have started and their willStart
+    // callbacks have settled. The scope transitions to MOUNTED as the last step
+    // of this chain. Consumers (the root's mount(), providePlugins) await this
+    // before treating the manager as ready. `willStart` itself is inherited
+    // from Scope.
+    ready = Promise.resolve();
+    hasPendingReady = false;
+    constructor(app, options = {}) {
+      super(app);
+      this.config = options.config ?? {};
+      this.pluginManager = this;
+      if (options.parent) {
+        this.plugins = Object.create(options.parent.plugins);
+      } else {
+        this.plugins = {};
+      }
+    }
+    destroy() {
+      this.finalize((e) => console.error(e));
+    }
+    getPluginById(id) {
+      return this.plugins[id] || null;
+    }
+    getPlugin(pluginConstructor) {
+      return this.getPluginById(pluginConstructor.id);
+    }
+    startPlugin(pluginConstructor) {
+      if (!pluginConstructor.id) {
+        throw new OwlError(`Plugin "${pluginConstructor.name}" has no id`);
+      }
+      if (this.plugins.hasOwnProperty(pluginConstructor.id)) {
+        const existingPluginType = this.getPluginById(pluginConstructor.id).constructor;
+        if (existingPluginType !== pluginConstructor) {
+          throw new OwlError(
+            `Trying to start a plugin with the same id as an other plugin (id: '${pluginConstructor.id}', existing plugin: '${existingPluginType.name}', starting plugin: '${pluginConstructor.name}')`
+          );
         }
         return null;
+      }
+      const plugin = new pluginConstructor();
+      this.plugins[pluginConstructor.id] = plugin;
+      plugin.setup();
+      return plugin;
     }
-
-    /**
-     * Owl Style System
-     *
-     * This files contains the Owl code related to processing (extended) css strings
-     * and creating/adding <style> tags to the document head.
-     */
-    const STYLESHEETS = {};
-    function processSheet(str) {
-        const tokens = str.split(/(\{|\}|;)/).map((s) => s.trim());
-        const selectorStack = [];
-        const parts = [];
-        let rules = [];
-        function generateSelector(stackIndex, parentSelector) {
-            const parts = [];
-            for (const selector of selectorStack[stackIndex]) {
-                let part = (parentSelector && parentSelector + " " + selector) || selector;
-                if (part.includes("&")) {
-                    part = selector.replace(/&/g, parentSelector || "");
-                }
-                if (stackIndex < selectorStack.length - 1) {
-                    part = generateSelector(stackIndex + 1, part);
-                }
-                parts.push(part);
-            }
-            return parts.join(", ");
+    startPlugins(pluginConstructors) {
+      const fresh = pluginConstructors.filter((ctor) => {
+        if (!ctor.id || this.plugins.hasOwnProperty(ctor.id)) {
+          this.startPlugin(ctor);
+          return false;
         }
-        function generateRules() {
-            if (rules.length) {
-                parts.push(generateSelector(0) + " {");
-                parts.push(...rules);
-                parts.push("}");
-                rules = [];
-            }
+        return true;
+      });
+      if (!fresh.length) {
+        return;
+      }
+      fresh.sort((p1, p2) => p1.sequence - p2.sequence);
+      const batches = [];
+      for (const ctor of fresh) {
+        const batch = batches[batches.length - 1];
+        if (batch && batch[0].sequence === ctor.sequence) {
+          batch.push(ctor);
+        } else {
+          batches.push([ctor]);
         }
-        while (tokens.length) {
-            let token = tokens.shift();
-            if (token === "}") {
-                generateRules();
-                selectorStack.pop();
-            }
-            else {
-                if (tokens[0] === "{") {
-                    generateRules();
-                    selectorStack.push(token.split(/\s*,\s*/));
-                    tokens.shift();
-                }
-                if (tokens[0] === ";") {
-                    rules.push("  " + token + ";");
-                }
-            }
+      }
+      const startBatch = (batch) => {
+        scopeStack.push(this);
+        try {
+          for (const ctor of batch) {
+            this.startPlugin(ctor);
+          }
+        } finally {
+          scopeStack.pop();
         }
-        return parts.join("\n");
+        const pending = this.willStart.splice(0);
+        return pending.length ? Promise.all(pending.map((fn) => fn())) : null;
+      };
+      let chain = this.hasPendingReady ? this.ready : null;
+      for (const batch of batches) {
+        if (chain) {
+          chain = chain.then(() => startBatch(batch));
+        } else {
+          chain = startBatch(batch);
+        }
+      }
+      if (!chain) {
+        if (this.status < STATUS.MOUNTED) {
+          this.status = STATUS.MOUNTED;
+        }
+        return;
+      }
+      this.hasPendingReady = true;
+      const ready = this.ready = chain.then(() => {
+        if (this.status < STATUS.MOUNTED) {
+          this.status = STATUS.MOUNTED;
+        }
+        if (this.ready === ready) {
+          this.hasPendingReady = false;
+        }
+      });
     }
-    function registerSheet(id, css) {
-        const sheet = document.createElement("style");
-        sheet.innerHTML = processSheet(css);
-        STYLESHEETS[id] = sheet;
+  };
+  function startPlugins(manager, plugins) {
+    if (Array.isArray(plugins)) {
+      manager.startPlugins(plugins);
+    } else {
+      manager.onDestroy(
+        effect(() => {
+          const pluginItems = plugins.items();
+          untrack(() => manager.startPlugins(pluginItems));
+        })
+      );
     }
-    function activateSheet(id, name) {
-        const sheet = STYLESHEETS[id];
-        if (!sheet) {
-            throw new Error(`Invalid css stylesheet for component '${name}'. Did you forget to use the 'css' tag helper?`);
-        }
-        sheet.setAttribute("component", name);
-        document.head.appendChild(sheet);
+  }
+  function onWillStart(fn) {
+    const scope = useScope();
+    scope.willStart.push(scope.decorate(fn, "onWillStart"));
+  }
+  function onWillDestroy(fn) {
+    const scope = useScope();
+    scope.onDestroy(scope.decorate(fn, "onWillDestroy"));
+  }
+  var EventBus = class extends EventTarget {
+    trigger(name, payload) {
+      this.dispatchEvent(new CustomEvent(name, { detail: payload }));
     }
-
-    var STATUS;
-    (function (STATUS) {
-        STATUS[STATUS["CREATED"] = 0] = "CREATED";
-        STATUS[STATUS["WILLSTARTED"] = 1] = "WILLSTARTED";
-        STATUS[STATUS["RENDERED"] = 2] = "RENDERED";
-        STATUS[STATUS["MOUNTED"] = 3] = "MOUNTED";
-        STATUS[STATUS["UNMOUNTED"] = 4] = "UNMOUNTED";
-        STATUS[STATUS["DESTROYED"] = 5] = "DESTROYED";
-    })(STATUS || (STATUS = {}));
-    const portalSymbol = Symbol("portal"); // FIXME
-    //------------------------------------------------------------------------------
-    // Component
-    //------------------------------------------------------------------------------
-    let nextId = 1;
-    class Component {
-        //--------------------------------------------------------------------------
-        // Lifecycle
-        //--------------------------------------------------------------------------
-        /**
-         * Creates an instance of Component.
-         *
-         * Note that most of the time, only the root component needs to be created by
-         * hand.  Other components should be created automatically by the framework (with
-         * the t-component directive in a template)
-         */
-        constructor(parent, props) {
-            Component.current = this;
-            let constr = this.constructor;
-            const defaultProps = constr.defaultProps;
-            if (defaultProps) {
-                props = props || {};
-                this.__applyDefaultProps(props, defaultProps);
-            }
-            this.props = props;
-            if (QWeb.dev) {
-                QWeb.utils.validateProps(constr, this.props);
-            }
-            const id = nextId++;
-            let depth;
-            if (parent) {
-                this.env = parent.env;
-                const __powl__ = parent.__owl__;
-                __powl__.children[id] = this;
-                depth = __powl__.depth + 1;
-            }
-            else {
-                // we are the root component
-                this.env = this.constructor.env;
-                if (!this.env.qweb) {
-                    this.env.qweb = new QWeb();
-                }
-                // TODO: remove this in owl 2.0
-                if (!this.env.browser) {
-                    this.env.browser = browser;
-                }
-                this.env.qweb.on("update", this, () => {
-                    switch (this.__owl__.status) {
-                        case 3 /* MOUNTED */:
-                            this.render(true);
-                            break;
-                        case 5 /* DESTROYED */:
-                            // this is unlikely to happen, but if a root widget is destroyed,
-                            // we want to remove our subscription.  The usual way to do that
-                            // would be to perform some check in the destroy method, but since
-                            // it is very performance sensitive, and since this is a rare event,
-                            // we simply do it lazily
-                            this.env.qweb.off("update", this);
-                            break;
-                    }
-                });
-                depth = 0;
-            }
-            const qweb = this.env.qweb;
-            const template = constr.template || this.__getTemplate(qweb);
-            this.__owl__ = {
-                id: id,
-                depth: depth,
-                vnode: null,
-                pvnode: null,
-                status: 0 /* CREATED */,
-                parent: parent || null,
-                children: {},
-                cmap: {},
-                currentFiber: null,
-                parentLastFiberId: 0,
-                boundHandlers: {},
-                mountedCB: null,
-                willUnmountCB: null,
-                willPatchCB: null,
-                patchedCB: null,
-                willStartCB: null,
-                willUpdatePropsCB: null,
-                observer: null,
-                renderFn: qweb.render.bind(qweb, template),
-                classObj: null,
-                refs: null,
-                scope: null,
-            };
-            if (constr.style) {
-                this.__applyStyles(constr);
-            }
-            this.setup();
-        }
-        /**
-         * The `el` is the root element of the component.  Note that it could be null:
-         * this is the case if the component is not mounted yet, or is destroyed.
-         */
-        get el() {
-            return this.__owl__.vnode ? this.__owl__.vnode.elm : null;
-        }
-        /**
-         * setup is run just after the component is constructed. This is the standard
-         * location where the component can setup its hooks. It has some advantages
-         * over the constructor:
-         *  - it can be patched (useful in odoo ecosystem)
-         *  - it does not need to propagate the arguments to the super call
-         *
-         * Note: this method should not be called manually.
-         */
-        setup() { }
-        /**
-         * willStart is an asynchronous hook that can be implemented to perform some
-         * action before the initial rendering of a component.
-         *
-         * It will be called exactly once before the initial rendering. It is useful
-         * in some cases, for example, to load external assets (such as a JS library)
-         * before the component is rendered.
-         *
-         * Note that a slow willStart method will slow down the rendering of the user
-         * interface.  Therefore, some effort should be made to make this method as
-         * fast as possible.
-         *
-         * Note: this method should not be called manually.
-         */
-        async willStart() { }
-        /**
-         * mounted is a hook that is called each time a component is attached to the
-         * DOM. This is a good place to add some listeners, or to interact with the
-         * DOM, if the component needs to perform some measure for example.
-         *
-         * Note: this method should not be called manually.
-         *
-         * @see willUnmount
-         */
-        mounted() { }
-        /**
-         * The willUpdateProps is an asynchronous hook, called just before new props
-         * are set. This is useful if the component needs some asynchronous task
-         * performed, depending on the props (for example, assuming that the props are
-         * some record Id, fetching the record data).
-         *
-         * This hook is not called during the first render (but willStart is called
-         * and performs a similar job).
-         */
-        async willUpdateProps(nextProps) { }
-        /**
-         * The willPatch hook is called just before the DOM patching process starts.
-         * It is not called on the initial render.  This is useful to get some
-         * information which are in the DOM.  For example, the current position of the
-         * scrollbar
-         */
-        willPatch() { }
-        /**
-         * This hook is called whenever a component did actually update its props,
-         * state or env.
-         *
-         * This method is not called on the initial render. It is useful to interact
-         * with the DOM (for example, through an external library) whenever the
-         * component was updated.
-         *
-         * Updating the component state in this hook is possible, but not encouraged.
-         * One need to be careful, because updates here will cause rerender, which in
-         * turn will cause other calls to updated. So, we need to be particularly
-         * careful at avoiding endless cycles.
-         */
-        patched() { }
-        /**
-         * willUnmount is a hook that is called each time just before a component is
-         * unmounted from the DOM. This is a good place to remove some listeners, for
-         * example.
-         *
-         * Note: this method should not be called manually.
-         *
-         * @see mounted
-         */
-        willUnmount() { }
-        //--------------------------------------------------------------------------
-        // Public
-        //--------------------------------------------------------------------------
-        /**
-         * Mount the component to a target element.
-         *
-         * This should only be done if the component was created manually. Components
-         * created declaratively in templates are managed by the Owl system.
-         *
-         * Note that a component can be mounted an unmounted several times
-         */
-        async mount(target, options = {}) {
-            if (!(target instanceof HTMLElement || target instanceof DocumentFragment)) {
-                let message = `Component '${this.constructor.name}' cannot be mounted: the target is not a valid DOM node.`;
-                message += `\nMaybe the DOM is not ready yet? (in that case, you can use owl.utils.whenReady)`;
-                throw new Error(message);
-            }
-            const position = options.position || "last-child";
-            const __owl__ = this.__owl__;
-            const currentFiber = __owl__.currentFiber;
-            switch (__owl__.status) {
-                case 0 /* CREATED */: {
-                    const fiber = new Fiber(null, this, true, target, position);
-                    fiber.shouldPatch = false;
-                    this.__prepareAndRender(fiber, () => { });
-                    return scheduler.addFiber(fiber);
-                }
-                case 1 /* WILLSTARTED */:
-                case 2 /* RENDERED */:
-                    currentFiber.target = target;
-                    currentFiber.position = position;
-                    return scheduler.addFiber(currentFiber);
-                case 4 /* UNMOUNTED */: {
-                    const fiber = new Fiber(null, this, true, target, position);
-                    fiber.shouldPatch = false;
-                    this.__render(fiber);
-                    return scheduler.addFiber(fiber);
-                }
-                case 3 /* MOUNTED */: {
-                    if (position !== "self" && this.el.parentNode !== target) {
-                        const fiber = new Fiber(null, this, true, target, position);
-                        fiber.shouldPatch = false;
-                        this.__render(fiber);
-                        return scheduler.addFiber(fiber);
-                    }
-                    else {
-                        return Promise.resolve();
-                    }
-                }
-                case 5 /* DESTROYED */:
-                    throw new Error("Cannot mount a destroyed component");
-            }
-        }
-        /**
-         * The unmount method is the opposite of the mount method.  It is useful
-         * to call willUnmount calls and remove the component from the DOM.
-         */
-        unmount() {
-            if (this.__owl__.status === 3 /* MOUNTED */) {
-                this.__callWillUnmount();
-                this.el.remove();
-            }
-        }
-        /**
-         * The render method is the main entry point to render a component (once it
-         * is ready. This method is not initially called when the component is
-         * rendered the first time).
-         *
-         * This method will cause all its sub components to potentially rerender
-         * themselves.  Note that `render` is not called if a component is updated via
-         * its props.
-         */
-        async render(force = false) {
-            const __owl__ = this.__owl__;
-            const currentFiber = __owl__.currentFiber;
-            if (!__owl__.vnode && !currentFiber) {
-                return;
-            }
-            if (currentFiber && !currentFiber.isRendered && !currentFiber.isCompleted) {
-                return scheduler.addFiber(currentFiber.root);
-            }
-            // if we aren't mounted at this point, it implies that there is a
-            // currentFiber that is already rendered (isRendered is true), so we are
-            // about to be mounted
-            const status = __owl__.status;
-            const fiber = new Fiber(null, this, force, null, null);
-            Promise.resolve().then(() => {
-                if (__owl__.status === 3 /* MOUNTED */ || status !== 3 /* MOUNTED */) {
-                    if (fiber.isCompleted || fiber.isRendered) {
-                        return;
-                    }
-                    this.__render(fiber);
-                }
-                else {
-                    // we were mounted when render was called, but we aren't anymore, so we
-                    // were actually about to be unmounted ; we can thus forget about this
-                    // fiber
-                    fiber.isCompleted = true;
-                    __owl__.currentFiber = null;
-                }
-            });
-            return scheduler.addFiber(fiber);
-        }
-        /**
-         * Destroy the component.  This operation is quite complex:
-         *  - it recursively destroy all children
-         *  - call the willUnmount hooks if necessary
-         *  - remove the dom node from the dom
-         *
-         * This should only be called manually if you created the component.  Most
-         * components will be automatically destroyed.
-         */
-        destroy() {
-            const __owl__ = this.__owl__;
-            if (__owl__.status !== 5 /* DESTROYED */) {
-                const el = this.el;
-                this.__destroy(__owl__.parent);
-                if (el) {
-                    el.remove();
-                }
-            }
-        }
-        /**
-         * This method is called by the component system whenever its props are
-         * updated. If it returns true, then the component will be rendered.
-         * Otherwise, it will skip the rendering (also, its props will not be updated)
-         */
-        shouldUpdate(nextProps) {
-            return true;
-        }
-        /**
-         * Emit a custom event of type 'eventType' with the given 'payload' on the
-         * component's el, if it exists. However, note that the event will only bubble
-         * up to the parent DOM nodes. Thus, it must be called between mounted() and
-         * willUnmount().
-         */
-        trigger(eventType, payload) {
-            this.__trigger(this, eventType, payload);
-        }
-        //--------------------------------------------------------------------------
-        // Private
-        //--------------------------------------------------------------------------
-        /**
-         * Private helper to perform a full destroy, from the point of view of an Owl
-         * component. It does not remove the el (this is done only once on the top
-         * level destroyed component, for performance reasons).
-         *
-         * The job of this method is mostly to call willUnmount hooks, and to perform
-         * all necessary internal cleanup.
-         *
-         * Note that it does not call the __callWillUnmount method to avoid visiting
-         * all children many times.
-         */
-        __destroy(parent) {
-            const __owl__ = this.__owl__;
-            if (__owl__.status === 3 /* MOUNTED */) {
-                if (__owl__.willUnmountCB) {
-                    __owl__.willUnmountCB();
-                }
-                this.willUnmount();
-                __owl__.status = 4 /* UNMOUNTED */;
-            }
-            const children = __owl__.children;
-            for (let key in children) {
-                children[key].__destroy(this);
-            }
-            if (parent) {
-                let id = __owl__.id;
-                delete parent.__owl__.children[id];
-                __owl__.parent = null;
-            }
-            __owl__.status = 5 /* DESTROYED */;
-            delete __owl__.vnode;
-            if (__owl__.currentFiber) {
-                __owl__.currentFiber.isCompleted = true;
-            }
-        }
-        __callMounted() {
-            const __owl__ = this.__owl__;
-            __owl__.status = 3 /* MOUNTED */;
-            this.mounted();
-            if (__owl__.mountedCB) {
-                __owl__.mountedCB();
-            }
-        }
-        __callWillUnmount() {
-            const __owl__ = this.__owl__;
-            if (__owl__.willUnmountCB) {
-                __owl__.willUnmountCB();
-            }
-            this.willUnmount();
-            __owl__.status = 4 /* UNMOUNTED */;
-            if (__owl__.currentFiber) {
-                __owl__.currentFiber.isCompleted = true;
-                __owl__.currentFiber.root.counter = 0;
-            }
-            const children = __owl__.children;
-            for (let id in children) {
-                const comp = children[id];
-                if (comp.__owl__.status === 3 /* MOUNTED */) {
-                    comp.__callWillUnmount();
-                }
-            }
-        }
-        /**
-         * Private trigger method, allows to choose the component which triggered
-         * the event in the first place
-         */
-        __trigger(component, eventType, payload) {
-            if (this.el) {
-                const ev = new OwlEvent(component, eventType, {
-                    bubbles: true,
-                    cancelable: true,
-                    detail: payload,
-                });
-                const triggerHook = this.env[portalSymbol];
-                if (triggerHook) {
-                    triggerHook(ev);
-                }
-                this.el.dispatchEvent(ev);
-            }
-        }
-        /**
-         * The __updateProps method is called by the t-component directive whenever
-         * it updates a component (so, when the parent template is rerendered).
-         */
-        async __updateProps(nextProps, parentFiber, scope) {
-            this.__owl__.scope = scope;
-            const shouldUpdate = parentFiber.force || this.shouldUpdate(nextProps);
-            if (shouldUpdate) {
-                const __owl__ = this.__owl__;
-                const fiber = new Fiber(parentFiber, this, parentFiber.force, null, null);
-                if (!parentFiber.child) {
-                    parentFiber.child = fiber;
-                }
-                else {
-                    parentFiber.lastChild.sibling = fiber;
-                }
-                parentFiber.lastChild = fiber;
-                const defaultProps = this.constructor.defaultProps;
-                if (defaultProps) {
-                    this.__applyDefaultProps(nextProps, defaultProps);
-                }
-                if (QWeb.dev) {
-                    QWeb.utils.validateProps(this.constructor, nextProps);
-                }
-                await Promise.all([
-                    this.willUpdateProps(nextProps),
-                    __owl__.willUpdatePropsCB && __owl__.willUpdatePropsCB(nextProps),
-                ]);
-                if (fiber.isCompleted) {
-                    return;
-                }
-                this.props = nextProps;
-                this.__render(fiber);
-            }
-        }
-        /**
-         * Main patching method. We call the virtual dom patch method here to convert
-         * a virtual dom vnode into some actual dom.
-         */
-        __patch(target, vnode) {
-            this.__owl__.vnode = patch(target, vnode);
-        }
-        /**
-         * The __prepare method is only called by the t-component directive, when a
-         * subcomponent is created. It gets its scope, if any, from the
-         * parent template.
-         */
-        __prepare(parentFiber, scope, cb) {
-            this.__owl__.scope = scope;
-            const fiber = new Fiber(parentFiber, this, parentFiber.force, null, null);
-            fiber.shouldPatch = false;
-            if (!parentFiber.child) {
-                parentFiber.child = fiber;
-            }
-            else {
-                parentFiber.lastChild.sibling = fiber;
-            }
-            parentFiber.lastChild = fiber;
-            this.__prepareAndRender(fiber, cb);
-            return fiber;
-        }
-        /**
-         * Apply the stylesheets defined by the component. Note that we need to make
-         * sure all inherited stylesheets are applied as well.  We then delete the
-         * `style` key from the constructor to make sure we do not apply it again.
-         */
-        __applyStyles(constr) {
-            while (constr && constr.style) {
-                if (constr.hasOwnProperty("style")) {
-                    activateSheet(constr.style, constr.name);
-                    delete constr.style;
-                }
-                constr = constr.__proto__;
-            }
-        }
-        __getTemplate(qweb) {
-            let p = this.constructor;
-            if (!p.hasOwnProperty("_template")) {
-                // here, the component and none of its superclasses defines a static `template`
-                // key. So we fall back on looking for a template matching its name (or
-                // one of its subclass).
-                let template = p.name;
-                while (!(template in qweb.templates) && p !== Component) {
-                    p = p.__proto__;
-                    template = p.name;
-                }
-                if (p === Component) {
-                    throw new Error(`Could not find template for component "${this.constructor.name}"`);
-                }
-                else {
-                    p._template = template;
-                }
-            }
-            return p._template;
-        }
-        async __prepareAndRender(fiber, cb) {
-            try {
-                const proms = Promise.all([
-                    this.willStart(),
-                    this.__owl__.willStartCB && this.__owl__.willStartCB(),
-                ]);
-                this.__owl__.status = 1 /* WILLSTARTED */;
-                await proms;
-                if (this.__owl__.status === 5 /* DESTROYED */) {
-                    return Promise.resolve();
-                }
-            }
-            catch (e) {
-                fiber.handleError(e);
-                return Promise.resolve();
-            }
-            if (!fiber.isCompleted) {
-                this.__render(fiber);
-                this.__owl__.status = 2 /* RENDERED */;
-                cb();
-            }
-        }
-        __render(fiber) {
-            const __owl__ = this.__owl__;
-            if (__owl__.observer) {
-                __owl__.observer.allowMutations = false;
-            }
-            let error;
-            try {
-                let vnode = __owl__.renderFn(this, {
-                    handlers: __owl__.boundHandlers,
-                    fiber: fiber,
-                });
-                // we iterate over the children to detect those that no longer belong to the
-                // current rendering: those ones, if not mounted yet, can (and have to) be
-                // destroyed right now, because they are not in the DOM, and thus we won't
-                // be notified later on (when patching), that they are removed from the DOM
-                for (let childKey in __owl__.children) {
-                    const child = __owl__.children[childKey];
-                    const childOwl = child.__owl__;
-                    if (childOwl.status !== 3 /* MOUNTED */ && childOwl.parentLastFiberId < fiber.id) {
-                        // we only do here a "soft" destroy, meaning that we leave the child
-                        // dom node alone, without removing it.  Most of the time, it does not
-                        // matter, because the child component is already unmounted.  However,
-                        // if some of its parent have been unmounted, the child could actually
-                        // still be attached to its parent, and this may be important if we
-                        // want to remount the parent, because the vdom need to match the
-                        // actual DOM
-                        child.__destroy(childOwl.parent);
-                        if (childOwl.pvnode) {
-                            // we remove the key here to make sure that the patching algorithm
-                            // is able to make the difference between this pvnode and an eventual
-                            // other instance of the same component
-                            delete childOwl.pvnode.key;
-                            // Since the component has been unmounted, we do not want to actually
-                            // call a remove hook.  This is pretty important, since the t-component
-                            // directive actually disabled it, so the vdom algorithm will just
-                            // not remove the child elm if we don't remove the hook.
-                            delete childOwl.pvnode.data.hook.remove;
-                        }
-                    }
-                }
-                if (!vnode) {
-                    throw new Error(`Rendering '${this.constructor.name}' did not return anything`);
-                }
-                fiber.vnode = vnode;
-                // we apply here the class information described on the component by the
-                // template (so, something like <MyComponent class="..."/>) to the actual
-                // root vnode
-                if (__owl__.classObj) {
-                    const data = vnode.data;
-                    data.class = Object.assign(data.class || {}, __owl__.classObj);
-                }
-            }
-            catch (e) {
-                error = e;
-            }
-            if (__owl__.observer) {
-                __owl__.observer.allowMutations = true;
-            }
-            fiber.root.counter--;
-            fiber.isRendered = true;
-            if (error) {
-                fiber.handleError(error);
-            }
-        }
-        /**
-         * Apply default props (only top level).
-         *
-         * Note that this method does modify in place the props
-         */
-        __applyDefaultProps(props, defaultProps) {
-            for (let propName in defaultProps) {
-                if (props[propName] === undefined) {
-                    props[propName] = defaultProps[propName];
-                }
-            }
-        }
+  };
+  function shallowEqual(a, b) {
+    if (Object.is(a, b)) {
+      return true;
     }
-    Component.template = null;
-    Component._template = null;
-    Component.current = null;
-    Component.components = {};
-    Component.env = {};
-    // expose scheduler s.t. it can be mocked for testing purposes
-    Component.scheduler = scheduler;
-    async function mount(C, params) {
-        const { env, props, target } = params;
-        let origEnv = C.hasOwnProperty("env") ? C.env : null;
-        if (env) {
-            C.env = env;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+      return false;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+        return false;
+      }
+      for (let i = 0; i < a.length; i++) {
+        if (!Object.is(a[i], b[i])) {
+          return false;
         }
-        const component = new C(null, props);
-        if (origEnv) {
-            C.env = origEnv;
-        }
-        else {
-            delete C.env;
-        }
-        const position = params.position || "last-child";
-        await component.mount(target, { position });
-        return component;
+      }
+      return true;
     }
-
-    /**
-     * The `Context` object provides a way to share data between an arbitrary number
-     * of component. Usually, data is passed from a parent to its children component,
-     * but when we have to deal with some mostly global information, this can be
-     * annoying, since each component will need to pass the information to each
-     * children, even though some or most of them will not use the information.
-     *
-     * With a `Context` object, each component can subscribe (with the `useContext`
-     * hook) to its state, and will be updated whenever the context state is updated.
-     */
-    function partitionBy(arr, fn) {
-        let lastGroup = false;
-        let lastValue;
-        return arr.reduce((acc, cur) => {
-            let curVal = fn(cur);
-            if (lastGroup) {
-                if (curVal === lastValue) {
-                    lastGroup.push(cur);
-                }
-                else {
-                    lastGroup = false;
-                }
-            }
-            if (!lastGroup) {
-                lastGroup = [cur];
-                acc.push(lastGroup);
-            }
-            lastValue = curVal;
-            return acc;
-        }, []);
+    const protoA = Object.getPrototypeOf(a);
+    const protoB = Object.getPrototypeOf(b);
+    if (protoA !== Object.prototype && protoA !== null || protoB !== Object.prototype && protoB !== null) {
+      return false;
     }
-    class Context$1 extends EventBus {
-        constructor(state = {}) {
-            super();
-            this.rev = 1;
-            // mapping from component id to last observed context id
-            this.mapping = {};
-            this.observer = new Observer();
-            this.observer.notifyCB = () => {
-                // notify components in the next microtask tick to ensure that subscribers
-                // are notified only once for all changes that occur in the same micro tick
-                let rev = this.rev;
-                return Promise.resolve().then(() => {
-                    if (rev === this.rev) {
-                        this.__notifyComponents();
-                    }
-                });
-            };
-            this.state = this.observer.observe(state);
-            this.subscriptions.update = [];
-        }
-        /**
-         * Instead of using trigger to emit an update event, we actually implement
-         * our own function to do that.  The reason is that we need to be smarter than
-         * a simple trigger function: we need to wait for parent components to be
-         * done before doing children components.  More precisely, if an update
-         * as an effect of destroying a children, we do not want to call any code
-         * from the child, and certainly not render it.
-         *
-         * This method implements a simple grouping algorithm by depth. If we have
-         * connected components of depths [2, 4,4,4,4, 3,8,8], the Context will notify
-         * them in the following groups: [2], [4,4,4,4], [3], [8,8]. Each group will
-         * be updated sequentially, but each components in a given group will be done in
-         * parallel.
-         *
-         * This is a very simple algorithm, but it avoids checking if a given
-         * component is a child of another.
-         */
-        async __notifyComponents() {
-            const rev = ++this.rev;
-            const subscriptions = this.subscriptions.update;
-            const groups = partitionBy(subscriptions, (s) => (s.owner ? s.owner.__owl__.depth : -1));
-            for (let group of groups) {
-                const proms = group.map((sub) => sub.callback.call(sub.owner, rev));
-                // at this point, each component in the current group has registered a
-                // top level fiber in the scheduler. It could happen that rendering these
-                // components is done (if they have no children).  This is why we manually
-                // flush the scheduler.  This will force the scheduler to check
-                // immediately if they are done, which will cause their rendering
-                // promise to resolve earlier, which means that there is a chance of
-                // processing the next group in the same frame.
-                scheduler.flush();
-                await Promise.all(proms);
-            }
-        }
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) {
+      return false;
     }
-    /**
-     * The`useContext` hook is the normal way for a component to register themselve
-     * to context state changes. The `useContext` method returns the context state
-     */
-    function useContext(ctx) {
-        const component = Component.current;
-        return useContextWithCB(ctx, component, component.render.bind(component));
+    for (const key of keysA) {
+      if (!Object.prototype.hasOwnProperty.call(b, key) || !Object.is(a[key], b[key])) {
+        return false;
+      }
     }
-    function useContextWithCB(ctx, component, method) {
-        const __owl__ = component.__owl__;
-        const id = __owl__.id;
-        const mapping = ctx.mapping;
-        if (id in mapping) {
-            return ctx.state;
-        }
-        if (!__owl__.observer) {
-            __owl__.observer = new Observer();
-            __owl__.observer.notifyCB = component.render.bind(component);
-        }
-        mapping[id] = 0;
-        const renderFn = __owl__.renderFn;
-        __owl__.renderFn = function (comp, params) {
-            mapping[id] = ctx.rev;
-            return renderFn(comp, params);
-        };
-        ctx.on("update", component, async (contextRev) => {
-            if (mapping[id] < contextRev) {
-                mapping[id] = contextRev;
-                await method();
-            }
-        });
-        const __destroy = component.__destroy;
-        component.__destroy = (parent) => {
-            ctx.off("update", component);
-            delete mapping[id];
-            __destroy.call(component, parent);
-        };
-        return ctx.state;
+    return true;
+  }
+  var Markup = class extends String {
+  };
+  function htmlEscape(str) {
+    if (str instanceof Markup) {
+      return str;
     }
-
-    /**
-     * Owl Hook System
-     *
-     * This file introduces the concept of hooks, similar to React or Vue hooks.
-     * We have currently an implementation of:
-     * - useState (reactive state)
-     * - onMounted
-     * - onWillUnmount
-     * - useRef
-     */
-    // -----------------------------------------------------------------------------
-    // useState
-    // -----------------------------------------------------------------------------
-    /**
-     * This is the main way a component can be made reactive.  The useState hook
-     * will return an observed object (or array).  Changes to that value will then
-     * trigger a rerendering of the current component.
-     */
-    function useState$1(state) {
-        const component = Component.current;
-        const __owl__ = component.__owl__;
-        if (!__owl__.observer) {
-            __owl__.observer = new Observer();
-            __owl__.observer.notifyCB = component.render.bind(component);
-        }
-        return __owl__.observer.observe(state);
+    if (str === void 0) {
+      return markup("");
     }
-    // -----------------------------------------------------------------------------
-    // Life cycle hooks
-    // -----------------------------------------------------------------------------
-    function makeLifecycleHook(method, reverse = false) {
-        if (reverse) {
-            return function (cb) {
-                const component = Component.current;
-                if (component.__owl__[method]) {
-                    const current = component.__owl__[method];
-                    component.__owl__[method] = function () {
-                        current.call(component);
-                        cb.call(component);
-                    };
-                }
-                else {
-                    component.__owl__[method] = cb;
-                }
-            };
-        }
-        else {
-            return function (cb) {
-                const component = Component.current;
-                if (component.__owl__[method]) {
-                    const current = component.__owl__[method];
-                    component.__owl__[method] = function () {
-                        cb.call(component);
-                        current.call(component);
-                    };
-                }
-                else {
-                    component.__owl__[method] = cb;
-                }
-            };
-        }
+    if (typeof str === "number") {
+      return markup(String(str));
     }
-    function makeAsyncHook(method) {
-        return function (cb) {
-            const component = Component.current;
-            if (component.__owl__[method]) {
-                const current = component.__owl__[method];
-                component.__owl__[method] = function (...args) {
-                    return Promise.all([current.call(component, ...args), cb.call(component, ...args)]);
-                };
-            }
-            else {
-                component.__owl__[method] = cb;
-            }
-        };
-    }
-    const onMounted = makeLifecycleHook("mountedCB", true);
-    const onWillUnmount = makeLifecycleHook("willUnmountCB");
-    const onWillPatch = makeLifecycleHook("willPatchCB");
-    const onPatched = makeLifecycleHook("patchedCB", true);
-    const onWillStart = makeAsyncHook("willStartCB");
-    const onWillUpdateProps = makeAsyncHook("willUpdatePropsCB");
-    function useRef(name) {
-        const __owl__ = Component.current.__owl__;
-        return {
-            get el() {
-                var _a, _b;
-                const val = __owl__.refs && __owl__.refs[name];
-                if (val instanceof Component) {
-                    return val.el;
-                }
-                if (val instanceof HTMLElement) {
-                    return val;
-                }
-                // Extra check in case the app was created outside an iframe but mounted into one
-                // on Firefox 109+, the prototype of the element changes to use the iframe window's HTMLElement
-                // see https://bugzilla.mozilla.org/show_bug.cgi?id=1813499
-                const ownerWindow = (_b = (_a = val) === null || _a === void 0 ? void 0 : _a.ownerDocument) === null || _b === void 0 ? void 0 : _b.defaultView;
-                if (ownerWindow && val instanceof ownerWindow.HTMLElement) {
-                    return val;
-                }
-                return null;
-            },
-            get comp() {
-                const val = __owl__.refs && __owl__.refs[name];
-                return val instanceof Component ? val : null;
-            },
-        };
-    }
-    // -----------------------------------------------------------------------------
-    // "Builder" hooks
-    // -----------------------------------------------------------------------------
-    /**
-     * This hook is useful as a building block for some customized hooks, that may
-     * need a reference to the component calling them.
-     */
-    function useComponent() {
-        return Component.current;
-    }
-    /**
-     * This hook is useful as a building block for some customized hooks, that may
-     * need a reference to the env of the component calling them.
-     */
-    function useEnv() {
-        return Component.current.env;
-    }
-    // -----------------------------------------------------------------------------
-    // useSubEnv
-    // -----------------------------------------------------------------------------
-    /**
-     * This hook is a simple way to let components use a sub environment.  Note that
-     * like for all hooks, it is important that this is only called in the
-     * constructor method.
-     */
-    function useSubEnv(nextEnv) {
-        const component = Component.current;
-        component.env = Object.assign(Object.create(component.env), nextEnv);
-    }
-    // -----------------------------------------------------------------------------
-    // useExternalListener
-    // -----------------------------------------------------------------------------
-    /**
-     * When a component needs to listen to DOM Events on element(s) that are not
-     * part of his hierarchy, we can use the `useExternalListener` hook.
-     * It will correctly add and remove the event listener, whenever the
-     * component is mounted and unmounted.
-     *
-     * Example:
-     *  a menu needs to listen to the click on window to be closed automatically
-     *
-     * Usage:
-     *  in the constructor of the OWL component that needs to be notified,
-     *  `useExternalListener(window, 'click', this._doSomething);`
-     * */
-    function useExternalListener(target, eventName, handler, eventParams) {
-        const boundHandler = handler.bind(Component.current);
-        onMounted(() => target.addEventListener(eventName, boundHandler, eventParams));
-        onWillUnmount(() => target.removeEventListener(eventName, boundHandler, eventParams));
-    }
-
-    var _hooks = /*#__PURE__*/Object.freeze({
-        __proto__: null,
-        useState: useState$1,
-        onMounted: onMounted,
-        onWillUnmount: onWillUnmount,
-        onWillPatch: onWillPatch,
-        onPatched: onPatched,
-        onWillStart: onWillStart,
-        onWillUpdateProps: onWillUpdateProps,
-        useRef: useRef,
-        useComponent: useComponent,
-        useEnv: useEnv,
-        useSubEnv: useSubEnv,
-        useExternalListener: useExternalListener
+    [
+      ["&", "&amp;"],
+      ["<", "&lt;"],
+      [">", "&gt;"],
+      ["'", "&#x27;"],
+      ['"', "&quot;"],
+      ["`", "&#x60;"]
+    ].forEach((pairs) => {
+      str = String(str).replace(new RegExp(pairs[0], "g"), pairs[1]);
     });
-
-    class Store$1 extends Context$1 {
-        constructor(config) {
-            super(config.state);
-            this.actions = config.actions;
-            this.env = config.env;
-            this.getters = {};
-            this.updateFunctions = [];
-            if (config.getters) {
-                const firstArg = {
-                    state: this.state,
-                    getters: this.getters,
-                };
-                for (let g in config.getters) {
-                    this.getters[g] = config.getters[g].bind(this, firstArg);
-                }
-            }
-        }
-        dispatch(action, ...payload) {
-            if (!this.actions[action]) {
-                throw new Error(`[Error] action ${action} is undefined`);
-            }
-            const result = this.actions[action]({
-                dispatch: this.dispatch.bind(this),
-                env: this.env,
-                state: this.state,
-                getters: this.getters,
-            }, ...payload);
-            return result;
-        }
-        __notifyComponents() {
-            this.trigger("before-update");
-            return super.__notifyComponents();
-        }
+    return markup(str);
+  }
+  function markup(valueOrStrings, ...placeholders) {
+    if (!Array.isArray(valueOrStrings)) {
+      return new Markup(valueOrStrings);
     }
-    const isStrictEqual = (a, b) => a === b;
-    function useStore(selector, options = {}) {
-        const component = Component.current;
-        const componentId = component.__owl__.id;
-        const store = options.store || component.env.store;
-        if (!(store instanceof Store$1)) {
-            throw new Error(`No store found when connecting '${component.constructor.name}'`);
-        }
-        let result = selector(store.state, component.props);
-        const hashFn = store.observer.revNumber.bind(store.observer);
-        let revNumber = hashFn(result);
-        const isEqual = options.isEqual || isStrictEqual;
-        if (!store.updateFunctions[componentId]) {
-            store.updateFunctions[componentId] = [];
-        }
-        function selectCompareUpdate(state, props) {
-            const oldResult = result;
-            result = selector(state, props);
-            const newRevNumber = hashFn(result);
-            if ((newRevNumber > 0 && revNumber !== newRevNumber) || !isEqual(oldResult, result)) {
-                revNumber = newRevNumber;
-                return true;
-            }
-            return false;
-        }
-        if (options.onUpdate) {
-            store.on("before-update", component, () => {
-                const newValue = selector(store.state, component.props);
-                options.onUpdate(newValue);
-            });
-        }
-        store.updateFunctions[componentId].push(function () {
-            return selectCompareUpdate(store.state, component.props);
-        });
-        useContextWithCB(store, component, function () {
-            let shouldRender = false;
-            for (let fn of store.updateFunctions[componentId]) {
-                shouldRender = fn() || shouldRender;
-            }
-            if (shouldRender) {
-                return component.render();
-            }
-        });
-        onWillUpdateProps((props) => {
-            selectCompareUpdate(store.state, props);
-        });
-        const __destroy = component.__destroy;
-        component.__destroy = (parent) => {
-            delete store.updateFunctions[componentId];
-            if (options.onUpdate) {
-                store.off("before-update", component);
-            }
-            __destroy.call(component, parent);
-        };
-        if (typeof result !== "object" || result === null) {
-            return result;
-        }
-        return new Proxy(result, {
-            get(target, k) {
-                return result[k];
-            },
-            set(target, k, v) {
-                throw new Error("Store state should only be modified through actions");
-            },
-            has(target, k) {
-                return k in result;
-            },
-        });
+    const strings = valueOrStrings;
+    let acc = "";
+    let i = 0;
+    for (; i < placeholders.length; ++i) {
+      acc += strings[i] + htmlEscape(placeholders[i]);
     }
-    function useDispatch(store) {
-        store = store || Component.current.env.store;
-        return store.dispatch.bind(store);
-    }
-    function useGetters(store) {
-        store = store || Component.current.env.store;
-        return store.getters;
-    }
-
-    /**
-     * Owl Tags
-     *
-     * We have here a (very) small collection of tag functions:
-     *
-     * - xml
-     *
-     * The plan is to add a few other tags such as css, globalcss.
-     */
-    /**
-     * XML tag helper for defining templates.  With this, one can simply define
-     * an inline template with just the template xml:
-     * ```js
-     *   class A extends Component {
-     *     static template = xml`<div>some template</div>`;
-     *   }
-     * ```
-     */
-    function xml(strings, ...args) {
-        const name = `__template__${QWeb.nextId++}`;
-        const value = String.raw(strings, ...args);
-        QWeb.registerTemplate(name, value);
-        return name;
-    }
-    /**
-     * CSS tag helper for defining inline stylesheets.  With this, one can simply define
-     * an inline stylesheet with just the following code:
-     * ```js
-     *   class A extends Component {
-     *     static style = css`.component-a { color: red; }`;
-     *   }
-     * ```
-     */
-    function css(strings, ...args) {
-        const name = `__sheet__${QWeb.nextId++}`;
-        const value = String.raw(strings, ...args);
-        registerSheet(name, value);
-        return name;
-    }
-
-    var _tags = /*#__PURE__*/Object.freeze({
-        __proto__: null,
-        xml: xml,
-        css: css
+    acc += strings[i];
+    return new Markup(acc);
+  }
+  function useEffect(fn) {
+    onWillDestroy(effect(fn));
+  }
+  function useImmediateEffect(fn) {
+    onWillDestroy(immediateEffect(fn));
+  }
+  function useOnChange(dependencies, callback, { initialRun = true } = {}) {
+    const deps = computed(dependencies, { equals: shallowEqual });
+    const scope = useScope();
+    let skipRun = !initialRun;
+    useEffect(() => {
+      const args = deps();
+      if (skipRun) {
+        skipRun = false;
+        return;
+      }
+      try {
+        return untrack(() => callback(...args));
+      } finally {
+        if (!scope.isDestroyed()) {
+          try {
+            deps();
+          } catch {
+          }
+        }
+      }
     });
-
-    /**
-     * AsyncRoot
-     *
-     * Owl is by default asynchronous, and the user interface will wait for all its
-     * subcomponents to be rendered before updating the DOM. This is most of the
-     * time what we want, but in some cases, it makes sense to "detach" a component
-     * from this coordination.  This is the goal of the AsyncRoot component.
-     */
-    class AsyncRoot extends Component {
-        async __updateProps(nextProps, parentFiber) {
-            this.render(parentFiber.force);
+  }
+  function useListener(target, eventName, handler, eventParams) {
+    if (typeof target === "function") {
+      useEffect(() => {
+        const el = target();
+        if (el) {
+          const listener = makeListener(handler);
+          el.addEventListener(eventName, listener, eventParams);
+          return () => el.removeEventListener(eventName, listener, eventParams);
         }
+        return;
+      });
+    } else {
+      const listener = makeListener(handler);
+      target.addEventListener(eventName, listener, eventParams);
+      onWillDestroy(() => target.removeEventListener(eventName, listener, eventParams));
     }
-    AsyncRoot.template = xml `<t t-slot="default"/>`;
-
-    class Portal extends Component {
-        constructor(parent, props) {
-            super(parent, props);
-            // boolean to indicate whether or not we must listen to 'dom-appended' event
-            // to hook on the moment when the target is inserted into the DOM (because it
-            // is not when the portal is rendered)
-            this.doTargetLookUp = true;
-            // set of encountered events that need to be redirected
-            this._handledEvents = new Set();
-            // function that will be the event's tunnel (needs to be an arrow function to
-            // avoid having to rebind `this`)
-            this._handlerTunnel = (ev) => {
-                ev.stopPropagation();
-                this.__trigger(ev.originalComponent, ev.type, ev.detail);
-            };
-            // Storing the parent's env
-            this.parentEnv = null;
-            // represents the element that is moved somewhere else
-            this.portal = null;
-            // the target where we will move `portal`
-            this.target = null;
-            this.parentEnv = parent ? parent.env : {};
-            // put a callback in the env that is propagated to children s.t. portal can
-            // register an handler to those events just before children will trigger them
-            useSubEnv({
-                [portalSymbol]: (ev) => {
-                    if (!this._handledEvents.has(ev.type)) {
-                        this.portal.elm.addEventListener(ev.type, this._handlerTunnel);
-                        this._handledEvents.add(ev.type);
-                    }
-                },
-            });
-        }
-        /**
-         * Override to revert back to a classic Component's structure
-         *
-         * @override
-         */
-        __callWillUnmount() {
-            super.__callWillUnmount();
-            this.el.appendChild(this.portal.elm);
-            this.doTargetLookUp = true;
-        }
-        /**
-         * At each DOM change, we must ensure that the portal contains exactly one
-         * child
-         */
-        __checkVNodeStructure(vnode) {
-            const children = vnode.children;
-            let countRealNodes = 0;
-            for (let child of children) {
-                if (child.sel) {
-                    countRealNodes++;
-                }
-            }
-            if (countRealNodes !== 1) {
-                throw new Error(`Portal must have exactly one non-text child (has ${countRealNodes})`);
-            }
-        }
-        /**
-         * Ensure the target is still there at whichever time we render
-         */
-        __checkTargetPresence() {
-            if (!this.target || !document.contains(this.target)) {
-                throw new Error(`Could not find any match for "${this.props.target}"`);
-            }
-        }
-        /**
-         * Move the portal's element to the target
-         */
-        __deployPortal() {
-            this.__checkTargetPresence();
-            this.target.appendChild(this.portal.elm);
-        }
-        /**
-         * Override to remove from the DOM the element we have teleported
-         *
-         * @override
-         */
-        __destroy(parent) {
-            if (this.portal && this.portal.elm) {
-                const displacedElm = this.portal.elm;
-                const parent = displacedElm.parentNode;
-                if (parent) {
-                    parent.removeChild(displacedElm);
-                }
-            }
-            super.__destroy(parent);
-        }
-        /**
-         * Override to patch the element that has been teleported
-         *
-         * @override
-         */
-        __patch(target, vnode) {
-            if (this.doTargetLookUp) {
-                const target = document.querySelector(this.props.target);
-                if (!target) {
-                    this.env.qweb.on("dom-appended", this, () => {
-                        this.doTargetLookUp = false;
-                        this.env.qweb.off("dom-appended", this);
-                        this.target = document.querySelector(this.props.target);
-                        this.__deployPortal();
-                    });
-                }
-                else {
-                    this.doTargetLookUp = false;
-                    this.target = target;
-                }
-            }
-            this.__checkVNodeStructure(vnode);
-            const shouldDeploy = (!this.portal || this.el.contains(this.portal.elm)) && !this.doTargetLookUp;
-            if (!this.doTargetLookUp && !shouldDeploy) {
-                // Only on pure patching, provided the
-                // this.target's parent has not been unmounted
-                this.__checkTargetPresence();
-            }
-            const portalPatch = this.portal ? this.portal : document.createElement(vnode.children[0].sel);
-            this.portal = patch(portalPatch, vnode.children[0]);
-            vnode.children = [];
-            super.__patch(target, vnode);
-            if (shouldDeploy) {
-                this.__deployPortal();
-            }
-        }
-        /**
-         * Override to set the env
-         */
-        __trigger(component, eventType, payload) {
-            const env = this.env;
-            this.env = this.parentEnv;
-            super.__trigger(component, eventType, payload);
-            this.env = env;
-        }
+  }
+  var currentEvent = null;
+  function setCurrentEvent(ev) {
+    if (currentEvent?.deref() !== ev) {
+      currentEvent = new WeakRef(ev);
     }
-    Portal.template = xml `<portal><t t-slot="default"/></portal>`;
-    Portal.props = {
-        target: {
-            type: String,
-        },
+  }
+  function makeListener(handler) {
+    const attachedDuring = currentEvent?.deref();
+    return function(ev) {
+      if (ev === attachedDuring) {
+        return;
+      }
+      setCurrentEvent(ev);
+      handler.call(this, ev);
     };
+  }
+  function useApp() {
+    return useScope().app;
+  }
+  function usePlugin(pluginType) {
+    const scope = useScope();
+    let plugin = scope.pluginManager.getPluginById(pluginType.id);
+    if (!plugin) {
+      if (scope instanceof PluginManager) {
+        plugin = scope.pluginManager.startPlugin(pluginType);
+      } else {
+        throw new OwlError(`Unknown plugin "${pluginType.id}"`);
+      }
+    }
+    const scoped = pluginType.scoped;
+    return scoped ? scoped(plugin, scope) : plugin;
+  }
+  function useConfig(key, type) {
+    const scope = useScope();
+    if (!(scope instanceof PluginManager)) {
+      throw new OwlError("Expected to be in a plugin scope");
+    }
+    if (scope.app.dev && type) {
+      assertType(scope.config, types.object({ [key]: type }), "Config does not match the type");
+    }
+    const configValue = scope.config[key];
+    return configValue === void 0 ? getDefault(type)?.() : configValue;
+  }
 
-    class Link extends Component {
-        constructor() {
-            super(...arguments);
-            this.href = this.env.router.destToPath(this.props);
+  // ../owl-runtime/dist/owl-runtime.es.js
+  var version = "3.0.0-beta.1";
+  var fibersInError = /* @__PURE__ */ new WeakMap();
+  var nodeErrorHandlers = /* @__PURE__ */ new WeakMap();
+  function invokeErrorHandlers(node, error, finalize, markFibers) {
+    while (node) {
+      if (markFibers && node.fiber) {
+        fibersInError.set(node.fiber, error);
+      }
+      const handlers = nodeErrorHandlers.get(node);
+      if (handlers) {
+        for (let i = handlers.length - 1; i >= 0; i--) {
+          try {
+            handlers[i](error, finalize);
+            return { handled: true, error };
+          } catch (e) {
+            error = e;
+          }
         }
-        async willUpdateProps(nextProps) {
-            this.href = this.env.router.destToPath(nextProps);
+      }
+      node = node.parent;
+    }
+    return { handled: false, error };
+  }
+  function forwardErrorToParent(boundary) {
+    return (error, finalize) => {
+      if (boundary.app.destroyed) {
+        throw error;
+      }
+      const { handled } = invokeErrorHandlers(boundary, error, finalize, false);
+      if (!handled) {
+        boundary.app._handleError(finalize());
+      }
+    };
+  }
+  function handleError(params) {
+    let { error } = params;
+    let node = "node" in params ? params.node : params.fiber.node;
+    const fiber = "fiber" in params ? params.fiber : node.fiber;
+    const app = node.app;
+    if (app.destroyed) {
+      throw error;
+    }
+    if (fiber) {
+      let current = fiber;
+      do {
+        current.node.fiber = current;
+        fibersInError.set(current, error);
+        current = current.parent;
+      } while (current);
+      fibersInError.set(fiber.root, error);
+    }
+    const finalize = () => {
+      try {
+        app.destroy();
+      } catch (e) {
+      }
+      return error;
+    };
+    const result = invokeErrorHandlers(node, error, finalize, true);
+    if (!result.handled) {
+      error = result.error;
+      app._handleError(finalize());
+    }
+  }
+  function filterOutModifiersFromData(dataList) {
+    dataList = dataList.slice();
+    const modifiers = [];
+    let elm;
+    while ((elm = dataList[0]) && typeof elm === "string") {
+      modifiers.push(dataList.shift());
+    }
+    return { modifiers, data: dataList };
+  }
+  var config = {
+    // whether or not blockdom should normalize DOM whenever a block is created.
+    // Normalizing dom mean removing empty text nodes (or containing only spaces)
+    shouldNormalizeDom: true,
+    // this is the main event handler. Every event handler registered with blockdom
+    // will go through this function, giving it the data registered in the block
+    // and the event
+    mainEventHandler: (data, ev, currentTarget) => {
+      if (typeof data === "function") {
+        data(ev);
+      } else if (Array.isArray(data)) {
+        data = filterOutModifiersFromData(data).data;
+        data[0](data[1], ev);
+      }
+      return false;
+    }
+  };
+  var txt = globalThis.document?.createTextNode("");
+  var VToggler = class {
+    key;
+    child;
+    parentEl;
+    constructor(key, child) {
+      this.key = key;
+      this.child = child;
+    }
+    mount(parent, afterNode) {
+      this.parentEl = parent;
+      this.child.mount(parent, afterNode);
+    }
+    moveBeforeDOMNode(node, parent) {
+      this.child.moveBeforeDOMNode(node, parent);
+    }
+    moveBeforeVNode(other, afterNode) {
+      this.moveBeforeDOMNode(other && other.firstNode() || afterNode);
+    }
+    patch(other, withBeforeRemove) {
+      if (this === other) {
+        return;
+      }
+      let child1 = this.child;
+      let child2 = other.child;
+      if (this.key === other.key) {
+        child1.patch(child2, withBeforeRemove);
+      } else {
+        const firstNode = child1.firstNode();
+        firstNode.parentElement.insertBefore(txt, firstNode);
+        if (withBeforeRemove) {
+          child1.beforeRemove();
         }
-        get isActive() {
-            if (this.env.router.mode === "hash") {
-                return document.location.hash === this.href;
-            }
-            return document.location.pathname === this.href;
+        child1.remove();
+        child2.mount(this.parentEl, txt);
+        this.child = child2;
+        this.key = other.key;
+      }
+    }
+    beforeRemove() {
+      this.child.beforeRemove();
+    }
+    remove() {
+      this.child.remove();
+    }
+    firstNode() {
+      return this.child.firstNode();
+    }
+    toString() {
+      return this.child.toString();
+    }
+  };
+  function toggler(key, child) {
+    return new VToggler(key, child);
+  }
+  var elemSetAttribute;
+  var removeAttribute;
+  var tokenListAdd;
+  var tokenListRemove;
+  if (typeof Element !== "undefined") {
+    ({ setAttribute: elemSetAttribute, removeAttribute } = Element.prototype);
+    const tokenList = DOMTokenList.prototype;
+    tokenListAdd = tokenList.add;
+    tokenListRemove = tokenList.remove;
+  }
+  var isArray = Array.isArray;
+  var { split, trim } = String.prototype;
+  var wordRegexp = /\s+/;
+  function setAttribute(key, value) {
+    switch (value) {
+      case false:
+      case null:
+      case void 0:
+        removeAttribute.call(this, key);
+        break;
+      case true:
+        elemSetAttribute.call(this, key, "");
+        break;
+      default:
+        elemSetAttribute.call(this, key, value);
+    }
+  }
+  function createAttrUpdater(attr) {
+    return function(value) {
+      setAttribute.call(this, attr, value);
+    };
+  }
+  function attrsSetter(attrs) {
+    if (isArray(attrs)) {
+      if (attrs[0] === "class") {
+        setClass.call(this, attrs[1]);
+      } else if (attrs[0] === "style") {
+        setStyle.call(this, attrs[1]);
+      } else {
+        setAttribute.call(this, attrs[0], attrs[1]);
+      }
+    } else {
+      for (let k in attrs) {
+        if (k === "class") {
+          setClass.call(this, attrs[k]);
+        } else if (k === "style") {
+          setStyle.call(this, attrs[k]);
+        } else {
+          setAttribute.call(this, k, attrs[k]);
         }
-        navigate(ev) {
-            // don't redirect with control keys
-            if (ev.metaKey || ev.altKey || ev.ctrlKey || ev.shiftKey) {
-                return;
+      }
+    }
+  }
+  function attrsUpdater(attrs, oldAttrs) {
+    if (isArray(attrs)) {
+      const name = attrs[0];
+      const val = attrs[1];
+      if (name === oldAttrs[0]) {
+        if (val === oldAttrs[1]) {
+          return;
+        }
+        if (name === "class") {
+          updateClass.call(this, val, oldAttrs[1]);
+        } else if (name === "style") {
+          updateStyle.call(this, val, oldAttrs[1]);
+        } else {
+          setAttribute.call(this, name, val);
+        }
+      } else {
+        removeAttribute.call(this, oldAttrs[0]);
+        setAttribute.call(this, name, val);
+      }
+    } else {
+      for (let k in oldAttrs) {
+        if (!(k in attrs)) {
+          if (k === "class") {
+            updateClass.call(this, "", oldAttrs[k]);
+          } else if (k === "style") {
+            updateStyle.call(this, "", oldAttrs[k]);
+          } else {
+            removeAttribute.call(this, k);
+          }
+        }
+      }
+      for (let k in attrs) {
+        const val = attrs[k];
+        if (val !== oldAttrs[k]) {
+          if (k === "class") {
+            updateClass.call(this, val, oldAttrs[k]);
+          } else if (k === "style") {
+            updateStyle.call(this, val, oldAttrs[k]);
+          } else {
+            setAttribute.call(this, k, val);
+          }
+        }
+      }
+    }
+  }
+  function toClassObj(expr) {
+    const result = {};
+    switch (typeof expr) {
+      case "string":
+        const str = trim.call(expr);
+        if (!str) {
+          return {};
+        }
+        let words = split.call(str, wordRegexp);
+        for (let i = 0, l = words.length; i < l; i++) {
+          result[words[i]] = true;
+        }
+        return result;
+      case "object":
+        for (let key in expr) {
+          const value = expr[key];
+          if (value) {
+            key = trim.call(key);
+            if (!key) {
+              continue;
             }
-            // don't redirect on right click
-            if (ev.button !== undefined && ev.button !== 0) {
-                return;
+            const words2 = split.call(key, wordRegexp);
+            for (let word of words2) {
+              result[word] = value;
             }
-            // don't redirect if `target="_blank"`
-            if (ev.currentTarget && ev.currentTarget.getAttribute) {
-                const target = ev.currentTarget.getAttribute("target");
-                if (/\b_blank\b/i.test(target)) {
-                    return;
+          }
+        }
+        return result;
+      case "undefined":
+        return {};
+      case "number":
+        return { [expr]: true };
+      default:
+        return { [expr]: true };
+    }
+  }
+  var CSS_PROP_CACHE = {};
+  function toKebabCase(prop) {
+    if (prop in CSS_PROP_CACHE) {
+      return CSS_PROP_CACHE[prop];
+    }
+    const result = prop.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+    CSS_PROP_CACHE[prop] = result;
+    return result;
+  }
+  var IMPORTANT_RE = /\s*!\s*important\s*$/i;
+  function setStyleProp(style, prop, value) {
+    if (IMPORTANT_RE.test(value)) {
+      style.setProperty(prop, value.replace(IMPORTANT_RE, ""), "important");
+    } else {
+      style.setProperty(prop, value);
+    }
+  }
+  function toStyleObj(expr) {
+    const result = {};
+    switch (typeof expr) {
+      case "string": {
+        const str = expr;
+        const len = str.length;
+        let i = 0;
+        while (i < len) {
+          const start = i;
+          let depth = 0;
+          let quote = 0;
+          while (i < len) {
+            const c = str.charCodeAt(i);
+            if (quote) {
+              if (c === 92) {
+                i += 2;
+                continue;
+              }
+              if (c === quote) {
+                quote = 0;
+              }
+            } else if (c === 34 || c === 39) {
+              quote = c;
+            } else if (c === 40) {
+              depth++;
+            } else if (c === 41) {
+              if (depth > 0) depth--;
+            } else if (c === 59 && depth === 0) {
+              break;
+            }
+            i++;
+          }
+          const part = trim.call(str.slice(start, i));
+          i++;
+          if (!part) {
+            continue;
+          }
+          const colonIdx = part.indexOf(":");
+          if (colonIdx === -1) {
+            continue;
+          }
+          const prop = trim.call(part.slice(0, colonIdx));
+          const value = trim.call(part.slice(colonIdx + 1));
+          if (prop && value && value !== "undefined") {
+            result[prop] = value;
+          }
+        }
+        return result;
+      }
+      case "object":
+        for (let prop in expr) {
+          const value = expr[prop];
+          if (value || value === 0) {
+            result[toKebabCase(prop)] = String(value);
+          }
+        }
+        return result;
+      default:
+        return {};
+    }
+  }
+  function setClass(val) {
+    val = val === "" ? {} : toClassObj(val);
+    for (let k in val) {
+      tokenListAdd.call(this.classList, k);
+    }
+  }
+  function updateClass(val, oldVal) {
+    oldVal = oldVal === "" ? {} : toClassObj(oldVal);
+    val = val === "" ? {} : toClassObj(val);
+    for (let k in oldVal) {
+      if (!(k in val)) {
+        tokenListRemove.call(this.classList, k);
+      }
+    }
+    for (let k in val) {
+      if (val[k] !== oldVal[k]) {
+        tokenListAdd.call(this.classList, k);
+      }
+    }
+  }
+  function setStyle(val) {
+    val = val === "" ? {} : toStyleObj(val);
+    const style = this.style;
+    for (let prop in val) {
+      setStyleProp(style, prop, val[prop]);
+    }
+  }
+  function updateStyle(val, oldVal) {
+    oldVal = oldVal === "" ? {} : toStyleObj(oldVal);
+    val = val === "" ? {} : toStyleObj(val);
+    const style = this.style;
+    for (let prop in oldVal) {
+      if (!(prop in val)) {
+        style.removeProperty(prop);
+      }
+    }
+    let changed = false;
+    for (let prop in val) {
+      if (changed || val[prop] !== oldVal[prop]) {
+        setStyleProp(style, prop, val[prop]);
+        changed = true;
+      }
+    }
+    if (!style.cssText) {
+      removeAttribute.call(this, "style");
+    }
+  }
+  function inOwnerDocument(el) {
+    if (!el) {
+      return false;
+    }
+    if (el.ownerDocument.contains(el)) {
+      return true;
+    }
+    const rootNode = el.getRootNode();
+    return rootNode instanceof ShadowRoot && el.ownerDocument.contains(rootNode.host);
+  }
+  function isAttachedToDocument(element, documentElement) {
+    let current = element;
+    const shadowRoot = documentElement.defaultView.ShadowRoot;
+    while (current) {
+      if (current === documentElement) {
+        return true;
+      }
+      if (current.parentNode) {
+        current = current.parentNode;
+      } else if (current instanceof shadowRoot && current.host) {
+        current = current.host;
+      } else {
+        return false;
+      }
+    }
+    return false;
+  }
+  function validateTarget(target) {
+    const document2 = target && target.ownerDocument;
+    if (document2) {
+      if (!document2.defaultView) {
+        throw new OwlError(
+          "Cannot mount a component: the target document is not attached to a window (defaultView is missing)"
+        );
+      }
+      const HTMLElement2 = document2.defaultView.HTMLElement;
+      if (target instanceof HTMLElement2 || target instanceof ShadowRoot) {
+        if (!isAttachedToDocument(target, document2)) {
+          throw new OwlError("Cannot mount a component on a detached dom node");
+        }
+        return;
+      }
+    }
+    throw new OwlError("Cannot mount component: the target is not a valid DOM element");
+  }
+  function whenReady(fn) {
+    return new Promise(function(resolve) {
+      if (document.readyState !== "loading") {
+        resolve(true);
+      } else {
+        document.addEventListener("DOMContentLoaded", resolve, false);
+      }
+    }).then(fn || function() {
+    });
+  }
+  function createEventHandler(rawEvent) {
+    const eventName = rawEvent.split(".")[0];
+    const capture = rawEvent.includes(".capture");
+    const passive = rawEvent.includes(".passive");
+    if (rawEvent.includes(".synthetic")) {
+      return createSyntheticHandler(eventName, capture, passive);
+    } else {
+      return createElementHandler(eventName, capture, passive);
+    }
+  }
+  var nextNativeEventId = 1;
+  function createElementHandler(evName, capture = false, passive = false) {
+    let eventKey = `__event__${evName}_${nextNativeEventId++}`;
+    if (capture) {
+      eventKey = `${eventKey}_capture`;
+    }
+    function listener(ev) {
+      const currentTarget = ev.currentTarget;
+      if (!currentTarget || !inOwnerDocument(currentTarget)) return;
+      const data = currentTarget[eventKey];
+      if (!data) return;
+      config.mainEventHandler(data, ev, currentTarget);
+    }
+    const options = { capture, passive };
+    function setup(data) {
+      this[eventKey] = data;
+      this.addEventListener(evName, listener, options);
+    }
+    function remove2() {
+      delete this[eventKey];
+      this.removeEventListener(evName, listener, options);
+    }
+    function update(data) {
+      this[eventKey] = data;
+    }
+    return { setup, update, remove: remove2 };
+  }
+  var nextSyntheticEventId = 1;
+  function createSyntheticHandler(evName, capture = false, passive = false) {
+    let eventKey = `__event__synthetic_${evName}`;
+    if (capture) {
+      eventKey = `${eventKey}_capture`;
+    }
+    setupSyntheticEvent(evName, eventKey, capture, passive);
+    const currentId = nextSyntheticEventId++;
+    function setup(data) {
+      const _data = this[eventKey] || {};
+      _data[currentId] = data;
+      this[eventKey] = _data;
+    }
+    function remove2() {
+      delete this[eventKey];
+    }
+    return { setup, update: setup, remove: remove2 };
+  }
+  function nativeToSyntheticEvent(eventKey, event) {
+    let dom = event.target;
+    while (dom !== null) {
+      const _data = dom[eventKey];
+      if (_data) {
+        for (const data of Object.values(_data)) {
+          const stopped = config.mainEventHandler(data, event, dom);
+          if (stopped) return;
+        }
+      }
+      dom = dom.parentNode;
+    }
+  }
+  var CONFIGURED_SYNTHETIC_EVENTS = {};
+  function setupSyntheticEvent(evName, eventKey, capture = false, passive = false) {
+    if (CONFIGURED_SYNTHETIC_EVENTS[eventKey]) {
+      return;
+    }
+    document.addEventListener(evName, (event) => nativeToSyntheticEvent(eventKey, event), {
+      capture,
+      passive
+    });
+    CONFIGURED_SYNTHETIC_EVENTS[eventKey] = true;
+  }
+  var getDescriptor = (o, p) => Object.getOwnPropertyDescriptor(o, p);
+  var nodeInsertBefore;
+  var nodeSetTextContent;
+  var nodeRemoveChild;
+  if (typeof Node !== "undefined") {
+    const nodeProto2 = Node.prototype;
+    nodeInsertBefore = nodeProto2.insertBefore;
+    nodeSetTextContent = getDescriptor(nodeProto2, "textContent").set;
+    nodeRemoveChild = nodeProto2.removeChild;
+  }
+  var VMulti = class {
+    children;
+    anchors;
+    parentEl;
+    isOnlyChild;
+    constructor(children) {
+      this.children = children;
+    }
+    mount(parent, afterNode) {
+      const children = this.children;
+      const l = children.length;
+      const anchors = new Array(l);
+      for (let i = 0; i < l; i++) {
+        let child = children[i];
+        if (child) {
+          child.mount(parent, afterNode);
+        } else {
+          const childAnchor = document.createTextNode("");
+          anchors[i] = childAnchor;
+          nodeInsertBefore.call(parent, childAnchor, afterNode);
+        }
+      }
+      this.anchors = anchors;
+      this.parentEl = parent;
+    }
+    moveBeforeDOMNode(node, parent = this.parentEl) {
+      this.parentEl = parent;
+      const children = this.children;
+      const anchors = this.anchors;
+      for (let i = 0, l = children.length; i < l; i++) {
+        let child = children[i];
+        if (child) {
+          child.moveBeforeDOMNode(node, parent);
+        } else {
+          const anchor = anchors[i];
+          nodeInsertBefore.call(parent, anchor, node);
+        }
+      }
+    }
+    moveBeforeVNode(other, afterNode) {
+      if (other) {
+        const next = other.children[0];
+        afterNode = (next ? next.firstNode() : other.anchors[0]) || null;
+      }
+      const children = this.children;
+      const parent = this.parentEl;
+      const anchors = this.anchors;
+      for (let i = 0, l = children.length; i < l; i++) {
+        let child = children[i];
+        if (child) {
+          child.moveBeforeVNode(null, afterNode);
+        } else {
+          const anchor = anchors[i];
+          nodeInsertBefore.call(parent, anchor, afterNode);
+        }
+      }
+    }
+    patch(other, withBeforeRemove) {
+      if (this === other) {
+        return;
+      }
+      const children1 = this.children;
+      const children2 = other.children;
+      const anchors = this.anchors;
+      const parentEl = this.parentEl;
+      for (let i = 0, l = children1.length; i < l; i++) {
+        const vn1 = children1[i];
+        const vn2 = children2[i];
+        if (vn1) {
+          if (vn2) {
+            vn1.patch(vn2, withBeforeRemove);
+          } else {
+            const afterNode = vn1.firstNode();
+            const anchor = document.createTextNode("");
+            anchors[i] = anchor;
+            nodeInsertBefore.call(parentEl, anchor, afterNode);
+            if (withBeforeRemove) {
+              vn1.beforeRemove();
+            }
+            vn1.remove();
+            children1[i] = void 0;
+          }
+        } else if (vn2) {
+          children1[i] = vn2;
+          const anchor = anchors[i];
+          vn2.mount(parentEl, anchor);
+          nodeRemoveChild.call(parentEl, anchor);
+        }
+      }
+    }
+    beforeRemove() {
+      const children = this.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        const child = children[i];
+        if (child) {
+          child.beforeRemove();
+        }
+      }
+    }
+    remove() {
+      const parentEl = this.parentEl;
+      if (this.isOnlyChild) {
+        nodeSetTextContent.call(parentEl, "");
+      } else {
+        const children = this.children;
+        const anchors = this.anchors;
+        for (let i = 0, l = children.length; i < l; i++) {
+          const child = children[i];
+          if (child) {
+            child.remove();
+          } else {
+            nodeRemoveChild.call(parentEl, anchors[i]);
+          }
+        }
+      }
+    }
+    firstNode() {
+      const child = this.children[0];
+      return child ? child.firstNode() : this.anchors[0];
+    }
+    toString() {
+      return this.children.map((c) => c ? c.toString() : "").join("");
+    }
+  };
+  function multi(children) {
+    return new VMulti(children);
+  }
+  var getDescriptor2 = (o, p) => Object.getOwnPropertyDescriptor(o, p);
+  var nodeInsertBefore2;
+  var characterDataSetData;
+  var nodeRemoveChild2;
+  if (typeof Node !== "undefined") {
+    const nodeProto2 = Node.prototype;
+    nodeInsertBefore2 = nodeProto2.insertBefore;
+    nodeRemoveChild2 = nodeProto2.removeChild;
+    characterDataSetData = getDescriptor2(CharacterData.prototype, "data").set;
+  }
+  var VText = class {
+    text;
+    parentEl;
+    el;
+    constructor(text2) {
+      this.text = text2;
+    }
+    mount(parent, afterNode) {
+      this.parentEl = parent;
+      const node = document.createTextNode(toText(this.text));
+      nodeInsertBefore2.call(parent, node, afterNode);
+      this.el = node;
+    }
+    moveBeforeDOMNode(node, parent = this.parentEl) {
+      this.parentEl = parent;
+      nodeInsertBefore2.call(parent, this.el, node);
+    }
+    moveBeforeVNode(other, afterNode) {
+      nodeInsertBefore2.call(this.parentEl, this.el, other ? other.el : afterNode);
+    }
+    beforeRemove() {
+    }
+    remove() {
+      nodeRemoveChild2.call(this.parentEl, this.el);
+    }
+    firstNode() {
+      return this.el;
+    }
+    patch(other) {
+      const text2 = other.text;
+      if (this.text !== text2) {
+        characterDataSetData.call(this.el, toText(text2));
+        this.text = text2;
+      }
+    }
+    toString() {
+      return this.text;
+    }
+  };
+  function text(str) {
+    return new VText(str);
+  }
+  function toText(value) {
+    switch (typeof value) {
+      case "string":
+        return value;
+      case "number":
+        return String(value);
+      case "boolean":
+        return value ? "true" : "false";
+      default:
+        return value || "";
+    }
+  }
+  var getDescriptor3 = (o, p) => Object.getOwnPropertyDescriptor(o, p);
+  var nodeProto;
+  var elementProto;
+  var characterDataSetData2;
+  var nodeGetFirstChild;
+  var nodeGetNextSibling;
+  if (typeof Node !== "undefined") {
+    nodeProto = Node.prototype;
+    elementProto = Element.prototype;
+    characterDataSetData2 = getDescriptor3(CharacterData.prototype, "data").set;
+    nodeGetFirstChild = getDescriptor3(nodeProto, "firstChild").get;
+    nodeGetNextSibling = getDescriptor3(nodeProto, "nextSibling").get;
+  }
+  var NO_OP = () => {
+  };
+  function makePropSetter(name) {
+    return function setProp(value) {
+      this[name] = value === 0 ? 0 : value ? value.valueOf() : "";
+    };
+  }
+  var cache = {};
+  function createBlock(str) {
+    if (str in cache) {
+      return cache[str];
+    }
+    const doc = new DOMParser().parseFromString(`<t>${str}</t>`, "text/xml");
+    const node = doc.firstChild.firstChild;
+    if (config.shouldNormalizeDom) {
+      normalizeNode(node);
+    }
+    const tree = buildTree(node);
+    const context = buildContext(tree);
+    const template = tree.el;
+    const Block = buildBlock(template, context);
+    cache[str] = Block;
+    return Block;
+  }
+  function normalizeNode(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!/\S/.test(node.textContent)) {
+        node.remove();
+        return;
+      }
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.tagName === "pre") {
+        return;
+      }
+    }
+    for (let i = node.childNodes.length - 1; i >= 0; --i) {
+      normalizeNode(node.childNodes.item(i));
+    }
+  }
+  function buildTree(node, parent = null, domParentTree = null) {
+    switch (node.nodeType) {
+      case Node.ELEMENT_NODE: {
+        let currentNS = domParentTree && domParentTree.currentNS;
+        const tagName = node.tagName;
+        let el = void 0;
+        const info = [];
+        if (tagName.startsWith("block-text-")) {
+          const index = parseInt(tagName.slice(11), 10);
+          info.push({ type: "text", idx: index });
+          el = document.createTextNode("");
+        }
+        if (tagName.startsWith("block-child-")) {
+          if (!domParentTree.isRef) {
+            addRef(domParentTree);
+          }
+          const index = parseInt(tagName.slice(12), 10);
+          info.push({ type: "child", idx: index });
+          el = document.createTextNode("");
+        }
+        currentNS ||= node.namespaceURI;
+        if (!el) {
+          el = currentNS ? document.createElementNS(currentNS, tagName) : document.createElement(tagName);
+        }
+        if (el instanceof Element) {
+          if (!domParentTree) {
+            const fragment = document.createElement("template").content;
+            fragment.appendChild(el);
+          }
+          const attrs = node.attributes;
+          for (let i = 0; i < attrs.length; i++) {
+            const attrName = attrs[i].name;
+            const attrValue = attrs[i].value;
+            if (attrName.startsWith("block-handler-")) {
+              const idx = parseInt(attrName.slice(14), 10);
+              info.push({
+                type: "handler",
+                idx,
+                event: attrValue
+              });
+            } else if (attrName.startsWith("block-attribute-")) {
+              const idx = parseInt(attrName.slice(16), 10);
+              info.push({
+                type: "attribute",
+                idx,
+                name: attrValue,
+                tag: tagName
+              });
+            } else if (attrName.startsWith("block-property-")) {
+              const idx = parseInt(attrName.slice(15), 10);
+              info.push({
+                type: "property",
+                idx,
+                name: attrValue,
+                tag: tagName
+              });
+            } else if (attrName === "block-attributes") {
+              info.push({
+                type: "attributes",
+                idx: parseInt(attrValue, 10)
+              });
+            } else if (attrName === "block-ref") {
+              info.push({
+                type: "ref",
+                idx: parseInt(attrValue, 10)
+              });
+            } else {
+              el.setAttribute(attrs[i].name, attrValue);
+            }
+          }
+        }
+        const tree = {
+          parent,
+          firstChild: null,
+          nextSibling: null,
+          el,
+          info,
+          refN: 0,
+          currentNS
+        };
+        if (node.firstChild) {
+          const childNode = node.childNodes[0];
+          if (node.childNodes.length === 1 && childNode.nodeType === Node.ELEMENT_NODE && childNode.tagName.startsWith("block-child-")) {
+            const tagName2 = childNode.tagName;
+            const index = parseInt(tagName2.slice(12), 10);
+            info.push({ idx: index, type: "child", isOnlyChild: true });
+          } else {
+            tree.firstChild = buildTree(node.firstChild, tree, tree);
+            el.appendChild(tree.firstChild.el);
+            let curNode = node.firstChild;
+            let curTree = tree.firstChild;
+            while (curNode = curNode.nextSibling) {
+              curTree.nextSibling = buildTree(curNode, curTree, tree);
+              el.appendChild(curTree.nextSibling.el);
+              curTree = curTree.nextSibling;
+            }
+          }
+        }
+        if (tree.info.length) {
+          addRef(tree);
+        }
+        return tree;
+      }
+      case Node.TEXT_NODE: {
+        return {
+          parent,
+          firstChild: null,
+          nextSibling: null,
+          el: document.createTextNode(node.textContent),
+          info: [],
+          refN: 0,
+          currentNS: null
+        };
+      }
+    }
+    throw new OwlError("boom");
+  }
+  function addRef(tree) {
+    tree.isRef = true;
+    do {
+      tree.refN++;
+    } while (tree = tree.parent);
+  }
+  function parentTree(tree) {
+    let parent = tree.parent;
+    while (parent && parent.nextSibling === tree) {
+      tree = parent;
+      parent = parent.parent;
+    }
+    return parent;
+  }
+  function buildContext(tree, ctx, fromIdx) {
+    if (!ctx) {
+      const children = new Array(tree.info.filter((v) => v.type === "child").length);
+      ctx = { collectors: [], locations: [], children, cbRefs: [], refN: tree.refN };
+      fromIdx = 0;
+    }
+    if (tree.refN) {
+      const initialIdx = fromIdx;
+      const isRef = tree.isRef;
+      const firstChild = tree.firstChild ? tree.firstChild.refN : 0;
+      const nextSibling = tree.nextSibling ? tree.nextSibling.refN : 0;
+      if (isRef) {
+        for (let info of tree.info) {
+          info.refIdx = initialIdx;
+        }
+        tree.refIdx = initialIdx;
+        updateCtx(ctx, tree);
+        fromIdx++;
+      }
+      if (nextSibling) {
+        const idx = fromIdx + firstChild;
+        ctx.collectors.push({ idx, prevIdx: initialIdx, getVal: nodeGetNextSibling });
+        buildContext(tree.nextSibling, ctx, idx);
+      }
+      if (firstChild) {
+        ctx.collectors.push({ idx: fromIdx, prevIdx: initialIdx, getVal: nodeGetFirstChild });
+        buildContext(tree.firstChild, ctx, fromIdx);
+      }
+    }
+    return ctx;
+  }
+  function updateCtx(ctx, tree) {
+    for (let info of tree.info) {
+      switch (info.type) {
+        case "text":
+          ctx.locations.push({
+            idx: info.idx,
+            refIdx: info.refIdx,
+            setData: setText,
+            updateData: setText
+          });
+          break;
+        case "child":
+          if (info.isOnlyChild) {
+            ctx.children[info.idx] = {
+              parentRefIdx: info.refIdx,
+              isOnlyChild: true
+            };
+          } else {
+            ctx.children[info.idx] = {
+              parentRefIdx: parentTree(tree).refIdx,
+              afterRefIdx: info.refIdx
+            };
+          }
+          break;
+        case "property": {
+          const refIdx = info.refIdx;
+          const setProp = makePropSetter(info.name);
+          ctx.locations.push({
+            idx: info.idx,
+            refIdx,
+            setData: setProp,
+            updateData: setProp
+          });
+          break;
+        }
+        case "attribute": {
+          const refIdx = info.refIdx;
+          let updater;
+          let setter;
+          if (info.name === "class") {
+            setter = setClass;
+            updater = updateClass;
+          } else if (info.name === "style") {
+            setter = setStyle;
+            updater = updateStyle;
+          } else {
+            setter = createAttrUpdater(info.name);
+            updater = setter;
+          }
+          ctx.locations.push({
+            idx: info.idx,
+            refIdx,
+            setData: setter,
+            updateData: updater
+          });
+          break;
+        }
+        case "attributes":
+          ctx.locations.push({
+            idx: info.idx,
+            refIdx: info.refIdx,
+            setData: attrsSetter,
+            updateData: attrsUpdater
+          });
+          break;
+        case "handler": {
+          const { setup, update } = createEventHandler(info.event);
+          ctx.locations.push({
+            idx: info.idx,
+            refIdx: info.refIdx,
+            setData: setup,
+            updateData: update
+          });
+          break;
+        }
+        case "ref": {
+          ctx.locations.push({
+            idx: info.idx,
+            refIdx: info.refIdx,
+            setData: NO_OP,
+            updateData: NO_OP
+          });
+          ctx.cbRefs.push(info.idx);
+          break;
+        }
+      }
+    }
+  }
+  function buildBlock(template, ctx) {
+    let B = createBlockClass(template, ctx);
+    if (ctx.children.length) {
+      B = class extends B {
+        children;
+        constructor(data, children) {
+          super(data);
+          this.children = children;
+        }
+      };
+      B.prototype.beforeRemove = VMulti.prototype.beforeRemove;
+      return (data, children = []) => new B(data, children);
+    }
+    return (data) => new B(data);
+  }
+  function createBlockClass(template, ctx) {
+    const { refN, collectors, children, locations, cbRefs } = ctx;
+    locations.sort((a, b) => a.idx - b.idx);
+    const locN = locations.length;
+    const childN = children.length;
+    const isDynamic = refN > 0;
+    const locRefIdxs = locations.map((l) => l.refIdx);
+    const locSetters = locations.map((l) => l.setData);
+    const locUpdaters = locations.map((l) => l.updateData);
+    const GETTERS = [nodeGetNextSibling, nodeGetFirstChild];
+    const colN = collectors.length;
+    const colPacked = collectors.map(
+      (c) => c.idx & 32767 | (c.prevIdx & 32767) << 15 | (c.getVal === nodeGetFirstChild ? 1 : 0) << 30
+    );
+    const childInfos = children.map(
+      (c) => c.parentRefIdx & 32767 | (c.isOnlyChild ? 1 : 0) << 15 | ((c.afterRefIdx ?? 0) & 32767) << 16
+    );
+    const nodeCloneNode = nodeProto.cloneNode;
+    const nodeInsertBefore5 = nodeProto.insertBefore;
+    const elementRemove = elementProto.remove;
+    class Block {
+      el;
+      parentEl;
+      data;
+      children;
+      refs;
+      constructor(data) {
+        this.data = data;
+      }
+      beforeRemove() {
+      }
+      remove() {
+        elementRemove.call(this.el);
+      }
+      firstNode() {
+        return this.el;
+      }
+      moveBeforeDOMNode(node, parent = this.parentEl) {
+        this.parentEl = parent;
+        nodeInsertBefore5.call(parent, this.el, node);
+      }
+      moveBeforeVNode(other, afterNode) {
+        nodeInsertBefore5.call(this.parentEl, this.el, other ? other.el : afterNode);
+      }
+      toString() {
+        const div = document.createElement("div");
+        this.mount(div, null);
+        return div.innerHTML;
+      }
+      mount(parent, afterNode) {
+        const el = nodeCloneNode.call(template, true);
+        nodeInsertBefore5.call(parent, el, afterNode);
+        this.el = el;
+        this.parentEl = parent;
+      }
+      patch(other, withBeforeRemove) {
+      }
+    }
+    if (isDynamic) {
+      Block.prototype.mount = function mount3(parent, afterNode) {
+        const el = nodeCloneNode.call(template, true);
+        const refs = new Array(refN);
+        this.refs = refs;
+        refs[0] = el;
+        for (let i = 0; i < colN; i++) {
+          const packed = colPacked[i];
+          refs[packed & 32767] = GETTERS[packed >> 30 & 1].call(refs[packed >> 15 & 32767]);
+        }
+        if (childN) {
+          const children2 = this.children;
+          for (let i = 0; i < childN; i++) {
+            const child = children2[i];
+            if (child) {
+              const info = childInfos[i];
+              const afterRefIdx = info >> 16 & 32767;
+              const afterNode2 = afterRefIdx ? refs[afterRefIdx] : null;
+              child.isOnlyChild = !!(info & 1 << 15);
+              child.mount(refs[info & 32767], afterNode2);
+            }
+          }
+        }
+        if (locN) {
+          const data = this.data;
+          for (let i = 0; i < locN; i++) {
+            locSetters[i].call(refs[locRefIdxs[i]], data[i]);
+          }
+        }
+        nodeInsertBefore5.call(parent, el, afterNode);
+        this.el = el;
+        this.parentEl = parent;
+        if (cbRefs.length) {
+          const data = this.data;
+          const refs2 = this.refs;
+          for (let cbRef of cbRefs) {
+            const fn = data[cbRef];
+            fn(refs2[locRefIdxs[cbRef]], null);
+          }
+        }
+      };
+      Block.prototype.patch = function patch2(other, withBeforeRemove) {
+        if (this === other) {
+          return;
+        }
+        const refs = this.refs;
+        if (childN) {
+          let children1 = this.children;
+          const children2 = other.children;
+          for (let i = 0; i < childN; i++) {
+            const child1 = children1[i];
+            const child2 = children2[i];
+            if (child1) {
+              if (child2) {
+                child1.patch(child2, withBeforeRemove);
+              } else {
+                if (withBeforeRemove) {
+                  child1.beforeRemove();
                 }
+                child1.remove();
+                children1[i] = void 0;
+              }
+            } else if (child2) {
+              const info = childInfos[i];
+              const afterRefIdx = info >> 16 & 32767;
+              const afterNode = afterRefIdx ? refs[afterRefIdx] : null;
+              child2.mount(refs[info & 32767], afterNode);
+              children1[i] = child2;
             }
-            ev.preventDefault();
-            this.env.router.navigate(this.props);
+          }
         }
-    }
-    Link.template = xml `
-    <a  t-att-class="{'router-link-active': isActive }"
-        t-att-href="href"
-        t-on-click="navigate">
-        <t t-slot="default"/>
-    </a>
-  `;
-
-    class RouteComponent extends Component {
-        get routeComponent() {
-            return this.env.router.currentRoute && this.env.router.currentRoute.component;
+        if (locN) {
+          const data1 = this.data;
+          const data2 = other.data;
+          for (let i = 0; i < locN; i++) {
+            const val1 = data1[i];
+            const val2 = data2[i];
+            if (val1 !== val2) {
+              locUpdaters[i].call(refs[locRefIdxs[i]], val2, val1);
+            }
+          }
+          this.data = data2;
         }
+      };
+      Block.prototype.remove = function remove2() {
+        elementRemove.call(this.el);
+        if (cbRefs.length) {
+          const data = this.data;
+          const refs = this.refs;
+          for (let cbRef of cbRefs) {
+            const fn = data[cbRef];
+            fn(null, refs[locRefIdxs[cbRef]]);
+          }
+        }
+      };
     }
-    RouteComponent.template = xml `
-    <t>
-        <t
-            t-if="routeComponent"
-            t-component="routeComponent"
-            t-key="env.router.currentRouteName"
-            t-props="env.router.currentParams" />
+    return Block;
+  }
+  function setText(value) {
+    characterDataSetData2.call(this, toText(value));
+  }
+  var getDescriptor4 = (o, p) => Object.getOwnPropertyDescriptor(o, p);
+  var nodeInsertBefore3;
+  var nodeAppendChild;
+  var nodeRemoveChild3;
+  var nodeSetTextContent2;
+  if (typeof Node !== "undefined") {
+    const nodeProto2 = Node.prototype;
+    nodeInsertBefore3 = nodeProto2.insertBefore;
+    nodeAppendChild = nodeProto2.appendChild;
+    nodeRemoveChild3 = nodeProto2.removeChild;
+    nodeSetTextContent2 = getDescriptor4(nodeProto2, "textContent").set;
+  }
+  var VList = class {
+    children;
+    anchor;
+    parentEl;
+    isOnlyChild;
+    constructor(children) {
+      this.children = children;
+    }
+    mount(parent, afterNode) {
+      const children = this.children;
+      const _anchor = document.createTextNode("");
+      this.anchor = _anchor;
+      nodeInsertBefore3.call(parent, _anchor, afterNode);
+      const l = children.length;
+      if (l) {
+        const mount3 = children[0].mount;
+        for (let i = 0; i < l; i++) {
+          mount3.call(children[i], parent, _anchor);
+        }
+      }
+      this.parentEl = parent;
+    }
+    moveBeforeDOMNode(node, parent = this.parentEl) {
+      this.parentEl = parent;
+      const children = this.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        children[i].moveBeforeDOMNode(node, parent);
+      }
+      parent.insertBefore(this.anchor, node);
+    }
+    moveBeforeVNode(other, afterNode) {
+      if (other) {
+        const next = other.children[0];
+        afterNode = (next ? next.firstNode() : other.anchor) || null;
+      }
+      const children = this.children;
+      for (let i = 0, l = children.length; i < l; i++) {
+        children[i].moveBeforeVNode(null, afterNode);
+      }
+      this.parentEl.insertBefore(this.anchor, afterNode);
+    }
+    patch(other, withBeforeRemove) {
+      if (this === other) {
+        return;
+      }
+      const ch1 = this.children;
+      const ch2 = other.children;
+      if (ch2.length === 0 && ch1.length === 0) {
+        return;
+      }
+      this.children = ch2;
+      const proto = ch2[0] || ch1[0];
+      const {
+        mount: cMount,
+        patch: cPatch,
+        remove: cRemove,
+        beforeRemove,
+        moveBeforeVNode: cMoveBefore,
+        firstNode: cFirstNode
+      } = proto;
+      const _anchor = this.anchor;
+      const isOnlyChild = this.isOnlyChild;
+      const parent = this.parentEl;
+      if (ch2.length === 0 && isOnlyChild) {
+        if (withBeforeRemove) {
+          for (let i = 0, l = ch1.length; i < l; i++) {
+            beforeRemove.call(ch1[i]);
+          }
+        }
+        nodeSetTextContent2.call(parent, "");
+        nodeAppendChild.call(parent, _anchor);
+        return;
+      }
+      let startIdx1 = 0;
+      let startIdx2 = 0;
+      let startVn1 = ch1[0];
+      let startVn2 = ch2[0];
+      let endIdx1 = ch1.length - 1;
+      let endIdx2 = ch2.length - 1;
+      let endVn1 = ch1[endIdx1];
+      let endVn2 = ch2[endIdx2];
+      let mapping = void 0;
+      while (startIdx1 <= endIdx1 && startIdx2 <= endIdx2) {
+        if (startVn1 === null) {
+          startVn1 = ch1[++startIdx1];
+          continue;
+        }
+        if (endVn1 === null) {
+          endVn1 = ch1[--endIdx1];
+          continue;
+        }
+        let startKey1 = startVn1.key;
+        let startKey2 = startVn2.key;
+        if (startKey1 === startKey2) {
+          cPatch.call(startVn1, startVn2, withBeforeRemove);
+          ch2[startIdx2] = startVn1;
+          startVn1 = ch1[++startIdx1];
+          startVn2 = ch2[++startIdx2];
+          continue;
+        }
+        let endKey1 = endVn1.key;
+        let endKey2 = endVn2.key;
+        if (endKey1 === endKey2) {
+          cPatch.call(endVn1, endVn2, withBeforeRemove);
+          ch2[endIdx2] = endVn1;
+          endVn1 = ch1[--endIdx1];
+          endVn2 = ch2[--endIdx2];
+          continue;
+        }
+        if (startKey1 === endKey2) {
+          cPatch.call(startVn1, endVn2, withBeforeRemove);
+          ch2[endIdx2] = startVn1;
+          const nextChild = ch2[endIdx2 + 1];
+          cMoveBefore.call(startVn1, nextChild, _anchor);
+          startVn1 = ch1[++startIdx1];
+          endVn2 = ch2[--endIdx2];
+          continue;
+        }
+        if (endKey1 === startKey2) {
+          cPatch.call(endVn1, startVn2, withBeforeRemove);
+          ch2[startIdx2] = endVn1;
+          const nextChild = ch1[startIdx1];
+          cMoveBefore.call(endVn1, nextChild, _anchor);
+          endVn1 = ch1[--endIdx1];
+          startVn2 = ch2[++startIdx2];
+          continue;
+        }
+        mapping = mapping || createMapping(ch1, startIdx1, endIdx1);
+        let idxInOld = mapping[startKey2];
+        if (idxInOld === void 0) {
+          cMount.call(startVn2, parent, cFirstNode.call(startVn1) || null);
+        } else {
+          const elmToMove = ch1[idxInOld];
+          cMoveBefore.call(elmToMove, startVn1, null);
+          cPatch.call(elmToMove, startVn2, withBeforeRemove);
+          ch2[startIdx2] = elmToMove;
+          ch1[idxInOld] = null;
+        }
+        startVn2 = ch2[++startIdx2];
+      }
+      if (startIdx1 <= endIdx1 || startIdx2 <= endIdx2) {
+        if (startIdx1 > endIdx1) {
+          const nextChild = ch2[endIdx2 + 1];
+          const anchor = nextChild ? cFirstNode.call(nextChild) || null : _anchor;
+          for (let i = startIdx2; i <= endIdx2; i++) {
+            cMount.call(ch2[i], parent, anchor);
+          }
+        } else {
+          for (let i = startIdx1; i <= endIdx1; i++) {
+            let ch = ch1[i];
+            if (ch) {
+              if (withBeforeRemove) {
+                beforeRemove.call(ch);
+              }
+              cRemove.call(ch);
+            }
+          }
+        }
+      }
+    }
+    beforeRemove() {
+      const children = this.children;
+      const l = children.length;
+      if (l) {
+        const beforeRemove = children[0].beforeRemove;
+        for (let i = 0; i < l; i++) {
+          beforeRemove.call(children[i]);
+        }
+      }
+    }
+    remove() {
+      const { parentEl, anchor } = this;
+      if (this.isOnlyChild) {
+        nodeSetTextContent2.call(parentEl, "");
+      } else {
+        const children = this.children;
+        const l = children.length;
+        if (l) {
+          const remove2 = children[0].remove;
+          for (let i = 0; i < l; i++) {
+            remove2.call(children[i]);
+          }
+        }
+        nodeRemoveChild3.call(parentEl, anchor);
+      }
+    }
+    firstNode() {
+      const child = this.children[0];
+      return child ? child.firstNode() : this.anchor;
+    }
+    toString() {
+      return this.children.map((c) => c.toString()).join("");
+    }
+  };
+  function list(children) {
+    return new VList(children);
+  }
+  function createMapping(ch1, startIdx1, endIdx2) {
+    let mapping = {};
+    for (let i = startIdx1; i <= endIdx2; i++) {
+      mapping[ch1[i].key] = i;
+    }
+    return mapping;
+  }
+  var nodeInsertBefore4;
+  var nodeRemoveChild4;
+  if (typeof Node !== "undefined") {
+    const nodeProto2 = Node.prototype;
+    nodeInsertBefore4 = nodeProto2.insertBefore;
+    nodeRemoveChild4 = nodeProto2.removeChild;
+  }
+  var VHtml = class {
+    html;
+    parentEl;
+    content = [];
+    constructor(html2) {
+      this.html = html2;
+    }
+    mount(parent, afterNode) {
+      this.parentEl = parent;
+      const template = document.createElement("template");
+      template.innerHTML = this.html;
+      this.content = [...template.content.childNodes];
+      for (let elem of this.content) {
+        nodeInsertBefore4.call(parent, elem, afterNode);
+      }
+      if (!this.content.length) {
+        const textNode = document.createTextNode("");
+        this.content.push(textNode);
+        nodeInsertBefore4.call(parent, textNode, afterNode);
+      }
+    }
+    moveBeforeDOMNode(node, parent = this.parentEl) {
+      this.parentEl = parent;
+      for (let elem of this.content) {
+        nodeInsertBefore4.call(parent, elem, node);
+      }
+    }
+    moveBeforeVNode(other, afterNode) {
+      const target = other ? other.content[0] : afterNode;
+      this.moveBeforeDOMNode(target);
+    }
+    patch(other) {
+      if (this === other) {
+        return;
+      }
+      const html2 = other.html;
+      if (this.html !== html2) {
+        const parent = this.parentEl;
+        const afterNode = this.content[0];
+        const template = document.createElement("template");
+        template.innerHTML = html2;
+        const content = [...template.content.childNodes];
+        for (let elem of content) {
+          nodeInsertBefore4.call(parent, elem, afterNode);
+        }
+        if (!content.length) {
+          const textNode = document.createTextNode("");
+          content.push(textNode);
+          nodeInsertBefore4.call(parent, textNode, afterNode);
+        }
+        this.remove();
+        this.content = content;
+        this.html = other.html;
+      }
+    }
+    beforeRemove() {
+    }
+    remove() {
+      const parent = this.parentEl;
+      for (let elem of this.content) {
+        nodeRemoveChild4.call(parent, elem);
+      }
+    }
+    firstNode() {
+      return this.content[0];
+    }
+    toString() {
+      return this.html;
+    }
+  };
+  function html(str) {
+    return new VHtml(str);
+  }
+  function createCatcher(eventsSpec) {
+    const n = Object.keys(eventsSpec).length;
+    class VCatcher {
+      child;
+      handlerData;
+      handlerFns = [];
+      parentEl;
+      afterNode = null;
+      constructor(child, handlers) {
+        this.child = child;
+        this.handlerData = handlers;
+      }
+      mount(parent, afterNode) {
+        this.parentEl = parent;
+        this.child.mount(parent, afterNode);
+        this.afterNode = document.createTextNode("");
+        parent.insertBefore(this.afterNode, afterNode);
+        this.wrapHandlerData();
+        for (let name in eventsSpec) {
+          const index = eventsSpec[name];
+          const handler = createEventHandler(name);
+          this.handlerFns[index] = handler;
+          handler.setup.call(parent, this.handlerData[index]);
+        }
+      }
+      wrapHandlerData() {
+        for (let i = 0; i < n; i++) {
+          let handler = this.handlerData[i];
+          let idx = handler.length - 2;
+          let origFn = handler[idx];
+          const self = this;
+          handler[idx] = function(ctx, ev) {
+            const target = ev.target;
+            let currentNode = self.child.firstNode();
+            const afterNode = self.afterNode;
+            while (currentNode && currentNode !== afterNode) {
+              if (currentNode.contains(target)) {
+                return origFn(ctx, ev);
+              }
+              currentNode = currentNode.nextSibling;
+            }
+          };
+        }
+      }
+      moveBeforeDOMNode(node, parent = this.parentEl) {
+        this.parentEl = parent;
+        this.child.moveBeforeDOMNode(node, parent);
+        parent.insertBefore(this.afterNode, node);
+      }
+      moveBeforeVNode(other, afterNode) {
+        if (other) {
+          afterNode = other.firstNode() || afterNode;
+        }
+        this.child.moveBeforeVNode(other ? other.child : null, afterNode);
+        this.parentEl.insertBefore(this.afterNode, afterNode);
+      }
+      patch(other, withBeforeRemove) {
+        if (this === other) {
+          return;
+        }
+        this.handlerData = other.handlerData;
+        this.wrapHandlerData();
+        for (let i = 0; i < n; i++) {
+          this.handlerFns[i].update.call(this.parentEl, this.handlerData[i]);
+        }
+        this.child.patch(other.child, withBeforeRemove);
+      }
+      beforeRemove() {
+        this.child.beforeRemove();
+      }
+      remove() {
+        for (let i = 0; i < n; i++) {
+          this.handlerFns[i].remove.call(this.parentEl);
+        }
+        this.child.remove();
+        this.afterNode.remove();
+      }
+      firstNode() {
+        return this.child.firstNode();
+      }
+      toString() {
+        return this.child.toString();
+      }
+    }
+    return function(child, handlers) {
+      return new VCatcher(child, handlers);
+    };
+  }
+  function mount(vnode, fixture, afterNode = null) {
+    vnode.mount(fixture, afterNode);
+  }
+  function patch(vnode1, vnode2, withBeforeRemove = false) {
+    vnode1.patch(vnode2, withBeforeRemove);
+  }
+  function remove(vnode, withBeforeRemove = false) {
+    if (withBeforeRemove) {
+      vnode.beforeRemove();
+    }
+    vnode.remove();
+  }
+  var APPLIED_TO_DOM = 1;
+  function makeChildFiber(node, parent) {
+    let current = node.fiber;
+    if (current) {
+      cancelFibers(current.children);
+      current.root = null;
+    }
+    return new Fiber(node, parent);
+  }
+  function makeRootFiber(node) {
+    let current = node.fiber;
+    if (current) {
+      let root = current.root;
+      current.renderState += 2;
+      node.app.scheduler.trackRecycle(current);
+      root.locked = true;
+      root.setCounter(root.counter + 1 - cancelFibers(current.children));
+      root.locked = false;
+      current.children = [];
+      current.childrenMap = {};
+      current.bdom = null;
+      if (fibersInError.has(current)) {
+        fibersInError.delete(current);
+        fibersInError.delete(root);
+        current.renderState &= ~APPLIED_TO_DOM;
+        if (current instanceof RootFiber) {
+          current.mounted = current instanceof MountFiber ? [current] : [];
+        }
+      }
+      return current;
+    }
+    const fiber = new RootFiber(node, null);
+    if (node.willPatch.length) {
+      fiber.willPatch.push(fiber);
+    }
+    if (node.patched.length) {
+      fiber.patched.push(fiber);
+    }
+    return fiber;
+  }
+  function throwOnRender() {
+    throw new OwlError("Attempted to render cancelled fiber");
+  }
+  var subRootHosts = /* @__PURE__ */ new WeakMap();
+  function above(node) {
+    return node.parent || (node.status === STATUS.MOUNTED ? subRootHosts.get(node) || null : null);
+  }
+  function cancelFibers(fibers) {
+    let result = 0;
+    for (let fiber of fibers) {
+      let node = fiber.node;
+      fiber.render = throwOnRender;
+      if (node.status === STATUS.NEW) {
+        node.cancel();
+      }
+      node.fiber = null;
+      if (fiber.bdom) {
+        node.forceNextRender = true;
+      } else {
+        result++;
+        if (node.bdom) {
+          node.forceNextRender = true;
+        }
+      }
+      result += cancelFibers(fiber.children);
+    }
+    return result;
+  }
+  var Fiber = class _Fiber {
+    // Max times a given fiber may be recycled before being committed to the DOM
+    // before we treat it as an infinite render loop. Only a self-retriggering
+    // loop ever approaches this (#1968). Recycles spread over separate tasks
+    // while the render is complete and only waiting to be committed do not count
+    // (see Scheduler.trackRecycle): commits may legitimately be on hold for a
+    // long time, e.g. in a hidden tab where rAF does not run (#2062). Static so
+    // that tests can lower it.
+    static maxRenderIterations = 1e3;
+    node;
+    bdom = null;
+    root;
+    // A Fiber that has been replaced by another has no root
+    parent;
+    children = [];
+    // Packs the "applied to DOM" flag (bit 0, see APPLIED_TO_DOM) together with
+    // the number of times this uncommitted fiber has been recycled by
+    // makeRootFiber since the scheduler last cleared it (bits 1 and up). The recycle
+    // count climbs without bound only in a render loop (#1968); it shares a slot
+    // with the flag so the many fibers that are never recycled don't pay for a
+    // dedicated field.
+    renderState = 0;
+    deep = false;
+    childrenMap = {};
+    constructor(node, parent) {
+      this.node = node;
+      this.parent = parent;
+      if (parent) {
+        this.deep = parent.deep;
+        const root = parent.root;
+        root.setCounter(root.counter + 1);
+        this.root = root;
+        parent.children.push(this);
+      } else {
+        this.root = this;
+      }
+    }
+    render() {
+      const scheduler = this.root.node.app.scheduler;
+      if (scheduler.tasks.size > 1) {
+        let prev = this.root.node;
+        let current = above(prev);
+        while (current) {
+          if (current.fiber) {
+            let root2 = current.fiber.root;
+            if (root2.counter === 0 && (!prev.parent || prev.parentKey in current.fiber.childrenMap)) {
+              current = root2.node;
+            } else {
+              scheduler.delayedRenders.push(this);
+              return;
+            }
+          }
+          prev = current;
+          current = above(current);
+        }
+      }
+      const node = this.node;
+      const root = this.root;
+      if (root) {
+        if (this.renderState >> 1 > _Fiber.maxRenderIterations) {
+          handleError({
+            node,
+            error: new OwlError(
+              `Maximum render iterations (${_Fiber.maxRenderIterations}) exceeded. Component "${node.componentName}" is stuck in a render loop: rendering it keeps triggering another render before the DOM is updated. A common cause is updating reactive state during render or setup() \u2014 e.g. calling a parent's state setter from a child's setup().`
+            )
+          });
+          return;
+        }
+        const c = getCurrentComputation();
+        removeSources(node.signalComputation);
+        setComputation(node.signalComputation);
+        node.signalComputation.flags &= ~ComputationFlags.STATE_MASK;
+        try {
+          this.bdom = true;
+          this.bdom = node.renderFn();
+        } catch (e) {
+          handleError({ node, error: e });
+        } finally {
+          setComputation(c);
+        }
+        const newCounter = root.counter - 1;
+        root.counter = newCounter;
+        if (newCounter === 0) {
+          scheduler.flush();
+        }
+      }
+    }
+  };
+  var RootFiber = class extends Fiber {
+    counter = 1;
+    // only add stuff in this if they have registered some hooks
+    willPatch = [];
+    patched = [];
+    mounted = [];
+    // A fiber is typically locked when it is completing and the patch has not, or is being applied.
+    // i.e.: render triggered in onWillUnmount or in willPatch will be delayed
+    locked = false;
+    complete() {
+      const node = this.node;
+      this.locked = true;
+      let current = void 0;
+      let mountedFibers = this.mounted;
+      try {
+        for (current of this.willPatch) {
+          let node2 = current.node;
+          if (node2.fiber === current) {
+            const component = node2.component;
+            for (let cb of node2.willPatch) {
+              cb.call(component);
+            }
+          }
+        }
+        current = void 0;
+        node._patch();
+        this.locked = false;
+        while (current = mountedFibers.pop()) {
+          current = current;
+          if (current.renderState & APPLIED_TO_DOM) {
+            for (let cb of current.node.mounted) {
+              cb();
+            }
+          }
+        }
+        let patchedFibers = this.patched;
+        while (current = patchedFibers.pop()) {
+          current = current;
+          if (current.renderState & APPLIED_TO_DOM) {
+            for (let cb of current.node.patched) {
+              cb();
+            }
+          }
+        }
+      } catch (e) {
+        for (let fiber of mountedFibers) {
+          fiber.node.willUnmount = [];
+        }
+        this.locked = false;
+        handleError({ fiber: current || this, error: e });
+      }
+    }
+    setCounter(newValue) {
+      this.counter = newValue;
+      if (newValue === 0) {
+        this.node.app.scheduler.flush();
+      }
+    }
+  };
+  var MountFiber = class extends RootFiber {
+    target;
+    position;
+    afterNode = null;
+    // true once the render phase finishes (counter reaches 0). If target is
+    // set at that point, we mount immediately; otherwise we signal readiness
+    // via onPrepared and wait for commit() to supply a target.
+    prepared = false;
+    onPrepared = null;
+    constructor(node, target, options = {}) {
+      super(node, null);
+      this.target = target;
+      this.position = options.position || "last-child";
+      this.afterNode = options.afterNode ?? null;
+    }
+    complete() {
+      this.prepared = true;
+      if (this.target) {
+        this._mount();
+      } else {
+        this.renderState |= APPLIED_TO_DOM;
+        this.onPrepared?.();
+      }
+    }
+    commit(target, options = {}) {
+      this.target = target;
+      this.position = options.position || "last-child";
+      this.afterNode = options.afterNode ?? null;
+      if (this.prepared) {
+        this._mount();
+      }
+    }
+    _mount() {
+      let current = this;
+      try {
+        const node = this.node;
+        node.children = this.childrenMap;
+        node.app.constructor.validateTarget(this.target);
+        if (node.bdom) {
+          node.updateDom();
+        } else {
+          node.bdom = this.bdom;
+          if (this.afterNode) {
+            mount(node.bdom, this.target, this.afterNode);
+          } else if (this.position === "last-child" || this.target.childNodes.length === 0) {
+            mount(node.bdom, this.target);
+          } else {
+            const firstChild = this.target.childNodes[0];
+            mount(node.bdom, this.target, firstChild);
+          }
+        }
+        node.fiber = null;
+        node.status = STATUS.MOUNTED;
+        this.renderState |= APPLIED_TO_DOM;
+        let mountedFibers = this.mounted;
+        while (current = mountedFibers.pop()) {
+          if (current.renderState & APPLIED_TO_DOM) {
+            for (let cb of current.node.mounted) {
+              cb();
+            }
+          }
+        }
+      } catch (e) {
+        handleError({ fiber: current, error: e });
+      }
+    }
+  };
+  var ComponentNode = class extends Scope {
+    fiber = null;
+    component;
+    bdom = null;
+    componentName;
+    forceNextRender = false;
+    parentKey;
+    props;
+    defaultProps = null;
+    renderFn;
+    parent;
+    children = /* @__PURE__ */ Object.create(null);
+    willUpdateProps = [];
+    // Fired right after `props` is applied to `node.props` on a parent re-render,
+    // so reactive prop notifications happen once the new values are observable
+    // (after user `onWillUpdateProps` hooks, including async ones, have run).
+    propsUpdated = [];
+    willUnmount = [];
+    mounted = [];
+    willPatch = [];
+    patched = [];
+    signalComputation;
+    // t-ref signals bound to an element hosted by this component, mapped to their
+    // atom (so the element can be read without subscribing). Swept by isConnected
+    // after each patch and after this subtree is removed, to unset a ref pointing
+    // at a bulk-removed element (slot host, enclosing t-if) — see sweepRefs.
+    trackedRefs = null;
+    constructor(C, props, app, pluginManager, parent, parentKey) {
+      super(app);
+      this.parent = parent;
+      this.parentKey = parentKey;
+      this.pluginManager = pluginManager;
+      this.componentName = C.name;
+      this.signalComputation = createComputation(() => this.render(false), ComputationFlags.EXECUTED);
+      this.props = props;
+      const previousComputation = getCurrentComputation();
+      setComputation(void 0);
+      scopeStack.push(this);
+      try {
+        this.component = new C(this);
+        const ctx = { this: this.component, __owl__: this };
+        this.renderFn = app.getTemplate(C.template).bind(this.component, ctx, this);
+        this.component.setup();
+      } finally {
+        scopeStack.pop();
+        setComputation(previousComputation);
+      }
+    }
+    decorate(f, hookName) {
+      const component = this.component;
+      const scope = this;
+      if (this.app.dev) {
+        const name = `${this.componentName}.${hookName}`;
+        const wrapper = {
+          [name](...args) {
+            return f.call(component, scope, ...args);
+          }
+        };
+        return wrapper[name];
+      }
+      return f.bind(component, scope);
+    }
+    async initiateRender(fiber) {
+      this.fiber = fiber;
+      if (this.mounted.length) {
+        fiber.root.mounted.push(fiber);
+      }
+      const component = this.component;
+      let prev = getCurrentComputation();
+      setComputation(void 0);
+      try {
+        let promises = this.willStart.map((f) => f.call(component));
+        setComputation(prev);
+        await Promise.all(promises);
+      } catch (e) {
+        if (isAbortError(e) && this.status > STATUS.MOUNTED) {
+          return;
+        }
+        handleError({ node: this, error: e });
+        return;
+      }
+      if (this.status === STATUS.NEW && this.fiber === fiber) {
+        fiber.render();
+      }
+    }
+    async render(deep) {
+      if (this.status >= STATUS.DESTROYED) {
+        return;
+      }
+      let current = this.fiber;
+      if (current && (current.root.locked || current.bdom === true)) {
+        await Promise.resolve();
+        current = this.fiber;
+      }
+      if (current) {
+        if (!current.bdom && !fibersInError.has(current)) {
+          if (deep) {
+            current.deep = deep;
+          }
+          return;
+        }
+        deep = deep || current.deep;
+      } else if (!this.bdom) {
+        return;
+      }
+      const fiber = makeRootFiber(this);
+      fiber.deep = deep;
+      this.fiber = fiber;
+      this.app.scheduler.addFiber(fiber);
+      await Promise.resolve();
+      if (this.status >= STATUS.DESTROYED) {
+        return;
+      }
+      if (this.fiber === fiber && (current || !fiber.parent)) {
+        fiber.render();
+      }
+    }
+    cancel() {
+      delete this.parent.children[this.parentKey];
+      this._destroy();
+    }
+    destroy() {
+      let shouldRemove = this.status === STATUS.MOUNTED;
+      removalDepth++;
+      try {
+        this._destroy();
+      } finally {
+        removalDepth--;
+      }
+      if (shouldRemove) {
+        this.bdom.remove();
+        sweepRemovedRefs();
+      }
+    }
+    _destroy() {
+      const component = this.component;
+      if (this.status === STATUS.MOUNTED) {
+        for (let cb of this.willUnmount) {
+          cb.call(component);
+        }
+      }
+      if (removalDepth && this.trackedRefs) {
+        (removed ||= []).push(this);
+      }
+      for (let childKey in this.children) {
+        this.children[childKey]._destroy();
+      }
+      this.finalize((e) => handleError({ error: e, node: this }));
+      disposeComputation(this.signalComputation);
+    }
+    /**
+     * Unset any tracked t-ref whose element is no longer in the document, and stop
+     * tracking it (createRef re-registers it on the next render if the element
+     * comes back). `isConnected` is the discriminator: a ref the block's own
+     * remove() failed to clear (bulk removal) points at a detached element and is
+     * cleared, while a ref a surviving sibling just took over (t-if/t-else with a
+     * shared signal) points at a still-connected element and is left alone.
+     *
+     * Called after this component's dom settles: at the tail of `_patch` (before
+     * user `onPatched`), so an element removed in place is caught, and — for the
+     * nodes collected during `_destroy` — after a removed subtree is detached.
+     */
+    sweepRefs() {
+      const refs = this.trackedRefs;
+      if (!refs) {
+        return;
+      }
+      for (const [ref2, atom] of refs) {
+        const el = atom.value;
+        if (!el) {
+          refs.delete(ref2);
+        } else if (!el.isConnected) {
+          ref2.set(null);
+          refs.delete(ref2);
+        }
+      }
+    }
+    /**
+     * Finds a child that has dom that is not yet updated, and update it. This
+     * method is meant to be used only in the context of repatching the dom after
+     * a mounted hook failed and was handled.
+     */
+    updateDom() {
+      if (!this.fiber) {
+        return;
+      }
+      if (this.bdom === this.fiber.bdom) {
+        for (let k in this.children) {
+          const child = this.children[k];
+          child.updateDom();
+        }
+      } else {
+        removalDepth++;
+        try {
+          this.bdom.patch(this.fiber.bdom, false);
+        } finally {
+          removalDepth--;
+        }
+        this.sweepRefs();
+        sweepRemovedRefs();
+        this.fiber.renderState |= APPLIED_TO_DOM;
+        this.fiber = null;
+      }
+    }
+    // ---------------------------------------------------------------------------
+    // Block DOM methods
+    // ---------------------------------------------------------------------------
+    firstNode() {
+      const bdom2 = this.bdom;
+      return bdom2 ? bdom2.firstNode() : void 0;
+    }
+    mount(parent, anchor) {
+      const bdom2 = this.fiber.bdom;
+      this.bdom = bdom2;
+      bdom2.mount(parent, anchor);
+      this.status = STATUS.MOUNTED;
+      this.fiber.renderState |= APPLIED_TO_DOM;
+      this.children = this.fiber.childrenMap;
+      this.fiber = null;
+    }
+    moveBeforeDOMNode(node, parent) {
+      this.bdom.moveBeforeDOMNode(node, parent);
+    }
+    moveBeforeVNode(other, afterNode) {
+      this.bdom.moveBeforeVNode(other ? other.bdom : null, afterNode);
+    }
+    /**
+     * Register a t-ref signal bound to an element this component hosts, so its
+     * lifecycle can clear it (see sweepRefs / _destroy). Idempotent — re-tracking
+     * the same signal on each render just refreshes its atom.
+     */
+    trackRef(ref2, atom) {
+      (this.trackedRefs ||= /* @__PURE__ */ new Map()).set(ref2, atom);
+    }
+    patch() {
+      if (this.fiber && this.fiber.parent) {
+        this._patch();
+      }
+    }
+    _patch() {
+      let hasChildren = false;
+      for (let _k in this.children) {
+        hasChildren = true;
+        break;
+      }
+      const fiber = this.fiber;
+      this.children = fiber.childrenMap;
+      removalDepth++;
+      try {
+        this.bdom.patch(fiber.bdom, hasChildren);
+      } finally {
+        removalDepth--;
+      }
+      this.sweepRefs();
+      sweepRemovedRefs();
+      fiber.renderState |= APPLIED_TO_DOM;
+      this.fiber = null;
+    }
+    beforeRemove() {
+      this._destroy();
+    }
+    remove() {
+      this.bdom.remove();
+    }
+  };
+  var removalDepth = 0;
+  var removed = null;
+  function sweepRemovedRefs() {
+    if (removalDepth === 0 && removed) {
+      const nodes = removed;
+      removed = null;
+      for (let i = 0; i < nodes.length; i++) {
+        nodes[i].sweepRefs();
+      }
+    }
+  }
+  function getComponentScope() {
+    const scope = useScope();
+    if (!(scope instanceof ComponentNode)) {
+      throw new OwlError("Expected to be in a component scope");
+    }
+    return scope;
+  }
+  var requestAnimationFrame;
+  if (typeof window !== "undefined") {
+    requestAnimationFrame = window.requestAnimationFrame.bind(window);
+  }
+  var setTimeout = globalThis.setTimeout.bind(globalThis);
+  var Scheduler = class _Scheduler {
+    // capture the value of requestAnimationFrame as soon as possible, to avoid
+    // interactions with other code, such as test frameworks that override them
+    static requestAnimationFrame = requestAnimationFrame;
+    tasks = /* @__PURE__ */ new Set();
+    requestAnimationFrame;
+    frame = 0;
+    delayedRenders = [];
+    processing = false;
+    // fibers with a non-zero recycle count, see trackRecycle
+    recycled = [];
+    resetPending = false;
+    constructor() {
+      this.requestAnimationFrame = _Scheduler.requestAnimationFrame;
+    }
+    addFiber(fiber) {
+      this.tasks.add(fiber.root);
+    }
+    /**
+     * Called each time makeRootFiber recycles an uncommitted fiber. A render
+     * loop (#1968) is driven by microtasks only, so the timeout scheduled here
+     * cannot run while it spins, and the recycle count climbs until it is
+     * detected. Updates coming from separate tasks (timers, network) while
+     * commits are on hold, e.g. in a hidden tab where rAF does not run (#2062),
+     * let the timeout run in between and reset the count.
+     */
+    trackRecycle(fiber) {
+      if (fiber.renderState >> 1 === 1) {
+        this.recycled.push(fiber);
+      }
+      if (!this.resetPending) {
+        this.resetPending = true;
+        setTimeout(() => this.resetRecycleCounts());
+      }
+    }
+    /**
+     * Clears the recycle count of fibers whose render is complete and only
+     * waiting to be committed. Fibers whose root still waits on async work
+     * (e.g. onWillStart) keep their count: a loop going through async code keeps
+     * its root incomplete, and must still be detected.
+     */
+    resetRecycleCounts() {
+      this.resetPending = false;
+      const pending = [];
+      for (let f of this.recycled) {
+        if (f.node.fiber !== f || f.node.status === STATUS.DESTROYED) {
+          continue;
+        }
+        if (f.root.counter === 0) {
+          f.renderState &= APPLIED_TO_DOM;
+        } else {
+          pending.push(f);
+        }
+      }
+      this.recycled = pending;
+    }
+    /**
+     * Process all current tasks. This only applies to the fibers that are ready.
+     * Other tasks are left unchanged.
+     */
+    flush() {
+      if (this.delayedRenders.length) {
+        let renders = this.delayedRenders;
+        this.delayedRenders = [];
+        for (let f of renders) {
+          if (f.root && f.node.status !== STATUS.DESTROYED && f.node.fiber === f) {
+            f.render();
+          }
+        }
+      }
+      if (this.frame === 0) {
+        this.frame = this.requestAnimationFrame(() => this.processTasks());
+      }
+    }
+    processTasks() {
+      if (this.processing) {
+        return;
+      }
+      this.processing = true;
+      this.frame = 0;
+      for (let fiber of this.tasks) {
+        if (fiber.root !== fiber) {
+          this.tasks.delete(fiber);
+          continue;
+        }
+        const hasError = fibersInError.has(fiber);
+        if (hasError && fiber.counter !== 0) {
+          this.tasks.delete(fiber);
+          continue;
+        }
+        if (fiber.node.status === STATUS.DESTROYED) {
+          this.tasks.delete(fiber);
+          continue;
+        }
+        if (fiber.counter === 0) {
+          if (!hasError) {
+            fiber.complete();
+          }
+          if (fiber.renderState & APPLIED_TO_DOM) {
+            this.tasks.delete(fiber);
+          }
+        }
+      }
+      for (let task of this.tasks) {
+        if (task.node.status === STATUS.DESTROYED) {
+          this.tasks.delete(task);
+        }
+      }
+      this.processing = false;
+    }
+  };
+  var Component = class {
+    static template = "";
+    __owl__;
+    constructor(node) {
+      this.__owl__ = node;
+    }
+    setup() {
+    }
+  };
+  var ObjectCreate = Object.create;
+  function withDefault(value, defaultValue) {
+    return value === void 0 || value === null || value === false ? defaultValue : value;
+  }
+  function callSlot(ctx, parent, key, name, dynamic, extra, defaultContent) {
+    key = key + "__slot_" + name;
+    const slots = ctx.__owl__.props.slots || {};
+    const { __render, __ctx, __scope } = slots[name] || {};
+    const slotScope = ObjectCreate(__ctx || {});
+    if (__scope) {
+      slotScope[__scope] = extra;
+    }
+    const slotBDom = __render ? __render(slotScope, parent, key) : null;
+    if (defaultContent) {
+      let child1 = void 0;
+      let child2 = void 0;
+      if (slotBDom) {
+        child1 = dynamic ? toggler(name, slotBDom) : slotBDom;
+      } else {
+        child2 = defaultContent(ctx, parent, key);
+      }
+      return multi([child1, child2]);
+    }
+    return slotBDom || text("");
+  }
+  function withKey(elem, k) {
+    elem.key = k;
+    return elem;
+  }
+  function prepareList(collection) {
+    let keys;
+    let values;
+    if (Array.isArray(collection)) {
+      keys = collection;
+      values = collection;
+    } else if (collection instanceof Map) {
+      keys = [...collection.keys()];
+      values = [...collection.values()];
+    } else if (Symbol.iterator in Object(collection)) {
+      keys = [...collection];
+      values = keys;
+    } else if (collection && typeof collection === "object") {
+      values = Object.values(collection);
+      keys = Object.keys(collection);
+    } else {
+      throw new OwlError(`Invalid loop expression: "${collection}" is not iterable`);
+    }
+    const n = values.length;
+    return [keys, values, n, new Array(n)];
+  }
+  function toNumber(val) {
+    const n = parseFloat(val);
+    return isNaN(n) ? val : n;
+  }
+  function shallowEqual2(l1, l2) {
+    for (let i = 0, l = l1.length; i < l; i++) {
+      if (l1[i] !== l2[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+  var LazyValue = class {
+    fn;
+    ctx;
+    component;
+    node;
+    key;
+    constructor(fn, ctx, component, node, key) {
+      this.fn = fn;
+      this.ctx = ctx;
+      this.component = component;
+      this.node = node;
+      this.key = key;
+    }
+    evaluate() {
+      return this.fn.call(this.component, this.ctx, this.node, this.key);
+    }
+    toString() {
+      return this.evaluate().toString();
+    }
+  };
+  function safeOutput(value, defaultValue) {
+    if (value === void 0 || value === null) {
+      return defaultValue ? toggler("default", defaultValue) : toggler("undefined", text(""));
+    }
+    let safeKey;
+    let block;
+    if (value instanceof Markup) {
+      safeKey = `string_safe`;
+      block = html(value);
+    } else if (value instanceof LazyValue) {
+      safeKey = `lazy_value`;
+      block = value.evaluate();
+    } else {
+      safeKey = "string_unsafe";
+      block = text(value);
+    }
+    return toggler(safeKey, block);
+  }
+  function createRef(ref2, node) {
+    if (!ref2) {
+      throw new OwlError(`Ref is undefined or null`);
+    }
+    let add;
+    let remove2;
+    if (ref2.add && ref2.delete) {
+      add = ref2.add.bind(ref2);
+      remove2 = ref2.delete.bind(ref2);
+    } else if (ref2.set) {
+      add = ref2.set.bind(ref2);
+      const atom = ref2[atomSymbol];
+      remove2 = atom ? (prevEl) => {
+        if (atom.value === prevEl) ref2.set(null);
+      } : () => ref2.set(null);
+      if (atom) {
+        node.trackRef(ref2, atom);
+      }
+    } else {
+      throw new OwlError(
+        `Ref should implement either a 'set' function or 'add' and 'delete' functions`
+      );
+    }
+    return (el, previousEl) => {
+      if (previousEl) {
+        remove2(previousEl);
+      }
+      if (el) {
+        add(el);
+      }
+    };
+  }
+  function callHandler(fn, ctx, ev) {
+    if (typeof fn !== "function") {
+      throw new OwlError(
+        `Invalid handler expression: the \`t-on\` expression should evaluate to a function, but got '${typeof fn}'. Did you mean to use an arrow function? (e.g. \`t-on-click="() => expr"\`)`
+      );
+    }
+    fn.call(ctx["this"], ev);
+  }
+  var signalCaches = /* @__PURE__ */ new WeakMap();
+  function toSignal(node, cacheKey, value) {
+    let cache22 = signalCaches.get(node);
+    if (!cache22) {
+      cache22 = /* @__PURE__ */ new Map();
+      signalCaches.set(node, cache22);
+    }
+    const existing = cache22.get(cacheKey);
+    if (existing) {
+      existing.set(value);
+      return existing.readonly;
+    }
+    const s = signal(value);
+    s.readonly = computed(s);
+    cache22.set(cacheKey, s);
+    return s.readonly;
+  }
+  function modelExpr(value) {
+    if (typeof value !== "function" || typeof value.set !== "function") {
+      throw new OwlError(
+        `Invalid t-model expression: expression should evaluate to a function with a 'set' method defined on it`
+      );
+    }
+    return value;
+  }
+  function createComponent(app, name, isStatic, hasSlotsProp, hasDynamicPropList, propList) {
+    const isDynamic = !isStatic;
+    let arePropsDifferent;
+    const hasNoProp = propList.length === 0;
+    if (hasSlotsProp) {
+      arePropsDifferent = (_1, _2) => true;
+    } else if (hasDynamicPropList) {
+      arePropsDifferent = function(props1, props2) {
+        for (let k in props1) {
+          if (props1[k] !== props2[k]) {
+            return true;
+          }
+        }
+        return Object.keys(props1).length !== Object.keys(props2).length;
+      };
+    } else if (hasNoProp) {
+      arePropsDifferent = (_1, _2) => false;
+    } else {
+      arePropsDifferent = function(props1, props2) {
+        for (let p of propList) {
+          if (props1[p] !== props2[p]) {
+            return true;
+          }
+        }
+        return false;
+      };
+    }
+    const initiateRender = ComponentNode.prototype.initiateRender;
+    return (props, key, ctx, parent, C) => {
+      let children = ctx.children;
+      let node = children[key];
+      if (isDynamic && node && node.component.constructor !== C) {
+        node = void 0;
+      }
+      const parentFiber = ctx.fiber;
+      if (node) {
+        if (arePropsDifferent(node.props, props) || parentFiber.deep || node.forceNextRender) {
+          node.forceNextRender = false;
+          const hooks = node.willUpdateProps;
+          const fiber = makeChildFiber(node, parentFiber);
+          node.fiber = fiber;
+          const parentRoot = parentFiber.root;
+          if (node.willPatch.length) parentRoot.willPatch.push(fiber);
+          if (node.patched.length) parentRoot.patched.push(fiber);
+          let promises;
+          if (hooks.length) {
+            let nextProps = props;
+            const defaultProps = node.defaultProps;
+            if (defaultProps) {
+              nextProps = Object.assign({}, props);
+              for (const k in defaultProps) {
+                if (nextProps[k] === void 0) {
+                  nextProps[k] = defaultProps[k];
+                }
+              }
+            }
+            const component = node.component;
+            const prev = getCurrentComputation();
+            setComputation(void 0);
+            for (const f of hooks) {
+              const r = f.call(component, nextProps);
+              if (r && typeof r.then === "function") {
+                (promises ||= []).push(r);
+              }
+            }
+            setComputation(prev);
+          }
+          if (promises) {
+            const p = promises.length === 1 ? promises[0] : Promise.all(promises);
+            p.then(
+              () => {
+                if (fiber !== node.fiber) return;
+                node.props = props;
+                for (const f of node.propsUpdated) f();
+                fiber.render();
+              },
+              (error) => {
+                handleError({ node, error });
+              }
+            );
+          } else {
+            node.props = props;
+            for (const f of node.propsUpdated) f();
+            fiber.render();
+          }
+        }
+      } else {
+        if (isStatic) {
+          const components = parent.constructor.components;
+          if (!components) {
+            throw new OwlError(
+              `Cannot find the definition of component "${name}", missing static components key in parent`
+            );
+          }
+          C = components[name];
+          if (!C) {
+            throw new OwlError(`Cannot find the definition of component "${name}"`);
+          } else if (!(C.prototype instanceof Component)) {
+            throw new OwlError(
+              `"${name}" is not a Component. It must inherit from the Component class`
+            );
+          }
+        }
+        node = new ComponentNode(C, props, app, ctx.pluginManager, ctx, key);
+        children[key] = node;
+        const fiber = new Fiber(node, parentFiber);
+        if (node.willStart.length) {
+          initiateRender.call(node, fiber);
+        } else {
+          node.fiber = fiber;
+          if (node.mounted.length) {
+            fiber.root.mounted.push(fiber);
+          }
+          fiber.render();
+        }
+      }
+      parentFiber.childrenMap[key] = node;
+      return node;
+    };
+  }
+  function callTemplate(subTemplate, owner, app, ctx, parent, key) {
+    const template = app.getTemplate(subTemplate);
+    return toggler(subTemplate, template.call(owner, ctx, parent, key + subTemplate));
+  }
+  var helpers = {
+    withDefault,
+    zero: /* @__PURE__ */ Symbol("zero"),
+    callSlot,
+    withKey,
+    prepareList,
+    shallowEqual: shallowEqual2,
+    toNumber,
+    LazyValue,
+    safeOutput,
+    createCatcher,
+    markRaw,
+    OwlError,
+    createRef,
+    modelExpr,
+    createComponent,
+    callTemplate,
+    callHandler,
+    toSignal
+  };
+  var bdom = { text, createBlock, list, multi, html, toggler };
+  var TemplateSet = class {
+    static registerTemplate(name, fn) {
+      globalTemplates[name] = fn;
+    }
+    dev;
+    rawTemplates = Object.create(globalTemplates);
+    templates = {};
+    getRawTemplate;
+    translateFn;
+    translatableAttributes;
+    customDirectives;
+    runtimeUtils;
+    hasGlobalValues;
+    constructor(config2 = {}) {
+      this.dev = config2.dev || false;
+      this.translateFn = config2.translateFn;
+      this.translatableAttributes = config2.translatableAttributes;
+      if (config2.templates) {
+        if (config2.templates instanceof Document || typeof config2.templates === "string") {
+          this.addTemplates(config2.templates);
+        } else {
+          for (const name in config2.templates) {
+            this.addTemplate(name, config2.templates[name]);
+          }
+        }
+      }
+      this.getRawTemplate = config2.getTemplate;
+      this.customDirectives = config2.customDirectives || {};
+      this.runtimeUtils = { ...helpers, __globals__: config2.globalValues || {} };
+      this.hasGlobalValues = Boolean(config2.globalValues && Object.keys(config2.globalValues).length);
+    }
+    addTemplate(name, template) {
+      if (name in this.rawTemplates) {
+        if (!this.dev) {
+          return;
+        }
+        const rawTemplate = this.rawTemplates[name];
+        if (areTemplatesEqual(rawTemplate, template)) {
+          return;
+        }
+        throw new OwlError(`Template ${name} already defined with different content`);
+      }
+      this.rawTemplates[name] = template;
+    }
+    addTemplates(xml2) {
+      if (!xml2) {
+        return;
+      }
+      xml2 = xml2 instanceof Document ? xml2 : this._parseXML(xml2);
+      for (const template of xml2.querySelectorAll("[t-name]")) {
+        const name = template.getAttribute("t-name");
+        this.addTemplate(name, template);
+      }
+    }
+    getTemplate(name) {
+      const cacheKey = name;
+      if (!(cacheKey in this.templates)) {
+        const rawTemplate = this.getRawTemplate?.(name) || this.rawTemplates[name];
+        if (rawTemplate === void 0) {
+          let extraInfo = "";
+          const scope = getScope();
+          if (scope instanceof ComponentNode) {
+            extraInfo = ` (for component "${scope.componentName}")`;
+          }
+          throw new OwlError(`Missing template: "${name}"${extraInfo}`);
+        }
+        const isFn = typeof rawTemplate === "function" && !(rawTemplate instanceof Element);
+        const templateFn = isFn ? rawTemplate : this._compileTemplate(name, rawTemplate);
+        const templates = this.templates;
+        this.templates[cacheKey] = function(context, parent) {
+          return templates[cacheKey].call(this, context, parent);
+        };
+        const template = templateFn(this, bdom, this.runtimeUtils);
+        this.templates[cacheKey] = template;
+      }
+      return this.templates[cacheKey];
+    }
+    _compileTemplate(name, template) {
+      throw new OwlError(`Unable to compile a template. Please use owl full build instead`);
+    }
+    _parseXML(xml2) {
+      throw new OwlError(
+        `Unable to parse XML templates. Please use owl full build instead, or pass a Document instance.`
+      );
+    }
+  };
+  var globalTemplates = {};
+  function xml(...args) {
+    const name = `__template__${xml.nextId++}`;
+    const value = String.raw(...args);
+    globalTemplates[name] = value;
+    return name;
+  }
+  xml.nextId = 1;
+  function areTemplatesEqual(t1, t2) {
+    if (t1 === t2) {
+      return true;
+    }
+    if (typeof t1 === "function" !== (typeof t2 === "function")) {
+      return false;
+    }
+    const s1 = t1 instanceof Element ? t1.outerHTML : String(t1);
+    const s2 = t2 instanceof Element ? t2.outerHTML : String(t2);
+    return s1 === s2;
+  }
+  var hasBeenLogged = false;
+  var apps = /* @__PURE__ */ new Set();
+  if (typeof window !== "undefined") {
+    window.__OWL_DEVTOOLS__ ||= { apps, Fiber, RootFiber, toRaw, proxy };
+  }
+  var App = class _App extends TemplateSet {
+    static validateTarget = validateTarget;
+    static apps = apps;
+    static version = version;
+    name;
+    scheduler = new Scheduler();
+    roots = /* @__PURE__ */ new Set();
+    pluginManager;
+    destroyed = false;
+    constructor(config2 = {}) {
+      super(config2);
+      this.name = config2.name || "";
+      apps.add(this);
+      this.pluginManager = new PluginManager(this, { config: config2.config });
+      if (config2.plugins) {
+        startPlugins(this.pluginManager, config2.plugins);
+      } else {
+        this.pluginManager.status = STATUS.MOUNTED;
+      }
+      if (config2.test) {
+        this.dev = true;
+      }
+      if (this.dev && !config2.test && !hasBeenLogged) {
+        console.info(`Owl is running in 'dev' mode.`);
+        hasBeenLogged = true;
+      }
+    }
+    createRoot(Root, config2 = {}) {
+      const props = config2.props || {};
+      let resolve;
+      let reject;
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      let node;
+      let error = null;
+      try {
+        const subConfig = config2;
+        let pluginManager = this.pluginManager;
+        if (subConfig.pluginManager) {
+          pluginManager = subConfig.pluginManager;
+        }
+        node = new ComponentNode(Root, props, this, pluginManager, null, null);
+        if (subConfig.onError) {
+          nodeErrorHandlers.set(node, [subConfig.onError]);
+        }
+        if (subConfig.host) {
+          subRootHosts.set(node, subConfig.host);
+        }
+      } catch (e) {
+        error = e;
+        reject(e);
+      }
+      let fiber = null;
+      let preparedPromise = null;
+      let resolvePrepared = null;
+      let destroyed = false;
+      const prepare = () => {
+        if (preparedPromise) {
+          return preparedPromise;
+        }
+        if (destroyed) {
+          return preparedPromise = Promise.resolve();
+        }
+        if (error) {
+          return Promise.reject(error);
+        }
+        fiber = new MountFiber(node, null);
+        let handlers = nodeErrorHandlers.get(node);
+        if (!handlers) {
+          handlers = [];
+          nodeErrorHandlers.set(node, handlers);
+        }
+        handlers.unshift((_, finalize) => {
+          const finalError = finalize();
+          reject(finalError);
+        });
+        const ready = new Promise((res) => {
+          resolvePrepared = res;
+          fiber.onPrepared = () => res();
+        });
+        preparedPromise = ready;
+        node.mounted.push(() => {
+          resolve(node.component);
+          handlers.shift();
+        });
+        this.scheduler.addFiber(fiber);
+        if (this.pluginManager.status < STATUS.MOUNTED) {
+          node.willStart.unshift(() => this.pluginManager.ready);
+        }
+        if (node.willStart.length) {
+          node.initiateRender(fiber);
+        } else {
+          node.fiber = fiber;
+          if (node.mounted.length) {
+            fiber.root.mounted.push(fiber);
+          }
+          try {
+            fiber.render();
+          } catch (e) {
+            reject(e);
+          }
+        }
+        return preparedPromise;
+      };
+      const mount3 = (target, options) => {
+        if (destroyed) {
+          return promise;
+        }
+        if (error) {
+          return promise;
+        }
+        _App.validateTarget(target);
+        prepare();
+        fiber.commit(target, options);
+        return promise;
+      };
+      const root = {
+        get prepared() {
+          return fiber ? fiber.counter === 0 : false;
+        },
+        get destroyed() {
+          return destroyed;
+        },
+        promise,
+        prepare,
+        mount: mount3,
+        destroy: () => {
+          if (destroyed) {
+            return;
+          }
+          destroyed = true;
+          this.roots.delete(root);
+          node?.destroy();
+          resolvePrepared?.();
+        }
+      };
+      this.roots.add(root);
+      return root;
+    }
+    destroy() {
+      for (let root of this.roots) {
+        root.destroy();
+      }
+      this.pluginManager.destroy();
+      this.scheduler.tasks.clear();
+      this.scheduler.delayedRenders = [];
+      apps.delete(this);
+      this.destroyed = true;
+    }
+    _handleError(error) {
+      throw error;
+    }
+  };
+  async function mount2(C, target, config2 = {}) {
+    const app = new App(config2);
+    if (app.pluginManager.status < STATUS.MOUNTED) {
+      await app.pluginManager.ready;
+    }
+    const root = app.createRoot(C, config2);
+    return root.mount(target, config2);
+  }
+  var mainEventHandler = (data, ev, currentTarget) => {
+    setCurrentEvent(ev);
+    const { data: _data, modifiers } = filterOutModifiersFromData(data);
+    data = _data;
+    let stopped = false;
+    if (modifiers.length) {
+      let selfMode = false;
+      const isSelf = ev.target === currentTarget;
+      for (const mod of modifiers) {
+        switch (mod) {
+          case "self":
+            selfMode = true;
+            if (isSelf) {
+              continue;
+            } else {
+              return stopped;
+            }
+          case "prevent":
+            if (selfMode && isSelf || !selfMode) ev.preventDefault();
+            continue;
+          case "stop":
+            if (selfMode && isSelf || !selfMode) ev.stopPropagation();
+            stopped = true;
+            continue;
+        }
+      }
+    }
+    if (Object.hasOwnProperty.call(data, 0)) {
+      const handler = data[0];
+      if (typeof handler !== "function") {
+        throw new OwlError(`Invalid handler (expected a function, received: '${handler}')`);
+      }
+      let node = data[1] ? data[1].__owl__ : null;
+      if (node ? node.status === STATUS.MOUNTED : true) {
+        handler(data[1], ev);
+      }
+    }
+    return stopped;
+  };
+  function onWillUpdateProps(fn) {
+    const scope = getComponentScope();
+    function swapped(s, nextProps) {
+      return fn.call(this, nextProps, s);
+    }
+    scope.willUpdateProps.push(scope.decorate(swapped, "onWillUpdateProps"));
+  }
+  function onMounted(fn) {
+    const scope = getComponentScope();
+    scope.mounted.push(scope.decorate(fn, "onMounted"));
+  }
+  function onWillPatch(fn) {
+    const scope = getComponentScope();
+    scope.willPatch.unshift(scope.decorate(fn, "onWillPatch"));
+  }
+  function onPatched(fn) {
+    const scope = getComponentScope();
+    scope.patched.push(scope.decorate(fn, "onPatched"));
+  }
+  function onWillUnmount(fn) {
+    const scope = getComponentScope();
+    scope.willUnmount.unshift(scope.decorate(fn, "onWillUnmount"));
+  }
+  function onError(callback) {
+    const scope = getComponentScope();
+    let handlers = nodeErrorHandlers.get(scope);
+    if (!handlers) {
+      handlers = [];
+      nodeErrorHandlers.set(scope, handlers);
+    }
+    handlers.push(callback.bind(scope.component));
+  }
+  function staticProp(key, type) {
+    const node = getComponentScope();
+    const defaultFactory = getDefault(type);
+    const propValue = node.props[key];
+    if (node.app.dev) {
+      if (type !== void 0 && (!defaultFactory || propValue !== void 0)) {
+        assertType(propValue, type, `Invalid prop '${key}' in '${node.componentName}'`);
+      }
+      node.willUpdateProps.push((nextProps) => {
+        if (nextProps[key] !== node.props[key]) {
+          throw new OwlError(
+            `Prop '${key}' changed in component '${node.componentName}'. Props declared with \`props.static()\` are static and should not change. If the prop is a signal, pass the same signal reference (its inner value may change).`
+          );
+        }
+      });
+    }
+    return propValue === void 0 && defaultFactory ? defaultFactory() : propValue;
+  }
+  function componentType() {
+    return constructorType(Component);
+  }
+  var types2 = {
+    ...types,
+    component: componentType
+  };
+  function makeProps(type) {
+    const node = getComponentScope();
+    const { app, componentName } = node;
+    let defaults = null;
+    if (type && !Array.isArray(type)) {
+      for (const key in type) {
+        const factory = getDefault(type[key]);
+        if (factory) {
+          (defaults ||= {})[key] = factory();
+        }
+      }
+    }
+    if (defaults) {
+      node.defaultProps = Object.assign(node.defaultProps || {}, defaults);
+    }
+    function resolveValue(props, key) {
+      if (props[key] === void 0 && defaults && key in defaults) {
+        return defaults[key];
+      }
+      return props[key];
+    }
+    const signals = /* @__PURE__ */ Object.create(null);
+    const result = /* @__PURE__ */ Object.create(null);
+    function defineProp(key) {
+      signals[key] = signal(resolveValue(node.props, key));
+      Reflect.defineProperty(result, key, {
+        enumerable: true,
+        configurable: true,
+        get: signals[key]
+      });
+    }
+    function defineProps(keys) {
+      for (const key of keys) {
+        defineProp(key);
+      }
+    }
+    function updateSignals(keys) {
+      for (const key of keys) {
+        signals[key].set(resolveValue(node.props, key));
+      }
+    }
+    if (type) {
+      const keys = Array.isArray(type) ? type : Object.keys(type);
+      defineProps(keys);
+      node.propsUpdated.push(() => updateSignals(keys));
+      if (app.dev) {
+        if (defaults) {
+          const defaultedShape = {};
+          for (const key in type) {
+            if (key in defaults) {
+              defaultedShape[key] = type[key];
+            }
+          }
+          assertType(
+            defaults,
+            types2.object(defaultedShape),
+            `Invalid component default props (${componentName})`
+          );
+        }
+        const validation = types2.object(type);
+        assertType(node.props, validation, `Invalid component props (${componentName})`);
+        node.willUpdateProps.push((np) => {
+          assertType(np, validation, `Invalid component props (${componentName})`);
+        });
+      }
+    } else {
+      const getKeys = (props) => {
+        const keys2 = [];
+        for (const k in props) {
+          if (k.charCodeAt(0) !== 1) {
+            keys2.push(k);
+          }
+        }
+        return keys2;
+      };
+      let keys = getKeys(node.props);
+      defineProps(keys);
+      node.propsUpdated.push(() => {
+        const nextKeys = getKeys(node.props);
+        const nextKeySet = new Set(nextKeys);
+        for (const key of keys) {
+          if (!nextKeySet.has(key)) {
+            Reflect.deleteProperty(result, key);
+            delete signals[key];
+          }
+        }
+        for (const key of nextKeys) {
+          if (!(key in signals)) {
+            defineProp(key);
+          }
+        }
+        updateSignals(nextKeys);
+        keys = nextKeys;
+      });
+    }
+    return result;
+  }
+  var useProps = Object.assign(makeProps, { static: staticProp });
+  var ErrorBoundary = class extends Component {
+    static template = xml`
+    <t t-if="this.props.error()">
+      <t t-call-slot="fallback"/>
+    </t>
+    <t t-else="">
+      <t t-call-slot="default"/>
     </t>
   `;
-
-    const paramRegexp = /\{\{(.*?)\}\}/;
-    const globalParamRegexp = new RegExp(paramRegexp.source, "g");
-    class Router {
-        constructor(env, routes, options = { mode: "history" }) {
-            this.currentRoute = null;
-            this.currentParams = null;
-            env.router = this;
-            this.mode = options.mode;
-            this.env = env;
-            this.routes = {};
-            this.routeIds = [];
-            let nextId = 1;
-            for (let partialRoute of routes) {
-                if (!partialRoute.name) {
-                    partialRoute.name = "__route__" + nextId++;
-                }
-                if (partialRoute.component) {
-                    QWeb.registerComponent("__component__" + partialRoute.name, partialRoute.component);
-                }
-                if (partialRoute.redirect) {
-                    this.validateDestination(partialRoute.redirect);
-                }
-                partialRoute.params = partialRoute.path ? findParams(partialRoute.path) : [];
-                partialRoute.extractionRegExp = makeExtractionRegExp(partialRoute.path);
-                this.routes[partialRoute.name] = partialRoute;
-                this.routeIds.push(partialRoute.name);
-            }
-        }
-        //--------------------------------------------------------------------------
-        // Public API
-        //--------------------------------------------------------------------------
-        async start() {
-            this._listener = (ev) => this._navigate(this.currentPath(), ev);
-            window.addEventListener("popstate", this._listener);
-            if (this.mode === "hash") {
-                window.addEventListener("hashchange", this._listener);
-            }
-            const result = await this.matchAndApplyRules(this.currentPath());
-            if (result.type === "match") {
-                this.currentRoute = result.route;
-                this.currentParams = result.params;
-                const currentPath = this.routeToPath(result.route, result.params);
-                if (currentPath !== this.currentPath()) {
-                    this.setUrlFromPath(currentPath);
-                }
-            }
-        }
-        async navigate(to) {
-            const path = this.destToPath(to);
-            return this._navigate(path);
-        }
-        async _navigate(path, ev) {
-            const initialName = this.currentRouteName;
-            const initialParams = this.currentParams;
-            const result = await this.matchAndApplyRules(path);
-            if (result.type === "match") {
-                let finalPath = this.routeToPath(result.route, result.params);
-                if (path.indexOf("?") > -1) {
-                    finalPath += "?" + path.split("?")[1];
-                }
-                const isPopStateEvent = ev && ev instanceof PopStateEvent;
-                if (!isPopStateEvent) {
-                    this.setUrlFromPath(finalPath);
-                }
-                this.currentRoute = result.route;
-                this.currentParams = result.params;
-            }
-            else if (result.type === "nomatch") {
-                this.currentRoute = null;
-                this.currentParams = null;
-            }
-            const didChange = this.currentRouteName !== initialName || !shallowEqual(this.currentParams, initialParams);
-            if (didChange) {
-                this.env.qweb.forceUpdate();
-                return true;
-            }
-            return false;
-        }
-        destToPath(dest) {
-            this.validateDestination(dest);
-            return dest.path || this.routeToPath(this.routes[dest.to], dest.params);
-        }
-        get currentRouteName() {
-            return this.currentRoute && this.currentRoute.name;
-        }
-        //--------------------------------------------------------------------------
-        // Private helpers
-        //--------------------------------------------------------------------------
-        setUrlFromPath(path) {
-            const separator = this.mode === "hash" ? location.pathname : "";
-            const url = location.origin + separator + path;
-            if (url !== window.location.href) {
-                window.history.pushState({}, path, url);
-            }
-        }
-        validateDestination(dest) {
-            if ((!dest.path && !dest.to) || (dest.path && dest.to)) {
-                throw new Error(`Invalid destination: ${JSON.stringify(dest)}`);
-            }
-        }
-        routeToPath(route, params) {
-            const prefix = this.mode === "hash" ? "#" : "";
-            return (prefix +
-                route.path.replace(globalParamRegexp, (match, param) => {
-                    const [key] = param.split(".");
-                    return params[key];
-                }));
-        }
-        currentPath() {
-            let result = this.mode === "history" ? window.location.pathname : window.location.hash.slice(1);
-            return result || "/";
-        }
-        match(path) {
-            for (let routeId of this.routeIds) {
-                let route = this.routes[routeId];
-                let params = this.getRouteParams(route, path);
-                if (params) {
-                    return {
-                        type: "match",
-                        route: route,
-                        params: params,
-                    };
-                }
-            }
-            return { type: "nomatch" };
-        }
-        async matchAndApplyRules(path) {
-            const result = this.match(path);
-            if (result.type === "match") {
-                return this.applyRules(result);
-            }
-            return result;
-        }
-        async applyRules(matchResult) {
-            const route = matchResult.route;
-            if (route.redirect) {
-                const path = this.destToPath(route.redirect);
-                return this.matchAndApplyRules(path);
-            }
-            if (route.beforeRouteEnter) {
-                const result = await route.beforeRouteEnter({
-                    env: this.env,
-                    from: this.currentRoute,
-                    to: route,
-                });
-                if (result === false) {
-                    return { type: "cancelled" };
-                }
-                else if (result !== true) {
-                    // we want to navigate to another destination
-                    const path = this.destToPath(result);
-                    return this.matchAndApplyRules(path);
-                }
-            }
-            return matchResult;
-        }
-        getRouteParams(route, path) {
-            if (route.path === "*") {
-                return {};
-            }
-            if (path.indexOf("?") > -1) {
-                path = path.split("?")[0];
-            }
-            if (path.startsWith("#")) {
-                path = path.slice(1);
-            }
-            const paramsMatch = path.match(route.extractionRegExp);
-            if (!paramsMatch) {
-                return false;
-            }
-            const result = {};
-            route.params.forEach((param, index) => {
-                const [key, suffix] = param.split(".");
-                const paramValue = paramsMatch[index + 1];
-                if (suffix === "number") {
-                    return (result[key] = parseInt(paramValue, 10));
-                }
-                return (result[key] = paramValue);
-            });
-            return result;
-        }
+    props = useProps({ error: types2.signal().optional(() => signal(null)) });
+    setup() {
+      onError((e) => this.props.error.set(e));
     }
-    function findParams(str) {
-        const result = [];
-        let m;
-        do {
-            m = globalParamRegexp.exec(str);
-            if (m) {
-                result.push(m[1]);
-            }
-        } while (m);
-        return result;
-    }
-    function escapeRegExp(str) {
-        return str.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
-    }
-    function makeExtractionRegExp(path) {
-        // replace param strings with capture groups so that we can build a regex to match over the path
-        const extractionString = path
-            .split(paramRegexp)
-            .map((part, index) => {
-            return index % 2 ? "(.*)" : escapeRegExp(part);
-        })
-            .join("");
-        // Example: /home/{{param1}}/{{param2}} => ^\/home\/(.*)\/(.*)$
-        return new RegExp(`^${extractionString}$`);
-    }
-
-    /**
-     * This file is the main file packaged by rollup (see rollup.config.js).  From
-     * this file, we export all public owl elements.
-     *
-     * Note that dynamic values, such as a date or a commit hash are added by rollup
-     */
-    const Context = Context$1;
-    const useState = useState$1;
-    const core = { EventBus, Observer };
-    const router = { Router, RouteComponent, Link };
-    const Store = Store$1;
-    const utils = _utils;
-    const tags = _tags;
-    const misc = { AsyncRoot, Portal };
-    const hooks = Object.assign({}, _hooks, {
-        useContext: useContext,
-        useDispatch: useDispatch,
-        useGetters: useGetters,
-        useStore: useStore,
+  };
+  var useApp2 = useApp;
+  var PortalContent = class extends Component {
+    static template = xml`<t t-call-slot="default"/>`;
+  };
+  var Portal = class extends Component {
+    static template = xml``;
+    props = useProps({
+      slots: types2.object(["default"]),
+      target: types2.or([types2.string(), types2.signal(types2.instanceOf(HTMLElement)), types2.instanceOf(HTMLElement)]),
+      // Rank among the portals sharing this target: they are placed in ascending
+      // `position` order instead of in the order they happened to mount. Left out
+      // (the default), this portal simply appends, which is what a stack of
+      // dialogs or toasts wants. See PortalGroup below.
+      position: types2.number().optional()
     });
-    const __info__ = {};
+    setup() {
+      const portalNode = this.__owl__;
+      const app = portalNode.app;
+      const slots = this.props.slots;
+      let root = null;
+      let group = null;
+      const entry = { position: void 0, contentNode: null };
+      const tearDown = () => {
+        if (root) {
+          root.destroy();
+          root = null;
+        }
+        if (group) {
+          group.entries.delete(entry);
+          group = null;
+        }
+        entry.contentNode = null;
+      };
+      useEffect(() => {
+        const target = resolveTarget(this.props.target);
+        if (!target) {
+          return;
+        }
+        root = app.createRoot(PortalContent, {
+          props: { slots },
+          // Forward the plugin chain from this Portal (createRoot defaults
+          // sub-roots to the app-level plugin manager) so `providePlugins`
+          // contributions from ancestors are visible inside the portaled content.
+          pluginManager: portalNode.pluginManager,
+          // Route errors from the portaled subtree back through Portal's parent
+          // chain so consumer `onError` handlers still catch them. Without this,
+          // sub-root errors would propagate to app._handleError and tear down
+          // the whole app.
+          onError: forwardErrorToParent(portalNode),
+          // Let the scheduler see through the sub-root boundary, so renders of
+          // the portaled content yield to in-flight ancestor renders (e.g. a
+          // t-if about to remove this Portal).
+          host: portalNode
+        });
+        root.mount(target);
+        group = PortalGroup.get(target);
+        group.entries.add(entry);
+        root.promise.then(
+          (component) => {
+            if (group?.entries.has(entry)) {
+              entry.contentNode = component.__owl__;
+              group.place();
+            }
+          },
+          () => {
+          }
+        );
+        return tearDown;
+      });
+      useEffect(() => {
+        entry.position = this.props.position;
+        group?.place();
+      });
+      onWillDestroy(tearDown);
+    }
+  };
+  var PortalGroup = class _PortalGroup {
+    constructor(target) {
+      this.target = target;
+    }
+    target;
+    // Weak, so a group dies with the target it is keyed on. `entries` cannot be:
+    // placing means iterating them, and a WeakSet is not iterable. It is drained
+    // by `tearDown`, from both the effect cleanup and `onWillDestroy`.
+    static groups = /* @__PURE__ */ new WeakMap();
+    static get(target) {
+      let group = _PortalGroup.groups.get(target);
+      if (!group) {
+        group = new _PortalGroup(target);
+        _PortalGroup.groups.set(target, group);
+      }
+      return group;
+    }
+    entries = /* @__PURE__ */ new Set();
+    /**
+     * Re-place the whole group, once per microtick. Each portal only knows its
+     * own position and their hooks run one at a time, so placing an entry as soon
+     * as its own position changes would sort it against its siblings' stale
+     * positions, and leave it there.
+     */
+    place = batched(() => {
+      const placed = [];
+      for (const entry of this.entries) {
+        if (entry.position !== void 0 && entry.contentNode?.firstNode()?.parentNode === this.target) {
+          placed.push(entry);
+        }
+      }
+      placed.sort((entry, other) => entry.position - other.position);
+      if (this.isOrdered(placed)) {
+        return;
+      }
+      for (const entry of placed) {
+        entry.contentNode.moveBeforeDOMNode(null, this.target);
+      }
+    });
+    /** Whether the target already holds the group's content in `placed` order. */
+    isOrdered(placed) {
+      let index = 0;
+      for (const childEl of this.target.childNodes) {
+        if (childEl === placed[index]?.contentNode.firstNode()) {
+          index++;
+        }
+      }
+      return index === placed.length;
+    }
+  };
+  function resolveTarget(target) {
+    if (typeof target === "function") {
+      target = target();
+    }
+    if (typeof target === "string") {
+      return document.querySelector(target);
+    }
+    if (target instanceof HTMLElement) {
+      return target;
+    }
+    return null;
+  }
+  var SuspenseHost = class extends Component {
+    static template = xml`<t t-call-slot="default"/>`;
+  };
+  var Suspense = class extends Component {
+    static template = xml`
+    <t t-if="!this.prepared()">
+      <t t-call-slot="fallback"/>
+    </t>
+  `;
+    props = useProps({ slots: types2.object({ default: types2.any(), fallback: types2.any().optional() }) });
+    prepared = signal(false);
+    mounted = signal(false);
+    subRootMounted = false;
+    setup() {
+      const suspenseNode = this.__owl__;
+      const root = suspenseNode.app.createRoot(SuspenseHost, {
+        props: { slots: this.props.slots },
+        // Thread the plugin manager so `providePlugins` contributions from
+        // ancestors are visible inside the default slot. (createRoot defaults
+        // sub-roots to the app-level plugin manager; override here.) Destroy
+        // cascade is handled explicitly below via `onWillDestroy`.
+        pluginManager: suspenseNode.pluginManager,
+        // Route errors from the sub-root back into Suspense's parent chain so
+        // consumer `onError` handlers still catch descendant failures.
+        onError: forwardErrorToParent(suspenseNode),
+        // Let the scheduler see through the sub-root boundary, so renders of
+        // the default slot yield to in-flight ancestor renders (e.g. a t-if
+        // about to remove this Suspense).
+        host: suspenseNode
+      });
+      root.prepare().then(() => this.prepared.set(true));
+      if (root.prepared) {
+        this.prepared.set(true);
+      }
+      onMounted(() => this.mounted.set(true));
+      useEffect(() => {
+        if (this.subRootMounted || !this.prepared() || !this.mounted()) {
+          return;
+        }
+        this.subRootMounted = true;
+        const anchor = suspenseNode.bdom.firstNode();
+        root.mount(anchor.parentElement, { afterNode: anchor });
+      });
+      onWillDestroy(() => root.destroy());
+    }
+  };
+  function providePlugins(pluginConstructors, config2) {
+    const node = getComponentScope();
+    const manager = new PluginManager(node.app, { parent: node.pluginManager, config: config2 });
+    node.pluginManager = manager;
+    onWillDestroy(() => manager.destroy());
+    startPlugins(manager, pluginConstructors);
+    if (manager.status < STATUS.MOUNTED) {
+      onWillStart(() => manager.ready);
+    }
+  }
+  config.shouldNormalizeDom = false;
+  config.mainEventHandler = mainEventHandler;
+  var blockDom = {
+    config,
+    // bdom entry points
+    mount,
+    patch,
+    remove,
+    // bdom block types
+    list,
+    multi,
+    text,
+    toggler,
+    createBlock,
+    html
+  };
+  var __info__ = {
+    version: App.version,
+    date: "2026-11-24T10:38:05.163Z",
+    hash: "b09b0725",
+    url: "https://github.com/odoo/owl"
+  };
 
-    exports.Component = Component;
-    exports.Context = Context;
-    exports.QWeb = QWeb;
-    exports.Store = Store;
-    exports.__info__ = __info__;
-    exports.browser = browser;
-    exports.config = config;
-    exports.core = core;
-    exports.hooks = hooks;
-    exports.misc = misc;
-    exports.mount = mount;
-    exports.router = router;
-    exports.tags = tags;
-    exports.useState = useState;
-    exports.utils = utils;
+  // ../owl-compiler/dist/owl-compiler.es.js
+  var RESERVED_WORDS = "true,false,NaN,null,undefined,debugger,console,window,in,instanceof,new,function,return,eval,void,Math,RegExp,Array,Object,Date,__globals__".split(
+    ","
+  );
+  var WORD_REPLACEMENT = Object.assign(/* @__PURE__ */ Object.create(null), {
+    and: "&&",
+    or: "||",
+    gt: ">",
+    gte: ">=",
+    lt: "<",
+    lte: "<="
+  });
+  var STATIC_TOKEN_MAP = Object.assign(/* @__PURE__ */ Object.create(null), {
+    "{": "LEFT_BRACE",
+    "}": "RIGHT_BRACE",
+    "[": "LEFT_BRACKET",
+    "]": "RIGHT_BRACKET",
+    ":": "COLON",
+    ",": "COMMA",
+    "(": "LEFT_PAREN",
+    ")": "RIGHT_PAREN"
+  });
+  var OPERATORS = "...,.,===,==,+,!==,!=,!,||,&&,>=,>,<=,<,?,-,*,/,%,typeof ,=>,=,;,in ,new ,|,&,^,~".split(",");
+  var tokenizeString = function(expr) {
+    let s = expr[0];
+    let start = s;
+    if (s !== "'" && s !== '"' && s !== "`") {
+      return false;
+    }
+    let i = 1;
+    let cur;
+    while (expr[i] && expr[i] !== start) {
+      cur = expr[i];
+      s += cur;
+      if (cur === "\\") {
+        i++;
+        cur = expr[i];
+        if (!cur) {
+          throw new OwlError("Invalid expression");
+        }
+        s += cur;
+      }
+      i++;
+    }
+    if (expr[i] !== start) {
+      throw new OwlError("Invalid expression");
+    }
+    s += start;
+    if (start === "`") {
+      return {
+        type: "TEMPLATE_STRING",
+        value: s,
+        replace(replacer) {
+          return s.replace(/\$\{(.*?)\}/g, (match, group) => {
+            return "${" + replacer(group) + "}";
+          });
+        }
+      };
+    }
+    return { type: "VALUE", value: s };
+  };
+  var tokenizeNumber = function(expr) {
+    let s = expr[0];
+    if (s && s.match(/[0-9]/)) {
+      let i = 1;
+      while (expr[i] && expr[i].match(/[0-9]|\./)) {
+        s += expr[i];
+        i++;
+      }
+      return { type: "VALUE", value: s };
+    } else {
+      return false;
+    }
+  };
+  var tokenizeSymbol = function(expr) {
+    let s = expr[0];
+    if (s && s.match(/[a-zA-Z_\$]/)) {
+      let i = 1;
+      while (expr[i] && expr[i].match(/[\w\$]/)) {
+        s += expr[i];
+        i++;
+      }
+      if (s in WORD_REPLACEMENT) {
+        return { type: "OPERATOR", value: WORD_REPLACEMENT[s], size: s.length };
+      }
+      return { type: "SYMBOL", value: s };
+    } else {
+      return false;
+    }
+  };
+  var tokenizeStatic = function(expr) {
+    const char = expr[0];
+    if (char && char in STATIC_TOKEN_MAP) {
+      return { type: STATIC_TOKEN_MAP[char], value: char };
+    }
+    return false;
+  };
+  var tokenizeOperator = function(expr) {
+    for (let op of OPERATORS) {
+      if (expr.startsWith(op)) {
+        return { type: "OPERATOR", value: op };
+      }
+    }
+    return false;
+  };
+  var TOKENIZERS = [
+    tokenizeString,
+    tokenizeNumber,
+    tokenizeOperator,
+    tokenizeSymbol,
+    tokenizeStatic
+  ];
+  function tokenize(expr) {
+    const result = [];
+    let token = true;
+    let error;
+    let current = expr;
+    try {
+      while (token) {
+        current = current.trim();
+        if (current) {
+          for (let tokenizer of TOKENIZERS) {
+            token = tokenizer(current);
+            if (token) {
+              result.push(token);
+              current = current.slice(token.size || token.value.length);
+              break;
+            }
+          }
+        } else {
+          token = false;
+        }
+      }
+    } catch (e) {
+      error = e;
+    }
+    if (current.length || error) {
+      throw new OwlError(`Tokenizer error: could not tokenize \`${expr}\``);
+    }
+    return result;
+  }
+  var isLeftSeparator = (token) => token && (token.type === "LEFT_BRACE" || token.type === "COMMA");
+  var isRightSeparator = (token) => token && (token.type === "RIGHT_BRACE" || token.type === "COMMA");
+  var paddedValues = /* @__PURE__ */ new Map([["in ", " in "]]);
+  function processExpr(expr, seededLocals) {
+    const scopeStack2 = [];
+    if (seededLocals?.size) {
+      scopeStack2.push({ vars: seededLocals, depth: -Infinity });
+    }
+    const tokens = tokenize(expr);
+    let i = 0;
+    let stack = [];
+    let topLevelArrowIndex = -1;
+    function isLocal(name) {
+      return scopeStack2.some((s) => s.vars.has(name));
+    }
+    while (i < tokens.length) {
+      let token = tokens[i];
+      let prevToken = tokens[i - 1];
+      let nextToken = tokens[i + 1];
+      let groupType = stack[stack.length - 1];
+      switch (token.type) {
+        case "LEFT_BRACE":
+        case "LEFT_BRACKET":
+        case "LEFT_PAREN":
+          stack.push(token.type);
+          break;
+        case "RIGHT_BRACE":
+        case "RIGHT_BRACKET":
+        case "RIGHT_PAREN":
+          stack.pop();
+          while (scopeStack2.length > 0 && stack.length < scopeStack2[scopeStack2.length - 1].depth) {
+            scopeStack2.pop();
+          }
+          break;
+      }
+      let isVar = token.type === "SYMBOL" && !RESERVED_WORDS.includes(token.value);
+      if (isVar) {
+        if (prevToken) {
+          if (groupType === "LEFT_BRACE" && isLeftSeparator(prevToken) && isRightSeparator(nextToken)) {
+            tokens.splice(i + 1, 0, { type: "COLON", value: ":" }, { ...token });
+            nextToken = tokens[i + 1];
+          }
+          if (prevToken.type === "OPERATOR" && prevToken.value === ".") {
+            isVar = false;
+          } else if (prevToken.type === "LEFT_BRACE" || prevToken.type === "COMMA") {
+            if (nextToken && nextToken.type === "COLON") {
+              isVar = false;
+            }
+          }
+        }
+      }
+      if (token.type === "TEMPLATE_STRING") {
+        const currentLocals = /* @__PURE__ */ new Set();
+        for (const scope of scopeStack2) {
+          for (const v of scope.vars) currentLocals.add(v);
+        }
+        token.value = token.replace((expr2) => compileExpr(expr2, currentLocals));
+      }
+      if (nextToken && nextToken.type === "OPERATOR" && nextToken.value === "=>") {
+        const newScope = /* @__PURE__ */ new Set();
+        if (stack.length === 0) {
+          topLevelArrowIndex = i + 1;
+        }
+        if (token.type === "RIGHT_PAREN") {
+          let j = i - 1;
+          while (j > 0 && tokens[j].type !== "LEFT_PAREN") {
+            if (tokens[j].type === "SYMBOL" && tokens[j].originalValue) {
+              newScope.add(tokens[j].originalValue);
+              tokens[j].value = `_${tokens[j].originalValue}`;
+              tokens[j].isLocal = true;
+            }
+            j--;
+          }
+        } else {
+          newScope.add(token.value);
+        }
+        scopeStack2.push({ vars: newScope, depth: stack.length });
+      }
+      if (isVar) {
+        token.varName = token.value;
+        if (!isLocal(token.value)) {
+          token.originalValue = token.value;
+          token.value = `ctx['${token.value}']`;
+        } else {
+          token.value = `_${token.value}`;
+          token.isLocal = true;
+        }
+      }
+      i++;
+    }
+    let freeVariables = null;
+    if (topLevelArrowIndex !== -1) {
+      freeVariables = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (let i2 = topLevelArrowIndex + 1; i2 < tokens.length; i2++) {
+        const t = tokens[i2];
+        if (t.varName && !t.isLocal && t.varName !== "this" && !seen.has(t.varName)) {
+          seen.add(t.varName);
+          freeVariables.push(t.varName);
+        }
+      }
+    }
+    const compiled = tokens.map((t) => paddedValues.get(t.value) || t.value).join("");
+    return { expr: compiled, freeVariables };
+  }
+  function compileExpr(expr, seededLocals) {
+    return processExpr(expr, seededLocals).expr;
+  }
+  var INTERP_REGEXP = /\{\{.*?\}\}|\#\{.*?\}/g;
+  function replaceDynamicParts(s, replacer) {
+    let matches = s.match(INTERP_REGEXP);
+    if (matches && matches[0].length === s.length) {
+      return `(${replacer(s.slice(2, matches[0][0] === "{" ? -2 : -1))})`;
+    }
+    let r = s.replace(
+      INTERP_REGEXP,
+      (s2) => "${" + replacer(s2.slice(2, s2[0] === "{" ? -2 : -1)) + "}"
+    );
+    return "`" + r + "`";
+  }
+  function interpolate(s) {
+    return replaceDynamicParts(s, compileExpr);
+  }
+  function parseXML(xml2) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xml2, "text/xml");
+    if (doc.getElementsByTagName("parsererror").length) {
+      let msg = "Invalid XML in template.";
+      const parsererrorText = doc.getElementsByTagName("parsererror")[0].textContent;
+      if (parsererrorText) {
+        msg += "\nThe parser has produced the following error message:\n" + parsererrorText;
+        const re = /\d+/g;
+        const firstMatch = re.exec(parsererrorText);
+        if (firstMatch) {
+          const lineNumber = Number(firstMatch[0]);
+          const line = xml2.split("\n")[lineNumber - 1];
+          const secondMatch = re.exec(parsererrorText);
+          if (line && secondMatch) {
+            const columnIndex = Number(secondMatch[0]) - 1;
+            if (line[columnIndex]) {
+              msg += `
+The error might be located at xml line ${lineNumber} column ${columnIndex}
+${line}
+${"-".repeat(columnIndex - 1)}^`;
+            }
+          }
+        }
+      }
+      throw new OwlError(msg);
+    }
+    return doc;
+  }
+  var ASTType = {
+    Text: 0,
+    DomNode: 2,
+    Multi: 3,
+    TIf: 4,
+    TSet: 5,
+    TCall: 6,
+    TOut: 7,
+    TForEach: 8,
+    TKey: 9,
+    TComponent: 10,
+    TDebug: 11,
+    TLog: 12,
+    TCallSlot: 13,
+    TCallBlock: 14,
+    TTranslation: 15,
+    TTranslationContext: 16
+  };
+  var ForEachNoFlag = {
+    First: 1,
+    Last: 2,
+    Index: 4,
+    Value: 8
+  };
+  var cache2 = /* @__PURE__ */ new WeakMap();
+  function parse(xml2, customDir) {
+    const ctx = {
+      inPreTag: false,
+      customDirectives: customDir
+    };
+    if (typeof xml2 === "string") {
+      const elem = parseXML(`<t>${xml2}</t>`).firstChild;
+      return _parse(elem, ctx);
+    }
+    let ast = cache2.get(xml2);
+    if (!ast) {
+      ast = _parse(xml2.cloneNode(true), ctx);
+      cache2.set(xml2, ast);
+    }
+    return ast;
+  }
+  function _parse(xml2, ctx) {
+    normalizeXML(xml2);
+    return parseNode(xml2, ctx) || { type: ASTType.Text, value: "" };
+  }
+  function parseNode(node, ctx) {
+    if (!(node instanceof Element)) {
+      return parseTextCommentNode(node, ctx);
+    }
+    return parseTCustom(node, ctx) || parseTDebugLog(node, ctx) || parseTForEach(node, ctx) || parseTIf(node, ctx) || parseTTranslation(node, ctx) || parseTTranslationContext(node, ctx) || parseTCall(node, ctx) || parseTCallBlock(node, ctx) || parseTKey(node, ctx) || parseTOutNode(node, ctx) || parseTCallSlot(node, ctx) || parseComponent(node, ctx) || parseDOMNode(node, ctx) || parseTSetNode(node, ctx) || parseTNode(node, ctx);
+  }
+  function parseTNode(node, ctx) {
+    if (node.tagName !== "t") {
+      return null;
+    }
+    return parseChildNodes(node, ctx);
+  }
+  var lineBreakRE = /[\r\n]/;
+  function parseTextCommentNode(node, ctx) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      let value = node.textContent || "";
+      if (!ctx.inPreTag && lineBreakRE.test(value) && !value.trim()) {
+        return null;
+      }
+      return { type: ASTType.Text, value };
+    }
+    return null;
+  }
+  function parseTCustom(node, ctx) {
+    if (!ctx.customDirectives) {
+      return null;
+    }
+    const nodeAttrsNames = node.getAttributeNames();
+    for (let attr of nodeAttrsNames) {
+      if (attr === "t-custom" || attr === "t-custom-") {
+        throw new OwlError("Missing custom directive name with t-custom directive");
+      }
+      if (attr.startsWith("t-custom-")) {
+        const directiveName = attr.split(".")[0].slice(9);
+        const customDirective = ctx.customDirectives[directiveName];
+        if (!customDirective) {
+          throw new OwlError(`Custom directive "${directiveName}" is not defined`);
+        }
+        const value = node.getAttribute(attr);
+        const modifiers = attr.split(".").slice(1);
+        node.removeAttribute(attr);
+        try {
+          customDirective(node, value, modifiers);
+        } catch (error) {
+          throw new OwlError(
+            `Custom directive "${directiveName}" throw the following error: ${error}`
+          );
+        }
+        return parseNode(node, ctx);
+      }
+    }
+    return null;
+  }
+  function parseTDebugLog(node, ctx) {
+    if (node.hasAttribute("t-debug")) {
+      node.removeAttribute("t-debug");
+      const content = parseNode(node, ctx);
+      const ast = {
+        type: ASTType.TDebug,
+        content
+      };
+      if (content?.hasNoRepresentation) {
+        ast.hasNoRepresentation = true;
+      }
+      return ast;
+    }
+    if (node.hasAttribute("t-log")) {
+      const expr = node.getAttribute("t-log");
+      node.removeAttribute("t-log");
+      const content = parseNode(node, ctx);
+      const ast = {
+        type: ASTType.TLog,
+        expr,
+        content
+      };
+      if (content?.hasNoRepresentation) {
+        ast.hasNoRepresentation = true;
+      }
+      return ast;
+    }
+    return null;
+  }
+  var ROOT_SVG_TAGS = /* @__PURE__ */ new Set(["svg", "g", "path"]);
+  function parseDOMNode(node, ctx) {
+    const { tagName } = node;
+    const dynamicTag = node.getAttribute("t-tag");
+    node.removeAttribute("t-tag");
+    if (tagName === "t" && !dynamicTag) {
+      return null;
+    }
+    if (tagName.startsWith("block-")) {
+      throw new OwlError(`Invalid tag name: '${tagName}'`);
+    }
+    ctx = Object.assign({}, ctx);
+    if (tagName === "pre") {
+      ctx.inPreTag = true;
+    }
+    let ns = !ctx.nameSpace && ROOT_SVG_TAGS.has(tagName) ? "http://www.w3.org/2000/svg" : null;
+    const ref2 = node.getAttribute("t-ref");
+    node.removeAttribute("t-ref");
+    const nodeAttrsNames = node.getAttributeNames();
+    let attrs = null;
+    let attrsTranslationCtx = null;
+    let on = null;
+    let model = null;
+    for (let attr of nodeAttrsNames) {
+      const value = node.getAttribute(attr);
+      if (attr === "t-on" || attr === "t-on-") {
+        throw new OwlError("Missing event name with t-on directive");
+      }
+      if (attr.startsWith("t-on-")) {
+        on = on || {};
+        on[attr.slice(5)] = value;
+      } else if (attr.startsWith("t-model")) {
+        if (!["input", "select", "textarea"].includes(tagName)) {
+          throw new OwlError(
+            "The t-model directive only works with <input>, <textarea> and <select>"
+          );
+        }
+        const typeAttr = node.getAttribute("type");
+        const isInput = tagName === "input";
+        const isSelect = tagName === "select";
+        const isCheckboxInput = isInput && typeAttr === "checkbox";
+        const isRadioInput = isInput && typeAttr === "radio";
+        const hasTrimMod = attr.includes(".trim");
+        const hasLazyMod = hasTrimMod || attr.includes(".lazy");
+        const hasNumberMod = attr.includes(".number");
+        const hasProxyMod = attr.includes(".proxy");
+        const eventType = isRadioInput ? "click" : isSelect || hasLazyMod ? "change" : "input";
+        model = {
+          expr: value,
+          targetAttr: isCheckboxInput ? "checked" : "value",
+          specialInitTargetAttr: isRadioInput ? "checked" : null,
+          eventType,
+          hasDynamicChildren: false,
+          shouldTrim: hasTrimMod,
+          shouldNumberize: hasNumberMod,
+          isProxy: hasProxyMod
+        };
+        if (isSelect) {
+          ctx = Object.assign({}, ctx);
+          ctx.tModelInfo = model;
+        }
+      } else if (attr.startsWith("block-")) {
+        throw new OwlError(`Invalid attribute: '${attr}'`);
+      } else if (attr === "xmlns") {
+        ns = value;
+      } else if (attr.startsWith("t-translation-context-")) {
+        const attrName = attr.slice(22);
+        attrsTranslationCtx = attrsTranslationCtx || {};
+        attrsTranslationCtx[attrName] = value;
+      } else if (attr !== "t-name") {
+        if (attr.startsWith("t-") && !attr.startsWith("t-att")) {
+          throw new OwlError(`Unknown QWeb directive: '${attr}'`);
+        }
+        const tModel = ctx.tModelInfo;
+        if (tModel && ["t-att-value", "t-attf-value"].includes(attr)) {
+          tModel.hasDynamicChildren = true;
+        }
+        attrs = attrs || {};
+        attrs[attr] = value;
+      }
+    }
+    if (ns) {
+      ctx.nameSpace = ns;
+    }
+    const children = parseChildren(node, ctx);
+    return {
+      type: ASTType.DomNode,
+      tag: tagName,
+      dynamicTag,
+      attrs,
+      attrsTranslationCtx,
+      on,
+      ref: ref2,
+      content: children,
+      model,
+      ns
+    };
+  }
+  function parseTOutNode(node, ctx) {
+    if (!node.hasAttribute("t-out") && !node.hasAttribute("t-esc")) {
+      return null;
+    }
+    if (node.hasAttribute("t-esc")) {
+      console.warn(
+        `t-esc has been deprecated in favor of t-out. If the value to render is not wrapped by the "markup" function, it will be escaped`
+      );
+    }
+    const expr = node.getAttribute("t-out") || node.getAttribute("t-esc");
+    node.removeAttribute("t-out");
+    node.removeAttribute("t-esc");
+    const tOut = { type: ASTType.TOut, expr, body: null };
+    const ref2 = node.getAttribute("t-ref");
+    node.removeAttribute("t-ref");
+    const ast = parseNode(node, ctx);
+    if (!ast) {
+      return tOut;
+    }
+    if (ast.type === ASTType.DomNode) {
+      tOut.body = ast.content.length ? ast.content : null;
+      return {
+        ...ast,
+        ref: ref2,
+        content: [tOut]
+      };
+    }
+    return tOut;
+  }
+  function parseTForEach(node, ctx) {
+    if (!node.hasAttribute("t-foreach")) {
+      return null;
+    }
+    const html2 = node.outerHTML;
+    const collection = node.getAttribute("t-foreach");
+    node.removeAttribute("t-foreach");
+    const elem = node.getAttribute("t-as") || "";
+    node.removeAttribute("t-as");
+    const key = node.getAttribute("t-key");
+    if (!key) {
+      throw new OwlError(
+        `"Directive t-foreach should always be used with a t-key!" (expression: t-foreach="${collection}" t-as="${elem}")`
+      );
+    }
+    node.removeAttribute("t-key");
+    const body = parseNode(node, ctx);
+    if (!body) {
+      return null;
+    }
+    const hasNoTCall = !html2.includes("t-call");
+    let noFlags = 0;
+    if (hasNoTCall && !html2.includes(`${elem}_first`)) noFlags |= ForEachNoFlag.First;
+    if (hasNoTCall && !html2.includes(`${elem}_last`)) noFlags |= ForEachNoFlag.Last;
+    if (hasNoTCall && !html2.includes(`${elem}_index`)) noFlags |= ForEachNoFlag.Index;
+    if (hasNoTCall && !html2.includes(`${elem}_value`)) noFlags |= ForEachNoFlag.Value;
+    return {
+      type: ASTType.TForEach,
+      collection,
+      elem,
+      body,
+      key,
+      noFlags
+    };
+  }
+  function parseTKey(node, ctx) {
+    if (!node.hasAttribute("t-key")) {
+      return null;
+    }
+    const key = node.getAttribute("t-key");
+    node.removeAttribute("t-key");
+    const content = parseNode(node, ctx);
+    if (!content) {
+      return null;
+    }
+    const ast = {
+      type: ASTType.TKey,
+      expr: key,
+      content
+    };
+    if (content.hasNoRepresentation) {
+      ast.hasNoRepresentation = true;
+    }
+    return ast;
+  }
+  function parseTCall(node, ctx) {
+    if (!node.hasAttribute("t-call")) {
+      return null;
+    }
+    if (node.tagName !== "t") {
+      throw new OwlError(
+        `Directive 't-call' can only be used on <t> nodes (used on a <${node.tagName}>)`
+      );
+    }
+    const subTemplate = node.getAttribute("t-call");
+    const context = node.getAttribute("t-call-context");
+    node.removeAttribute("t-call");
+    node.removeAttribute("t-call-context");
+    let attrs = null;
+    let attrsTranslationCtx = null;
+    for (let attributeName of node.getAttributeNames()) {
+      const value = node.getAttribute(attributeName);
+      if (attributeName.startsWith("t-translation-context-")) {
+        const attrName = attributeName.slice(22);
+        attrsTranslationCtx = attrsTranslationCtx || {};
+        attrsTranslationCtx[attrName] = value;
+      } else {
+        attrs = attrs || {};
+        attrs[attributeName] = value;
+      }
+    }
+    const body = parseChildNodes(node, ctx);
+    return {
+      type: ASTType.TCall,
+      name: subTemplate,
+      attrs,
+      attrsTranslationCtx,
+      body,
+      context
+    };
+  }
+  function parseTCallBlock(node, ctx) {
+    if (!node.hasAttribute("t-call-block")) {
+      return null;
+    }
+    const name = node.getAttribute("t-call-block");
+    return {
+      type: ASTType.TCallBlock,
+      name
+    };
+  }
+  function parseTIf(node, ctx) {
+    if (!node.hasAttribute("t-if")) {
+      return null;
+    }
+    const condition = node.getAttribute("t-if");
+    node.removeAttribute("t-if");
+    const content = parseNode(node, ctx) || { type: ASTType.Text, value: "" };
+    let nextElement = node.nextElementSibling;
+    const tElifs = [];
+    while (nextElement && nextElement.hasAttribute("t-elif")) {
+      const condition2 = nextElement.getAttribute("t-elif");
+      nextElement.removeAttribute("t-elif");
+      const tElif = parseNode(nextElement, ctx);
+      const next = nextElement.nextElementSibling;
+      nextElement.remove();
+      nextElement = next;
+      if (tElif) {
+        tElifs.push({ condition: condition2, content: tElif });
+      }
+    }
+    let tElse = null;
+    if (nextElement && nextElement.hasAttribute("t-else")) {
+      nextElement.removeAttribute("t-else");
+      tElse = parseNode(nextElement, ctx);
+      nextElement.remove();
+    }
+    return {
+      type: ASTType.TIf,
+      condition,
+      content,
+      tElif: tElifs.length ? tElifs : null,
+      tElse
+    };
+  }
+  function parseTSetNode(node, ctx) {
+    if (!node.hasAttribute("t-set")) {
+      return null;
+    }
+    const name = node.getAttribute("t-set");
+    const value = node.getAttribute("t-value") || null;
+    const defaultValue = node.innerHTML === node.textContent ? node.textContent || null : null;
+    let body = null;
+    if (node.textContent !== node.innerHTML) {
+      body = parseChildren(node, ctx);
+    }
+    return { type: ASTType.TSet, name, value, defaultValue, body, hasNoRepresentation: true };
+  }
+  var directiveErrorMap = /* @__PURE__ */ new Map([
+    [
+      "t-ref",
+      "t-ref is no longer supported on components. Consider exposing only the public part of the component's API through a callback prop."
+    ],
+    ["t-att", "t-att makes no sense on component: props are already treated as expressions"],
+    [
+      "t-attf",
+      "t-attf is not supported on components: use template strings for string interpolation in props"
+    ]
+  ]);
+  function parseComponent(node, ctx) {
+    let name = node.tagName;
+    const firstLetter = name[0];
+    let isDynamic = node.hasAttribute("t-component");
+    if (isDynamic && name !== "t") {
+      throw new OwlError(
+        `Directive 't-component' can only be used on <t> nodes (used on a <${name}>)`
+      );
+    }
+    if (!(firstLetter === firstLetter.toUpperCase() || isDynamic)) {
+      return null;
+    }
+    if (isDynamic) {
+      name = node.getAttribute("t-component");
+      node.removeAttribute("t-component");
+    }
+    const dynamicProps = node.getAttribute("t-props");
+    node.removeAttribute("t-props");
+    const defaultSlotScope = node.getAttribute("t-slot-scope");
+    node.removeAttribute("t-slot-scope");
+    let on = null;
+    let props = null;
+    let propsTranslationCtx = null;
+    for (let name2 of node.getAttributeNames()) {
+      const value = node.getAttribute(name2);
+      if (name2.startsWith("t-translation-context-")) {
+        const attrName = name2.slice(22);
+        propsTranslationCtx = propsTranslationCtx || {};
+        propsTranslationCtx[attrName] = value;
+      } else if (name2.startsWith("t-")) {
+        if (name2.startsWith("t-on-")) {
+          on = on || {};
+          on[name2.slice(5)] = value;
+        } else {
+          const message = directiveErrorMap.get(name2.split("-").slice(0, 2).join("-"));
+          throw new OwlError(message || `unsupported directive on Component: ${name2}`);
+        }
+      } else {
+        props = props || {};
+        props[name2] = value;
+      }
+    }
+    let slots = null;
+    if (node.hasChildNodes()) {
+      const clone = node.cloneNode(true);
+      const slotNodes = Array.from(clone.querySelectorAll("[t-set-slot]"));
+      for (let slotNode of slotNodes) {
+        if (slotNode.tagName !== "t") {
+          throw new OwlError(
+            `Directive 't-set-slot' can only be used on <t> nodes (used on a <${slotNode.tagName}>)`
+          );
+        }
+        const name2 = slotNode.getAttribute("t-set-slot");
+        let el = slotNode.parentElement;
+        let isInSubComponent = false;
+        while (el && el !== clone) {
+          if (el.hasAttribute("t-component") || el.tagName[0] === el.tagName[0].toUpperCase()) {
+            isInSubComponent = true;
+            break;
+          }
+          el = el.parentElement;
+        }
+        if (isInSubComponent || !el) {
+          continue;
+        }
+        slotNode.removeAttribute("t-set-slot");
+        slotNode.remove();
+        const slotAst = parseNode(slotNode, ctx);
+        let on2 = null;
+        let attrs = null;
+        let attrsTranslationCtx = null;
+        let scope = null;
+        for (let attributeName of slotNode.getAttributeNames()) {
+          const value = slotNode.getAttribute(attributeName);
+          if (attributeName === "t-slot-scope") {
+            scope = value;
+            continue;
+          } else if (attributeName.startsWith("t-translation-context-")) {
+            const attrName = attributeName.slice(22);
+            attrsTranslationCtx = attrsTranslationCtx || {};
+            attrsTranslationCtx[attrName] = value;
+          } else if (attributeName.startsWith("t-on-")) {
+            on2 = on2 || {};
+            on2[attributeName.slice(5)] = value;
+          } else {
+            attrs = attrs || {};
+            attrs[attributeName] = value;
+          }
+        }
+        slots = slots || {};
+        slots[name2] = { content: slotAst, on: on2, attrs, attrsTranslationCtx, scope };
+      }
+      const defaultContent = parseChildNodes(clone, ctx);
+      slots = slots || {};
+      if (defaultContent && !slots.default) {
+        slots.default = {
+          content: defaultContent,
+          on: null,
+          attrs: null,
+          attrsTranslationCtx: null,
+          scope: defaultSlotScope
+        };
+      }
+    }
+    return {
+      type: ASTType.TComponent,
+      name,
+      isDynamic,
+      dynamicProps,
+      props,
+      propsTranslationCtx,
+      slots,
+      on
+    };
+  }
+  function parseTCallSlot(node, ctx) {
+    if (!node.hasAttribute("t-call-slot")) {
+      return null;
+    }
+    const name = node.getAttribute("t-call-slot");
+    node.removeAttribute("t-call-slot");
+    let attrs = null;
+    let attrsTranslationCtx = null;
+    let on = null;
+    for (let attributeName of node.getAttributeNames()) {
+      const value = node.getAttribute(attributeName);
+      if (attributeName.startsWith("t-on-")) {
+        on = on || {};
+        on[attributeName.slice(5)] = value;
+      } else if (attributeName.startsWith("t-translation-context-")) {
+        const attrName = attributeName.slice(22);
+        attrsTranslationCtx = attrsTranslationCtx || {};
+        attrsTranslationCtx[attrName] = value;
+      } else {
+        attrs = attrs || {};
+        attrs[attributeName] = value;
+      }
+    }
+    return {
+      type: ASTType.TCallSlot,
+      name,
+      attrs,
+      attrsTranslationCtx,
+      on,
+      defaultContent: parseChildNodes(node, ctx)
+    };
+  }
+  function wrapInTTranslationAST(r) {
+    const ast = { type: ASTType.TTranslation, content: r };
+    if (r?.hasNoRepresentation) {
+      ast.hasNoRepresentation = true;
+    }
+    return ast;
+  }
+  function parseTTranslation(node, ctx) {
+    if (node.getAttribute("t-translation") !== "off") {
+      return null;
+    }
+    node.removeAttribute("t-translation");
+    const result = parseNode(node, ctx);
+    if (result?.type === ASTType.Multi) {
+      const children = result.content.map(wrapInTTranslationAST);
+      return makeASTMulti(children);
+    }
+    return wrapInTTranslationAST(result);
+  }
+  function wrapInTTranslationContextAST(r, translationCtx) {
+    const ast = {
+      type: ASTType.TTranslationContext,
+      content: r,
+      translationCtx
+    };
+    if (r?.hasNoRepresentation) {
+      ast.hasNoRepresentation = true;
+    }
+    return ast;
+  }
+  function parseTTranslationContext(node, ctx) {
+    const translationCtx = node.getAttribute("t-translation-context");
+    if (!translationCtx) {
+      return null;
+    }
+    node.removeAttribute("t-translation-context");
+    const result = parseNode(node, ctx);
+    if (result?.type === ASTType.Multi) {
+      const children = result.content.map((c) => wrapInTTranslationContextAST(c, translationCtx));
+      return makeASTMulti(children);
+    }
+    return wrapInTTranslationContextAST(result, translationCtx);
+  }
+  function parseChildren(node, ctx) {
+    const children = [];
+    for (let child of node.childNodes) {
+      const childAst = parseNode(child, ctx);
+      if (childAst) {
+        if (childAst.type === ASTType.Multi) {
+          children.push(...childAst.content);
+        } else {
+          children.push(childAst);
+        }
+      }
+    }
+    return children;
+  }
+  function makeASTMulti(children) {
+    const ast = { type: ASTType.Multi, content: children };
+    if (children.every((c) => c.hasNoRepresentation)) {
+      ast.hasNoRepresentation = true;
+    }
+    return ast;
+  }
+  function parseChildNodes(node, ctx) {
+    const children = parseChildren(node, ctx);
+    switch (children.length) {
+      case 0:
+        return null;
+      case 1:
+        return children[0];
+      default:
+        return makeASTMulti(children);
+    }
+  }
+  function normalizeTIf(el) {
+    let tbranch = el.querySelectorAll("[t-elif], [t-else]");
+    for (let i = 0, ilen = tbranch.length; i < ilen; i++) {
+      let node = tbranch[i];
+      let prevElem = node.previousElementSibling;
+      let pattr = (name) => prevElem.getAttribute(name);
+      let nattr = (name) => +!!node.getAttribute(name);
+      if (prevElem && (pattr("t-if") || pattr("t-elif"))) {
+        if (pattr("t-foreach")) {
+          throw new OwlError(
+            "t-if cannot stay at the same level as t-foreach when using t-elif or t-else"
+          );
+        }
+        if (["t-if", "t-elif", "t-else"].map(nattr).reduce(function(a, b) {
+          return a + b;
+        }) > 1) {
+          throw new OwlError("Only one conditional branching directive is allowed per node");
+        }
+        let textNode;
+        while ((textNode = node.previousSibling) !== prevElem) {
+          if (textNode.nodeValue.trim().length && textNode.nodeType !== 8) {
+            throw new OwlError("text is not allowed between branching directives");
+          }
+          textNode.remove();
+        }
+      } else {
+        throw new OwlError(
+          "t-elif and t-else directives must be preceded by a t-if or t-elif directive"
+        );
+      }
+    }
+  }
+  function normalizeTOut(el) {
+    const elements = [...el.querySelectorAll(`[t-out]`)].filter(
+      (el2) => el2.tagName[0] === el2.tagName[0].toUpperCase() || el2.hasAttribute("t-component")
+    );
+    for (const el2 of elements) {
+      if (el2.childNodes.length) {
+        throw new OwlError(`Cannot have t-out on a component that already has content`);
+      }
+      const value = el2.getAttribute("t-out");
+      el2.removeAttribute("t-out");
+      const t = el2.ownerDocument.createElement("t");
+      if (value != null) {
+        t.setAttribute("t-out", value);
+      }
+      el2.appendChild(t);
+    }
+  }
+  function normalizeXML(el) {
+    normalizeTIf(el);
+    normalizeTOut(el);
+  }
+  var zero = /* @__PURE__ */ Symbol("zero");
+  var whitespaceRE = /\s+/g;
+  var xmlDoc;
+  if (typeof document !== "undefined") {
+    xmlDoc = document.implementation.createDocument(null, null, null);
+  }
+  var MODS = /* @__PURE__ */ new Set(["stop", "capture", "prevent", "self", "synthetic", "passive"]);
+  var nextDataIds = {};
+  function generateId(prefix = "") {
+    nextDataIds[prefix] = (nextDataIds[prefix] || 0) + 1;
+    return prefix + nextDataIds[prefix];
+  }
+  function isProp(tag, key) {
+    switch (tag) {
+      case "input":
+        return key === "checked" || key === "indeterminate" || key === "value" || key === "readonly" || key === "readOnly" || key === "disabled";
+      case "option":
+        return key === "selected" || key === "disabled";
+      case "textarea":
+        return key === "value" || key === "readonly" || key === "readOnly" || key === "disabled";
+      case "select":
+        return key === "value" || key === "disabled";
+      case "button":
+      case "optgroup":
+        return key === "disabled";
+    }
+    return false;
+  }
+  function toStringExpression(str) {
+    return `\`${str.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/, "\\${")}\``;
+  }
+  var BlockDescription = class _BlockDescription {
+    static nextBlockId = 1;
+    varName;
+    blockName;
+    dynamicTagName = null;
+    isRoot = false;
+    hasDynamicChildren = false;
+    children = [];
+    data = [];
+    dom;
+    currentDom;
+    childNumber = 0;
+    target;
+    type;
+    parentVar = "";
+    id;
+    constructor(target, type) {
+      this.id = _BlockDescription.nextBlockId++;
+      this.varName = "b" + this.id;
+      this.blockName = "block" + this.id;
+      this.target = target;
+      this.type = type;
+    }
+    insertData(str, prefix = "d") {
+      const id = generateId(prefix);
+      this.target.addLine(`let ${id} = ${str};`);
+      return this.data.push(id) - 1;
+    }
+    insert(dom) {
+      if (this.currentDom) {
+        this.currentDom.appendChild(dom);
+      } else {
+        this.dom = dom;
+      }
+    }
+    generateExpr(expr) {
+      if (this.type === "block") {
+        const hasChildren = this.children.length;
+        let params = this.data.length ? `[${this.data.join(", ")}]` : hasChildren ? "[]" : "";
+        if (hasChildren) {
+          params += ", [" + this.children.map((c) => c.varName).join(", ") + "]";
+        }
+        if (this.dynamicTagName) {
+          return `toggler(${this.dynamicTagName}, ${this.blockName}(${this.dynamicTagName})(${params}))`;
+        }
+        return `${this.blockName}(${params})`;
+      } else if (this.type === "list") {
+        return `list(c_block${this.id})`;
+      }
+      return expr;
+    }
+    asXmlString() {
+      const t = xmlDoc.createElement("t");
+      t.appendChild(this.dom);
+      return t.innerHTML;
+    }
+  };
+  function createContext2(parentCtx, params) {
+    return Object.assign(
+      {
+        block: null,
+        index: 0,
+        forceNewBlock: true,
+        translate: parentCtx.translate,
+        translationCtx: parentCtx.translationCtx,
+        tKeyExpr: null,
+        nameSpace: parentCtx.nameSpace,
+        tModelSelectedExpr: parentCtx.tModelSelectedExpr
+      },
+      params
+    );
+  }
+  var CodeTarget = class {
+    name;
+    indentLevel = 0;
+    loopLevel = 0;
+    loopCtxVars = [];
+    tSetVars = /* @__PURE__ */ new Map();
+    code = [];
+    hasRoot = false;
+    deferReturn = false;
+    needsScopeProtection = false;
+    on;
+    constructor(name, on) {
+      this.name = name;
+      this.on = on || null;
+    }
+    addLine(line, idx) {
+      const prefix = new Array(this.indentLevel + 2).join("  ");
+      if (idx === void 0) {
+        this.code.push(prefix + line);
+      } else {
+        this.code.splice(idx, 0, prefix + line);
+      }
+    }
+    generateCode() {
+      let result = [];
+      result.push(`function ${this.name}(ctx, node, key = "") {`);
+      if (this.needsScopeProtection) {
+        result.push(`  ctx = Object.create(ctx);`);
+      }
+      for (let line of this.code) {
+        result.push(line);
+      }
+      if (!this.hasRoot) {
+        result.push(`return text('');`);
+      }
+      result.push(`}`);
+      return result.join("\n  ");
+    }
+    currentKey(ctx) {
+      let key = this.loopLevel ? `key${this.loopLevel}` : "key";
+      if (ctx.tKeyExpr) {
+        key = `${ctx.tKeyExpr} + ${key}`;
+      }
+      return key;
+    }
+  };
+  var TRANSLATABLE_ATTRS = [
+    "alt",
+    "aria-label",
+    "aria-placeholder",
+    "aria-roledescription",
+    "aria-valuetext",
+    "label",
+    "placeholder",
+    "title"
+  ];
+  var translationRE = /^(\s*)([\s\S]+?)(\s*)$/;
+  var CodeGenerator = class {
+    blocks = [];
+    nextBlockId = 1;
+    isDebug = false;
+    targets = [];
+    target = new CodeTarget("template");
+    templateName;
+    dev;
+    translateFn;
+    translatableAttributes = TRANSLATABLE_ATTRS;
+    ast;
+    staticDefs = [];
+    slotNames = /* @__PURE__ */ new Set();
+    helpers = /* @__PURE__ */ new Set();
+    constructor(ast, options) {
+      this.translateFn = options.translateFn || ((s) => s);
+      if (options.translatableAttributes) {
+        const attrs = new Set(TRANSLATABLE_ATTRS);
+        for (let attr of options.translatableAttributes) {
+          if (attr.startsWith("-")) {
+            attrs.delete(attr.slice(1));
+          } else {
+            attrs.add(attr);
+          }
+        }
+        this.translatableAttributes = [...attrs];
+      }
+      this.dev = options.dev || false;
+      this.ast = ast;
+      this.templateName = options.name;
+      if (options.name) {
+        if (options.name.startsWith("__")) {
+          this.target.name = options.name;
+        } else {
+          this.target.name = `template_${options.name.replace(/[^a-zA-Z0-9_$]/g, "_")}`;
+        }
+      }
+      if (options.hasGlobalValues) {
+        this.helpers.add("__globals__");
+      }
+    }
+    generateCode() {
+      const ast = this.ast;
+      this.isDebug = ast.type === ASTType.TDebug;
+      BlockDescription.nextBlockId = 1;
+      nextDataIds = {};
+      this.compileAST(ast, {
+        block: null,
+        index: 0,
+        forceNewBlock: false,
+        translate: true,
+        translationCtx: "",
+        tKeyExpr: null
+      });
+      let mainCode = [`  let { text, createBlock, list, multi, html, toggler } = bdom;`];
+      if (this.helpers.size) {
+        mainCode.push(`let { ${[...this.helpers].join(", ")} } = helpers;`);
+      }
+      if (this.templateName) {
+        mainCode.push(`// Template name: "${this.templateName}"`);
+      }
+      for (let { id, expr } of this.staticDefs) {
+        mainCode.push(`const ${id} = ${expr};`);
+      }
+      if (this.blocks.length) {
+        mainCode.push(``);
+        for (let block of this.blocks) {
+          if (block.dom) {
+            let xmlString = toStringExpression(block.asXmlString());
+            if (block.dynamicTagName) {
+              xmlString = xmlString.replace(/^`<\w+/, `\`<\${tag || '${block.dom.nodeName}'}`);
+              xmlString = xmlString.replace(/\w+>`$/, `\${tag || '${block.dom.nodeName}'}>\``);
+              mainCode.push(`let ${block.blockName} = tag => createBlock(${xmlString});`);
+            } else {
+              mainCode.push(`let ${block.blockName} = createBlock(${xmlString});`);
+            }
+          }
+        }
+      }
+      if (this.targets.length) {
+        for (let fn of this.targets) {
+          mainCode.push("");
+          mainCode = mainCode.concat(fn.generateCode());
+        }
+      }
+      mainCode.push("");
+      mainCode = mainCode.concat("return " + this.target.generateCode());
+      const code = mainCode.join("\n  ");
+      if (this.isDebug) {
+        const msg = `[Owl Debug]
+${code}`;
+        console.log(msg);
+      }
+      return code;
+    }
+    compileInNewTarget(prefix, ast, ctx, on) {
+      const name = generateId(prefix);
+      const initialTarget = this.target;
+      const target = new CodeTarget(name, on);
+      this.targets.push(target);
+      this.target = target;
+      this.compileAST(ast, createContext2(ctx));
+      this.target = initialTarget;
+      return name;
+    }
+    addLine(line, idx) {
+      this.target.addLine(line, idx);
+    }
+    define(varName, expr) {
+      this.addLine(`const ${varName} = ${expr};`);
+    }
+    insertAnchor(block, index = block.children.length) {
+      const tag = `block-child-${index}`;
+      const anchor = xmlDoc.createElement(tag);
+      block.insert(anchor);
+    }
+    createBlock(parentBlock, type, ctx) {
+      const hasRoot = this.target.hasRoot;
+      const block = new BlockDescription(this.target, type);
+      if (!hasRoot) {
+        this.target.hasRoot = true;
+        block.isRoot = true;
+      }
+      if (parentBlock) {
+        parentBlock.children.push(block);
+        if (parentBlock.type === "list") {
+          block.parentVar = `c_block${parentBlock.id}`;
+        }
+      }
+      return block;
+    }
+    insertBlock(expression, block, ctx) {
+      let blockExpr = block.generateExpr(expression);
+      if (block.parentVar) {
+        let key = this.target.currentKey(ctx);
+        this.helpers.add("withKey");
+        this.addLine(`${block.parentVar}[${ctx.index}] = withKey(${blockExpr}, ${key});`);
+        return;
+      }
+      if (ctx.tKeyExpr) {
+        blockExpr = `toggler(${ctx.tKeyExpr}, ${blockExpr})`;
+      }
+      if (block.isRoot && !this.target.deferReturn) {
+        if (this.target.on) {
+          blockExpr = this.wrapWithEventCatcher(blockExpr, this.target.on);
+        }
+        this.addLine(`return ${blockExpr};`);
+      } else {
+        this.define(block.varName, blockExpr);
+      }
+    }
+    translate(str, translationCtx) {
+      const match = translationRE.exec(str);
+      return match[1] + this.translateFn(match[2], translationCtx) + match[3];
+    }
+    /**
+     * @returns the newly created block name, if any
+     */
+    compileAST(ast, ctx) {
+      switch (ast.type) {
+        case ASTType.Text:
+          return this.compileText(ast, ctx);
+        case ASTType.DomNode:
+          return this.compileTDomNode(ast, ctx);
+        case ASTType.TOut:
+          return this.compileTOut(ast, ctx);
+        case ASTType.TIf:
+          return this.compileTIf(ast, ctx);
+        case ASTType.TForEach:
+          return this.compileTForeach(ast, ctx);
+        case ASTType.TKey:
+          return this.compileTKey(ast, ctx);
+        case ASTType.Multi:
+          return this.compileMulti(ast, ctx);
+        case ASTType.TCall:
+          return this.compileTCall(ast, ctx);
+        case ASTType.TCallBlock:
+          return this.compileTCallBlock(ast, ctx);
+        case ASTType.TSet:
+          return this.compileTSet(ast, ctx);
+        case ASTType.TComponent:
+          return this.compileComponent(ast, ctx);
+        case ASTType.TDebug:
+          return this.compileDebug(ast, ctx);
+        case ASTType.TLog:
+          return this.compileLog(ast, ctx);
+        case ASTType.TCallSlot:
+          return this.compileTCallSlot(ast, ctx);
+        case ASTType.TTranslation:
+          return this.compileTTranslation(ast, ctx);
+        case ASTType.TTranslationContext:
+          return this.compileTTranslationContext(ast, ctx);
+      }
+    }
+    compileDebug(ast, ctx) {
+      this.addLine(`debugger;`);
+      if (ast.content) {
+        return this.compileAST(ast.content, ctx);
+      }
+      return null;
+    }
+    compileLog(ast, ctx) {
+      this.addLine(`console.log(${compileExpr(ast.expr)});`);
+      if (ast.content) {
+        return this.compileAST(ast.content, ctx);
+      }
+      return null;
+    }
+    compileText(ast, ctx) {
+      let { block, forceNewBlock } = ctx;
+      let value = ast.value;
+      if (value && ctx.translate !== false) {
+        value = this.translate(value, ctx.translationCtx);
+      }
+      if (!ctx.inPreTag) {
+        value = value.replace(whitespaceRE, " ");
+      }
+      if (!block || forceNewBlock) {
+        block = this.createBlock(block, "text", ctx);
+        this.insertBlock(`text(${toStringExpression(value)})`, block, {
+          ...ctx,
+          forceNewBlock: forceNewBlock && !block
+        });
+      } else {
+        const createFn = ast.type === ASTType.Text ? xmlDoc.createTextNode : xmlDoc.createComment;
+        block.insert(createFn.call(xmlDoc, value));
+      }
+      return block.varName;
+    }
+    generateHandlerCode(rawEvent, handler) {
+      const modifiers = rawEvent.split(".").slice(1).map((m) => {
+        if (!MODS.has(m)) {
+          throw new OwlError(`Unknown event modifier: '${m}'`);
+        }
+        return `"${m}"`;
+      });
+      let modifiersCode = "";
+      if (modifiers.length) {
+        modifiersCode = `${modifiers.join(",")}, `;
+      }
+      const compiled = compileExpr(handler);
+      if (!compiled.trim()) {
+        return `[${modifiersCode}, ctx]`;
+      }
+      let hoistedExpr;
+      const arrowMatch = compiled.match(/^(\([^)]*\))\s*=>/);
+      const bareArrowMatch = !arrowMatch && compiled.match(/^([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=>/);
+      if (arrowMatch) {
+        const inner = arrowMatch[1].slice(1, -1).trim();
+        const rest = compiled.slice(arrowMatch[0].length);
+        hoistedExpr = inner ? `(ctx,${inner})=>${rest}` : `(ctx)=>${rest}`;
+      } else if (bareArrowMatch) {
+        const rest = compiled.slice(bareArrowMatch[0].length);
+        hoistedExpr = `(ctx,${bareArrowMatch[1]})=>${rest}`;
+      } else {
+        this.helpers.add("callHandler");
+        hoistedExpr = `(ctx, ev) => callHandler(${compiled}, ctx, ev)`;
+      }
+      const id = generateId("hdlr_fn");
+      this.staticDefs.push({ id, expr: hoistedExpr });
+      return `[${modifiersCode}${id}, ctx]`;
+    }
+    compileTDomNode(ast, ctx) {
+      let { block, forceNewBlock } = ctx;
+      const isNewBlock = !block || forceNewBlock || ast.dynamicTag !== null || ast.ns;
+      let codeIdx = this.target.code.length;
+      if (isNewBlock) {
+        if ((ast.dynamicTag || ctx.tKeyExpr || ast.ns) && ctx.block) {
+          this.insertAnchor(ctx.block);
+        }
+        block = this.createBlock(block, "block", ctx);
+        this.blocks.push(block);
+        if (ast.dynamicTag) {
+          const tagExpr = generateId("tag");
+          this.define(tagExpr, compileExpr(ast.dynamicTag));
+          block.dynamicTagName = tagExpr;
+        }
+      }
+      const attrs = {};
+      for (let key in ast.attrs) {
+        let expr, attrName;
+        if (key.startsWith("t-attf")) {
+          expr = interpolate(ast.attrs[key]);
+          const idx = block.insertData(expr, "attr");
+          attrName = key.slice(7);
+          attrs["block-attribute-" + idx] = attrName;
+        } else if (key.startsWith("t-att")) {
+          attrName = key === "t-att" ? null : key.slice(6);
+          expr = compileExpr(ast.attrs[key]);
+          if (attrName && isProp(ast.tag, attrName)) {
+            if (attrName === "readonly") {
+              attrName = "readOnly";
+            }
+            if (attrName === "value") {
+              expr = `new String((${expr}) === 0 ? 0 : ((${expr}) || ""))`;
+            } else {
+              expr = `new Boolean(${expr})`;
+            }
+            const idx = block.insertData(expr, "prop");
+            attrs[`block-property-${idx}`] = attrName;
+          } else {
+            const idx = block.insertData(expr, "attr");
+            if (key === "t-att") {
+              attrs[`block-attributes`] = String(idx);
+            } else {
+              attrs[`block-attribute-${idx}`] = attrName;
+            }
+          }
+        } else if (this.translatableAttributes.includes(key)) {
+          const attrTranslationCtx = ast.attrsTranslationCtx?.[key] || ctx.translationCtx;
+          attrs[key] = this.translateFn(ast.attrs[key], attrTranslationCtx);
+        } else {
+          expr = `"${ast.attrs[key]}"`;
+          attrName = key;
+          attrs[key] = ast.attrs[key];
+        }
+        if (attrName === "value" && ctx.tModelSelectedExpr) {
+          let selectedId = block.insertData(`${ctx.tModelSelectedExpr} === ${expr}`, "attr");
+          attrs[`block-attribute-${selectedId}`] = "selected";
+        }
+      }
+      let tModelSelectedExpr;
+      if (ast.model) {
+        const {
+          hasDynamicChildren,
+          expr,
+          eventType,
+          shouldNumberize,
+          shouldTrim,
+          targetAttr,
+          specialInitTargetAttr,
+          isProxy
+        } = ast.model;
+        let readExpr;
+        let writeExpr;
+        if (isProxy) {
+          const expression = compileExpr(expr);
+          readExpr = expression;
+          writeExpr = (value) => `${expression} = ${value}`;
+        } else {
+          const exprId = generateId("expr");
+          const expression = compileExpr(expr);
+          this.helpers.add("modelExpr");
+          this.define(exprId, `modelExpr(${expression})`);
+          readExpr = `${exprId}()`;
+          writeExpr = (value) => `${exprId}.set(${value})`;
+        }
+        let idx;
+        if (specialInitTargetAttr) {
+          let targetExpr = targetAttr in attrs && `'${attrs[targetAttr]}'`;
+          if (!targetExpr && ast.attrs) {
+            const dynamicTgExpr = ast.attrs[`t-att-${targetAttr}`];
+            if (dynamicTgExpr) {
+              targetExpr = compileExpr(dynamicTgExpr);
+            }
+          }
+          idx = block.insertData(`${readExpr} === ${targetExpr}`, "prop");
+          attrs[`block-property-${idx}`] = specialInitTargetAttr;
+        } else if (hasDynamicChildren) {
+          const bValueId = generateId("bValue");
+          tModelSelectedExpr = `${bValueId}`;
+          this.define(tModelSelectedExpr, readExpr);
+        } else {
+          idx = block.insertData(readExpr, "prop");
+          attrs[`block-property-${idx}`] = targetAttr;
+        }
+        this.helpers.add("toNumber");
+        let valueCode = `ev.target.${targetAttr}`;
+        valueCode = shouldTrim ? `${valueCode}.trim()` : valueCode;
+        valueCode = shouldNumberize ? `toNumber(${valueCode})` : valueCode;
+        const handler = `[(ctx, ev) => { ${writeExpr(valueCode)}; }, ctx]`;
+        idx = block.insertData(handler, "hdlr");
+        attrs[`block-handler-${idx}`] = eventType;
+      }
+      for (let ev in ast.on) {
+        const name = this.generateHandlerCode(ev, ast.on[ev]);
+        const idx = block.insertData(name, "hdlr");
+        attrs[`block-handler-${idx}`] = ev;
+      }
+      if (ast.ref) {
+        const refExpr = compileExpr(ast.ref);
+        this.helpers.add("createRef");
+        const setRefStr = `createRef(${refExpr}, node)`;
+        const idx = block.insertData(setRefStr, "ref");
+        attrs["block-ref"] = String(idx);
+      }
+      const nameSpace = ast.ns || ctx.nameSpace;
+      const dom = nameSpace ? xmlDoc.createElementNS(nameSpace, ast.tag) : xmlDoc.createElement(ast.tag);
+      for (const [attr, val] of Object.entries(attrs)) {
+        if (!(attr === "class" && val === "")) {
+          dom.setAttribute(attr, val);
+        }
+      }
+      block.insert(dom);
+      if (ast.content.length) {
+        const initialDom = block.currentDom;
+        block.currentDom = dom;
+        const children = ast.content;
+        for (let i = 0; i < children.length; i++) {
+          const child = ast.content[i];
+          const subCtx = createContext2(ctx, {
+            block,
+            index: block.childNumber,
+            forceNewBlock: false,
+            tKeyExpr: ctx.tKeyExpr,
+            nameSpace,
+            tModelSelectedExpr,
+            inPreTag: ctx.inPreTag || ast.tag === "pre"
+          });
+          this.compileAST(child, subCtx);
+        }
+        block.currentDom = initialDom;
+      }
+      if (isNewBlock) {
+        this.insertBlock(`${block.blockName}(ddd)`, block, ctx);
+        if (block.children.length && block.hasDynamicChildren) {
+          const code = this.target.code;
+          const children = block.children.slice();
+          let current = children.shift();
+          for (let i = codeIdx; i < code.length; i++) {
+            if (code[i].trimStart().startsWith(`const ${current.varName} `)) {
+              code[i] = code[i].replace(`const ${current.varName}`, current.varName);
+              current = children.shift();
+              if (!current) break;
+            }
+          }
+          this.addLine(`let ${block.children.map((c) => c.varName).join(", ")};`, codeIdx);
+        }
+      }
+      return block.varName;
+    }
+    compileZero() {
+      this.helpers.add("zero");
+      const isMultiple = this.slotNames.has(zero);
+      this.slotNames.add(zero);
+      let key = this.target.loopLevel ? `key${this.target.loopLevel}` : "key";
+      if (isMultiple) {
+        key = this.generateComponentKey(key);
+      }
+      return `ctx[zero]?.(node, ${key}) || text("")`;
+    }
+    compileTOut(ast, ctx) {
+      let { block } = ctx;
+      if (block) {
+        this.insertAnchor(block);
+      }
+      block = this.createBlock(block, "html", ctx);
+      let blockStr;
+      if (ast.expr === "0") {
+        blockStr = this.compileZero();
+      } else if (ast.body) {
+        let bodyValue = null;
+        bodyValue = BlockDescription.nextBlockId;
+        const subCtx = createContext2(ctx);
+        this.compileAST({ type: ASTType.Multi, content: ast.body }, subCtx);
+        this.helpers.add("safeOutput");
+        blockStr = `safeOutput(${compileExpr(ast.expr)}, b${bodyValue})`;
+      } else {
+        this.helpers.add("safeOutput");
+        blockStr = `safeOutput(${compileExpr(ast.expr)})`;
+      }
+      this.insertBlock(blockStr, block, ctx);
+      return block.varName;
+    }
+    compileTIfBranch(content, block, ctx) {
+      this.target.indentLevel++;
+      let childN = block.children.length;
+      this.compileAST(content, createContext2(ctx, { block, index: ctx.index }));
+      if (block.children.length > childN) {
+        this.insertAnchor(block, childN);
+      }
+      this.target.indentLevel--;
+    }
+    compileTIf(ast, ctx, nextNode) {
+      let { block, forceNewBlock } = ctx;
+      const codeIdx = this.target.code.length;
+      const isNewBlock = !block || block.type !== "multi" && forceNewBlock;
+      if (block) {
+        block.hasDynamicChildren = true;
+      }
+      if (!block || block.type !== "multi" && forceNewBlock) {
+        block = this.createBlock(block, "multi", ctx);
+      }
+      this.addLine(`if (${compileExpr(ast.condition)}) {`);
+      this.compileTIfBranch(ast.content, block, ctx);
+      if (ast.tElif) {
+        for (let clause of ast.tElif) {
+          this.addLine(`} else if (${compileExpr(clause.condition)}) {`);
+          this.compileTIfBranch(clause.content, block, ctx);
+        }
+      }
+      if (ast.tElse) {
+        this.addLine(`} else {`);
+        this.compileTIfBranch(ast.tElse, block, ctx);
+      }
+      this.addLine("}");
+      if (isNewBlock) {
+        if (block.children.length) {
+          const code = this.target.code;
+          const children = block.children.slice();
+          let current = children.shift();
+          for (let i = codeIdx; i < code.length; i++) {
+            if (code[i].trimStart().startsWith(`const ${current.varName} `)) {
+              code[i] = code[i].replace(`const ${current.varName}`, current.varName);
+              current = children.shift();
+              if (!current) break;
+            }
+          }
+          this.addLine(`let ${block.children.map((c) => c.varName).join(", ")};`, codeIdx);
+        }
+        const args = block.children.map((c) => c.varName).join(", ");
+        this.insertBlock(`multi([${args}])`, block, ctx);
+      }
+      return block.varName;
+    }
+    compileTForeach(ast, ctx) {
+      let { block } = ctx;
+      if (block) {
+        this.insertAnchor(block);
+      }
+      block = this.createBlock(block, "list", ctx);
+      this.target.loopLevel++;
+      const loopVar = `i${this.target.loopLevel}`;
+      const ctxVar = generateId("ctx");
+      this.addLine(`const ${ctxVar} = ctx;`);
+      this.target.loopCtxVars.push(ctxVar);
+      const vals = `v_block${block.id}`;
+      const keys = `k_block${block.id}`;
+      const l = `l_block${block.id}`;
+      const c = `c_block${block.id}`;
+      this.helpers.add("prepareList");
+      this.define(`[${keys}, ${vals}, ${l}, ${c}]`, `prepareList(${compileExpr(ast.collection)});`);
+      if (this.dev) {
+        this.define(`keys${block.id}`, `new Set()`);
+      }
+      this.addLine(`for (let ${loopVar} = 0; ${loopVar} < ${l}; ${loopVar}++) {`);
+      this.target.indentLevel++;
+      this.addLine(`let ctx = Object.create(${ctxVar});`);
+      this.addLine(`ctx[\`${ast.elem}\`] = ${keys}[${loopVar}];`);
+      if (!(ast.noFlags & ForEachNoFlag.First)) {
+        this.addLine(`ctx[\`${ast.elem}_first\`] = ${loopVar} === 0;`);
+      }
+      if (!(ast.noFlags & ForEachNoFlag.Last)) {
+        this.addLine(`ctx[\`${ast.elem}_last\`] = ${loopVar} === ${keys}.length - 1;`);
+      }
+      if (!(ast.noFlags & ForEachNoFlag.Index)) {
+        this.addLine(`ctx[\`${ast.elem}_index\`] = ${loopVar};`);
+      }
+      if (!(ast.noFlags & ForEachNoFlag.Value)) {
+        this.addLine(`ctx[\`${ast.elem}_value\`] = ${vals}[${loopVar}];`);
+      }
+      this.define(`key${this.target.loopLevel}`, ast.key ? compileExpr(ast.key) : loopVar);
+      if (this.dev) {
+        this.helpers.add("OwlError");
+        this.addLine(
+          `if (keys${block.id}.has(String(key${this.target.loopLevel}))) { throw new OwlError(\`Got duplicate key in t-foreach: \${key${this.target.loopLevel}}\`)}`
+        );
+        this.addLine(`keys${block.id}.add(String(key${this.target.loopLevel}));`);
+      }
+      const subCtx = createContext2(ctx, { block, index: loopVar });
+      this.compileAST(ast.body, subCtx);
+      this.target.indentLevel--;
+      this.target.loopLevel--;
+      this.target.loopCtxVars.pop();
+      this.addLine(`}`);
+      this.insertBlock("l", block, ctx);
+      return block.varName;
+    }
+    compileTKey(ast, ctx) {
+      const tKeyExpr = generateId("tKey_");
+      this.define(tKeyExpr, compileExpr(ast.expr));
+      ctx = createContext2(ctx, {
+        tKeyExpr,
+        block: ctx.block,
+        index: ctx.index
+      });
+      return this.compileAST(ast.content, ctx);
+    }
+    compileMulti(ast, ctx) {
+      let { block, forceNewBlock } = ctx;
+      const isNewBlock = !block || forceNewBlock;
+      let codeIdx = this.target.code.length;
+      if (isNewBlock) {
+        const n = ast.content.filter((c) => !c.hasNoRepresentation).length;
+        let result = null;
+        if (n <= 1) {
+          const shouldDefer = !this.target.hasRoot && ast.content[ast.content.length - 1].hasNoRepresentation;
+          if (shouldDefer) {
+            this.target.deferReturn = true;
+          }
+          for (let child of ast.content) {
+            const blockName = this.compileAST(child, ctx);
+            result = result || blockName;
+          }
+          if (shouldDefer) {
+            this.target.deferReturn = false;
+            this.addLine(`return ${result};`);
+          }
+          return result;
+        }
+        block = this.createBlock(block, "multi", ctx);
+      }
+      let index = 0;
+      for (let i = 0, l = ast.content.length; i < l; i++) {
+        const child = ast.content[i];
+        const forceNewBlock2 = !child.hasNoRepresentation;
+        const subCtx = createContext2(ctx, {
+          block,
+          index,
+          forceNewBlock: forceNewBlock2
+        });
+        this.compileAST(child, subCtx);
+        if (forceNewBlock2) {
+          index++;
+        }
+      }
+      if (isNewBlock) {
+        if (block.hasDynamicChildren && block.children.length) {
+          const code = this.target.code;
+          const children = block.children.slice();
+          let current = children.shift();
+          for (let i = codeIdx; i < code.length; i++) {
+            if (code[i].trimStart().startsWith(`const ${current.varName} `)) {
+              code[i] = code[i].replace(`const ${current.varName}`, current.varName);
+              current = children.shift();
+              if (!current) break;
+            }
+          }
+          this.addLine(`let ${block.children.map((c) => c.varName).join(", ")};`, codeIdx);
+        }
+        const args = block.children.map((c) => c.varName).join(", ");
+        this.insertBlock(`multi([${args}])`, block, ctx);
+      }
+      return block.varName;
+    }
+    compileTCall(ast, ctx) {
+      let { block, forceNewBlock } = ctx;
+      const attrs = ast.attrs ? this.formatPropObject(ast.attrs, ast.attrsTranslationCtx, ctx.translationCtx) : [];
+      const isDynamic = INTERP_REGEXP.test(ast.name);
+      const subTemplate = isDynamic ? interpolate(ast.name) : "`" + ast.name + "`";
+      if (block && !forceNewBlock) {
+        this.insertAnchor(block);
+      }
+      block = this.createBlock(block, "multi", ctx);
+      if (ast.body) {
+        const name = this.compileInNewTarget("callBody", ast.body, ctx);
+        const zeroStr = generateId("lazyBlock");
+        this.define(zeroStr, `${name}.bind(this, ctx)`);
+        this.helpers.add("zero");
+        attrs.push(`[zero]: ${zeroStr}`);
+      }
+      let ctxExpr;
+      const ctxString = `{${attrs.join(", ")}}`;
+      if (ast.context) {
+        const dynCtxVar = generateId("ctx");
+        this.addLine(`const ${dynCtxVar} = ${compileExpr(ast.context)};`);
+        if (ast.attrs) {
+          ctxExpr = `Object.assign({}, ${dynCtxVar}, {this: ${dynCtxVar}}${attrs.length ? ", " + ctxString : ""})`;
+        } else {
+          const thisCtx = `{this: ${dynCtxVar}}`;
+          ctxExpr = `Object.assign({}, ${dynCtxVar}, ${thisCtx}${attrs.length ? ", " + ctxString : ""})`;
+        }
+      } else {
+        if (attrs.length === 0) {
+          ctxExpr = "ctx";
+        } else {
+          ctxExpr = `Object.assign(Object.create(ctx), ${ctxString})`;
+        }
+      }
+      const key = this.generateComponentKey();
+      this.helpers.add("callTemplate");
+      this.insertBlock(`callTemplate(${subTemplate}, this, app, ${ctxExpr}, node, ${key})`, block, {
+        ...ctx,
+        forceNewBlock: !block
+      });
+      return block.varName;
+    }
+    compileTCallBlock(ast, ctx) {
+      let { block, forceNewBlock } = ctx;
+      if (block) {
+        if (!forceNewBlock) {
+          this.insertAnchor(block);
+        }
+      }
+      block = this.createBlock(block, "multi", ctx);
+      this.insertBlock(compileExpr(ast.name), block, { ...ctx, forceNewBlock: !block });
+      return block.varName;
+    }
+    compileTSet(ast, ctx) {
+      const expr = ast.value ? compileExpr(ast.value || "") : "null";
+      const isOuterScope = this.target.loopLevel === 0;
+      const defLevel = this.target.tSetVars.get(ast.name);
+      const isReassignment = defLevel !== void 0 && this.target.loopLevel > defLevel;
+      if (ast.body) {
+        this.helpers.add("LazyValue");
+        const bodyAst = { type: ASTType.Multi, content: ast.body };
+        const name = this.compileInNewTarget("value", bodyAst, ctx);
+        let key = this.target.currentKey(ctx);
+        let value = `new LazyValue(${name}, ctx, this, node, ${key})`;
+        value = ast.value ? value ? `withDefault(${expr}, ${value})` : expr : value;
+        this.helpers.add("withDefault");
+        if (isReassignment) {
+          const ctxVar = this.target.loopCtxVars[defLevel];
+          this.addLine(`${ctxVar}[\`${ast.name}\`] = ${value};`);
+        } else if (isOuterScope) {
+          this.target.needsScopeProtection = true;
+          this.addLine(`ctx[\`${ast.name}\`] = ${value};`);
+          this.target.tSetVars.set(ast.name, 0);
+        } else {
+          this.addLine(`ctx[\`${ast.name}\`] = ${value};`);
+          this.target.tSetVars.set(ast.name, this.target.loopLevel);
+        }
+      } else {
+        let value;
+        if (ast.defaultValue) {
+          const defaultValue = toStringExpression(
+            ctx.translate ? this.translate(ast.defaultValue, ctx.translationCtx) : ast.defaultValue
+          );
+          if (ast.value) {
+            this.helpers.add("withDefault");
+            value = `withDefault(${expr}, ${defaultValue})`;
+          } else {
+            value = defaultValue;
+          }
+        } else {
+          value = expr;
+        }
+        if (isReassignment) {
+          const ctxVar = this.target.loopCtxVars[defLevel];
+          this.addLine(`${ctxVar}["${ast.name}"] = ${value};`);
+        } else if (isOuterScope) {
+          this.target.needsScopeProtection = true;
+          this.addLine(`ctx["${ast.name}"] = ${value};`);
+          this.target.tSetVars.set(ast.name, 0);
+        } else {
+          this.addLine(`ctx["${ast.name}"] = ${value};`);
+          this.target.tSetVars.set(ast.name, this.target.loopLevel);
+        }
+      }
+      return null;
+    }
+    generateComponentKey(currentKey = "key") {
+      const parts = [generateId("__")];
+      for (let i = 0; i < this.target.loopLevel; i++) {
+        parts.push(`\${key${i + 1}}`);
+      }
+      return `${currentKey} + \`${parts.join("__")}\``;
+    }
+    generateSignalCacheKey() {
+      const parts = [generateId("__sig_")];
+      for (let i = 0; i < this.target.loopLevel; i++) {
+        parts.push(`\${key${i + 1}}`);
+      }
+      return `\`${parts.join("__")}\``;
+    }
+    /**
+     * Formats a prop name and value into a string suitable to be inserted in the
+     * generated code. For example:
+     *
+     * Name              Value            Result
+     * ---------------------------------------------------------
+     * "number"          "state"          "number: ctx['state']"
+     * "something"       ""               "something: undefined"
+     * "some-prop"       "state"          "'some-prop': ctx['state']"
+     * "onClick.bind"    "onClick"        "onClick: bind(ctx, ctx['onClick'])"
+     */
+    formatProp(name, value, attrsTranslationCtx, translationCtx) {
+      if (name.endsWith(".translate")) {
+        const attrTranslationCtx = attrsTranslationCtx?.[name] || translationCtx;
+        value = toStringExpression(this.translateFn(value, attrTranslationCtx));
+      } else {
+        value = compileExpr(value);
+      }
+      if (name.includes(".")) {
+        let [_name, suffix] = name.split(".");
+        name = _name;
+        switch (suffix) {
+          case "bind":
+            value = `(${value}).bind(this)`;
+            break;
+          case "alike":
+          case "translate":
+            break;
+          default:
+            throw new OwlError(`Invalid prop suffix: ${suffix}`);
+        }
+      }
+      name = /^[a-z_]+$/i.test(name) ? name : `'${name}'`;
+      return `${name}: ${value || void 0}`;
+    }
+    formatPropObject(obj, attrsTranslationCtx, translationCtx) {
+      return Object.entries(obj).map(
+        ([k, v]) => this.formatProp(k, v, attrsTranslationCtx, translationCtx)
+      );
+    }
+    getPropString(props, dynProps) {
+      let propString = `{${props.join(",")}}`;
+      if (dynProps) {
+        propString = `Object.assign({}, ${compileExpr(dynProps)}${props.length ? ", " + propString : ""})`;
+      }
+      return propString;
+    }
+    compileComponent(ast, ctx) {
+      let { block } = ctx;
+      const hasSlotsProp = "slots" in (ast.props || {});
+      const props = [];
+      const propList = [];
+      for (let p in ast.props || {}) {
+        let [name, suffix] = p.split(".");
+        if (suffix === "signal") {
+          const compiledValue2 = compileExpr(ast.props[p]);
+          const propName2 = /^[a-z_]+$/i.test(name) ? name : `'${name}'`;
+          this.helpers.add("toSignal");
+          const cacheKey = this.generateSignalCacheKey();
+          props.push(`${propName2}: toSignal(node, ${cacheKey}, ${compiledValue2})`);
+          continue;
+        }
+        if (suffix) {
+          props.push(this.formatProp(p, ast.props[p], ast.propsTranslationCtx, ctx.translationCtx));
+          continue;
+        }
+        const { expr: compiledValue, freeVariables } = processExpr(ast.props[p]);
+        const propName = /^[a-z_]+$/i.test(name) ? name : `'${name}'`;
+        props.push(`${propName}: ${compiledValue || void 0}`);
+        if (freeVariables) {
+          for (const varName of freeVariables) {
+            const syntheticKey = `${name}.${varName}`;
+            propList.push(`"${syntheticKey}"`);
+            props.push(`"${syntheticKey}": ctx['${varName}']`);
+          }
+        } else {
+          propList.push(`"${name}"`);
+        }
+      }
+      let slotDef = "";
+      if (ast.slots) {
+        let slotStr = [];
+        for (let slotName in ast.slots) {
+          const slotAst = ast.slots[slotName];
+          const params = [];
+          if (slotAst.content) {
+            const name = this.compileInNewTarget("slot", slotAst.content, ctx, slotAst.on);
+            params.push(`__render: ${name}.bind(this), __ctx: ctx`);
+          }
+          const scope = ast.slots[slotName].scope;
+          if (scope) {
+            params.push(`__scope: "${scope}"`);
+          }
+          if (ast.slots[slotName].attrs) {
+            params.push(
+              ...this.formatPropObject(
+                ast.slots[slotName].attrs,
+                ast.slots[slotName].attrsTranslationCtx,
+                ctx.translationCtx
+              )
+            );
+          }
+          const slotInfo = `{${params.join(", ")}}`;
+          slotStr.push(`'${slotName}': ${slotInfo}`);
+        }
+        slotDef = `{${slotStr.join(", ")}}`;
+      }
+      if (slotDef && !(ast.dynamicProps || hasSlotsProp)) {
+        this.helpers.add("markRaw");
+        props.push(`slots: markRaw(${slotDef})`);
+      }
+      let propString = this.getPropString(props, ast.dynamicProps);
+      let propVar;
+      if (slotDef && (ast.dynamicProps || hasSlotsProp) || this.dev) {
+        propVar = generateId("props");
+        this.define(propVar, propString);
+        propString = propVar;
+      }
+      if (slotDef && (ast.dynamicProps || hasSlotsProp)) {
+        this.helpers.add("markRaw");
+        this.addLine(`${propVar}.slots = markRaw(Object.assign(${slotDef}, ${propVar}.slots))`);
+      }
+      let expr;
+      if (ast.isDynamic) {
+        expr = generateId("Comp");
+        this.define(expr, compileExpr(ast.name));
+      } else {
+        expr = `\`${ast.name}\``;
+      }
+      if (block && (ctx.forceNewBlock === false || ctx.tKeyExpr)) {
+        this.insertAnchor(block);
+      }
+      let keyArg = this.generateComponentKey();
+      if (ctx.tKeyExpr) {
+        keyArg = `${ctx.tKeyExpr} + ${keyArg}`;
+      }
+      let id = generateId("comp");
+      this.helpers.add("createComponent");
+      this.staticDefs.push({
+        id,
+        expr: `createComponent(app, ${ast.isDynamic ? null : expr}, ${!ast.isDynamic}, ${!!ast.slots}, ${!!ast.dynamicProps}, [${propList}])`
+      });
+      if (ast.isDynamic) {
+        keyArg = `(${expr}).name + ${keyArg}`;
+      }
+      let blockExpr = `${id}(${propString}, ${keyArg}, node, this, ${ast.isDynamic ? expr : null})`;
+      if (ast.isDynamic) {
+        blockExpr = `toggler(${expr}, ${blockExpr})`;
+      }
+      if (ast.on) {
+        blockExpr = this.wrapWithEventCatcher(blockExpr, ast.on);
+      }
+      block = this.createBlock(block, "multi", ctx);
+      this.insertBlock(blockExpr, block, ctx);
+      return block.varName;
+    }
+    wrapWithEventCatcher(expr, on) {
+      this.helpers.add("createCatcher");
+      let name = generateId("catcher");
+      let spec = {};
+      let handlers = [];
+      for (let ev in on) {
+        let handlerId = generateId("hdlr");
+        let idx = handlers.push(handlerId) - 1;
+        spec[ev] = idx;
+        const handler = this.generateHandlerCode(ev, on[ev]);
+        this.define(handlerId, handler);
+      }
+      this.staticDefs.push({ id: name, expr: `createCatcher(${JSON.stringify(spec)})` });
+      return `${name}(${expr}, [${handlers.join(",")}])`;
+    }
+    compileTCallSlot(ast, ctx) {
+      this.helpers.add("callSlot");
+      let { block } = ctx;
+      let blockString;
+      let slotName;
+      let dynamic = false;
+      let isMultiple = false;
+      if (ast.name.match(INTERP_REGEXP)) {
+        dynamic = true;
+        isMultiple = true;
+        slotName = interpolate(ast.name);
+      } else {
+        slotName = "'" + ast.name + "'";
+        isMultiple = isMultiple || this.slotNames.has(ast.name);
+        this.slotNames.add(ast.name);
+      }
+      const attrs = { ...ast.attrs };
+      const dynProps = attrs["t-props"];
+      delete attrs["t-props"];
+      let key = this.target.loopLevel ? `key${this.target.loopLevel}` : "key";
+      if (isMultiple) {
+        key = this.generateComponentKey(key);
+      }
+      const props = ast.attrs ? this.formatPropObject(attrs, ast.attrsTranslationCtx, ctx.translationCtx) : [];
+      const scope = this.getPropString(props, dynProps);
+      if (ast.defaultContent) {
+        const name = this.compileInNewTarget("defaultContent", ast.defaultContent, ctx);
+        blockString = `callSlot(ctx, node, ${key}, ${slotName}, ${dynamic}, ${scope}, ${name}.bind(this))`;
+      } else {
+        if (dynamic) {
+          let name = generateId("slot");
+          this.define(name, slotName);
+          blockString = `toggler(${name}, callSlot(ctx, node, ${key}, ${name}, ${dynamic}, ${scope}))`;
+        } else {
+          blockString = `callSlot(ctx, node, ${key}, ${slotName}, ${dynamic}, ${scope})`;
+        }
+      }
+      if (ast.on) {
+        blockString = this.wrapWithEventCatcher(blockString, ast.on);
+      }
+      if (block) {
+        this.insertAnchor(block);
+      }
+      block = this.createBlock(block, "multi", ctx);
+      this.insertBlock(blockString, block, { ...ctx, forceNewBlock: false });
+      return block.varName;
+    }
+    compileTTranslation(ast, ctx) {
+      if (ast.content) {
+        return this.compileAST(ast.content, Object.assign({}, ctx, { translate: false }));
+      }
+      return null;
+    }
+    compileTTranslationContext(ast, ctx) {
+      if (ast.content) {
+        return this.compileAST(
+          ast.content,
+          Object.assign({}, ctx, { translationCtx: ast.translationCtx })
+        );
+      }
+      return null;
+    }
+  };
+  function compile(template, options = {
+    hasGlobalValues: false
+  }) {
+    const ast = parse(template, options.customDirectives);
+    const codeGenerator = new CodeGenerator(ast, options);
+    const code = codeGenerator.generateCode();
+    try {
+      return new Function("app, bdom, helpers", code);
+    } catch (originalError) {
+      const { name } = options;
+      const nameStr = name ? `template "${name}"` : "anonymous template";
+      const err = new OwlError(
+        `Failed to compile ${nameStr}: ${originalError.message}
 
-    Object.defineProperty(exports, '__esModule', { value: true });
+generated code:
+function(app, bdom, helpers) {
+${code}
+}`
+      );
+      err.cause = originalError;
+      throw err;
+    }
+  }
 
-
-    __info__.version = '1.4.11';
-    __info__.date = '2023-01-30T13:09:39.141Z';
-    __info__.hash = 'a38c534';
-    __info__.url = 'https://github.com/odoo/owl';
-
-
-}(this.owl = this.owl || {}));
+  // src/index.ts
+  TemplateSet.prototype._compileTemplate = function _compileTemplate(name, template) {
+    return compile(template, {
+      name,
+      dev: this.dev,
+      translateFn: this.translateFn,
+      translatableAttributes: this.translatableAttributes,
+      customDirectives: this.customDirectives,
+      hasGlobalValues: this.hasGlobalValues
+    });
+  };
+  TemplateSet.prototype._parseXML = function _parseXML(xml2) {
+    return parseXML(xml2);
+  };
+  return __toCommonJS(index_exports);
+})();
+owl = { ...owl };

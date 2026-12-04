@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 
 {
     'name': 'Restaurant',
-    'version': '1.0',
     'category': 'Sales/Point of Sale',
     'sequence': 6,
     'summary': 'Restaurant extensions for the Point of Sale ',
@@ -19,46 +17,34 @@ This module adds several features to the Point of Sale that are specific to rest
     'depends': ['point_of_sale'],
     'website': 'https://www.odoo.com/app/point-of-sale-restaurant',
     'data': [
-        'security/ir.model.access.csv',
+        'data/scenarios/restaurant_preset.xml',
+        'views/pos_category_view.xml',
+        'views/pos_course_views.xml',
         'views/pos_order_views.xml',
         'views/pos_restaurant_views.xml',
-        'views/pos_config_views.xml',
+        'views/pos_preset_views.xml',
+        'views/res_config_settings_views.xml',
+        'receipt/pos_order_receipt.xml',
+        'receipt/pos_order_change_receipt.xml',
+        'security/ir.access.csv',
     ],
     'demo': [
-        'data/pos_restaurant_demo.xml',
+        'data/demo_data.xml',
     ],
-    'installable': True,
-    'auto_install': False,
+    'other_files': [
+        'data/scenarios/bar_category_data.xml',
+        'data/scenarios/bar_demo_data.xml',
+        'data/scenarios/restaurant_category_data.xml',
+        'data/scenarios/restaurant_demo_data.xml',
+        'data/scenarios/restaurant_demo_session.xml',
+        'data/scenarios/restaurant_floor.xml',
+    ],
+    'application': True,
+    'post_init_hook': '_auto_install_pos_urban_piper_with_demo',
     'assets': {
-        'point_of_sale.assets': [
-            'pos_restaurant/static/lib/js/jquery.ui.touch-punch.js',
-            'pos_restaurant/static/src/js/multiprint.js',
-            'pos_restaurant/static/src/js/floors.js',
-            'pos_restaurant/static/src/js/notes.js',
-            'pos_restaurant/static/src/js/payment.js',
-            'pos_restaurant/static/src/js/Resizeable.js',
-            'pos_restaurant/static/src/js/Screens/ProductScreen/ControlButtons/OrderlineNoteButton.js',
-            'pos_restaurant/static/src/js/Screens/ProductScreen/ControlButtons/TableGuestsButton.js',
-            'pos_restaurant/static/src/js/Screens/ProductScreen/ControlButtons/PrintBillButton.js',
-            'pos_restaurant/static/src/js/Screens/ProductScreen/ControlButtons/SubmitOrderButton.js',
-            'pos_restaurant/static/src/js/Screens/ProductScreen/ControlButtons/SplitBillButton.js',
-            'pos_restaurant/static/src/js/Screens/ProductScreen/ControlButtons/TransferOrderButton.js',
-            'pos_restaurant/static/src/js/Screens/ProductScreen/Orderline.js',
-            'pos_restaurant/static/src/js/Screens/BillScreen.js',
-            'pos_restaurant/static/src/js/Screens/SplitBillScreen/SplitBillScreen.js',
-            'pos_restaurant/static/src/js/Screens/SplitBillScreen/SplitOrderline.js',
-            'pos_restaurant/static/src/js/Screens/FloorScreen/FloorScreen.js',
-            'pos_restaurant/static/src/js/Screens/FloorScreen/EditBar.js',
-            'pos_restaurant/static/src/js/Screens/FloorScreen/TableWidget.js',
-            'pos_restaurant/static/src/js/Screens/FloorScreen/EditableTable.js',
-            'pos_restaurant/static/src/js/Screens/TicketScreen.js',
-            'pos_restaurant/static/src/js/ChromeWidgets/BackToFloorButton.js',
-            'pos_restaurant/static/src/js/ChromeWidgets/TicketButton.js',
-            'pos_restaurant/static/src/js/Chrome.js',
-            'pos_restaurant/static/src/js/Screens/ReceiptScreen/ReceiptScreen.js',
-            'pos_restaurant/static/src/js/Screens/PaymentScreen.js',
-            'pos_restaurant/static/src/js/Screens/TipScreen.js',
-            ('after', 'point_of_sale/static/src/css/pos.css', 'pos_restaurant/static/src/css/restaurant.css'),
+        'point_of_sale._assets_pos': [
+            'pos_restaurant/static/src/**/*',
+            ('after', 'point_of_sale/static/src/scss/pos.scss', 'pos_restaurant/static/src/scss/restaurant.scss'),
         ],
         'web.assets_backend': [
             'point_of_sale/static/src/scss/pos_dashboard.scss',
@@ -66,12 +52,14 @@ This module adds several features to the Point of Sale that are specific to rest
         'web.assets_tests': [
             'pos_restaurant/static/tests/tours/**/*',
         ],
-        'point_of_sale.qunit_suite_tests': [
-            'pos_restaurant/static/tests/unit/**/*',
+        'web.assets_unit_tests': [
+            'pos_restaurant/static/tests/unit/**/*'
         ],
-        'web.assets_qweb': [
-            'pos_restaurant/static/src/xml/**/*',
+        'point_of_sale.assets_debug': [
+            'pos_restaurant/static/tests/tours/**/*',
         ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
+    'uninstall_hook': 'uninstall_hook',
 }

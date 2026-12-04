@@ -1,26 +1,29 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* payment_authorize
-# 
+# * payment_authorize
+#
 # Translators:
-# Martin Trigaux, 2021
-# Yenthe Van Ginneken <yenthespam@gmail.com>, 2021
-# Erwin van der Ploeg <erwin@odooexperts.nl>, 2021
-# Jolien De Paepe, 2023
-# 
+# Martin Trigaux, 2019
+# Erwin van der Ploeg <erwin@odooexperts.nl>, 2019
+# Yenthe Van Ginneken <yenthespam@gmail.com>, 2019
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# Bren Driesen <brdri@odoo.com>, 2025, 2026.
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server saas~12.5\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:28+0000\n"
-"PO-Revision-Date: 2021-09-14 12:24+0000\n"
-"Last-Translator: Jolien De Paepe, 2023\n"
-"Language-Team: Dutch (https://app.transifex.com/odoo/teams/41243/nl/)\n"
+"POT-Creation-Date: 2026-10-23 17:42+0000\n"
+"PO-Revision-Date: 2026-10-26 10:33+0000\n"
+"Last-Translator: Bren Driesen <brdri@odoo.com>\n"
+"Language-Team: Dutch <https://translate.odoo.com/projects/odoo-20/"
+"payment_authorize/nl/>\n"
+"Language: nl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: nl\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.8.1\n"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
@@ -28,24 +31,29 @@ msgid "ABA Routing Number"
 msgstr "ABA-routeringsnummer"
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_acquirer__authorize_client_key
-msgid "API Client Key"
-msgstr "API Client Key"
+#: model:payment.method,name:payment_authorize.payment_method_ach_direct_debit
+msgid "ACH Direct Debit"
+msgstr "ACH Direct Debit"
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_acquirer__authorize_login
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
+msgid "API Client Key"
+msgstr "API client sleutel"
+
+#. module: payment_authorize
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
 msgid "API Login ID"
 msgstr "API-aanmeldings-ID"
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_acquirer__authorize_signature_key
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
 msgid "API Signature Key"
-msgstr "API Key handtekening"
+msgstr "API handtekening sleutel"
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_acquirer__authorize_transaction_key
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
 msgid "API Transaction Key"
-msgstr "API Key transactie"
+msgstr "API Transactiesleutel"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
@@ -53,50 +61,50 @@ msgid "Account Number"
 msgstr "Rekeningnummer"
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_acquirer__authorize_payment_method_type
-msgid "Allow Payments From"
-msgstr "Betalingen toestaan van"
+#: model:payment.method,name:payment_authorize.payment_method_amex
+msgid "American Express"
+msgstr "American Express"
 
 #. module: payment_authorize
-#. openerp-web
-#: code:addons/payment_authorize/static/src/js/payment_form.js:0
-#, python-format
-msgid "An error occurred when displayed this payment form."
-msgstr ""
-"Er is een fout opgetreden bij het weergeven van dit betalingsformulier."
+#: model:ir.module.module,summary:base.module_payment_authorize
+msgid "An payment provider covering the US, Australia, and Canada."
+msgstr "Een betaalprovider die de VS, Australië en Canada dekt."
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_acquirer__authorize_currency_id
-msgid "Authorize Currency"
-msgstr "Valuta autoriseren"
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__authorize_client_key
+msgid "Authorize API Client Key"
+msgstr "API Client-sleutel autoriseren"
 
 #. module: payment_authorize
-#: model:account.payment.method,name:payment_authorize.payment_method_authorize
-#: model:ir.model.fields.selection,name:payment_authorize.selection__payment_acquirer__provider__authorize
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__authorize_login
+msgid "Authorize API Login ID"
+msgstr "API-inlog-ID autoriseren"
+
+#. module: payment_authorize
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__authorize_signature_key
+msgid "Authorize API Signature Key"
+msgstr "API-ondertekeningssleutel autoriseren"
+
+#. module: payment_authorize
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__authorize_transaction_key
+msgid "Authorize API Transaction Key"
+msgstr "API-transactiesleutel autoriseren"
+
+#. module: payment_authorize
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__authorize_webhook_id
+msgid "Authorize Webhook ID"
+msgstr "Authorize Webhook-ID"
+
+#. module: payment_authorize
+#: model:ir.model.fields.selection,name:payment_authorize.selection__payment_provider__code__authorize
 msgid "Authorize.Net"
 msgstr "Authorize.Net"
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_token__authorize_payment_method_type
-msgid "Authorize.Net Payment Type"
-msgstr "Authorize.Net betalingstype"
-
-#. module: payment_authorize
 #: model:ir.model.fields,field_description:payment_authorize.field_payment_token__authorize_profile
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_token_form
 msgid "Authorize.Net Profile ID"
 msgstr "Authorize.Net profiel-ID"
-
-#. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_acquirer.py:0
-#, python-format
-msgid "Bank (powered by Authorize)"
-msgstr "Bank (powered by Authorize)"
-
-#. module: payment_authorize
-#: model:ir.model.fields.selection,name:payment_authorize.selection__payment_acquirer__authorize_payment_method_type__bank_account
-#: model:ir.model.fields.selection,name:payment_authorize.selection__payment_token__authorize_payment_method_type__bank_account
-msgid "Bank Account (USA Only)"
-msgstr "Bankrekening (alleen VS)"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
@@ -111,7 +119,12 @@ msgstr "Naam bank"
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
 msgid "Business Checking"
-msgstr "Zakelijke controle"
+msgstr "Zakelijke bankrekening"
+
+#. module: payment_authorize
+#: model:payment.method,name:payment_authorize.payment_method_card
+msgid "Card"
+msgstr "Kaart"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
@@ -124,8 +137,13 @@ msgid "Card Number"
 msgstr "Kaartnummer"
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_acquirer.py:0
-#, python-format
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__code
+msgid "Code"
+msgstr "Code"
+
+#. module: payment_authorize
+#. odoo-python
+#: code:addons/payment_authorize/models/payment_provider.py:0
 msgid ""
 "Could not fetch merchant details:\n"
 "%s"
@@ -134,26 +152,37 @@ msgstr ""
 "%s"
 
 #. module: payment_authorize
-#: model:ir.model.fields.selection,name:payment_authorize.selection__payment_acquirer__authorize_payment_method_type__credit_card
-#: model:ir.model.fields.selection,name:payment_authorize.selection__payment_token__authorize_payment_method_type__credit_card
-msgid "Credit Card"
-msgstr "Creditcard"
+#. odoo-python
+#: code:addons/payment_authorize/models/authorize_request.py:0
+msgid "Could not retrieve the transaction details."
+msgstr "De transactiegegevens konden niet worden opgehaald."
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_acquirer.py:0
-#, python-format
-msgid "Credit Card (powered by Authorize)"
-msgstr "Credit Card (mogelijk gemaakt door Authorize)"
+#. odoo-python
+#: code:addons/payment_authorize/models/payment_transaction.py:0
+msgid ""
+"Could not retrieve the transaction details. (error code: %(error_code)s; "
+"error_details: %(error_message)s)"
+msgstr ""
+"Kon de details van de transactie niet ophalen. (foutcode: %(error_code)s, "
+"error_details: %(error_message)s)"
 
 #. module: payment_authorize
-#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_acquirer_form
-msgid "Currency"
-msgstr "Valuta"
+#: model:payment.method,name:payment_authorize.payment_method_diners
+msgid "Diners Club International"
+msgstr "Diners Club International"
 
 #. module: payment_authorize
-#: model:ir.model.fields,help:payment_authorize.field_payment_acquirer__authorize_payment_method_type
-msgid "Determines with what payment method the customer can pay."
-msgstr "Bepaalt met welke betaalmethode de klant kan betalen."
+#: model:payment.method,name:payment_authorize.payment_method_discover
+msgid "Discover"
+msgstr "Discover"
+
+#. module: payment_authorize
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__display_name
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_token__display_name
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_transaction__display_name
+msgid "Display Name"
+msgstr "Weergavenaam"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
@@ -161,8 +190,8 @@ msgid "Expiration"
 msgstr "Vervaldatum"
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_acquirer.py:0
-#, python-format
+#. odoo-python
+#: code:addons/payment_authorize/models/payment_provider.py:0
 msgid ""
 "Failed to authenticate.\n"
 "%s"
@@ -171,14 +200,26 @@ msgstr ""
 "%s"
 
 #. module: payment_authorize
-#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_acquirer_form
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
 msgid "Generate Client Key"
 msgstr "Genereer client sleutel"
 
 #. module: payment_authorize
-#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_acquirer_form
-msgid "How to get paid with Authorize.Net"
-msgstr "Hoe betaald te worden met Authorize.Net"
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
+msgid "Generate Your Webhook"
+msgstr "Genereer je webhook"
+
+#. module: payment_authorize
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_provider__id
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_token__id
+#: model:ir.model.fields,field_description:payment_authorize.field_payment_transaction__id
+msgid "ID"
+msgstr "ID"
+
+#. module: payment_authorize
+#: model:payment.method,name:payment_authorize.payment_method_jcb
+msgid "JCB"
+msgstr "JCB"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
@@ -186,25 +227,30 @@ msgid "MM"
 msgstr "MM"
 
 #. module: payment_authorize
+#: model:payment.method,name:payment_authorize.payment_method_mastercard
+msgid "MasterCard"
+msgstr "MasterCard"
+
+#. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
 msgid "Name On Account"
 msgstr "Naam op account"
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_transaction.py:0
-#, python-format
-msgid "No transaction found matching reference %s."
-msgstr "Geen transactie gevonden die overeenkomt met referentie %s."
+#. odoo-python
+#: code:addons/payment_authorize/models/payment_provider.py:0
+msgid "Only one currency can be selected by Authorize.Net account."
+msgstr "Er kan maar één valuta worden geselecteerd per Authorize.Net account."
 
 #. module: payment_authorize
-#: model:ir.model,name:payment_authorize.model_payment_acquirer
-msgid "Payment Acquirer"
+#: model:ir.model,name:payment_authorize.model_payment_provider
+msgid "Payment Provider"
 msgstr "Betaalprovider"
 
 #. module: payment_authorize
-#: model:ir.model,name:payment_authorize.model_account_payment_method
-msgid "Payment Methods"
-msgstr "Betaalwijzes"
+#: model:ir.module.module,shortdesc:base.module_payment_authorize
+msgid "Payment Provider: Authorize.Net"
+msgstr "Betaalprovider: Authorize.Net"
 
 #. module: payment_authorize
 #: model:ir.model,name:payment_authorize.model_payment_token
@@ -217,69 +263,59 @@ msgid "Payment Transaction"
 msgstr "Betalingstransactie"
 
 #. module: payment_authorize
+#. odoo-javascript
+#: code:addons/payment_authorize/static/src/interactions/payment_form.js:0
+msgid "Payment processing failed"
+msgstr "Betalingsverwerking mislukt"
+
+#. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
 msgid "Personal Checking"
-msgstr "Persoonlijke controle"
+msgstr "Persoonlijke bankrekening"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
 msgid "Personal Savings"
-msgstr "Persoonlijke spaar"
+msgstr "Persoonlijke spaarrekening"
 
 #. module: payment_authorize
-#: model:ir.model.fields,field_description:payment_authorize.field_payment_acquirer__provider
-msgid "Provider"
-msgstr "Provider"
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
+msgid "Re-generate Your Webhook"
+msgstr "Je webhook opnieuw genereren"
 
 #. module: payment_authorize
+#. odoo-python
 #: code:addons/payment_authorize/models/payment_transaction.py:0
-#, python-format
-msgid "Received data with status code \"%(status)s\" and error code \"%(error)s\""
-msgstr "Gegevens ontvangen met statuscode \"%(status)s\" en foutcode \"%(error)s\""
+msgid ""
+"Received data with status code \"%(status)s\" and error code \"%(error)s\"."
+msgstr ""
+"Gegevens ontvangen met statuscode \"%(status)s\" en foutcode \"%(error)s\"."
 
 #. module: payment_authorize
+#. odoo-python
 #: code:addons/payment_authorize/controllers/main.py:0
-#, python-format
 msgid "Received tampered payment request data."
 msgstr "Ontvangen van geknoeid betalingsverzoekgegevens."
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_token.py:0
-#, python-format
-msgid "Saved payment methods cannot be restored once they have been deleted."
-msgstr ""
-"Opgeslagen betaalmethoden kunnen niet worden hersteld nadat ze zijn "
-"verwijderd."
-
-#. module: payment_authorize
-#. openerp-web
-#: code:addons/payment_authorize/static/src/js/payment_form.js:0
-#: code:addons/payment_authorize/static/src/js/payment_form.js:0
-#: code:addons/payment_authorize/static/src/js/payment_form.js:0
-#, python-format
-msgid "Server Error"
-msgstr "Server Error"
-
-#. module: payment_authorize
-#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_acquirer_form
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
 msgid "Set Account Currency"
 msgstr "Accountvaluta instellen"
 
 #. module: payment_authorize
-#: model:ir.model.fields,help:payment_authorize.field_payment_acquirer__authorize_login
+#: model:ir.model.fields,help:payment_authorize.field_payment_provider__authorize_webhook_id
+msgid "The ID of the webhook created in Authorize.net."
+msgstr "De ID van de webhook die is aangemaakt in Authorize.net."
+
+#. module: payment_authorize
+#: model:ir.model.fields,help:payment_authorize.field_payment_provider__authorize_login
 msgid "The ID solely used to identify the account with Authorize.Net"
 msgstr ""
 "De ID die alleen wordt gebruikt om het account te identificeren bij "
 "Authorize.Net"
 
 #. module: payment_authorize
-#: model:ir.model.fields,help:payment_authorize.field_payment_acquirer__provider
-msgid "The Payment Service Provider to use with this acquirer"
-msgstr ""
-"De betalingsdienstaanbieder die bij deze profider moet worden gebruikt"
-
-#. module: payment_authorize
-#: model:ir.model.fields,help:payment_authorize.field_payment_acquirer__authorize_client_key
+#: model:ir.model.fields,help:payment_authorize.field_payment_provider__authorize_client_key
 msgid ""
 "The public client key. To generate directly from Odoo or from Authorize.Net "
 "backend."
@@ -288,15 +324,19 @@ msgstr ""
 "Authorize.Net backend te genereren."
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_transaction.py:0
-#, python-format
-msgid "The transaction is not linked to a token."
-msgstr "De transactie is niet gekoppeld aan een token."
+#: model:ir.model.fields,help:payment_authorize.field_payment_provider__code
+msgid "The technical code of this payment provider."
+msgstr "De technische code van deze betaalprovider."
 
 #. module: payment_authorize
-#: model:ir.model.fields,help:payment_authorize.field_payment_token__authorize_payment_method_type
-msgid "The type of payment method this token is linked to."
-msgstr "Het type betaalmethode waaraan deze token is gekoppeld."
+#. odoo-python
+#: code:addons/payment_authorize/models/payment_transaction.py:0
+msgid ""
+"The transaction is not in a status to be refunded. (status: %(status)s, "
+"details: %(message)s)"
+msgstr ""
+"De transactie heeft niet de status om terugbetaald te worden. (status: %"
+"(status)s, details: %(message)s)"
 
 #. module: payment_authorize
 #: model:ir.model.fields,help:payment_authorize.field_payment_token__authorize_profile
@@ -308,34 +348,36 @@ msgstr ""
 "backend."
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_acquirer.py:0
-#, python-format
-msgid ""
-"There are active tokens linked to this acquirer. To change the payment "
-"method type, please disable the acquirer and duplicate it. Then, change the "
-"payment method type on the duplicated acquirer."
-msgstr ""
-"Er zijn actieve tokens gekoppeld aan deze provider. Als je het type "
-"betaalmethode wilt wijzigen, schakel je de provider uit en dupliceer je "
-"deze. Wijzig vervolgens het type betalingsmethode op de gedupliceerde "
-"provider."
+#. odoo-python
+#: code:addons/payment_authorize/controllers/main.py:0
+msgid "Transaction not found."
+msgstr "Transactie niet gevonden."
 
 #. module: payment_authorize
-#: code:addons/payment_authorize/models/payment_acquirer.py:0
-#, python-format
-msgid "This action cannot be performed while the acquirer is disabled."
-msgstr ""
-"Deze actie kan niet worden uitgevoerd terwijl de provider is uitgeschakeld."
+#: model:payment.method,name:payment_authorize.payment_method_visa
+msgid "VISA"
+msgstr "VISA"
 
 #. module: payment_authorize
-#. openerp-web
-#: code:addons/payment_authorize/static/src/js/payment_form.js:0
-#: code:addons/payment_authorize/static/src/js/payment_form.js:0
-#, python-format
-msgid "We are not able to process your payment."
-msgstr "We kunnen je betaling niet verwerken."
+#: model_terms:ir.ui.view,arch_db:payment_authorize.payment_provider_form
+msgid "Webhook ID"
+msgstr "Webhook-ID"
 
 #. module: payment_authorize
 #: model_terms:ir.ui.view,arch_db:payment_authorize.inline_form
 msgid "YY"
 msgstr "YY"
+
+#. module: payment_authorize
+#. odoo-python
+#: code:addons/payment_authorize/models/payment_provider.py:0
+msgid "Your Authorize.Net webhook was successfully set up!"
+msgstr "Je Authorize.Net-webhook is succesvol ingesteld!"
+
+#~ msgid "How to get paid with Authorize.Net"
+#~ msgstr "Hoe betaald te worden met Authorize.Net"
+
+#~ msgid "This action cannot be performed while the provider is disabled."
+#~ msgstr ""
+#~ "Deze actie kan niet worden uitgevoerd terwijl de provider is "
+#~ "uitgeschakeld."

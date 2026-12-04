@@ -1,60 +1,77 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
 
-<t t-name="web.SwitchCompanyMenu" owl="1">
-    <Dropdown class="o_switch_company_menu" position="'bottom-end'">
-        <t t-set-slot="toggler">
-            <span t-attf-class="{{env.isSmall ? 'fa fa-building-o' : 'oe_topbar_name'}}">
-                <t t-if="!env.isSmall"><t t-esc="currentCompany.name"/></t>
-            </span>
-        </t>
-        <t t-foreach="Object.values(companyService.availableCompanies).sort((c1, c2) => c1.sequence - c2.sequence)" t-as="company">
-            <t t-call="web.SwitchCompanyItem">
-                <t t-set="company" t-value="company" />
+<t t-name="web.SwitchCompanyMenu">
+    <DropdownGroup group="'web-navbar-group'">
+        <Dropdown
+            position="'bottom-end'"
+            menuRef="this.containerRef"
+            state="this.dropdown"
+            onStateChanged.bind="this.handleDropdownChange"
+            navigationOptions="this.navigationOptions"
+            menuClass="'o_switch_company_menu_dropdown'"
+            disabled="this.isSingleCompany"
+        >
+            <button data-hotkey="shift+u" t-att-disabled="this.isSingleCompany" t-att-title="this.user.activeCompany.name" class="o_switch_company_menu d-none d-md-flex">
+                <i class="oi d-lg-none" data-icon="business"/>
+                <span class="oe_topbar_name d-none d-lg-block text-truncate" t-out="this.user.activeCompany.name"/>
+            </button>
+
+            <t t-set-slot="content">
+                <t t-call="web.SwitchCompanyMenu.Items"/>
             </t>
-        </t>
-    </Dropdown>
+        </Dropdown>
+    </DropdownGroup>
 </t>
 
-
-<t t-name="web.SwitchCompanyItem" owl="1">
-    <DropdownItem class="p-0 bg-white">
-        <t t-set="isCompanySelected" t-value="selectedCompanies.includes(company.id)"/>
-        <t t-set="isCurrent" t-value="company.id === companyService.currentCompany.id"/>
-        <div class="d-flex" data-menu="company" t-att-data-company-id="company.id">
-            <div
-                role="menuitemcheckbox"
-                t-att-aria-checked="isCompanySelected ? 'true' : 'false'"
-                t-att-aria-label="company.name"
-                t-att-title="(isCompanySelected ? 'Hide ' : 'Show ') + company.name + ' content.'"
-                tabindex="0"
-                class="border-right toggle_company o_py"
-                t-attf-class="{{isCurrent ? 'border-primary' : ''}}"
-                t-on-click.stop="toggleCompany(company.id)">
-
-                <span class="btn btn-light border-0 p-2">
-                    <i class="fa fa-fw py-2" t-att-class="isCompanySelected ? 'fa-check-square text-primary' : 'fa-square-o'"/>
-                </span>
-            </div>
-
-            <div
-                role="button"
-                t-att-aria-pressed="isCurrent ? 'true' : 'false'"
-                t-att-aria-label="'Switch to ' + company.name "
-                t-att-title="'Switch to ' + company.name "
-                tabindex="0"
-                class="d-flex flex-grow-1 align-items-center py-0 log_into pl-2 o_py"
-                t-att-class="isCurrent ? 'alert-primary ml-1 mr-2' : 'btn btn-light font-weight-normal border-0'"
-                t-on-click="logIntoCompany(company.id)">
-
-                <span
-                    class='company_label pr-3'
-                    t-att-class="isCurrent ? 'text-900 font-weight-bold' : 'ml-1'">
-                    <t t-esc="company.name"/>
-                </span>
+<t t-name="web.SwitchCompanyMenu.Items">
+    <div class="d-flex flex-row pe-2 mb-2">
+        <CheckBox
+            value="this.isAllCompaniesSelected"
+            onChange.bind="this.selectAll"
+            indeterminate="this.isIndeterminate"
+            className="'ms-2 d-flex align-items-center'"
+            ariaLabel="this.checkboxTitleLabel"
+            title="this.checkboxTitleLabel"
+        />
+        <div
+            class="form-control d-flex align-items-center py-1"
+            role="search"
+        >
+            <i class="oi me-2" data-icon="search" role="img" aria-label="Search..." title="Search..."/>
+            <div class="d-flex flex-grow-1 flex-wrap gap-1">
+                <input
+                    t-on-input="this.onSearch"
+                    t-att-value="this.state.searchFilter"
+                    t-ref="this.searchInputRef"
+                    type="text"
+                    class="o_input flex-grow-1 border-0 o-navigable"
+                    placeholder="Search..."
+                    role="searchbox"
+                />
             </div>
         </div>
-    </DropdownItem>
+    </div>
+
+    <div class="o_switch_company_menu_items d-flex flex-column gap-1">
+        <t t-foreach="this.visibleCompanies" t-as="entry" t-key="entry.company.id">
+            <SwitchCompanyItem company="entry.company" level="entry.level"/>
+        </t>
+    </div>
+    <div t-if="this.companySelector.hasSelectionChanged" class="o_switch_company_menu_buttons d-flex gap-2 px-2 pt-2">
+        <button
+            class="btn btn-primary o-navigable flex-fill"
+            t-on-click="() => this.confirm()"
+        >
+            Confirm
+        </button>
+        <button
+            class="btn btn-secondary o-navigable flex-fill"
+            t-on-click="() => this.companySelector.reset()"
+        >
+            Discard
+        </button>
+    </div>
 </t>
 
 </templates>

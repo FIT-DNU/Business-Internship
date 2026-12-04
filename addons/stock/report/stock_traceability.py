@@ -2,7 +2,7 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, models, _
-from odoo.tools import config
+from odoo.fields import Domain
 from odoo.tools import format_datetime
 from markupsafe import Markup
 
@@ -19,202 +19,242 @@ def autoIncrement():
     return rec
 
 
-class MrpStockReport(models.TransientModel):
+class StockTraceabilityReport(models.TransientModel):
     _name = 'stock.traceability.report'
     _description = 'Traceability Report'
 
     @api.model
-    def _get_move_lines(self, move_lines, line_id=None):
+    def _get_related_move_lines(self, move_lines, line_type=None):
         lines_seen = move_lines
-        lines_todo = list(move_lines)
-        while lines_todo:
-            move_line = lines_todo.pop(0)
-            # if MTO
-            if move_line.move_id.move_orig_ids:
-                lines = move_line.move_id.move_orig_ids.mapped('move_line_ids').filtered(
-                    lambda m: m.lot_id == move_line.lot_id and m.state == 'done'
-                ) - lines_seen
-            # if MTS
-            elif move_line.location_id.usage == 'internal':
-                lines = self.env['stock.move.line'].search([
-                    ('product_id', '=', move_line.product_id.id),
-                    ('lot_id', '=', move_line.lot_id.id),
-                    ('location_dest_id', '=', move_line.location_id.id),
-                    ('id', 'not in', lines_seen.ids),
-                    ('date', '<=', move_line.date),
-                    ('state', '=', 'done')
-                ])
-            else:
-                continue
-            if line_id is None or line_id in lines.ids:
-                lines_todo += list(lines)
-            lines_seen |= lines
+        for move_line in move_lines:
+            domain = Domain.AND([
+                Domain('id', 'not in', lines_seen.ids),
+                Domain('state', '=', 'done'),
+                Domain('product_id', '=', move_line.product_id.id),
+                Domain('lot_id', '=', move_line.lot_id.id),
+            ])
+            parent_lines, children_lines = self._get_linked_move_lines(move_line)
+            if line_type == 'parent':
+                # if manufacturing or repair
+                if parent_lines:
+                    lines = parent_lines
+                # if MTO
+                elif move_line.move_id.move_orig_ids:
+                    lines = move_line.move_id.move_orig_ids.move_line_ids.filtered(
+                        lambda m: m.lot_id == move_line.lot_id and m.state == 'done'
+                    ) - lines_seen
+                # if MTS
+                elif move_line.location_id.usage in ('internal', 'transit'):
+                    domain &= Domain.AND([
+                        Domain('location_dest_id', '=', move_line.location_id.id),
+                        Domain('date', '<=', move_line.date),
+                    ])
+                    lines = self.env['stock.move.line'].search(domain)
+                else:
+                    continue
+                lines_seen |= lines
+            elif line_type == 'child':
+                # if manufacturing or repair
+                if children_lines:
+                    lines = children_lines
+                elif move_line.move_id.move_dest_ids:
+                    lines = move_line.move_id.move_dest_ids.move_line_ids.filtered(
+                        lambda m: m.lot_id == move_line.lot_id and m.state == 'done'
+                    ) - lines_seen
+                elif move_line.location_dest_id.usage in ('internal', 'transit'):
+                    domain &= Domain.AND([
+                        Domain('location_id', '=', move_line.location_dest_id.id),
+                        Domain('date', '>=', move_line.date),
+                    ])
+                    lines = self.env['stock.move.line'].search(domain)
+                else:
+                    continue
+                lines_seen |= lines
         return lines_seen - move_lines
 
     @api.model
-    def get_lines(self, line_id=None, **kw):
+    def get_lines(self, line_type=None, **kw):
         context = dict(self.env.context)
-        model = kw and kw['model_name'] or context.get('model')
-        rec_id = kw and kw['model_id'] or context.get('active_id')
-        level = kw and kw['level'] or 1
-        lines = self.env['stock.move.line']
-        move_line = self.env['stock.move.line']
-        if rec_id and model == 'stock.production.lot':
-            lines = move_line.search([
-                ('lot_id', '=', context.get('lot_name') or rec_id),
-                ('state', '=', 'done'),
-            ])
-        elif  rec_id and model == 'stock.move.line' and context.get('lot_name'):
-            record = self.env[model].browse(rec_id)
-            dummy, is_used = self._get_linked_move_lines(record)
-            if is_used:
-                lines = is_used
-        elif rec_id and model in ('stock.picking', 'mrp.production'):
-            record = self.env[model].browse(rec_id)
-            if model == 'stock.picking':
-                lines = record.move_lines.mapped('move_line_ids').filtered(lambda m: m.lot_id and m.state == 'done')
-            else:
-                lines = record.move_finished_ids.mapped('move_line_ids').filtered(lambda m: m.state == 'done')
-        move_line_vals = self._lines(line_id, model_id=rec_id, model=model, level=level, move_lines=lines)
-        final_vals = sorted(move_line_vals, key=lambda v: v['date'], reverse=True)
-        lines = self._final_vals_to_lines(final_vals, level)
-        return lines
+        model = kw.get('model_name') or context.get('model')
+        record_id = kw.get('record_id') or context.get('active_id')
+        level = kw.get('level') or 1
+        if record_id and model == 'stock.lot':
+            return self._get_lot_lines(record_id=record_id, level=level)
+        elif record_id and model == 'stock.move.line' and line_type:
+            return self._get_move_lines(record_id=record_id, level=level, line_type=line_type)
+        elif record_id and model == 'stock.picking':
+            return self._get_picking_lines(record_id=record_id, level=level)
+        return []
 
     @api.model
     def _get_reference(self, move_line):
+        move = move_line.move_id
         res_model = ''
         ref = ''
         res_id = False
-        picking_id = move_line.picking_id or move_line.move_id.picking_id
+        picking_id = move_line.picking_id or move.picking_id
         if picking_id:
             res_model = 'stock.picking'
             res_id = picking_id.id
             ref = picking_id.name
-        elif move_line.move_id.is_inventory:
+        elif move.is_inventory:
             res_model = 'stock.move'
-            res_id = move_line.move_id.id
+            res_id = move.id
             ref = 'Inventory Adjustment'
-        elif move_line.move_id.scrapped and move_line.move_id.scrap_ids:
-            res_model = 'stock.scrap'
-            res_id = move_line.move_id.scrap_ids[0].id
-            ref = move_line.move_id.scrap_ids[0].name
+        elif move.is_scrap:
+            res_model = 'stock.move'
+            res_id = move.id
+            ref = move.origin
         return res_model, res_id, ref
 
     @api.model
     def _quantity_to_str(self, from_uom, to_uom, qty):
-        """ workaround to apply the float rounding logic of t-esc on data prepared server side """
+        """ workaround to apply the float rounding logic of t-out on data prepared server side """
         qty = from_uom._compute_quantity(qty, to_uom, rounding_method='HALF-UP')
-        return self.env['ir.qweb.field.float'].value_to_html(qty, {'decimal_precision': 'Product Unit of Measure'})
-
-    def _get_usage(self, move_line):
-        usage = ''
-        if (move_line.location_id.usage == 'internal') and (move_line.location_dest_id.usage == 'internal'):
-            usage = 'internal'
-        elif (move_line.location_id.usage != 'internal') and (move_line.location_dest_id.usage == 'internal'):
-            usage = 'in'
-        else:
-            usage = 'out'
-        return usage
-
-    def _make_dict_move(self, level, parent_id, move_line, unfoldable=False):
-        res_model, res_id, ref = self._get_reference(move_line)
-        dummy, is_used = self._get_linked_move_lines(move_line)
-        data = [{
-            'level': level,
-            'unfoldable': unfoldable,
-            'date': move_line.move_id.date,
-            'parent_id': parent_id,
-            'is_used': bool(is_used),
-            'usage': self._get_usage(move_line),
-            'model_id': move_line.id,
-            'model': 'stock.move.line',
-            'product_id': move_line.product_id.display_name,
-            'product_qty_uom': "%s %s" % (self._quantity_to_str(move_line.product_uom_id, move_line.product_id.uom_id, move_line.qty_done), move_line.product_id.uom_id.name),
-            'lot_name': move_line.lot_id.name,
-            'lot_id': move_line.lot_id.id,
-            'location_source': move_line.location_id.name,
-            'location_destination': move_line.location_dest_id.name,
-            'reference_id': ref,
-            'res_id': res_id,
-            'res_model': res_model}]
-        return data
+        return self.env['ir.qweb.field.float'].value_to_html(qty, {'decimal_precision': 'Product Unit'})
 
     @api.model
-    def _final_vals_to_lines(self, final_vals, level):
-        lines = []
-        for data in final_vals:
-            lines.append({
-                'id': autoIncrement(),
-                'model': data['model'],
-                'model_id': data['model_id'],
-                'parent_id': data['parent_id'],
-                'usage': data.get('usage', False),
-                'is_used': data.get('is_used', False),
-                'lot_name': data.get('lot_name', False),
-                'lot_id': data.get('lot_id', False),
-                'reference': data.get('reference_id', False),
-                'res_id': data.get('res_id', False),
-                'res_model': data.get('res_model', False),
-                'columns': [data.get('reference_id', False),
-                            data.get('product_id', False),
-                            format_datetime(self.env, data.get('date', False), tz=False, dt_format=False),
-                            data.get('lot_name', False),
-                            data.get('location_source', False),
-                            data.get('location_destination', False),
-                            data.get('product_qty_uom', 0)],
-                'level': level,
-                'unfoldable': data['unfoldable'],
-            })
-        return lines
+    def _get_location_names(self, move_line):
+        """ Return partner name instead of source or destination location based on
+            whether the product is incoming or outgoing.
+        """
+        partner_name = move_line.picking_partner_id.name
+        source_name = move_line.location_id.display_name
+        destination_name = move_line.location_dest_id.display_name
 
+        if (picking_code := move_line.picking_id.picking_type_code) == 'incoming':
+            return partner_name, destination_name
+        elif picking_code == 'outgoing':
+            return source_name, partner_name
+        else:
+            return source_name, destination_name
+
+    @api.model
+    def _make_dict_move(self, move_line, line_type, level, unfoldable=False):
+        res_model, res_id, reference = self._get_reference(move_line)
+        source_name, destination_name = self._get_location_names(move_line)
+        date = format_datetime(self.env, move_line.move_id.date)
+        product_in_location = move_line.location_dest_usage == 'internal' and sum(self._get_related_move_lines(move_line, 'child').mapped('quantity')) < move_line.quantity
+        return {
+            'id': autoIncrement(),
+            'model_name': 'stock.move.line',
+            'record_id': move_line.id,
+            'line_type': line_type,
+            'lot_name': move_line.lot_id.name,
+            'lot_id': move_line.lot_id.id,
+            'date': date,
+            'reference': reference,
+            'source_name': source_name,
+            'destination_name': destination_name,
+            'partner_id': move_line.picking_partner_id.id,
+            'picking_type_code': move_line.picking_id.picking_type_code,
+            'res_id': res_id,
+            'res_model': res_model,
+            'columns': [
+                self._make_column('reference', reference),
+                self._make_column('product', move_line.product_id.display_name),
+                self._make_column('date', date),
+                self._make_column('lot_name', move_line.lot_id.name),
+                self._make_column('source_name', source_name),
+                self._make_column('destination_name', destination_name),
+                self._make_column('quantity', "%s %s" % (self._quantity_to_str(move_line.uom_id, move_line.product_id.uom_id, move_line.quantity), move_line.product_id.uom_id.name)),
+            ],
+            'level': level,
+            'unfoldable': unfoldable,
+            'highlight_destination': product_in_location,
+        }
+
+    def _make_column(self, name, value):
+        return {
+            'name': name,
+            'value': value,
+        }
+
+    @api.model
     def _get_linked_move_lines(self, move_line):
         """ This method will return the consumed line or produced line for this operation."""
         return False, False
 
     @api.model
-    def _lines(self, line_id=None, model_id=False, model=False, level=0, move_lines=[], **kw):
+    def _is_unfoldable(self, move_line, line_type=None):
+        """ To be unfoldable, a line must:
+        - have a lot or serial number
+        - go from one location to another different location
+        - have linked move lines based on line_type """
+        return bool(
+            move_line.lot_id
+            and move_line.location_id != move_line.location_dest_id
+            and self._get_related_move_lines(move_line, line_type)
+        )
+
+    @api.model
+    def _get_lot_lines(self, record_id=0, level=0):
         final_vals = []
-        lines = move_lines or []
-        if model and line_id:
-            move_line = self.env[model].browse(model_id)
-            move_lines, is_used = self._get_linked_move_lines(move_line)
-            if move_lines:
-                lines = move_lines
-            else:
-                # Traceability in case of consumed in.
-                lines = self._get_move_lines(move_line, line_id=line_id)
+        domain = Domain.AND([
+            Domain('lot_id', '=', record_id),
+            Domain('state', '=', 'done'),
+        ])
+        lines = self.env['stock.move.line'].search(domain)
         for line in lines:
-            unfoldable = False
-            if line.consume_line_ids or (model != "stock.production.lot" and line.lot_id and self._get_move_lines(line)):
-                unfoldable = True
-            final_vals += self._make_dict_move(level, parent_id=line_id, move_line=line, unfoldable=unfoldable)
-        return final_vals
+            parent_lines, child_lines = self._get_linked_move_lines(line)
+            unfoldable = bool(parent_lines or child_lines)
+            line_type = 'parent' if parent_lines else 'child'
+            final_vals.append(self._make_dict_move(move_line=line, line_type=line_type, level=level, unfoldable=unfoldable))
+        return sorted(final_vals, key=lambda l: (l['date'], l['id']), reverse=True)
+
+    @api.model
+    def _get_picking_lines(self, record_id=0, level=0):
+        """ If we come from a picking and it's a non-return incoming picking, we just process
+        the lines of the picking as child lines because incoming lines should not have parents.
+        In all other cases, the SMLs are considered parents and we check if there's a next line
+        in the chain. Any line found will be processed as a child line. """
+        final_vals = []
+        picking = self.env['stock.picking'].browse(record_id)
+        initial_lines = picking.move_ids.move_line_ids.filtered(lambda m: m.state == 'done')
+        line_type = 'child' if initial_lines.picking_id.picking_type_code == 'incoming' and not initial_lines.move_id.origin_returned_move_id else 'parent'
+        for line in initial_lines:
+            unfoldable = self._is_unfoldable(line, line_type)
+            final_vals.append(self._make_dict_move(move_line=line, line_type=line_type, level=level, unfoldable=unfoldable))
+        if line_type == 'parent':
+            children_lines = self._get_related_move_lines(initial_lines, 'child')
+            for line in children_lines:
+                unfoldable = self._is_unfoldable(line, 'child')
+                final_vals.append(self._make_dict_move(move_line=line, line_type='child', level=level, unfoldable=unfoldable))
+        return sorted(final_vals, key=lambda l: (l['date'], l['id']), reverse=True)
+
+    @api.model
+    def _get_move_lines(self, record_id=0, level=0, line_type=None):
+        final_vals = []
+        move_line = self.env['stock.move.line'].browse(record_id)
+        lines = self._get_related_move_lines(move_line, line_type)
+        for line in lines:
+            unfoldable = self._is_unfoldable(line, line_type)
+            final_vals.append(self._make_dict_move(move_line=line, line_type=line_type, level=level, unfoldable=unfoldable))
+        return sorted(final_vals, key=lambda l: (l['date'], l['id']), reverse=True)
 
     def get_pdf_lines(self, line_data=[]):
         lines = []
         for line in line_data:
-            model = self.env[line['model_name']].browse(line['model_id'])
-            unfoldable = False
-            if line.get('unfoldable'):
-                unfoldable = True
-            final_vals = self._make_dict_move(line['level'], parent_id=line['id'], move_line=model, unfoldable=unfoldable)
-            lines.append(self._final_vals_to_lines(final_vals, line['level'])[0])
+            move_line = self.env[line['model_name']].browse(line['record_id'])
+            unfoldable = line.get('unfoldable')
+            lines.append(self._make_dict_move(move_line=move_line, line_type=line['line_type'], level=line['level'], unfoldable=unfoldable))
         return lines
 
     def get_pdf(self, line_data=None):
         line_data = [] if line_data is None else line_data
         lines = self.with_context(print_mode=True).get_pdf_lines(line_data)
-        base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
+        base_url = self.env['ir.config_parameter'].sudo().get_str('web.base.url')
         rcontext = {
             'mode': 'print',
             'base_url': base_url,
         }
 
         context = dict(self.env.context)
-        if not config['test_enable']:
-            context['commit_assetsbundle'] = True
         if context.get('active_id') and context.get('active_model'):
-            rcontext['reference'] = self.env[context.get('active_model')].browse(int(context.get('active_id'))).display_name
+            active_record = self.env[context.get('active_model')].browse(int(context.get('active_id')))
+            rcontext['reference'] = active_record.display_name
+            if 'company_id' in active_record._fields and active_record.company_id:
+                rcontext['company_id'] = active_record.company_id
 
         body = self.env['ir.ui.view'].with_context(context)._render_template(
             "stock.report_stock_inventory_print",
@@ -224,24 +264,33 @@ class MrpStockReport(models.TransientModel):
         header = self.env['ir.actions.report']._render_template("web.internal_layout", values=rcontext)
         header = self.env['ir.actions.report']._render_template("web.minimal_layout", values=dict(rcontext, subst=True, body=Markup(header.decode())))
 
-        return self.env['ir.actions.report']._run_wkhtmltopdf(
+        report_service = self.env['ir.actions.report']
+        return report_service._run_pdf_engine_without_processing(
+            report_service._get_pdf_engine(),
             [body],
             header=header.decode(),
             landscape=True,
-            specific_paperformat_args={'data-report-margin-top': 17, 'data-report-header-spacing': 12}
+            specific_paperformat_args={'data-report-margin-top': 30, 'data-report-header-spacing': 25}
         )
 
-    def _get_html(self):
-        result = {}
-        rcontext = {}
-        context = dict(self.env.context)
-        rcontext['lines'] = self.with_context(context).get_lines()
-        result['html'] = self.env.ref('stock.report_stock_inventory')._render(rcontext)
-        return result
-
     @api.model
-    def get_html(self, given_context=None):
+    def get_main_lines(self, given_context=None):
         res = self.search([('create_uid', '=', self.env.uid)], limit=1)
         if not res:
-            return self.create({}).with_context(given_context)._get_html()
-        return res.with_context(given_context)._get_html()
+            res = self.create({})
+        return res.with_context(given_context).get_lines()
+
+    @api.model
+    def get_expanded_lines(self, given_context=None):
+        expanded_lines = self.get_main_lines(given_context)
+        lines_todo = list(filter(lambda l: l['unfoldable'], expanded_lines))
+        while lines_todo:
+            line = lines_todo.pop(0)
+            sub_lines = self.get_lines(**line)
+            line['lines'] = sub_lines
+            for sub_line in sub_lines:
+                sub_line['lines'] = []
+                sub_line['level'] += 30
+                if sub_line.get('unfoldable'):
+                    lines_todo.append(sub_line)
+        return expanded_lines

@@ -3,6 +3,7 @@
 
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
+from odoo.fields import Domain
 
 
 class SaleOrderLine(models.Model):
@@ -17,19 +18,6 @@ class SaleOrderLine(models.Model):
     event_booth_registration_ids = fields.One2many(
         'event.booth.registration', 'sale_order_line_id', string='Confirmed Registration')
     event_booth_ids = fields.One2many('event.booth', 'sale_order_line_id', string='Confirmed Booths')
-    is_event_booth = fields.Boolean(compute='_compute_is_event_booth')
-
-    @api.depends('product_id.type')
-    def _compute_is_event_booth(self):
-        for record in self:
-            record.is_event_booth = record.product_id.detailed_type == 'event_booth'
-
-    @api.depends('event_booth_ids')
-    def _compute_name_short(self):
-        wbooth = self.filtered(lambda line: line.event_booth_pending_ids)
-        for record in wbooth:
-            record.name_short = record.event_booth_pending_ids.event_id.name
-        super(SaleOrderLine, self - wbooth)._compute_name_short()
 
     @api.depends('event_booth_registration_ids')
     def _compute_event_booth_pending_ids(self):
@@ -55,7 +43,12 @@ class SaleOrderLine(models.Model):
             } for booth in selected_booths - existing_booths])
 
     def _search_event_booth_pending_ids(self, operator, value):
-        return [('event_booth_registration_ids.event_booth_id', operator, value)]
+        if operator in Domain.NEGATIVE_OPERATORS:
+            return NotImplemented
+        domain = Domain('event_booth_registration_ids.event_booth_id', operator, value)
+        if operator == 'in' and False in value:  # relation may be falsy
+            domain |= Domain('event_booth_registration_ids', '=', False)
+        return domain
 
     @api.constrains('event_booth_registration_ids')
     def _check_event_booth_registration_ids(self):
@@ -74,13 +67,16 @@ class SaleOrderLine(models.Model):
         if self.event_booth_pending_ids and (not self.event_id or self.event_id != self.event_booth_pending_ids.event_id):
             self.event_booth_pending_ids = None
 
-    @api.onchange('event_booth_pending_ids')
-    def _onchange_event_booth_pending_ids(self):
-        # trigger the description computation
-        self.product_id_change()
+    @api.depends('event_booth_pending_ids')
+    def _compute_name(self):
+        """Override to add the compute dependency.
+
+        The custom name logic can be found below in _get_sale_order_line_multiline_description_sale.
+        """
+        super()._compute_name()
 
     def _update_event_booths(self, set_paid=False):
-        for so_line in self.filtered('is_event_booth'):
+        for so_line in self.filtered(lambda sol: sol.product_id.service_tracking == 'event_booth'):
             if so_line.event_booth_pending_ids and not so_line.event_booth_ids:
                 unavailable = so_line.event_booth_pending_ids.filtered(lambda booth: not booth.is_available)
                 if unavailable:
@@ -92,21 +88,19 @@ class SaleOrderLine(models.Model):
                 so_line.event_booth_ids.sudo().action_set_paid()
         return True
 
-    def get_sale_order_line_multiline_description_sale(self, product):
+    def _get_sale_order_line_multiline_description_sale(self):
         if self.event_booth_pending_ids:
-            booths = self.event_booth_pending_ids.with_context(
-                lang=self.order_id.partner_id.lang,
-            )
-            return booths._get_booth_multiline_description()
-        return super(SaleOrderLine, self).get_sale_order_line_multiline_description_sale(product)
+            return self.event_booth_pending_ids._get_booth_multiline_description()
+        return super()._get_sale_order_line_multiline_description_sale()
 
-    def _get_display_price(self, product):
+    def _get_display_price(self):
         if self.event_booth_pending_ids and self.event_id:
             company = self.event_id.company_id or self.env.company
-            currency = company.currency_id
-            total_price = sum([booth.price for booth in self.event_booth_pending_ids])
-            return currency._convert(
-                total_price, self.order_id.currency_id,
-                self.order_id.company_id or self.env.company.id,
-                self.order_id.date_order or fields.Date.today())
-        return super(SaleOrderLine, self)._get_display_price(product)
+            if not self.pricelist_item_id._show_discount():
+                event_booths = self.event_booth_pending_ids.with_context(**self._get_pricelist_price_context())
+                total_price = sum(booth.booth_category_id.price_reduce for booth in event_booths)
+            else:
+                total_price = sum(booth.price for booth in self.event_booth_pending_ids)
+
+            return self._convert_to_sol_currency(total_price, company.currency_id)
+        return super()._get_display_price()

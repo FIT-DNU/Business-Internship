@@ -7,11 +7,15 @@
     'category': 'Hidden/Tools',
     'data': [
         'views/ldap_installer_views.xml',
-        'security/ir.model.access.csv',
         'views/res_config_settings_views.xml',
+        'security/ir.access.csv',
     ],
     'external_dependencies': {
-        'python': ['ldap'],
+        'python': ['python-ldap'],
+        'apt': {
+            'python-ldap': 'python3-ldap',
+        },
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

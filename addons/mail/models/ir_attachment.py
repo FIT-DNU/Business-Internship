@@ -1,98 +1,131 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from odoo import _, models, SUPERUSER_ID
-from odoo.exceptions import AccessError, MissingError, UserError
-from odoo.http import request
-from odoo.tools import consteq
+import contextlib
+
+from odoo import _, models, fields, api
+from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import limited_field_access_token, verify_limited_field_access_token
+from odoo.addons.mail.tools.discuss import Store
 
 
 class IrAttachment(models.Model):
     _inherit = 'ir.attachment'
 
-    def _check_attachments_access(self, attachment_tokens):
-        """This method relies on access rules/rights and therefore it should not be called from a sudo env."""
-        self = self.sudo(False)
+    _mail_call_artifact_uniq = models.UniqueIndex(
+        "(res_id) WHERE res_model = 'mail.call.artifact'",
+        message="Only one attachment per call artifact is allowed.",
+    )
+
+    thumbnail = fields.Image()
+    has_thumbnail = fields.Boolean(compute="_compute_has_thumbnail")
+
+    @api.depends("thumbnail")
+    def _compute_has_thumbnail(self):
+        for attachment in self:
+            attachment.has_thumbnail = bool(attachment.thumbnail.size)
+
+    def _has_attachments_ownership(self, attachment_tokens):
+        """ Checks if the current user has ownership of all attachments in the recordset.
+            Ownership is defined as either:
+            - Having 'write' access to the attachment.
+            - Providing a valid, scoped 'attachment_ownership' access token.
+
+            :param list attachment_tokens: A list of access tokens
+        """
         attachment_tokens = attachment_tokens or ([None] * len(self))
         if len(attachment_tokens) != len(self):
             raise UserError(_("An access token must be provided for each attachment."))
-        for attachment, access_token in zip(self, attachment_tokens):
-            try:
-                attachment_sudo = attachment.with_user(SUPERUSER_ID).exists()
-                if not attachment_sudo:
-                    raise MissingError(_("The attachment %s does not exist.", attachment.id))
-                try:
-                    attachment.check('write')
-                except AccessError:
-                    if not access_token or not attachment_sudo.access_token or not consteq(attachment_sudo.access_token, access_token):
-                        message_sudo = self.env['mail.message'].sudo().search([('attachment_ids', 'in', attachment_sudo.ids)], limit=1)
-                        if not message_sudo or not message_sudo.is_current_user_or_guest_author:
-                            raise
-            except (AccessError, MissingError):
-                raise UserError(_("The attachment %s does not exist or you do not have the rights to access it.", attachment.id))
 
-    def _post_add_create(self):
+        def is_owned(attachment, token):
+            if not attachment.exists():
+                return False
+            if attachment.sudo(False).has_access("write"):
+                return True
+            return token and verify_limited_field_access_token(
+                attachment, "id", token, scope="attachment_ownership"
+            )
+
+        return all(is_owned(att, tok) for att, tok in zip(self, attachment_tokens, strict=True))
+
+    def _post_add_create(self, **kwargs):
         """ Overrides behaviour when the attachment is created through the controller
         """
-        super(IrAttachment, self)._post_add_create()
-        for record in self:
-            record.register_as_main_attachment(force=False)
+        super()._post_add_create(**kwargs)
+        self.register_as_main_attachment(force=False)
 
     def register_as_main_attachment(self, force=True):
         """ Registers this attachment as the main one of the model it is
         attached to.
-        """
-        self.ensure_one()
-        if not self.res_model:
-            return
-        related_record = self.env[self.res_model].browse(self.res_id)
-        if not related_record.check_access_rights('write', raise_exception=False):
-            return
-        # message_main_attachment_id field can be empty, that's why we compare to False;
-        # we are just checking that it exists on the model before writing it
-        if related_record and hasattr(related_record, 'message_main_attachment_id'):
-            if force or not related_record.message_main_attachment_id:
-                #Ignore AccessError, if you don't have access to modify the document
-                #Just don't set the value
-                try:
-                    related_record.message_main_attachment_id = self
-                except AccessError:
-                    pass
 
-    def _delete_and_notify(self):
+        :param bool force: if set, the method always updates the existing main attachment
+            otherwise it only sets the main attachment if there is none.
+        """
+        todo = self.filtered(lambda a: a.res_model and a.res_id)
+        if not todo:
+            return
+
+        for model, attachments in todo.grouped("res_model").items():
+            related_records = self.env[model].browse(attachments.mapped("res_id"))
+            if not hasattr(related_records, '_message_set_main_attachment_id'):
+                return
+
+            # this action is generic; if user cannot update record do not crash
+            # just skip update
+            for related_record, attachment in zip(related_records, attachments):
+                with contextlib.suppress(AccessError):
+                    related_record._message_set_main_attachment_id(attachment, force=force)
+
+    def _delete_and_notify(self, message=None):
+        if message:
+            # sudo: mail.message - safe write just updating the date, because guests don't have the rights
+            message.sudo().write({})  # to make sure write_date on the message is updated
         for attachment in self:
-            if attachment.res_model == 'mail.channel' and attachment.res_id:
-                target = self.env['mail.channel'].browse(attachment.res_id)
-            else:
-                target = self.env.user.partner_id
-            self.env['bus.bus']._sendone(target, 'ir.attachment/delete', {
-                'id': attachment.id,
-            })
+            attachment._bus_send(
+                "ir.attachment/delete",
+                {
+                    "id": attachment.id,
+                    "message": (
+                        {"id": message.id, "write_date": message.write_date} if message else None
+                    ),
+                },
+            )
         self.unlink()
 
-    def _attachment_format(self, commands=False):
-        safari = request and request.httprequest.user_agent and request.httprequest.user_agent.browser == 'safari'
-        res_list = []
+    def _unlink_from_thread_and_notify(self, message):
+        """ Attach the given attachments to the message they are posted on, so
+            that they leave the attachment list of their thread while staying on
+            that message: removing a file from that list is not meant to edit
+            the messages using it. They are then deleted along with the message.
+
+            :param message: the message the attachments are posted on
+        """
+        self.write({"res_model": message._name, "res_id": message.id})
         for attachment in self:
-            res = {
-                'checksum': attachment.checksum,
-                'id': attachment.id,
-                'filename': attachment.name,
-                'name': attachment.name,
-                'mimetype': 'application/octet-stream' if safari and attachment.mimetype and 'video' in attachment.mimetype else attachment.mimetype,
-            }
-            if attachment.res_id and issubclass(self.pool[attachment.res_model], self.pool['mail.thread']):
-                main_attachment = self.env[attachment.res_model].sudo().browse(attachment.res_id).message_main_attachment_id
-                res['is_main'] = attachment == main_attachment
-            if commands:
-                res['originThread'] = [('insert', {
-                    'id': attachment.res_id,
-                    'model': attachment.res_model,
-                })]
-            else:
-                res.update({
-                    'res_id': attachment.res_id,
-                    'res_model': attachment.res_model,
-                })
-            res_list.append(res)
-        return res_list
+            Store(bus_channel=attachment).add(attachment, {"res_model": message._name, "thread": False})
+
+    def _store_ownership_fields(self, res: Store.FieldList):
+        res.attr("ownership_token", lambda a: a._get_ownership_token())
+
+    def _store_attachment_fields(self, res: Store.FieldList, **kwargs):
+        res.extend(["checksum", "create_date", "file_size", "has_thumbnail", "mimetype", "name"])
+        res.attr("raw_access_token", lambda a: a._get_raw_access_token())
+        res.attr("res_name")
+        res.attr("res_model")
+        # an attachment kept on its message alone has no thread to belong to
+        res.one("thread", [], as_thread=True, predicate=lambda a: a.res_model != "mail.message")
+        res.attr("thumbnail_access_token", lambda a: a._get_thumbnail_token())
+        res.extend(["type", "url"])
+
+    def _get_ownership_token(self):
+        """ Returns a scoped limited access token that indicates ownership of the attachment when
+            using _has_attachments_ownership. If verified by verify_limited_field_access_token,
+            accessing the attachment bypasses the ACLs.
+
+            :rtype: str
+        """
+        self.ensure_one()
+        return limited_field_access_token(self, field_name="id", scope="attachment_ownership")
+
+    def _get_thumbnail_token(self):
+        self.ensure_one()
+        return limited_field_access_token(self, "thumbnail", scope="binary")

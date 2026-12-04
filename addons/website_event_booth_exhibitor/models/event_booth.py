@@ -9,10 +9,9 @@ class EventBooth(models.Model):
 
     use_sponsor = fields.Boolean(related='booth_category_id.use_sponsor')
     sponsor_type_id = fields.Many2one(related='booth_category_id.sponsor_type_id')
-    sponsor_id = fields.Many2one('event.sponsor', string='Sponsor', copy=False)
+    sponsor_id = fields.Many2one('event.sponsor', string='Sponsor', copy=False, index='btree_not_null')
     sponsor_name = fields.Char(string='Sponsor Name', related='sponsor_id.name')
     sponsor_email = fields.Char(string='Sponsor Email', related='sponsor_id.email')
-    sponsor_mobile = fields.Char(string='Sponsor Mobile', related='sponsor_id.mobile')
     sponsor_phone = fields.Char(string='Sponsor Phone', related='sponsor_id.phone')
     sponsor_subtitle = fields.Char(string='Sponsor Slogan', related='sponsor_id.subtitle')
     sponsor_website_description = fields.Html(string='Sponsor Description', related='sponsor_id.website_description')
@@ -40,10 +39,9 @@ class EventBooth(models.Model):
                 'partner_id': self.partner_id.id,
                 **{key.partition('sponsor_')[2]: value for key, value in vals.items() if key.startswith('sponsor_')},
             }
-            if self.booth_category_id.exhibitor_type == 'online':
-                values.update({
-                    'room_name': 'odoo-exhibitor-%s' % self.partner_id.name,
-                })
+            # If confirmed from backend, we don't have _prepare_booth_registration_values
+            if not values.get('name'):
+                values['name'] = self.partner_id.name
             sponsor_id = self.env['event.sponsor'].sudo().create(values)
         return sponsor_id.id
 

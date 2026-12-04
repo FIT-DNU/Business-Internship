@@ -1,12 +1,12 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
+
 
 {
     'name': 'Forum',
     'category': 'Website/Website',
     'sequence': 265,
     'summary': 'Manage a forum with FAQ and Q&A',
-    'version': '1.1',
+    'version': '1.2',
     'description': """
 Ask questions, get answers, no distractions
         """,
@@ -17,44 +17,82 @@ Ask questions, get answers, no distractions
         'website_profile',
     ],
     'data': [
-        'data/forum_default_faq.xml',
-        'data/forum_data.xml',
-        'data/mail_data.xml',
+        'data/ir_config_parameter_data.xml',
+        'data/forum_forum_template_faq.xml',
+        'data/forum_forum_data.xml',
+        'data/forum_post_reason_data.xml',
+        'data/ir_actions_data.xml',
+        'data/mail_message_subtype_data.xml',
         'data/mail_templates.xml',
-        'views/forum.xml',
-        'views/res_users_views.xml',
-        'views/website_forum.xml',
-        'views/website_forum_profile.xml',
-        'views/ir_qweb.xml',
-        'views/snippets/snippets.xml',
-        'security/ir.model.access.csv',
-        'security/website_forum_security.xml',
-        'data/badges_question.xml',
-        'data/badges_answer.xml',
-        'data/badges_participation.xml',
-        'data/badges_moderation.xml',
+        'data/website_menu_data.xml',
+        'data/website_forum_tour.xml',
+
+        'views/forum_post_views.xml',
+        'views/forum_post_reason_views.xml',
+        'views/forum_tag_views.xml',
+        'views/forum_forum_views.xml',
+        'views/gamification_karma_tracking_views.xml',
+        'views/forum_menus.xml',
+
+        'views/base_contact_templates.xml',
+        'views/forum_forum_templates.xml',
+        'views/forum_forum_templates_follow.xml',
+        'views/forum_forum_templates_forum_all.xml',
+        'views/forum_forum_templates_layout.xml',
+        'views/forum_forum_templates_moderation.xml',
+        'views/forum_forum_templates_post.xml',
+        'views/forum_forum_templates_tools.xml',
+        'views/website_profile_templates.xml',
+
+        'data/gamification_badge_data_question.xml',
+        'data/gamification_badge_data_answer.xml',
+        'data/gamification_badge_data_participation.xml',
+        'data/gamification_badge_data_moderation.xml',
+        'security/ir.access.csv',
     ],
     'demo': [
-        'data/forum_demo.xml',
+        'data/forum_tag_demo.xml',
+        'data/forum_post_demo.xml',
     ],
-    'installable': True,
-    'application': True,
     'assets': {
         'website.assets_editor': [
-            'website_forum/static/src/js/tours/website_forum.js',
-            'website_forum/static/src/js/website_forum.editor.js',
+            'website_forum/static/src/js/systray_items/*.js',
         ],
         'web.assets_tests': [
             'website_forum/static/tests/**/*',
+            ('remove', 'website_forum/static/tests/interactions/**/*'),
+        ],
+        'web.assets_backend': [
+            'website_forum/static/src/js/tours/website_forum.js',
         ],
         'web.assets_frontend': [
+            'website_forum/static/src/interactions/**/*',
+            'website_forum/static/src/js/tours/website_forum.js',
             'website_forum/static/src/scss/website_forum.scss',
-            'website_forum/static/src/js/website_forum.js',
-            'website_forum/static/src/js/website_forum.share.js',
+            'website_forum/static/src/scss/website_forum_wysiwyg.scss',
+            'website_forum/static/src/xml/public_templates.xml',
+            'website_forum/static/src/xml/website_forum_tags_wrapper.xml',
+            'website_forum/static/src/components/**/*',
+            'website_forum/static/src/plugins/**/*',
         ],
-        'web.assets_qweb': [
-            'website_forum/static/src/xml/*.xml',
+        'web.assets_unit_tests': [
+            'website_forum/static/tests/interactions/**/*',
+        ],
+        'web.assets_unit_tests_setup': [
+            'website_forum/static/src/interactions/website_forum_share.js',
+            'website_forum/static/src/interactions/website_forum_spam.js',
+            'website_forum/static/src/interactions/website_forum.js',
+            'website_forum/static/src/components/**/*',
+            'website_forum/static/src/plugins/**/*',
+            'website_forum/static/src/xml/public_templates.xml',
+        ],
+        'website.website_builder_assets': [
+            'website_forum/static/src/website_builder/**/*',
+        ],
+        'web.assets_frontend_minimal': [
+            'website_forum/static/src/interactions/loader_loading.js',
         ],
     },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

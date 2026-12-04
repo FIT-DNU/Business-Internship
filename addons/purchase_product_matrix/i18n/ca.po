@@ -1,29 +1,37 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* purchase_product_matrix
-# 
-# Translators:
-# Martin Trigaux, 2021
-# Marc Tormo i Bochaca <mtbochaca@gmail.com>, 2021
-# Quim - eccit <quim@eccit.com>, 2021
-# Manel Fernandez Ramirez <manelfera@outlook.com>, 2021
-# jabelchi, 2021
-# Harcogourmet, 2022
-# marcescu, 2022
-# 
+# * purchase_product_matrix
+#
+# "Dylan Kiss (dyki)" <dyki@odoo.com>, 2025.
+# Weblate <noreply-mt-weblate@weblate.org>, 2025.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.4\n"
+"Project-Id-Version: Odoo Server 17.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-07-12 07:50+0000\n"
-"PO-Revision-Date: 2021-09-14 12:25+0000\n"
-"Last-Translator: marcescu, 2022\n"
-"Language-Team: Catalan (https://app.transifex.com/odoo/teams/41243/ca/)\n"
+"POT-Creation-Date: 2026-09-18 17:39+0000\n"
+"PO-Revision-Date: 2026-08-31 18:07+0000\n"
+"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"Language-Team: Catalan <https://translate.odoo.com/projects/odoo-s19-4/"
+"purchase_product_matrix/ca/>\n"
+"Language: ca\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: ca\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.8.1\n"
+
+#. module: purchase_product_matrix
+#: model:ir.module.module,description:base.module_purchase_product_matrix
+msgid ""
+"\n"
+"This module allows to fill Purchase Orders rapidly\n"
+"by choosing product variants quantity through a Grid Entry.\n"
+msgstr ""
+
+#. module: purchase_product_matrix
+#: model:ir.module.module,summary:base.module_purchase_product_matrix
+msgid "Add variants to your purchase orders through an Order Grid Entry."
+msgstr ""
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__product_template_attribute_value_ids
@@ -31,20 +39,16 @@ msgid "Attribute Values"
 msgstr "Valors de atribut"
 
 #. module: purchase_product_matrix
-#. openerp-web
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#, python-format
-msgid "Edit Configuration"
-msgstr "Editar configuración"
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__display_name
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__display_name
+msgid "Display Name"
+msgstr "Nom mostrat"
 
 #. module: purchase_product_matrix
-#. openerp-web
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#: code:addons/purchase_product_matrix/static/src/js/product_matrix_configurator.js:0
-#, python-format
-msgid "External Link"
-msgstr "Enllaç extern"
+#. odoo-javascript
+#: code:addons/purchase_product_matrix/static/src/js/purchase_product_field.js:0
+msgid "Edit Configuration"
+msgstr "Modificar configuració"
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__grid
@@ -62,23 +66,15 @@ msgid "Grid Update"
 msgstr "Actualització de la graella"
 
 #. module: purchase_product_matrix
-#: model:ir.model.fields,help:purchase_product_matrix.field_purchase_order__report_grids
-msgid ""
-"If set, the matrix of configurable products will be shown on the report of "
-"this order."
-msgstr ""
-"Si s'estableix, la matriu de productes configurables es mostrarà en "
-"l'informe d'aquest ordre."
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__id
+#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__id
+msgid "ID"
+msgstr "ID"
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__is_configurable_product
 msgid "Is the product configurable?"
 msgstr "¿És el producte configurable?"
-
-#. module: purchase_product_matrix
-#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order__report_grids
-msgid "Print Variant Grids"
-msgstr "Imprimeix graelles de variants"
 
 #. module: purchase_product_matrix
 #: model_terms:ir.ui.view,arch_db:purchase_product_matrix.purchase_order_form_matrix
@@ -91,9 +87,14 @@ msgid "Product Template"
 msgstr "Plantilla de producte"
 
 #. module: purchase_product_matrix
-#: model:ir.model.fields,field_description:purchase_product_matrix.field_purchase_order_line__product_no_variant_attribute_value_ids
-msgid "Product attribute values that do not create variants"
-msgstr "Valors de l'atribut de producte que no creen variants"
+#: model_terms:ir.ui.view,arch_db:purchase_product_matrix.purchase_order_form_matrix
+msgid "Product Variant"
+msgstr ""
+
+#. module: purchase_product_matrix
+#: model:ir.module.module,shortdesc:base.module_purchase_product_matrix
+msgid "Purchase Matrix"
+msgstr ""
 
 #. module: purchase_product_matrix
 #: model:ir.model,name:purchase_product_matrix.model_purchase_order
@@ -104,6 +105,11 @@ msgstr "Comanda de compra"
 #: model:ir.model,name:purchase_product_matrix.model_purchase_order_line
 msgid "Purchase Order Line"
 msgstr "Línia de la comanda de compra"
+
+#. module: purchase_product_matrix
+#: model_terms:ir.ui.view,arch_db:purchase_product_matrix.purchase_order_form_matrix
+msgid "Select a Product"
+msgstr ""
 
 #. module: purchase_product_matrix
 #: model:ir.model.fields,help:purchase_product_matrix.field_purchase_order__grid_product_tmpl_id
@@ -127,11 +133,14 @@ msgid "Whether the grid field contains a new matrix to apply or not."
 msgstr "Si el camp de la graella conté una matriu nova a aplicar o no."
 
 #. module: purchase_product_matrix
+#. odoo-python
 #: code:addons/purchase_product_matrix/models/purchase.py:0
-#, python-format
 msgid ""
 "You cannot change the quantity of a product present in multiple purchase "
 "lines."
 msgstr ""
 "No es pot canviar la quantitat d'un producte present en múltiples línies de "
 "compra."
+
+#~ msgid "Product attribute values that do not create variants"
+#~ msgstr "Valors de l'atribut de producte que no creen variants"

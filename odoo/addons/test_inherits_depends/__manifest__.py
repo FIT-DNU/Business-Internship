@@ -5,9 +5,7 @@
     'version': '0.1',
     'category': 'Hidden/Tests',
     'description': """A module to verify the inheritance using _inherits in non-original modules.""",
-    'depends': ['test_inherits'],
-    'data': [],
-    'installable': True,
-    'auto_install': False,
+    'depends': ['test_base'],
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

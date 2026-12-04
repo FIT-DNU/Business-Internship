@@ -1,125 +1,187 @@
-odoo.define('sale.tour', function(require) {
-"use strict";
+import { markup } from "@odoo/owl";
+import { _t } from "@web/core/l10n/translation";
+import { registry } from "@web/core/registry";
+import { stepUtils } from "@web_tour/tour_utils";
+import { searchOrCreateMany2X } from "@web_tour/tour_scenarios";
 
-const {_t} = require('web.core');
-const {Markup} = require('web.utils');
-var tour = require('web_tour.tour');
-
-tour.register("sale_tour", {
-    url: "/web",
-    rainbowMan: false,
-    sequence: 20,
-}, [tour.stepUtils.showAppsMenuItem(), {
-    trigger: ".o_app[data-menu-xmlid='sale.sale_menu_root']",
-    content: _t("Open Sales app to send your first quotation in a few clicks."),
-    position: "right",
-    edition: "community"
-}, {
-    trigger: ".o_app[data-menu-xmlid='sale.sale_menu_root']",
-    content: _t("Open Sales app to send your first quotation in a few clicks."),
-    position: "bottom",
-    edition: "enterprise"
-}, {
-    trigger: 'a.o_onboarding_step_action.btn[data-method=action_open_base_onboarding_company]',
-    extra_trigger: ".o_sale_order",
-    content: _t("Start by checking your company's data."),
-    position: "bottom",
-}, {
-    trigger: ".modal-content button[name='action_save_onboarding_company_step']",
-    content: _t("Looks good. Let's continue."),
-    position: "left",
-}, {
-    trigger: 'a.o_onboarding_step_action.btn[data-method=action_open_base_document_layout]',
-    extra_trigger: ".o_sale_order",
-    content: _t("Customize your quotes and orders."),
-    position: "bottom",
-}, {
-    trigger: "button[name='document_layout_save']",
-    extra_trigger: ".o_sale_order",
-    content: _t("Good job, let's continue."),
-    position: "top", // dot NOT move to bottom, it would cause a resize flicker
-}, {
-    trigger: 'a.o_onboarding_step_action.btn[data-method=action_open_sale_onboarding_payment_acquirer]',
-    extra_trigger: ".o_sale_order",
-    content: _t("To speed up order confirmation, we can activate electronic signatures or payments."),
-    position: "bottom",
-}, {
-    trigger: "button[name='add_payment_methods']",
-    extra_trigger: ".o_sale_order",
-    content: _t("Lets keep electronic signature for now."),
-    position: "bottom",
-}, {
-    trigger: 'a.o_onboarding_step_action.btn[data-method=action_open_sale_onboarding_sample_quotation]',
-    extra_trigger: ".o_sale_order",
-    content: _t("Now, we'll create a sample quote."),
-    position: "bottom",
-}]);
-
-tour.register("sale_quote_tour", {
-        url: "/web#action=sale.action_quotations_with_onboarding&view_type=form",
-        rainbowMan: true,
-        rainbowManMessage: "<b>Congratulations</b>, your first quotation is sent!<br>Check your email to validate the quote.",
-        sequence: 30,
-    }, [{
-        trigger: ".o_form_editable .o_field_many2one[name='partner_id']",
-        extra_trigger: ".o_sale_order",
-        content: _t("Write a company name to create one, or see suggestions."),
-        position: "right",
-        run: function (actions) {
-            actions.text("Agrolait", this.$anchor.find("input"));
+registry.category("web_tour.tours").add("sale_tour", {
+    steps: () => [
+        stepUtils.showAppsMenuItem(),
+        {
+            isActive: ["community"],
+            trigger: ".o_app[data-menu-xmlid='sale.sale_menu_root']",
+            content: _t("Let’s create a beautiful quotation in a few clicks ."),
+            tooltipPosition: "right",
+            run: "click",
         },
-    }, {
-        trigger: ".ui-menu-item > a",
-        auto: true,
-        in_modal: false,
-    }, {
-        trigger: ".o_field_x2many_list_row_add > a",
-        extra_trigger: ".o_field_many2one[name='partner_id'] .o_external_button",
-        content: _t("Click here to add some products or services to your quotation."),
-        position: "bottom",
-    }, {
-        trigger: ".o_field_widget[name='product_id'], .o_field_widget[name='product_template_id']",
-        extra_trigger: ".o_sale_order",
-        content: _t("Select a product, or create a new one on the fly."),
-        position: "right",
-        run: function (actions) {
-            var $input = this.$anchor.find("input");
-            actions.text("DESK0001", $input.length === 0 ? this.$anchor : $input);
-            // fake keydown to trigger search
-            var keyDownEvent = jQuery.Event("keydown");
-            keyDownEvent.which = 42;
-            this.$anchor.trigger(keyDownEvent);
-            var $descriptionElement = $(".o_form_editable textarea[name='name']");
-            // when description changes, we know the product has been created
-            $descriptionElement.change(function () {
-                $descriptionElement.addClass("product_creation_success");
-            });
+        {
+            isActive: ["enterprise"],
+            trigger: ".o_app[data-menu-xmlid='sale.sale_menu_root']",
+            content: _t("Let’s create a beautiful quotation in a few clicks ."),
+            run: "click",
         },
-        id: "product_selection_step"
-    }, {
-        trigger: ".ui-menu.ui-widget .ui-menu-item a:contains('DESK0001')",
-        auto: true,
-    }, {
-        trigger: ".o_form_editable textarea[name='name'].product_creation_success",
-        auto: true,
-        run: function () {
-        } // wait for product creation
-    }, {
-        trigger: ".o_field_widget[name='price_unit'] ",
-        extra_trigger: ".o_sale_order",
-        content: Markup(_t("<b>Set a price</b>.")),
-        position: "right",
-        run: "text 10.0"
-    },
-    ...tour.stepUtils.statusbarButtonsSteps("Send by Email", Markup(_t("<b>Send the quote</b> to yourself and check what the customer will receive.")), ".o_statusbar_buttons button[name='action_quotation_send']"),
-    {
-        trigger: ".modal-footer button.btn-primary",
-        auto: true,
-    }, {
-        trigger: ".modal-footer button[name='action_send_mail']",
-        extra_trigger: ".modal-footer button[name='action_send_mail']",
-        content: _t("Let's send the quote."),
-        position: "bottom",
-    }]);
-
+        {
+            isActive: ["desktop"],
+            trigger: ".o_sale_order",
+        },
+        {
+            isActive: ["mobile"],
+            trigger: ".o_kanban_mobile",
+        },
+        {
+            isActive: ["auto", "desktop"],
+            trigger: "button.o_list_button_add",
+            content: _t("Build your first quotation right here!"),
+            run: async function ({ anchor, waitFor }) {
+                // sale_management turns this button into a dropdown when
+                // quotation templates exist. Keep this in one step: split
+                // across two steps, the popover closes itself before the
+                // second step's click can land.
+                if (anchor.classList.contains("dropdown")) {
+                    anchor.click();
+                    const newQuotationButton = await waitFor(
+                        "div.o_popover:has(.o_sale_management_template) > button.o-dropdown-item:not(.o_sale_management_template)"
+                    );
+                    newQuotationButton.click();
+                } else {
+                    anchor.click();
+                }
+            },
+        },
+        {
+            isActive: ["manual", "desktop"],
+            trigger: "button.o_list_button_add",
+            content: _t("Build your first quotation right here!"),
+            run: "click",
+        },
+        {
+            isActive: [
+                "manual",
+                "desktop",
+                "div.o_popover:has(.o_sale_management_template)",
+            ],
+            trigger: "div.o_popover:has(.o_sale_management_template) > button.o-dropdown-item:not(.o_sale_management_template)",
+            content: _t("Select New Quotation."),
+            run: "click",
+        },
+        {
+            isActive: ["mobile"],
+            trigger: "button.o-kanban-button-new",
+            content: _t("Build your first quotation right here!"),
+            run: "click",
+        },
+        {
+            trigger: ".o_sale_order",
+        },
+        ...searchOrCreateMany2X({
+            trigger: ".o_field_res_partner_many2one[name='partner_id'] input",
+            label: "customer",
+            searchText: "Agrolait",
+            fields: {
+                name: "Agrolait",
+                email: "agrolait@example.com",
+            },
+        }),
+        // as we are creating product on the fly in next step, which is not supported in sol_label_text
+        {
+            isActive: ["desktop"],
+            content: "Open line fields list",
+            trigger: ".o_optional_columns_dropdown_toggle",
+            run: "click",
+        },
+        {
+            isActive: ["desktop"],
+            content: "Show product column",
+            trigger: ".o-dropdown-item input[name='product_template_id']",
+            run: "click",
+        },
+        {
+            isActive: ["desktop"],
+            content: "Close line fields list",
+            trigger: ".o_optional_columns_dropdown_toggle",
+            run: "click",
+        },
+        {
+            isActive: ["desktop"],
+            trigger: ".o_field_x2many_list_row_add > button",
+            content: _t("Click here to add some products or services to your quotation."),
+            run: "click",
+        },
+        {
+            isActive: ["mobile"],
+            trigger: 'button:contains("Add Line")',
+            content: _t("Click here to add some products or services to your quotation."),
+            run: "click",
+        },
+        {
+            isActive: ["desktop"],
+            trigger: ".o_sale_order",
+        },
+        {
+            isActive: ["mobile"],
+            trigger: ".modal .o_form_button_save",
+        },
+        ...searchOrCreateMany2X({
+            trigger: `
+                .o_field_widget[name='product_id'] input,
+                .o_field_widget[name='product_template_id'] input
+            `,
+            label: "product",
+            searchText: "DESK0001",
+            fields: {
+                name: "DESK0001",
+            },
+        }),
+        {
+            isActive: ["desktop"],
+            trigger: "[data-icon='arrow_forward']", // Wait for product creation
+        },
+        {
+            isActive: ["desktop"],
+            trigger: ".o_field_widget[name='price_unit'] input",
+            content: _t("add the price of your product."),
+            tooltipPosition: "right",
+            run: "edit 10.0 && click body",
+        },
+        {
+            isActive: ["desktop"],
+            trigger: ".o_field_cell[name='price_subtotal']:contains(10.00)",
+            run: "click",
+        },
+        {
+            isActive: ["mobile"],
+            trigger: ".modal .o_field_widget[name='price_unit'] input",
+            content: _t("add the price of your product."),
+            tooltipPosition: "right",
+            run: "edit 10.0",
+        },
+        {
+            isActive: ["mobile"],
+            trigger: ".modal .o_form_button_save",
+            content: _t("Save the line."),
+            run: "click",
+        },
+        {
+            isActive: ["mobile"],
+            trigger: ".o_statusbar_buttons button[name='action_quotation_send']",
+        },
+        ...stepUtils.statusbarButtonsSteps(
+            "Send",
+            markup(_t("<b>Send the quote</b> to yourself and check what the customer will receive.")),
+        ),
+        {
+            isActive: ["body:not(:has(.modal-footer button.o_mail_send))"],
+            trigger: ".modal-footer button[name='document_layout_save']",
+            content: _t("let's continue"),
+            run: "click",
+        },
+        {
+            trigger: ".modal-footer button.o_mail_send",
+            content: _t("Go ahead and send the quotation."),
+            run: "click",
+        },
+        {
+            trigger: "body:not(.modal-open)",
+        },
+    ],
 });

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import api, fields, models, _
@@ -8,64 +7,84 @@ class ResPartner(models.Model):
     _inherit = 'res.partner'
 
     slide_channel_ids = fields.Many2many(
-        'slide.channel', 'slide_channel_partner', 'partner_id', 'channel_id',
-        string='eLearning Courses', groups="website_slides.group_website_slides_officer", copy=False)
+        'slide.channel', string='eLearning Courses',
+        compute='_compute_slide_channel_values',
+        search='_search_slide_channel_ids',
+        groups="website_slides.group_website_slides_officer")
     slide_channel_completed_ids = fields.One2many(
         'slide.channel', string='Completed Courses',
-        compute='_compute_slide_channel_completed_ids',
+        compute='_compute_slide_channel_values',
         search='_search_slide_channel_completed_ids',
         groups="website_slides.group_website_slides_officer")
     slide_channel_count = fields.Integer(
-        'Course Count', compute='_compute_slide_channel_count',
+        'Course Count', compute='_compute_slide_channel_company_count',
         groups="website_slides.group_website_slides_officer")
+    # TODO: to be removed in master (slide_channel_count has been generalized to descendant channel count)
     slide_channel_company_count = fields.Integer(
         'Company Course Count', compute='_compute_slide_channel_company_count',
         groups="website_slides.group_website_slides_officer")
 
-    def _compute_slide_channel_completed_ids(self):
+    def _compute_slide_channel_values(self):
+        data = {
+            (partner.id, member_status): channel_ids
+            for partner, member_status, channel_ids in self.env['slide.channel.partner'].sudo()._read_group(
+                domain=[('partner_id', 'in', self.ids), ('member_status', '!=', 'invited')],
+                groupby=['partner_id', 'member_status'],
+                aggregates=['channel_id:array_agg']
+            )
+        }
+
         for partner in self:
-            partner.slide_channel_completed_ids = self.env['slide.channel.partner'].search([
-                ('partner_id', '=', partner.id),
-                ('completed', '=', True)
-            ]).mapped('channel_id')
+            slide_channel_ids = data.get((partner.id, 'joined'), []) + data.get((partner.id, 'ongoing'), []) + data.get((partner.id, 'completed'), [])
+            partner.slide_channel_ids = slide_channel_ids
+            partner.slide_channel_completed_ids = self.env['slide.channel'].browse(data.get((partner.id, 'completed'), []))
 
     def _search_slide_channel_completed_ids(self, operator, value):
-        cp_done = self.env['slide.channel.partner'].sudo().search([
+        subquery = self.env['slide.channel.partner'].sudo()._search([
             ('channel_id', operator, value),
-            ('completed', '=', True)
+            ('member_status', '=', 'completed')
         ])
-        return [('id', 'in', cp_done.partner_id.ids)]
+        return [('id', 'in', subquery.subselect(subquery.table.partner_id))]
 
-    @api.depends('is_company')
-    def _compute_slide_channel_count(self):
-        read_group_res = self.env['slide.channel.partner'].sudo().read_group(
-            [('partner_id', 'in', self.ids)],
-            ['partner_id'], 'partner_id'
-        )
-        data = dict((res['partner_id'][0], res['partner_id_count']) for res in read_group_res)
-        for partner in self:
-            partner.slide_channel_count = data.get(partner.id, 0)
+    def _search_slide_channel_ids(self, operator, value):
+        cp_enrolled = self.env['slide.channel.partner'].search([
+            ('channel_id', operator, value),
+            ('member_status', '!=', 'invited')
+        ])
+        return [('id', 'in', cp_enrolled.partner_id.ids)]
 
-    @api.depends('is_company', 'child_ids.slide_channel_count')
+    @api.depends('child_ids')
     def _compute_slide_channel_company_count(self):
-        for partner in self:
-            if partner.is_company:
-                partner.slide_channel_company_count = self.env['slide.channel'].sudo().search_count(
-                    [('partner_ids', 'in', partner.child_ids.ids)]
-                )
-            else:
-                partner.slide_channel_company_count = 0
+        # TODO: to be renamed in master (slide_channel_company_count to be removed as
+        # slide_channel_count has been generalized to descendant channel count)
+        self.slide_channel_count = 0
+        self.slide_channel_company_count = 0
+
+        all_partners = self.with_context(active_test=False).search_fetch(
+            [('id', 'child_of', self.ids)], ['parent_id'],
+        )
+
+        channel_data = self.env['slide.channel.partner']._read_group(
+            domain=[('partner_id', 'in', all_partners.ids), ('member_status', '!=', 'invited')],
+            groupby=['partner_id'], aggregates=['__count']
+        )
+        self_ids = set(self._ids)
+
+        for partner, count in channel_data:
+            while partner:
+                if partner.id in self_ids:
+                    partner.slide_channel_count += count
+                    partner.slide_channel_company_count += count
+                partner = partner.parent_id
 
     def action_view_courses(self):
-        """ View partners courses. In singleton mode, return courses followed
-        by all its contacts (if company) or by himself (if not a company).
-        Otherwise simply set a domain on required partners. """
+        """ View partners courses. Return courses followed
+        by themselves and all its descendants. The courses to which
+        the partner(s) is not enrolled (e.g. invited) are not shown."""
         action = self.env["ir.actions.actions"]._for_xml_id("website_slides.slide_channel_partner_action")
-        action['name'] = _('Followed Courses')
-        if len(self) == 1 and self.is_company:
-            action['domain'] = [('partner_id', 'in', self.child_ids.ids)]
-        elif len(self) == 1:
-            action['context'] = {'search_default_partner_id': self.id}
-        else:
-            action['domain'] = [('partner_id', 'in', self.ids)]
+        action['display_name'] = _('Courses')
+        action['domain'] = [
+            ('member_status', '!=', 'invited'),
+            ('partner_id', 'child_of', self.ids),
+        ]
         return action

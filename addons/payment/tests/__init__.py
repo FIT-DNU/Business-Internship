@@ -1,10 +1,17 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-from . import common
-from . import http_common
-from . import multicompany_common
-from . import test_account_payment_method
-from . import test_flows
-from . import test_multicompany_flows
-from . import test_payments
-from . import test_transactions
+from . import (
+    common,
+    http_common,
+    test_flows,
+    test_ir_websocket,
+    test_multicompany_flows,
+    test_payment_capture_wizard,
+    test_payment_data,
+    test_payment_method,
+    test_payment_provider,
+    test_payment_token,
+    test_payment_transaction,
+    test_res_company,
+    test_utils,
+)

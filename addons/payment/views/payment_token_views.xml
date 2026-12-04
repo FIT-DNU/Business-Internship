@@ -5,24 +5,33 @@
         <field name="name">payment.token.form</field>
         <field name="model">payment.token</field>
         <field name="arch" type="xml">
-            <form string="Payment Tokens" create="false" editable="bottom">
+            <form string="Payment Tokens" create="false" edit="false">
                 <sheet>
-                    <field name="active" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
-                        <button class="oe_stat_button"
-                                name="%(action_payment_transaction_linked_to_token)d"
-                                type="action" icon="fa-money" string="Payments">
-                        </button>
+                        <button
+                            string="Payments"
+                            type="action"
+                            name="%(action_payment_transaction_linked_to_token)d"
+                            icon="payments"
+                            class="oe_stat_button"
+                        />
                     </div>
-                    <widget name="web_ribbon" title="Archived" bg_color="bg-danger" attrs="{'invisible': [('active', '=', True)]}"/>
+                    <widget
+                        title="Archived"
+                        name="web_ribbon"
+                        bg_color="text-bg-danger"
+                        invisible="active"
+                    />
+                    <div class="oe_title">
+                        <label string="Token" for="display_name"/>
+                        <h1><field name="display_name" class="text-break"/></h1>
+                    </div>
                     <group>
-                        <field name="name"/>
-                        <field name="partner_id" />
-                    </group>
-                    <group>
-                        <field name="acquirer_id"/>
-                        <field name="acquirer_ref"/>
+                        <field string="Customer" name="partner_id"/>
                         <field name="company_id" groups="base.group_multi_company"/>
+                        <field string="Method" name="payment_method_id"/>
+                        <field name="provider_id"/>
+                        <field name="provider_ref"/>
                     </group>
                 </sheet>
             </form>
@@ -33,13 +42,14 @@
         <field name="name">payment.token.list</field>
         <field name="model">payment.token</field>
         <field name="arch" type="xml">
-            <tree string="Payment Tokens">
-                <field name="name"/>
-                <field name="partner_id"/>
-                <field name="acquirer_id" readonly="1"/>
-                <field name="acquirer_ref" readonly="1"/>
+            <list string="Payment Tokens" create="false">
+                <field string="Token" name="payment_details"/>
+                <field string="Customer" name="partner_id"/>
+                <field string="Method" name="payment_method_id"/>
+                <field name="provider_id"/>
+                <field name="provider_ref"/>
                 <field name="company_id" groups="base.group_multi_company" optional="show"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -51,10 +61,19 @@
                 <field name="partner_id"/>
                 <separator/>
                 <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
-                <group expand="1" string="Group By">
-                    <filter string="Acquirer" name="acquirer_id" context="{'group_by': 'acquirer_id'}"/>
-                    <filter string="Partner" name="partner_id" context="{'group_by': 'partner_id'}"/>
-                    <filter string="Company" name="company" context="{'group_by': 'company_id'}" groups="base.group_multi_company"/>
+                <group>
+                    <filter
+                        string="Provider" name="provider_id" context="{'group_by': 'provider_id'}"
+                    />
+                    <filter
+                        string="Partner" name="partner_id" context="{'group_by': 'partner_id'}"
+                    />
+                    <filter
+                        string="Company"
+                        name="company"
+                        context="{'group_by': 'company_id'}"
+                        groups="base.group_multi_company"
+                    />
                 </group>
             </search>
         </field>
@@ -63,17 +82,13 @@
     <record id="action_payment_token" model="ir.actions.act_window">
         <field name="name">Payment Tokens</field>
         <field name="res_model">payment.token</field>
-        <field name="view_mode">tree,form</field>
+        <field name="path">payment-tokens</field>
+        <field name="view_mode">list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Create a new payment token
+                There is no token created yet.
             </p>
         </field>
     </record>
-
-    <menuitem action="action_payment_token"
-              id="payment_token_menu"
-              parent="account.root_payment_menu"
-              groups="base.group_no_one"/>
 
 </odoo>

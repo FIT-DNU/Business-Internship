@@ -11,17 +11,17 @@
 
     <record id="categ_pizza" model="lunch.product.category" forcecreate="0">
         <field name="name">Pizza</field>
-        <field name="image_1920" type="base64" file="lunch/static/img/pizza.png"/>
+        <field name="image_1920" type="bytes" file="lunch/static/img/pizza.png"/>
     </record>
 
     <record id="categ_burger" model="lunch.product.category" forcecreate="0">
         <field name="name">Burger</field>
-        <field name="image_1920" type="base64" file="lunch/static/img/burger.png"/>
+        <field name="image_1920" type="bytes" file="lunch/static/img/burger.png"/>
     </record>
 
     <record id="categ_drinks" model="lunch.product.category" forcecreate="0">
         <field name="name">Drinks</field>
-        <field name="image_1920" type="base64" file="lunch/static/img/drink.png"/>
+        <field name="image_1920" type="bytes" file="lunch/static/img/drink.png"/>
     </record>
 
     <record id="partner_hungry_dog" model="res.partner" forcecreate="0">
@@ -40,7 +40,7 @@
         <field name="name">Lunch: Receive meals</field>
         <field name="model_id" ref="model_lunch_order"/>
         <field name="binding_model_id" ref="model_lunch_order"/>
-        <field name="binding_view_types">list</field>
+        <field name="binding_view_types">list,kanban</field>
         <field name="state">code</field>
         <field name="code">records.action_confirm()</field>
     </record>
@@ -49,9 +49,20 @@
         <field name="name">Lunch: Cancel meals</field>
         <field name="model_id" ref="model_lunch_order"/>
         <field name="binding_model_id" ref="model_lunch_order"/>
-        <field name="binding_view_types">list</field>
+        <field name="binding_view_types">list,kanban</field>
+        <field name="group_ids" eval="[Command.link(ref('lunch.group_lunch_manager'))]"/>
         <field name="state">code</field>
         <field name="code">records.action_cancel()</field>
+    </record>
+
+    <record id="lunch_order_action_notify" model="ir.actions.server">
+        <field name="name">Lunch: Send notifications</field>
+        <field name="model_id" ref="model_lunch_order"/>
+        <field name="binding_model_id" ref="model_lunch_order"/>
+        <field name="binding_view_types">list,kanban</field>
+        <field name="group_ids" eval="[Command.link(ref('lunch.group_lunch_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">records.action_notify()</field>
     </record>
 </data>
 

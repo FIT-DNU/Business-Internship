@@ -6,7 +6,8 @@ import re
 import werkzeug
 
 from odoo import api, fields, models, tools, _
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
+from odoo.tools.mail import email_split_and_format, email_normalize
 
 _logger = logging.getLogger(__name__)
 
@@ -15,7 +16,7 @@ emails_split = re.compile(r"[;,\n\r]+")
 
 class SurveyInvite(models.TransientModel):
     _name = 'survey.invite'
-    _inherit = 'mail.composer.mixin'
+    _inherit = ['mail.composer.mixin']
     _description = 'Survey Invitation Wizard'
 
     @api.model
@@ -25,35 +26,30 @@ class SurveyInvite(models.TransientModel):
     # composer content
     attachment_ids = fields.Many2many(
         'ir.attachment', 'survey_mail_compose_message_ir_attachments_rel', 'wizard_id', 'attachment_id',
-        string='Attachments')
+        string='Attachments', compute='_compute_attachment_ids', store=True, readonly=False, bypass_search_access=True)
     # origin
-    email_from = fields.Char(
-        'From', compute='_compute_email_from', readonly=False, store=True,
-        help="Email address of the sender.")
     author_id = fields.Many2one(
         'res.partner', 'Author', index=True,
-        ondelete='set null', default=_get_default_author,
-        help="Author of the message.")
+        ondelete='set null', default=_get_default_author)
     # recipients
     partner_ids = fields.Many2many(
         'res.partner', 'survey_invite_partner_ids', 'invite_id', 'partner_id', string='Recipients',
-        domain="""[
-            '|', (survey_users_can_signup, '=', 1),
-            '|', (not survey_users_login_required, '=', 1),
-                 ('user_ids', '!=', False),
-        ]"""
+        domain="[ \
+            '|', (survey_users_can_signup, '=', 1), \
+            '|', (not survey_users_login_required, '=', 1), \
+                 ('user_ids', '!=', False), \
+        ]"
     )
     existing_partner_ids = fields.Many2many(
         'res.partner', compute='_compute_existing_partner_ids', readonly=True, store=False)
-    emails = fields.Text(string='Additional emails', help="This list of emails of recipients will not be converted in contacts.\
-        Emails must be separated by commas, semicolons or newline.")
+    emails = fields.Text(string='Additional emails')
     existing_emails = fields.Text(
         'Existing emails', compute='_compute_existing_emails',
         readonly=True, store=False)
     existing_mode = fields.Selection([
         ('new', 'New invite'), ('resend', 'Resend invite')],
         string='Handle existing', default='resend', required=True)
-    existing_text = fields.Text('Resend Comment', compute='_compute_existing_text', readonly=True, store=False)
+    existing_text = fields.Text('Resend Comment', compute='_compute_existing_text')
     # technical info
     mail_server_id = fields.Many2one('ir.mail_server', 'Outgoing mail server')
     # survey
@@ -63,45 +59,62 @@ class SurveyInvite(models.TransientModel):
     survey_users_login_required = fields.Boolean(related="survey_id.users_login_required", readonly=True)
     survey_users_can_signup = fields.Boolean(related='survey_id.users_can_signup')
     deadline = fields.Datetime(string="Answer deadline")
+    send_email = fields.Boolean(compute="_compute_send_email",
+                                inverse="_inverse_send_email")
+    scheduled_date = fields.Datetime('Scheduled Date',
+        help="send emails after that date. This date is considered as being in UTC timezone."
+    )
+
+    @api.constrains('scheduled_date', 'deadline')
+    def _check_deadline_after_schedule(self):
+        for invite in self:
+            if invite.scheduled_date and invite.deadline and invite.scheduled_date > invite.deadline:
+                raise ValidationError(
+                    self.env._("The answer deadline should be after the email schedule date.")
+                )
+
+    @api.depends('survey_access_mode')
+    def _compute_send_email(self):
+        for record in self:
+            record.send_email = record.survey_access_mode == 'token'
+
+    def _inverse_send_email(self):
+        pass
 
     @api.depends('partner_ids', 'survey_id')
     def _compute_existing_partner_ids(self):
-        self.existing_partner_ids = list(set(self.survey_id.user_input_ids.partner_id.ids) & set(self.partner_ids.ids))
-
-    @api.depends('template_id.email_from')
-    def _compute_email_from(self):
-        if self.template_id.email_from:
-            self.email_from = self.template_id.email_from
-        else:
-            self.email_from = self.env.user.email_formatted
+        for wizard in self:
+            wizard.existing_partner_ids = list(set(wizard.survey_id.user_input_ids.partner_id.ids) & set(wizard.partner_ids.ids))
 
     @api.depends('emails', 'survey_id')
     def _compute_existing_emails(self):
-        emails = list(set(emails_split.split(self.emails or "")))
-        existing_emails = self.survey_id.mapped('user_input_ids.email')
-        self.existing_emails = '\n'.join(email for email in emails if email in existing_emails)
+        for wizard in self:
+            emails = list(set(emails_split.split(wizard.emails or "")))
+            existing_emails = wizard.survey_id.mapped('user_input_ids.email')
+            wizard.existing_emails = '\n'.join(email for email in emails if email in existing_emails)
 
     @api.depends('existing_partner_ids', 'existing_emails')
     def _compute_existing_text(self):
-        existing_text = False
-        if self.existing_partner_ids:
-            existing_text = '%s: %s.' % (
-                _('The following customers have already received an invite'),
-                ', '.join(self.mapped('existing_partner_ids.name'))
-            )
-        if self.existing_emails:
-            existing_text = '%s\n' % existing_text if existing_text else ''
-            existing_text += '%s: %s.' % (
-                _('The following emails have already received an invite'),
-                self.existing_emails
-            )
+        for wizard in self:
+            existing_text = False
+            if wizard.existing_partner_ids:
+                existing_text = '%s: %s.' % (
+                    _('The following customers have already received an invite'),
+                    ', '.join(wizard.mapped('existing_partner_ids.name'))
+                )
+            if wizard.existing_emails:
+                existing_text = '%s\n' % existing_text if existing_text else ''
+                existing_text += '%s: %s.' % (
+                    _('The following emails have already received an invite'),
+                    wizard.existing_emails
+                )
 
-        self.existing_text = existing_text
+            wizard.existing_text = existing_text
 
     @api.depends('survey_id.access_token')
     def _compute_survey_start_url(self):
         for invite in self:
-            invite.survey_start_url = werkzeug.urls.url_join(invite.survey_id.get_base_url(), invite.survey_id.get_start_url()) if invite.survey_id else False
+            invite.survey_start_url = tools.urls.urljoin(invite.survey_id.get_base_url(), invite.survey_id.get_start_url()) if invite.survey_id else False
 
     # Overrides of mail.composer.mixin
     @api.depends('survey_id')  # fake trigger otherwise not computed in new mode
@@ -117,13 +130,13 @@ class SurveyInvite(models.TransientModel):
         valid, error = [], []
         emails = list(set(emails_split.split(self.emails or "")))
         for email in emails:
-            email_check = tools.email_split_and_format(email)
+            email_check = email_split_and_format(email)
             if not email_check:
                 error.append(email)
             else:
                 valid.extend(email_check)
         if error:
-            raise UserError(_("Some emails you just entered are incorrect: %s") % (', '.join(error)))
+            raise UserError(_("Some emails you just entered are incorrect: %s", ', '.join(error)))
         self.emails = '\n'.join(valid)
 
     @api.onchange('partner_ids')
@@ -151,34 +164,48 @@ class SurveyInvite(models.TransientModel):
                     values['body'] = template.body_html
         return super().create(vals_list)
 
-    @api.depends('template_id', 'partner_ids')
+    @api.depends('template_id')
     def _compute_subject(self):
         for invite in self:
-            langs = set(invite.partner_ids.mapped('lang')) - {False}
-            if len(langs) == 1:
-                invite = invite.with_context(lang=langs.pop())
-            super(SurveyInvite, invite)._compute_subject()
+            if invite.template_id and invite.template_id.subject:
+                invite.subject = invite.template_id.subject
+            else:
+                invite.subject = _("Participate to %(survey_name)s", survey_name=invite.survey_id.display_name)
 
-    @api.depends('template_id', 'partner_ids')
-    def _compute_body(self):
+    @api.depends('template_id')
+    def _compute_attachment_ids(self):
+        """
+        'OnChange-like' behavior used for template selection: not intended to update records when
+            individual attachments get added
+        """
         for invite in self:
-            langs = set(invite.partner_ids.mapped('lang')) - {False}
-            if len(langs) == 1:
-                invite = invite.with_context(lang=langs.pop())
-            super(SurveyInvite, invite)._compute_body()
+            if invite.template_id:
+                invite.attachment_ids = invite.template_id.attachment_ids
+            else:
+                invite.attachment_ids = False
 
     # ------------------------------------------------------
     # Wizard validation and send
     # ------------------------------------------------------
 
     def _prepare_answers(self, partners, emails):
-        answers = self.env['survey.user_input']
         existing_answers = self.env['survey.user_input'].search([
             '&', ('survey_id', '=', self.survey_id.id),
             '|',
             ('partner_id', 'in', partners.ids),
             ('email', 'in', emails)
         ])
+        partners_done, emails_done, answers = self._get_done_partners_emails(existing_answers)
+
+        for new_partner in partners - partners_done:
+            answers |= self.survey_id._create_answer(partner=new_partner, check_attempts=False, **self._get_answers_values())
+        for new_email in [email for email in emails if email not in emails_done]:
+            answers |= self.survey_id._create_answer(email=new_email, check_attempts=False, **self._get_answers_values())
+
+        return answers
+
+    def _get_done_partners_emails(self, existing_answers):
+        answers = self.env['survey.user_input']
         partners_done = self.env['res.partner']
         emails_done = []
         if existing_answers:
@@ -197,13 +224,7 @@ class SurveyInvite(models.TransientModel):
                     answers |= next(existing_answer for existing_answer in
                         existing_answers.sorted(lambda answer: answer.create_date, reverse=True)
                         if existing_answer.email == email_done)
-
-        for new_partner in partners - partners_done:
-            answers |= self.survey_id._create_answer(partner=new_partner, check_attempts=False, **self._get_answers_values())
-        for new_email in [email for email in emails if email not in emails_done]:
-            answers |= self.survey_id._create_answer(email=new_email, check_attempts=False, **self._get_answers_values())
-
-        return answers
+        return (partners_done, emails_done, answers)
 
     def _get_answers_values(self):
         return {
@@ -212,43 +233,37 @@ class SurveyInvite(models.TransientModel):
 
     def _send_mail(self, answer):
         """ Create mail specific for recipient containing notably its access token """
-        email_from = self._render_field('email_from', answer.ids)[answer.id]
+        email_from = self.template_id._render_field('email_from', answer.ids)[answer.id] if self.template_id.email_from else self.author_id.email_formatted
         if not email_from:
             raise UserError(_("Unable to post message, please configure the sender's email address."))
-        subject = self._render_field('subject', answer.ids, options={'render_safe': True})[answer.id]
-        body = self._render_field('body', answer.ids, post_process=True)[answer.id]
+        # Synchronize language of subject/body for each recipient
+        compute_lang = self.subject == self.template_id['subject'] and self.body == self.template_id['body_html'] if self.template_id else False
+        subject = self._render_field('subject', answer.ids, compute_lang=compute_lang)[answer.id]
+        body = self._render_field('body', answer.ids, compute_lang=compute_lang)[answer.id]
         # post the message
         mail_values = {
-            'email_from': email_from,
+            'attachment_ids': [(4, att.id) for att in self.attachment_ids],
+            'auto_delete': True,
             'author_id': self.author_id.id,
+            'body_html': body,
+            'email_from': email_from,
             'model': None,
             'res_id': None,
             'subject': subject,
-            'body_html': body,
-            'attachment_ids': [(4, att.id) for att in self.attachment_ids],
-            'auto_delete': True,
+            'scheduled_date': self.scheduled_date,
         }
         if answer.partner_id:
             mail_values['recipient_ids'] = [(4, answer.partner_id.id)]
         else:
             mail_values['email_to'] = answer.email
 
-        # optional support of notif_layout in context
-        notif_layout = self.env.context.get('notif_layout', self.env.context.get('custom_layout'))
-        if notif_layout:
-            try:
-                template = self.env.ref(notif_layout, raise_if_not_found=True)
-            except ValueError:
-                _logger.warning('QWeb template %s not found when sending survey mails. Sending without layouting.' % (notif_layout))
-            else:
-                template_ctx = {
-                    'message': self.env['mail.message'].sudo().new(dict(body=mail_values['body_html'], record_name=self.survey_id.title)),
-                    'model_description': self.env['ir.model']._get('survey.survey').display_name,
-                    'company': self.env.company,
-                }
-                body = template._render(template_ctx, engine='ir.qweb', minimal_qcontext=True)
-                mail_values['body_html'] = self.env['mail.render.mixin']._replace_local_links(body)
-
+        # optional support of default_email_layout_xmlid in context
+        email_layout_xmlid = self.env.context.get('default_email_layout_xmlid', self.env.context.get('notif_layout'))
+        if email_layout_xmlid:
+            mail_values['body_html'] = self._render_encapsulate(
+                email_layout_xmlid, mail_values['body_html'],
+                context_record=self.survey_id,
+            )
         return self.env['mail.mail'].sudo().create(mail_values)
 
     def action_invite(self):
@@ -259,20 +274,17 @@ class SurveyInvite(models.TransientModel):
 
         # compute partners and emails, try to find partners for given emails
         valid_partners = self.partner_ids
-        langs = set(valid_partners.mapped('lang')) - {False}
-        if len(langs) == 1:
-            self = self.with_context(lang=langs.pop())
         valid_emails = []
         for email in emails_split.split(self.emails or ''):
             partner = False
-            email_normalized = tools.email_normalize(email)
+            email_normalized = email_normalize(email)
             if email_normalized:
                 limit = None if self.survey_users_login_required else 1
                 partner = Partner.search([('email_normalized', '=', email_normalized)], limit=limit)
             if partner:
                 valid_partners |= partner
             else:
-                email_formatted = tools.email_split_and_format(email)
+                email_formatted = email_split_and_format(email)
                 if email_formatted:
                     valid_emails.extend(email_formatted)
 

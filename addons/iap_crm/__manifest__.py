@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 
@@ -7,15 +6,11 @@
     'summary': """Bridge between IAP and CRM""",
     'description': """Bridge between IAP and CRM""",
     'category': 'Hidden/Tools',
-    'version': '1.0',
     'depends': [
         'crm',
         'iap_mail',
     ],
-    'application': False,
-    'installable': True,
     'auto_install': True,
-    'data': [
-    ],
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

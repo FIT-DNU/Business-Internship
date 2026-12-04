@@ -1,68 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <template id="website.s_dynamic_snippet_template">
-        <!-- TODO In master, replace `d-none` by `o_dynamic_empty` -->
-        <section t-attf-class="#{snippet_name} #{snippet_classes} s_dynamic d-none pt32 pb32" t-att-data-snippet="snippet_name">
-            <div class="container o_not_editable">
-                <div class="css_non_editable_mode_hidden">
-                    <div class="missing_option_warning alert alert-info rounded-0 fade show d-none d-print-none">
-                        Your Dynamic Snippet will be displayed here... This message is displayed because you did not provided both a filter and a template to use.<br/>
-                    </div>
+        <t t-set="snippet_title_default">Our latest content</t>
+        <t t-set="snippet_description_default">Check out what's new in our company !</t>
+        <t t-set="snippet_button_text_default">See All <i class="oi ms-2" data-icon="east" role="img"/></t>
+        <section t-att-data-snippet="snippet_name"
+            id="main_section"
+            t-attf-class="#{snippet_name} #{snippet_classes} s_dynamic o_dynamic_snippet_loading pt64 pb64"
+            t-att-data-custom-template-data="custom_template_data or '{}'"
+            t-att-data-number-of-records="is_single_record and '1' or ''">
+            <div t-attf-class="s_dynamic_snippet_container {{container_classes or 'container'}}">
+                <div class="row s_nb_column_fixed">
+                    <!-- Dynamic snippet loading effect -->
+                    <section class="s_dynamic_snippet_holder d-none px-4 placeholder-glow">
+                        <div class="row">
+                            <span class="placeholder col-3 rounded"/>
+                            <span class="placeholder col-2 offset-7 rounded"/>
+                            <span class="placeholder mt-3 col-6 rounded"/>
+                        </div>
+                        <div class="row mt-4">
+                            <span class="placeholder col-12 rounded" style="height: 250px;"/>
+                        </div>
+                    </section>
+                    <section t-attf-class="{{is_single_record and 'd-none' or 'd-flex'}} {{snippet_heading_extra_classes or 'justify-content-between flex-column flex-md-row'}} s_dynamic_snippet_title oe_unremovable oe_unmovable mb-lg-0 pb-3 pb-md-0 s_col_no_resize">
+                        <div t-att-class="snippet_heading_inner_extra_classes">
+                            <h2 class="h3" t-out="snippet_title or snippet_title_default"/>
+                            <p class="lead" t-out="snippet_description or snippet_description_default"/>
+                        </div>
+                        <div t-if="main_page_url">
+                            <a t-att-class="snippet_button_classes" t-att-href="main_page_url" t-out="snippet_button_text or snippet_button_text_default"/>
+                        </div>
+                    </section>
+                    <section t-attf-class="s_dynamic_snippet_content oe_unremovable oe_unmovable o_not_editable col s_col_no_resize #{content_classes}">
+                        <div class="css_non_editable_mode_hidden">
+                            <div class="missing_option_warning alert alert-info fade show d-none d-print-none rounded-0">
+                                Your Dynamic Snippet will be displayed here... This message is displayed because you did not provide enough options to retrieve its content.<br/>
+                            </div>
+                        </div>
+                        <div class="dynamic_snippet_template">
+                            <t t-out="0"/>
+                        </div>
+                    </section>
                 </div>
-                <div class="dynamic_snippet_template"/>
             </div>
         </section>
     </template>
     <template id="s_dynamic_snippet" name="Dynamic Snippet">
-        <t t-call="website.s_dynamic_snippet_template">
-            <t t-set="snippet_name" t-value="'s_dynamic_snippet'"/>
-        </t>
-    </template>
-    <template id="website.s_dynamic_snippet_options_template">
-        <div t-attf-data-js="#{snippet_name}" t-attf-data-selector="#{snippet_selector}" data-no-preview="true">
-            <we-select string="Filter" data-name="filter_opt" data-attribute-name="filterId" data-no-preview="true">
-            </we-select>
-            <we-select string="Template" data-name="template_opt" data-attribute-name="templateKey" data-no-preview="true">
-            </we-select>
-            <we-select string="Fetched elements" data-name="number_of_records_opt" data-attribute-name="numberOfRecords" data-no-preview="true">
-                <we-button t-foreach="range(1, 17)" t-as="value" t-att-data-select-data-attribute="value" t-esc="value"/>
-            </we-select>
-            <we-title class="mt-2 o_grouping_message"><t t-esc="grouping_message"/></we-title>
-            <we-select string="⌙ Desktop" data-name="number_of_elements_opt" data-attribute-name="numberOfElements" data-no-preview="true"><!-- &emsp; -->
-                <we-button data-select-data-attribute="1">1</we-button>
-                <we-button data-select-data-attribute="2">2</we-button>
-                <we-button data-select-data-attribute="3">3</we-button>
-                <we-button data-select-data-attribute="4">4</we-button>
-                <we-button data-select-data-attribute="6">6</we-button>
-            </we-select>
-            <we-select string="⌙ Mobile" data-name="number_of_elements_small_devices_opt" data-attribute-name="numberOfElementsSmallDevices" data-no-preview="true"><!-- &emsp; -->
-                <we-button data-select-data-attribute="1">1</we-button>
-                <we-button data-select-data-attribute="2">2</we-button>
-                <we-button data-select-data-attribute="3">3</we-button>
-            </we-select>
-            <t t-out="0"/>
-        </div>
-    </template>
-    <template id="s_dynamic_snippet_options" inherit_id="website.snippet_options">
-        <xpath expr="." position="inside">
-            <t t-call="website.s_dynamic_snippet_options_template">
-                <t t-set="snippet_name" t-value="'dynamic_snippet'"/>
-                <t t-set="snippet_selector" t-value="'.s_dynamic_snippet'"/>
-                <t t-set="grouping_message">Items per row</t>
-            </t>
-        </xpath>
+        <t t-call="website.s_dynamic_snippet_template"
+            snippet_name.f="s_dynamic_snippet"/>
     </template>
 
-<record id="website.s_dynamic_snippet_000_scss" model="ir.asset">
-    <field name="name">Dynamic snippet 000 SCSS</field>
-    <field name="bundle">web.assets_frontend</field>
-    <field name="path">website/static/src/snippets/s_dynamic_snippet/000.scss</field>
-</record>
+<asset id="website.s_dynamic_snippet_000_scss" name="Dynamic snippet 000 SCSS">
+    <bundle>web.assets_frontend</bundle>
+    <path>website/static/src/snippets/s_dynamic_snippet/000.scss</path>
+</asset>
 
-<record id="website.s_dynamic_snippet_000_js" model="ir.asset">
-    <field name="name">Dynamic snippet 000 JS</field>
-    <field name="bundle">web.assets_frontend</field>
-    <field name="path">website/static/src/snippets/s_dynamic_snippet/000.js</field>
-</record>
+<asset id="website.s_dynamic_snippet_000_xml" name="Dynamic snippet 000 XML">
+    <bundle>web.assets_frontend</bundle>
+    <path>website/static/src/snippets/s_dynamic_snippet/000.xml</path>
+</asset>
 
 </odoo>

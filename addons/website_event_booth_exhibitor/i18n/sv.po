@@ -1,32 +1,45 @@
 # Translation of Odoo Server.
 # This file contains the translation of the following modules:
-# 	* website_event_booth_exhibitor
-# 
-# Translators:
-# Martin Trigaux, 2021
-# Anders Wallenquist <anders.wallenquist@vertel.se>, 2021
-# Chrille Hedberg <hedberg.chrille@gmail.com>, 2021
-# Kim Asplund <kim.asplund@gmail.com>, 2022
-# Jakob Krabbe <jakob.krabbe@vertel.se>, 2024
-# 
+# * website_event_booth_exhibitor
+#
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2025.
+# Hanna Kharraziha <hakha@odoo.com>, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 19.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 12:27+0000\n"
-"Last-Translator: Jakob Krabbe <jakob.krabbe@vertel.se>, 2024\n"
-"Language-Team: Swedish (https://app.transifex.com/odoo/teams/41243/sv/)\n"
+"POT-Creation-Date: 2026-08-28 17:43+0000\n"
+"PO-Revision-Date: 2026-11-05 15:34+0000\n"
+"Last-Translator: Hanna Kharraziha <hakha@odoo.com>\n"
+"Language-Team: Swedish <https://translate.odoo.com/projects/odoo-20/"
+"website_event_booth_exhibitor/sv/>\n"
+"Language: sv\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Language: sv\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.8.1\n"
+
+#. module: website_event_booth_exhibitor
+#: model:ir.module.module,description:base.module_website_event_booth_exhibitor
+msgid ""
+"\n"
+"Automatically create a sponsor when renting a booth.\n"
+msgstr ""
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_booked_template
 msgid "<b>Sponsor</b>:"
 msgstr "<b>Sponsor</b>:"
+
+#. module: website_event_booth_exhibitor
+#: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
+msgid ""
+"<span>Company Name</span>\n"
+"                        <span class=\"mandatory_mark\"> *</span>"
+msgstr ""
+"<span>Företagets namn</span>\n"
+"                        <span class=\"mandatory_mark\"> *</span>"
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
@@ -39,25 +52,18 @@ msgstr ""
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
-msgid ""
-"<span>Name</span>\n"
-"                        <span class=\"mandatory_mark\"> *</span>"
-msgstr ""
-
-#. module: website_event_booth_exhibitor
-#: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
 msgid "<strong>Sponsor Details</strong>"
-msgstr "<strong>Sponsor detaljer</strong>"
+msgstr "<strong>Information om sponsor</strong>"
 
 #. module: website_event_booth_exhibitor
-#: model:ir.model.fields,help:website_event_booth_exhibitor.field_event_booth__sponsor_subtitle
-msgid "Catchy marketing sentence for promote"
+#: model:ir.module.module,shortdesc:base.module_website_event_booth_exhibitor
+msgid "Booths/Exhibitors Bridge"
 msgstr ""
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
 msgid "Contact me through a different email/phone."
-msgstr "Kontakta mig via en annan e-post/telefon."
+msgstr "Använd en annan e-post/telefonnummer för att kontakta mig."
 
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__use_sponsor
@@ -71,6 +77,12 @@ msgid "Description"
 msgstr "Beskrivning"
 
 #. module: website_event_booth_exhibitor
+#: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__display_name
+#: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth_category__display_name
+msgid "Display Name"
+msgstr "Visningsnamn"
+
+#. module: website_event_booth_exhibitor
 #: model:ir.model,name:website_event_booth_exhibitor.model_event_booth
 msgid "Event Booth"
 msgstr "Evenemangsmonter"
@@ -78,7 +90,12 @@ msgstr "Evenemangsmonter"
 #. module: website_event_booth_exhibitor
 #: model:ir.model,name:website_event_booth_exhibitor.model_event_booth_category
 msgid "Event Booth Category"
-msgstr "Kategori av eventmonter"
+msgstr "Kategori av evenemangsmonter"
+
+#. module: website_event_booth_exhibitor
+#: model:ir.module.module,summary:base.module_website_event_booth_exhibitor
+msgid "Event Booths, automatically create a sponsor."
+msgstr ""
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_category_view_search
@@ -86,17 +103,23 @@ msgid "Exhibitor type"
 msgstr "Typ av utställare"
 
 #. module: website_event_booth_exhibitor
-#: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_category_view_search
-msgid "Group By"
-msgstr "Gruppera efter"
+#: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
+msgid "How can we showcase your company ?"
+msgstr "Hur kan vi visa upp ditt företag?"
+
+#. module: website_event_booth_exhibitor
+#: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__id
+#: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth_category__id
+msgid "ID"
+msgstr "ID"
 
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,help:website_event_booth_exhibitor.field_event_booth__use_sponsor
 #: model:ir.model.fields,help:website_event_booth_exhibitor.field_event_booth_category__use_sponsor
 msgid "If set, when booking a booth a sponsor will be created for the user"
 msgstr ""
-"Om inställningen är \"Set\" skapas en sponsor för användaren när en monter "
-"bokas"
+"Om så är angivet så skapas en sponsor kopplad till användaren så snart som "
+"en monter bokas"
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
@@ -116,14 +139,13 @@ msgstr "Slogan"
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_id
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_view_form_from_event
-#: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_view_search
 msgid "Sponsor"
 msgstr "Sponsor"
 
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_website_description
 msgid "Sponsor Description"
-msgstr "Sponsorbeskrivning"
+msgstr "Beskrivning av sponsor"
 
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_email
@@ -139,12 +161,7 @@ msgstr "Sponsornivå"
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_image_512
 msgid "Sponsor Logo"
-msgstr "Sponsorlogotyp"
-
-#. module: website_event_booth_exhibitor
-#: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_mobile
-msgid "Sponsor Mobile"
-msgstr "Sponsor Mobil"
+msgstr "Sponsorlogga"
 
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_name
@@ -154,7 +171,7 @@ msgstr "Sponsorns namn"
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_phone
 msgid "Sponsor Phone"
-msgstr "Sponsor Telefon"
+msgstr "Sponsorns telefonnummer"
 
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth__sponsor_subtitle
@@ -164,21 +181,14 @@ msgstr "Sponsorslogan"
 #. module: website_event_booth_exhibitor
 #: model:ir.model.fields,field_description:website_event_booth_exhibitor.field_event_booth_category__exhibitor_type
 msgid "Sponsor Type"
-msgstr "Sponsortyp"
+msgstr "Typ av sponsor"
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_category_view_search
 msgid "Sponsor type"
-msgstr "Sponsortyp"
+msgstr "Typ av sponsor"
 
 #. module: website_event_booth_exhibitor
 #: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_category_view_form
 msgid "Sponsorship"
 msgstr "Sponsring"
-
-#. module: website_event_booth_exhibitor
-#: model_terms:ir.ui.view,arch_db:website_event_booth_exhibitor.event_booth_registration_details
-msgid ""
-"This booth type allows you to have visibility on the event website. Please "
-"fill in this form"
-msgstr ""

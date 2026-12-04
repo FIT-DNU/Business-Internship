@@ -4,10 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 15.0\n"
+"Project-Id-Version: Odoo Server 20.0+e\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2024-03-12 13:17+0000\n"
-"PO-Revision-Date: 2024-03-12 13:17+0000\n"
+"POT-Creation-Date: 2026-11-13 18:31+0000\n"
+"PO-Revision-Date: 2026-11-13 18:31+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -16,13 +16,14 @@ msgstr ""
 "Plural-Forms: \n"
 
 #. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.din5008_css
+#: model:ir.module.module,description:base.module_l10n_de
 msgid ""
-"&amp;.din_page {\n"
-"                        &amp;.header {\n"
-"                            .company_header {\n"
-"                                .name_container {\n"
-"                                    color:"
+"\n"
+"Dieses  Modul beinhaltet einen deutschen Kontenrahmen basierend auf dem SKR03 oder SKR04.\n"
+"=========================================================================================\n"
+"\n"
+"German accounting chart and localization.\n"
+"By default, the audit trail is enabled for GoBD compliance.\n"
 msgstr ""
 
 #. module: l10n_de
@@ -31,44 +32,16 @@ msgid "4 digits code use by Datev"
 msgstr ""
 
 #. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.din5008_css
+#: model_terms:ir.ui.view,arch_db:l10n_de.view_account_secure_entries_wizard
 msgid ""
-";\n"
-"                                    }\n"
-"                                }\n"
-"                            }\n"
-"                            h2 {\n"
-"                                color:"
+"<i>By securing entries, you make them unchangeable.</i>\n"
+"                        <br/>\n"
+"                        <i>This is required by law to ensure complete and traceable bookkeeping in accordance with GoBD.</i>"
 msgstr ""
 
 #. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.din5008_css
-msgid ""
-";\n"
-"                                }\n"
-"                            }\n"
-"                        }\n"
-"                        &amp;.invoice_note {\n"
-"                            td {\n"
-"                                .address {\n"
-"                                    &gt; span {\n"
-"                                        color:"
-msgstr ""
-
-#. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.din5008_css
-msgid ""
-";\n"
-"                            }\n"
-"                            .page {\n"
-"                                [name=invoice_line_table], [name=stock_move_table], .o_main_table {\n"
-"                                    th {\n"
-"                                        color:"
-msgstr ""
-
-#. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.external_layout_din5008
-msgid "<span>|</span>"
+#: model:ir.model,name:l10n_de.model_account_account
+msgid "Account"
 msgstr ""
 
 #. module: l10n_de
@@ -77,118 +50,47 @@ msgid "Account Chart Template"
 msgstr ""
 
 #. module: l10n_de
-#: model:ir.model,name:l10n_de.model_account_analytic_line
-msgid "Analytic Line"
-msgstr ""
-
-#. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.external_layout_din5008
-msgid "BIC:"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__bank_ids
-msgid "Banks"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Cancelled Invoice"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__city
-msgid "City"
+#: model:ir.model.fields,help:l10n_de.field_res_company__l10n_de_widnr
+msgid "Business identification number."
 msgstr ""
 
 #. module: l10n_de
 #: model:ir.model,name:l10n_de.model_res_company
-msgid "Companies"
+msgid "Company"
 msgstr ""
 
 #. module: l10n_de
-#: model:ir.model,name:l10n_de.model_base_document_layout
-msgid "Company Document Layout"
+#: model:ir.model.fields,field_description:l10n_de.field_account_account__display_name
+#: model:ir.model.fields,field_description:l10n_de.field_account_chart_template__display_name
+#: model:ir.model.fields,field_description:l10n_de.field_account_journal__display_name
+#: model:ir.model.fields,field_description:l10n_de.field_account_move__display_name
+#: model:ir.model.fields,field_description:l10n_de.field_account_tax__display_name
+#: model:ir.model.fields,field_description:l10n_de.field_ir_actions_report__display_name
+#: model:ir.model.fields,field_description:l10n_de.field_product_template__display_name
+#: model:ir.model.fields,field_description:l10n_de.field_res_company__display_name
+msgid "Display Name"
 msgstr ""
 
 #. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__company_registry
-msgid "Company Registry"
+#: model:ir.model,name:l10n_de.model_account_tax
+msgid "ETA tax codes mixin"
 msgstr ""
 
 #. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Credit Note"
+#: model:ir.module.module,shortdesc:base.module_l10n_de
+msgid "Germany - Accounting"
 msgstr ""
 
 #. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Draft Invoice"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#: code:addons/l10n_de/models/base_document_layout.py:0
-#, python-format
-msgid "Due Date"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__account_fiscal_country_id
-msgid "Fiscal Country"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.ui.menu,name:l10n_de.account_reports_de_statements_menu
-msgid "Germany"
-msgstr ""
-
-#. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.external_layout_din5008
-msgid "HRB Nr:"
-msgstr ""
-
-#. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.external_layout_din5008
-msgid "IBAN:"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#: code:addons/l10n_de/models/base_document_layout.py:0
-#, python-format
-msgid "Invoice"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#: code:addons/l10n_de/models/base_document_layout.py:0
-#, python-format
-msgid "Invoice Date"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#: code:addons/l10n_de/models/base_document_layout.py:0
-#, python-format
-msgid "Invoice No."
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Invoicing Address:"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Invoicing and Shipping Address:"
+#: model:ir.model.fields,field_description:l10n_de.field_account_account__id
+#: model:ir.model.fields,field_description:l10n_de.field_account_chart_template__id
+#: model:ir.model.fields,field_description:l10n_de.field_account_journal__id
+#: model:ir.model.fields,field_description:l10n_de.field_account_move__id
+#: model:ir.model.fields,field_description:l10n_de.field_account_tax__id
+#: model:ir.model.fields,field_description:l10n_de.field_ir_actions_report__id
+#: model:ir.model.fields,field_description:l10n_de.field_product_template__id
+#: model:ir.model.fields,field_description:l10n_de.field_res_company__id
+msgid "ID"
 msgstr ""
 
 #. module: l10n_de
@@ -202,68 +104,18 @@ msgid "Journal Entry"
 msgstr ""
 
 #. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_account_bank_statement_line__l10n_de_addresses
-#: model:ir.model.fields,field_description:l10n_de.field_account_move__l10n_de_addresses
-#: model:ir.model.fields,field_description:l10n_de.field_account_payment__l10n_de_addresses
-msgid "L10N De Addresses"
-msgstr ""
-
-#. module: l10n_de
 #: model:ir.model.fields,field_description:l10n_de.field_account_tax__l10n_de_datev_code
-#: model:ir.model.fields,field_description:l10n_de.field_account_tax_template__l10n_de_datev_code
 msgid "L10N De Datev Code"
 msgstr ""
 
 #. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_account_analytic_line__l10n_de_document_title
-#: model:ir.model.fields,field_description:l10n_de.field_account_bank_statement_line__l10n_de_document_title
-#: model:ir.model.fields,field_description:l10n_de.field_account_move__l10n_de_document_title
-#: model:ir.model.fields,field_description:l10n_de.field_account_payment__l10n_de_document_title
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__l10n_de_document_title
-msgid "L10N De Document Title"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_account_analytic_line__l10n_de_template_data
-#: model:ir.model.fields,field_description:l10n_de.field_account_bank_statement_line__l10n_de_template_data
-#: model:ir.model.fields,field_description:l10n_de.field_account_move__l10n_de_template_data
-#: model:ir.model.fields,field_description:l10n_de.field_account_payment__l10n_de_template_data
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__l10n_de_template_data
-msgid "L10N De Template Data"
-msgstr ""
-
-#. module: l10n_de
-#: model_terms:ir.ui.view,arch_db:l10n_de.external_layout_din5008
-msgid "Page: <span class=\"page\"/> of <span class=\"topage\"/>"
-msgstr ""
-
-#. module: l10n_de
 #: model:ir.model,name:l10n_de.model_product_template
-msgid "Product Template"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#: code:addons/l10n_de/models/base_document_layout.py:0
-#, python-format
-msgid "Reference"
+msgid "Product"
 msgstr ""
 
 #. module: l10n_de
 #: model:ir.model,name:l10n_de.model_ir_actions_report
 msgid "Report Action"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Shipping Address:"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Source"
 msgstr ""
 
 #. module: l10n_de
@@ -274,45 +126,8 @@ msgstr ""
 #. module: l10n_de
 #: model:ir.model.fields,help:l10n_de.field_res_company__l10n_de_stnr
 msgid ""
-"Steuernummer. Scheme: ??FF0BBBUUUUP, e.g.: 2893081508152 "
+"Tax number. Scheme: ??FF0BBBUUUUP, e.g.: 2893081508152 "
 "https://de.wikipedia.org/wiki/Steuernummer"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__street
-msgid "Street"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__street2
-msgid "Street2"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model,name:l10n_de.model_account_tax
-msgid "Tax"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model,name:l10n_de.model_account_tax_template
-msgid "Templates for Taxes"
-msgstr ""
-
-#. module: l10n_de
-#: model:ir.model.fields,help:l10n_de.field_base_document_layout__account_fiscal_country_id
-msgid "The country to use the tax reports from for this company"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Vendor Bill"
-msgstr ""
-
-#. module: l10n_de
-#: code:addons/l10n_de/models/account_move.py:0
-#, python-format
-msgid "Vendor Credit Note"
 msgstr ""
 
 #. module: l10n_de
@@ -321,23 +136,25 @@ msgid "W-IdNr."
 msgstr ""
 
 #. module: l10n_de
-#: model:ir.model.fields,help:l10n_de.field_res_company__l10n_de_widnr
-msgid "Wirtschafts-Identifikationsnummer."
-msgstr ""
-
-#. module: l10n_de_reports
-#: code:addons/l10n_de_reports/models/account_generic_tax_report.py:0
-#, python-format
-msgid "Your company's SteuerNummer is not compatible with your state"
-msgstr ""
-
-#. module: l10n_de_reports
-#: code:addons/l10n_de_reports/models/account_generic_tax_report.py:0
-#, python-format
-msgid "Your company's SteuerNummer is not valid"
+#. odoo-python
+#: code:addons/l10n_de/models/account_account.py:0
+msgid "You can not change the code of an account."
 msgstr ""
 
 #. module: l10n_de
-#: model:ir.model.fields,field_description:l10n_de.field_base_document_layout__zip
-msgid "Zip"
+#. odoo-python
+#: code:addons/l10n_de/models/res_company.py:0
+msgid "You cannot change the fiscal country."
+msgstr ""
+
+#. module: l10n_de
+#. odoo-python
+#: code:addons/l10n_de/models/res_company.py:0
+msgid "Your company's SteuerNummer is not compatible with your state"
+msgstr ""
+
+#. module: l10n_de
+#. odoo-python
+#: code:addons/l10n_de/models/res_company.py:0
+msgid "Your company's SteuerNummer is not valid"
 msgstr ""

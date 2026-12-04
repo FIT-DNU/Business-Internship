@@ -1,6 +1,5 @@
-# -*- coding: utf-8 -*-
 {
-    'name': "snailmail_account",
+    'name': "Snail Mail - Account",
     'description': """
 Allows users to send invoices by post
 =====================================================
@@ -10,14 +9,8 @@ Allows users to send invoices by post
     'depends': ['account', 'snailmail'],
     'data': [
         'views/res_config_settings_views.xml',
-        'wizard/account_invoice_send_views.xml',
-        'security/ir.model.access.csv',
     ],
     'auto_install': True,
-    'assets': {
-        'web.assets_backend': [
-            'snailmail_account/static/**/*',
-        ],
-    },
+    'author': 'Odoo S.A.',
     'license': 'LGPL-3',
 }

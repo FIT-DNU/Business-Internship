@@ -1,31 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
 
-    <t t-name="web.NotificationWowl" owl="1">
-        <div t-attf-class="o_notification {{className}}"
-        role="alert" aria-live="assertive" aria-atomic="true">
-            <div class="o_notification_body">
-                <button type="button" class="close o_notification_close"
-                aria-label="Close" t-on-click="trigger('close')">
-                    <span class="d-inline" aria-hidden="true">×</span>
-                </button>
-                <div t-if="props.title" class="font-weight-bold o_notification_title mb-1" t-esc="props.title"/>
-                <div t-if="props.message" class="mr-auto o_notification_content">
-                    <t t-if="props.messageIsHtml" t-raw="props.message"/>
-                    <t t-else="" t-esc="props.message"/>
+    <t t-name="web.NotificationWowl">
+        <div t-on-mouseenter="this.freeze" t-on-mouseleave="this.refresh" t-attf-class="o_notification {{this.props.className}} d-flex mb-2 position-relative rounded shadow-lg" role="alert" aria-live="assertive" aria-atomic="true">
+            <span t-attf-class="o_notification_bar bg-{{this.props.type}} rounded-start"/>
+            <div class="d-flex align-items-start w-100 py-2 ps-2 border border-start-0 rounded-end text-break">
+                <div class="o_notification_body d-flex flex-wrap flex-md-nowrap flex-grow-1 justify-content-between justify-content-md-normal">
+                    <span class="o_notification_content o_line_clamp w-auto w-md-100 align-self-start">
+                        <!-- TODO-IPB: at the end, title has to be removed, but the change is too important to do all in once now -->
+                        <t t-if="this.props.title"><t t-out="this.props.title"/>. </t>
+                        <t t-out="this.props.message"/>
+                    </span>
+                    <div t-if="this.props.buttons.length" class="o_notification_buttons align-self-start justify-content-end d-flex gap-3 flex-wrap flex-md-nowrap mw-100 w-md-auto ms-auto ms-md-2">
+                        <button t-foreach="this.props.buttons" t-as="button" type="button" t-key="button_index" t-attf-class="btn {{ button.primary ? 'btn-primary btn-sm' : 'btn-link p-0 border-0'}} text-nowrap p-0 border-0" t-on-click="button.onClick">
+                            <t t-if="button.icon">
+                                <!-- To check -->
+                                <i role="img" t-att-aria-label="button.name" t-att-title="button.name" class="oi oi-fw me-1" t-att-class="button.iconClass" t-att-data-icon="button.icon"/>
+                            </t>
+                            <span class="fw-bolder" t-out="button.name"/>
+                        </button>
+                    </div>
                 </div>
-                <div t-if="props.buttons.length" class="mt-2 o_notification_buttons">
-                    <button t-foreach="props.buttons" t-as="button" type="button"
-                    t-attf-class="btn {{button.primary ? 'btn-primary' : 'btn-link'}}" t-on-click="button.onClick()">
-                    <t t-if="button.icon">
-                        <i t-if="button.icon.indexOf('fa-') === 0" role="img"
-                        t-att-aria-label="button.name" t-att-title="button.name"
-                        t-attf-class="fa fa-fw o_button_icon {{button.icon}}"/>
-                        <img t-else="" t-att-src="button.icon" t-att-alt="button.name"/>
-                    </t>
-                    <span t-esc="button.name"/>
-                </button>
-                </div>
+                <button type="button" class="o_notification_close flex-shrink-0 btn-close mx-1" aria-label="Close" t-on-click="this.close" data-available-offline=""/>
+                <div t-ref="this.autocloseProgress" t-attf-class="o_notification_progress opacity-75 bg-{{this.props.type}}"/>
             </div>
         </div>
     </t>

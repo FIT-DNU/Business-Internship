@@ -1,18 +1,190 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
-import base64
 import re
 import requests
 
 from werkzeug.urls import url_parse
 
-from odoo import models
+from odoo import api, models
+from odoo.tools import BinaryBytes, file_open
+from odoo.addons.base.models.assetsbundle import EXTENSIONS
+
+_match_asset_file_url_regex = re.compile(r"^(/_custom/([^/]+))?/(\w+)/([/\w]+\.\w+)$")
 
 
-class Assets(models.AbstractModel):
-    _inherit = 'web_editor.assets'
+class WebsiteAssets(models.AbstractModel):
+    _name = 'website.assets'
+    _description = 'Assets Utils'
 
+    @api.model
+    def reset_asset(self, url, bundle):
+        """
+        Delete the potential customizations made to a given (original) asset.
+
+        Params:
+            url (str): the URL of the original asset (scss / js) file
+
+            bundle (str):
+                the name of the bundle in which the customizations to delete
+                were made
+        """
+        custom_url = self._make_custom_asset_url(url, bundle)
+
+        # Simply delete the attachement which contains the modified scss/js file
+        # and the xpath view which links it
+        self._get_custom_attachment(custom_url).unlink()
+        self._get_custom_asset(custom_url).unlink()
+
+    @api.model
+    def save_asset(self, url, bundle, content, file_type):
+        """
+        Customize the content of a given asset (scss / js).
+
+        Params:
+            url (src):
+                the URL of the original asset to customize (whether or not the
+                asset was already customized)
+
+            bundle (src):
+                the name of the bundle in which the customizations will take
+                effect
+
+            content (src): the new content of the asset (scss / js)
+
+            file_type (src):
+                either 'scss' or 'js' according to the file being customized
+        """
+        custom_url = self._make_custom_asset_url(url, bundle)
+        raw = (content or "\n").encode("utf-8")
+
+        # Check if the file to save had already been modified
+        custom_attachment = self._get_custom_attachment(custom_url)
+        if custom_attachment:
+            # If it was already modified, simply override the corresponding
+            # attachment content
+            custom_attachment.write({"raw": raw})
+            self.env.transaction.invalidate_ormcache('assets')
+        else:
+            # If not, create a new attachment to copy the original scss/js file
+            # content, with its modifications
+            new_attach = {
+                'name': url.split("/")[-1],
+                'type': "binary",
+                'mimetype': (file_type == 'js' and 'text/javascript' or 'text/scss'),
+                'raw': raw,
+                'url': custom_url,
+                **self._add_website_id({}),
+            }
+            self.env["ir.attachment"].create(new_attach)
+
+            # Create an asset with the new attachment
+            IrAsset = self.env['ir.asset']
+            new_asset = {
+                'path': custom_url,
+                'target': url,
+                'directive': 'replace',
+                **self._add_website_id({}),
+            }
+            target_asset = self._get_custom_asset(url)
+            if target_asset:
+                new_asset['name'] = target_asset.name + ' override'
+                new_asset['bundle'] = target_asset.bundle
+                new_asset['sequence'] = target_asset.sequence
+            else:
+                new_asset['name'] = '%s: replace %s' % (bundle, custom_url.split('/')[-1])
+                new_asset['bundle'] = IrAsset._get_related_bundle(url, bundle)
+            IrAsset.create(new_asset)
+
+    @api.model
+    def _get_content_from_url(self, url, url_info=None, custom_attachments=None):
+        """
+        Fetch the content of an asset (scss / js) file. That content is either
+        the one of the related file on the disk or the one of the corresponding
+        custom ir.attachment record.
+
+        Params:
+            url (str): the URL of the asset (scss / js) file/ir.attachment
+
+            url_info (dict, optional):
+                the related url info (see _get_data_from_url) (allows to optimize
+                some code which already have the info and do not want this
+                function to re-get it)
+
+            custom_attachments (ir.attachment(), optional):
+                the related custom ir.attachment records the function might need
+                to search into (allows to optimize some code which already have
+                that info and do not want this function to re-get it)
+
+        Returns:
+            utf-8 encoded content of the asset (scss / js)
+        """
+        if url_info is None:
+            url_info = self._get_data_from_url(url)
+
+        if url_info["customized"]:
+            # If the file is already customized, the content is found in the
+            # corresponding attachment
+            attachment = None
+            if custom_attachments is None:
+                attachment = self._get_custom_attachment(url)
+            else:
+                attachment = custom_attachments.filtered(lambda r: r.url == url)
+            return attachment.raw
+
+        # If the file is not yet customized, the content is found by reading
+        # the local file
+        with file_open(url.strip('/'), 'rb', filter_ext=EXTENSIONS) as f:
+            return BinaryBytes(f.read(), filename=f.name or '')
+
+    @api.model
+    def _get_data_from_url(self, url):
+        """
+        Return information about an asset (scss / js) file/ir.attachment just by
+        looking at its URL.
+
+        Params:
+            url (str): the url of the asset (scss / js) file/ir.attachment
+
+        Returns:
+            dict:
+                module (str): the original asset's related app
+
+                resource_path (str):
+                    the relative path to the original asset from the related app
+
+                customized (bool): whether the asset is a customized one or not
+
+                bundle (str):
+                    the name of the bundle the asset customizes (False if this
+                    is not a customized asset)
+        """
+        m = _match_asset_file_url_regex.match(url)
+        if not m:
+            return False
+        return {
+            'module': m.group(3),
+            'resource_path': m.group(4),
+            'customized': bool(m.group(1)),
+            'bundle': m.group(2) or False
+        }
+
+    @api.model
+    def _make_custom_asset_url(self, url, bundle_xmlid):
+        """
+        Return the customized version of an asset URL, that is the URL the asset
+        would have if it was customized.
+
+        Params:
+            url (str): the original asset's url
+            bundle_xmlid (str): the name of the bundle the asset would customize
+
+        Returns:
+            str: the URL the given asset would have if it was customized in the
+                 given bundle
+        """
+        return f"/_custom/{bundle_xmlid}{url}"
+
+    @api.model
     def make_scss_customization(self, url, values):
         """
         Makes a scss customization of the given file. That file must
@@ -22,17 +194,20 @@ class Assets(models.AbstractModel):
         Params:
             url (str):
                 the URL of the scss file to customize (supposed to be a variable
-                file which will appear in the assets_common bundle)
+                file which will appear in the assets_frontend bundle)
 
             values (dict):
                 key,value mapping to integrate in the file's map (containing the
                 word hook). If a key is already in the file's map, its value is
                 overridden.
         """
+        if not self.env.website and (host_id := self.env.context.get('host_id')):
+            self = self.with_context(website_id=host_id)  # noqa: PLW0642
+
         IrAttachment = self.env['ir.attachment']
         if 'color-palettes-name' in values:
-            self.reset_asset('/website/static/src/scss/options/colors/user_color_palette.scss', 'web.assets_common')
-            self.reset_asset('/website/static/src/scss/options/colors/user_gray_color_palette.scss', 'web.assets_common')
+            self.reset_asset('/website/static/src/scss/options/colors/user_color_palette.scss', 'web.assets_frontend')
+            self.reset_asset('/website/static/src/scss/options/colors/user_gray_color_palette.scss', 'web.assets_frontend')
             # Do not reset all theme colors for compatibility (not removing alpha -> epsilon colors)
             self.make_scss_customization('/website/static/src/scss/options/colors/user_theme_color_palette.scss', {
                 'success': 'null',
@@ -41,11 +216,14 @@ class Assets(models.AbstractModel):
                 'danger': 'null',
             })
             # Also reset gradients which are in the "website" values palette
+            preset_gradients = {f'o-cc{cc}-bg-gradient': 'null' for cc in range(1, 6)}
             self.make_scss_customization('/website/static/src/scss/options/user_values.scss', {
                 'menu-gradient': 'null',
-                'header-boxed-gradient': 'null',
+                'menu-secondary-gradient': 'null',
                 'footer-gradient': 'null',
                 'copyright-gradient': 'null',
+                'breadcrumb-gradient': 'null',
+                **preset_gradients,
             })
 
         delete_attachment_id = values.pop('delete-font-attachment-id', None)
@@ -54,7 +232,7 @@ class Assets(models.AbstractModel):
             IrAttachment.search([
                 '|', ('id', '=', delete_attachment_id),
                 ('original_id', '=', delete_attachment_id),
-                ('name', 'like', '%google-font%')
+                ('name', 'like', 'google-font'),
             ]).unlink()
 
         google_local_fonts = values.get('google-local-fonts')
@@ -64,34 +242,39 @@ class Assets(models.AbstractModel):
             # Google is serving different font format (woff, woff2, ttf, eot..)
             # based on the user agent. We need to get the woff2 as this is
             # supported by all the browers we support.
-            headers_woff2 = {
-                'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.41 Safari/537.36',
-            }
+            session = requests.Session()
+            session.headers['user-agent'] = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.41 Safari/537.36'
             for font_name in google_local_fonts:
                 if google_local_fonts[font_name]:
                     google_local_fonts[font_name] = int(google_local_fonts[font_name])
                 else:
                     font_family_attachments = IrAttachment
-                    font_content = requests.get(
-                        f'https://fonts.googleapis.com/css?family={font_name}:300,300i,400,400i,700,700i&display=swap',
-                        timeout=5, headers=headers_woff2,
+                    font_content = session.get(
+                        f'https://fonts.googleapis.com/css?family={font_name}:100,100i,200,200i,300,300i,400,400i,500,500i,600,600i,700,700i,800,800i,900,900i&display=swap',
+                        timeout=5,
                     ).content.decode()
+
+                    # Variable fonts use the same file for all weights, so store it once to avoid duplicate attachments.
+                    # Without this we would create duplicate attachments and slows website (e.g. Montserrat font create 10 attachemnts not 90).
+                    attachment_by_url = {}
 
                     def fetch_google_font(src):
                         statement = src.group()
                         url, font_format = re.match(r'src: url\(([^\)]+)\) (.+)', statement).groups()
-                        req = requests.get(url, timeout=5, headers=headers_woff2)
                         # https://fonts.gstatic.com/s/modak/v18/EJRYQgs1XtIEskMB-hRp7w.woff2
                         # -> s-modak-v18-EJRYQgs1XtIEskMB-hRp7w.woff2
                         name = url_parse(url).path.lstrip('/').replace('/', '-')
-                        attachment = IrAttachment.create({
-                            'name': f'google-font-{name}',
-                            'type': 'binary',
-                            'datas': base64.b64encode(req.content),
-                            'public': True,
-                        })
-                        nonlocal font_family_attachments
-                        font_family_attachments += attachment
+                        attachment = attachment_by_url.get(url)
+                        if not attachment:
+                            req = session.get(url, timeout=5)
+                            attachment = attachment_by_url[url] = IrAttachment.create({
+                                'name': f'google-font-{name}',
+                                'type': 'binary',
+                                'raw': BinaryBytes(req.content),
+                                'public': True,
+                            })
+                            nonlocal font_family_attachments
+                            font_family_attachments += attachment
                         return 'src: url(/web/content/%s/%s) %s' % (
                             attachment.id,
                             name,
@@ -103,7 +286,7 @@ class Assets(models.AbstractModel):
                     attach_font = IrAttachment.create({
                         'name': f'{font_name} (google-font)',
                         'type': 'binary',
-                        'datas': base64.encodebytes(font_content.encode()),
+                        'raw': BinaryBytes(font_content.encode()),
                         'mimetype': 'text/css',
                         'public': True,
                     })
@@ -118,8 +301,8 @@ class Assets(models.AbstractModel):
             # {'font_x': 45, 'font_y': 55} -> "('font_x': 45, 'font_y': 55)"
             values['google-local-fonts'] = str(google_local_fonts).replace('{', '(').replace('}', ')')
 
-        custom_url = self.make_custom_asset_file_url(url, 'web.assets_common')
-        updatedFileContent = self.get_asset_content(custom_url) or self.get_asset_content(url)
+        custom_url = self._make_custom_asset_url(url, 'web.assets_frontend')
+        updatedFileContent = self._get_content_from_url(custom_url) or self._get_content_from_url(url)
         updatedFileContent = updatedFileContent.decode('utf-8')
         for name, value in values.items():
             # Protect variable names so they cannot be computed as numbers
@@ -135,53 +318,52 @@ class Assets(models.AbstractModel):
             if regex.search(updatedFileContent):
                 updatedFileContent = re.sub(regex, replacement, updatedFileContent)
             else:
-                updatedFileContent = re.sub(r'( *)(.*hook.*)', r'\1%s\1\2' % replacement, updatedFileContent)
+                updatedFileContent = re.sub(r'^( *)(.*hook.*)', r'\1%s\1\2' % replacement, updatedFileContent, count=1, flags=re.MULTILINE)
 
-        # Bundle is 'assets_common' as this route is only meant to update
-        # variables scss files
-        self.save_asset(url, 'web.assets_common', updatedFileContent, 'scss')
+        self.save_asset(url, 'web.assets_frontend', updatedFileContent, 'scss')
 
+    @api.model
     def _get_custom_attachment(self, custom_url, op='='):
         """
-        See web_editor.Assets._get_custom_attachment
-        Extend to only return the attachments related to the current website.
+        Fetch the ir.attachment record related to the given customized asset.
+
+        Params:
+            custom_url (str): the URL of the customized asset
+            op (str, default: '='): the operator to use to search the records
+
+        Returns:
+            ir.attachment()
+        Only return the attachments related to the current website.
         """
+        assert op in ('in', '='), 'Invalid operator'
         if self.env.user.has_group('website.group_website_designer'):
             self = self.sudo()
-        website = self.env['website'].get_current_website()
-        res = super(Assets, self)._get_custom_attachment(custom_url, op=op)
-        # FIXME (?) In website, those attachments should always have been
-        # created with a website_id. The "not website_id" part in the following
-        # condition might therefore be useless (especially since the attachments
-        # do not seem ordered). It was developed in the spirit of served
-        # attachments which follow this rule of "serve what belongs to the
-        # current website or all the websites" but it probably does not make
-        # sense here. It however allowed to discover a bug where attachments
-        # were left without website_id. This will be kept untouched in stable
-        # but will be reviewed and made more robust in master.
-        return res.with_context(website_id=website.id).filtered(lambda x: not x.website_id or x.website_id == website)
+        res = self.env['ir.attachment'].search([('url', op, custom_url), ('website_id', '=', self.env.website.id)])
+        # It is guaranteed that the attachment we are looking for has a website_id.
+        # When we serve an attachment we normally serve the ones which have the right website_id
+        # or no website_id at all (which means "available to all websites", of
+        # course if they are marked "public"). But this does not apply in this
+        # case of customized asset files.
+        return res
 
+    @api.model
     def _get_custom_asset(self, custom_url):
         """
-        See web_editor.Assets._get_custom_asset
-        Extend to only return the views related to the current website.
-        """
-        if self.env.user.has_group('website.group_website_designer'):
-            # TODO: Remove me in master, see commit message, ACL added right to
-            #       unlink to designer but not working without -u in stable
-            self = self.sudo()
-        website = self.env['website'].get_current_website()
-        res = super(Assets, self)._get_custom_asset(custom_url)
-        return res.with_context(website_id=website.id).filter_duplicate()
+        Fetch the ir.asset record related to the given customized asset (the
+        inheriting view which replace the original asset by the customized one).
 
-    def _save_asset_hook(self):
-        """
-        See web_editor.Assets._save_asset_hook
-        Extend to add website ID at attachment creation.
-        """
-        res = super(Assets, self)._save_asset_hook()
+        Params:
+            custom_url (str): the URL of the customized asset
 
-        website = self.env['website'].get_current_website()
-        if website:
-            res['website_id'] = website.id
-        return res
+        Returns:
+            ir.asset()
+        Return the views related to the current website.
+        """
+        url = custom_url[1:] if custom_url.startswith(('/', '\\')) else custom_url
+        res = self.env['ir.asset'].search([('path', 'like', url)])
+        return res.filter_duplicate()
+
+    @api.model
+    def _add_website_id(self, values):
+        values['website_id'] = self.env.website.id
+        return values

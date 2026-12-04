@@ -1,38 +1,124 @@
-# -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 import ast
-import json
 import locale
 import logging
 import re
-from operator import itemgetter
+from collections.abc import Mapping
+from typing import Any, Literal
 
 from odoo import api, fields, models, tools, _
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools.translate import mark_as_copy
 
 _logger = logging.getLogger(__name__)
 
-DEFAULT_DATE_FORMAT = '%m/%d/%Y'
-DEFAULT_TIME_FORMAT = '%H:%M:%S'
+
+class LangData(Mapping):
+    """ A ``dict``-like class which can access field value like a ``res.lang`` record.
+    Note: This data class cannot store data for fields with the same name as
+    ``dict`` methods, like ``dict.keys``.
+    """
+    __slots__ = ('__data',)
+
+    def __init__(self, data):
+        self.__data = dict(data)
+
+    def __getitem__(self, key):
+        return self.__data[key]
+
+    def __len__(self):
+        return len(self.__data)
+
+    def __iter__(self):
+        return iter(self.__data)
+
+    def __contains__(self, key):
+        return key in self.__data
+
+    def __bool__(self) -> bool:
+        return bool(self.id)
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError
+
+    def __eq__(self, other):
+        if isinstance(other, LangData):
+            return self.id == other.id
+        return super().__eq__(other)
+
+    def __hash__(self):
+        return hash(self.id)
 
 
-class Lang(models.Model):
-    _name = "res.lang"
-    _description = "Languages"
+class LangDataDict(Mapping):
+    """ A ``dict`` of :class:`LangData` objects indexed by some key, which returns
+    a special dummy :class:`LangData` for missing keys.
+    """
+    __slots__ = ('__data',)
+
+    def __init__(self, data):
+        self.__data = dict(data)
+
+    def __getitem__(self, key: Any) -> LangData:
+        try:
+            return self.__data[key]
+        except KeyError:
+            some_lang = next(iter(self.values()))  # should have at least one active language
+            return LangData(dict.fromkeys(some_lang, False))
+
+    def __len__(self):
+        return len(self.__data)
+
+    def __iter__(self):
+        return iter(self.__data)
+
+    def __contains__(self, key):
+        return key in self.__data
+
+
+class ResLang(models.CachedModel):
+    _name = 'res.lang'
+    _description = "Language"
     _order = "active desc,name"
+    _allow_sudo_commands = False
+    _cached_data_domain = [('active', '=', True)]
+    _cached_data_fields = (
+        'name', 'code', 'iso_code', 'url_code', 'active', 'direction', 'date_format',
+        'time_format', 'week_start', 'grouping', 'decimal_point', 'thousands_sep', 'flag_image_url',
+    )
 
-    _disallowed_datetime_patterns = list(tools.DATETIME_FORMATS_MAP)
+    _disallowed_datetime_patterns = list(tools.misc.DATETIME_FORMATS_MAP)
     _disallowed_datetime_patterns.remove('%y') # this one is in fact allowed, just not good practice
 
-    name = fields.Char(required=True)
-    code = fields.Char(string='Locale Code', required=True, help='This field is used to set/get locales for user')
+    def _get_date_format_selection(self):
+        current_year = fields.Date.context_today(self).year
+        return [
+            ('%d/%m/%Y', '31/01/%s' % current_year),
+            ('%m/%d/%Y', '01/31/%s' % current_year),
+            ('%Y/%m/%d', '%s/01/31' % current_year),
+            ('%d-%m-%Y', '31-01-%s' % current_year),
+            ('%m-%d-%Y', '01-31-%s' % current_year),
+            ('%Y-%m-%d', '%s-01-31' % current_year),
+            ('%d.%m.%Y', '31.01.%s' % current_year),
+            ('%m.%d.%Y', '01.31.%s' % current_year),
+            ('%Y.%m.%d', '%s.01.31' % current_year),
+        ]
+
+    name = fields.Char(required=True, copy=mark_as_copy('name'))
+    code = fields.Char(string='Locale Code', required=True, copy=mark_as_copy('code'), help='This field is used to set/get locales for user')
     iso_code = fields.Char(string='ISO code', help='This ISO code is the name of po files to use for translations')
-    url_code = fields.Char('URL Code', required=True, help='The Lang Code displayed in the URL')
+    url_code = fields.Char('URL Code', required=True, copy=mark_as_copy('url_code'), help='The Lang Code displayed in the URL')
     active = fields.Boolean()
     direction = fields.Selection([('ltr', 'Left-to-Right'), ('rtl', 'Right-to-Left')], required=True, default='ltr')
-    date_format = fields.Char(string='Date Format', required=True, default=DEFAULT_DATE_FORMAT)
-    time_format = fields.Char(string='Time Format', required=True, default=DEFAULT_TIME_FORMAT)
+    date_format = fields.Selection(selection=_get_date_format_selection, string='Date Format', required=True, default='%m/%d/%Y')
+    time_format = fields.Selection([
+        ('%H:%M:%S', "13:00:00"),
+        ('%I:%M:%S %p', " 1:00:00 PM"),
+    ], string='Time Format', required=True, default='%H:%M:%S')
     week_start = fields.Selection([('1', 'Monday'),
                                    ('2', 'Tuesday'),
                                    ('3', 'Wednesday'),
@@ -40,11 +126,12 @@ class Lang(models.Model):
                                    ('5', 'Friday'),
                                    ('6', 'Saturday'),
                                    ('7', 'Sunday')], string='First Day of Week', required=True, default='7')
-    grouping = fields.Char(string='Separator Format', required=True, default='[]',
-        help="The Separator Format should be like [,n] where 0 < n :starting from Unit digit. "
-             "-1 will end the separation. e.g. [3,2,-1] will represent 106500 to be 1,06,500; "
-             "[1,2,-1] will represent it to be 106,50,0;[3] will represent it as 106,500. "
-             "Provided ',' as the thousand separator in each case.")
+    grouping = fields.Selection([
+        ('[3,0]', 'International Grouping'),
+        ('[3,2,0]', 'Indian Grouping'),
+    ], string='Separator Format', required=True, default='[3,0]',
+        help="The International Grouping will represent 123456789 to be 123,456,789.00; "
+             "The Indian Grouping will represent 123456789 to be 12,34,56,789.00")
     decimal_point = fields.Char(string='Decimal Separator', required=True, default='.', trim=False)
     thousands_sep = fields.Char(string='Thousands Separator', default=',', trim=False)
 
@@ -57,13 +144,20 @@ class Lang(models.Model):
                 lang.flag_image_url = f"/base/static/img/country_flags/{lang.code.lower().rsplit('_')[-1]}.png"
 
     flag_image = fields.Image("Image")
-    flag_image_url = fields.Char(compute=_compute_field_flag_image_url)
+    flag_image_url = fields.Char(compute='_compute_field_flag_image_url')
 
-    _sql_constraints = [
-        ('name_uniq', 'unique(name)', 'The name of the language must be unique !'),
-        ('code_uniq', 'unique(code)', 'The code of the language must be unique !'),
-        ('url_code_uniq', 'unique(url_code)', 'The URL code of the language must be unique !'),
-    ]
+    _name_uniq = models.Constraint(
+        'unique(name)',
+        "The name of the language must be unique!",
+    )
+    _code_uniq = models.Constraint(
+        'unique(code)',
+        "The code of the language must be unique!",
+    )
+    _url_code_uniq = models.Constraint(
+        'unique(url_code)',
+        "The URL code of the language must be unique!",
+    )
 
     @api.constrains('active')
     def _check_active(self):
@@ -81,30 +175,29 @@ class Lang(models.Model):
                                             'Please refer to the list of allowed directives, '
                                             'displayed when you edit a language.'))
 
-    @api.constrains('grouping')
-    def _check_grouping(self):
-        warning = _('The Separator Format should be like [,n] where 0 < n :starting from Unit digit. '
-                    '-1 will end the separation. e.g. [3,2,-1] will represent 106500 to be 1,06,500;'
-                    '[1,2,-1] will represent it to be 106,50,0;[3] will represent it as 106,500. '
-                    'Provided as the thousand separator in each case.')
+    @api.onchange('time_format', 'date_format')
+    def _onchange_format(self):
+        warning = {
+            'warning': {
+                'title': _("Using 24-hour clock format with AM/PM can cause issues."),
+                'message': _("Changing to 12-hour clock format instead."),
+                'type': 'notification'
+            }
+        }
         for lang in self:
-            try:
-                if any(not isinstance(x, int) for x in json.loads(lang.grouping)):
-                    raise ValidationError(warning)
-            except Exception:
-                raise ValidationError(warning)
+            if lang.date_format and "%H" in lang.date_format and "%p" in lang.date_format:
+                lang.date_format = lang.date_format.replace("%H", "%I")
+                return warning
+            if lang.time_format and "%H" in lang.time_format and "%p" in lang.time_format:
+                lang.time_format = lang.time_format.replace("%H", "%I")
+                return warning
 
     def _register_hook(self):
         # check that there is at least one active language
         if not self.search_count([]):
             _logger.error("No language is active.")
 
-    # TODO remove me after v14
-    def load_lang(self, lang, lang_name=None):
-        _logger.warning("Call to deprecated method load_lang, use _create_lang or _activate_lang instead")
-        language = self._activate_lang(lang) or self._create_lang(lang, lang_name)
-        return language.id
-
+    @api.model
     def _activate_lang(self, code):
         """ Activate languages
         :param code: code of the language to activate
@@ -115,12 +208,24 @@ class Lang(models.Model):
             lang.active = True
         return lang
 
+    @api.model
+    def _activate_and_install_lang(self, code):
+        """ Activate languages and update their translations
+        :param code: code of the language to activate
+        :return: the language matching 'code' activated
+        """
+        lang = self.with_context(active_test=False).search([('code', '=', code)])
+        if lang and not lang.active:
+            lang.action_unarchive()
+        return lang
+
+    @api.model
     def _create_lang(self, lang, lang_name=None):
         """ Create the given language and make it active. """
         # create the language with locale information
         fail = True
-        iso_lang = tools.get_iso_codes(lang)
-        for ln in tools.get_locales(lang):
+        iso_lang = tools.translate.get_iso_codes(lang)
+        for ln in tools.translate.get_locales(lang):
             try:
                 locale.setlocale(locale.LC_ALL, str(ln))
                 fail = False
@@ -152,9 +257,17 @@ class Lang(models.Model):
             # For some locales, nl_langinfo returns a D_FMT/T_FMT that contains
             # unsupported '%-' patterns, e.g. for cs_CZ
             format = format.replace('%-', '%')
-            for pattern, replacement in tools.DATETIME_FORMATS_MAP.items():
+            for pattern, replacement in tools.misc.DATETIME_FORMATS_MAP.items():
                 format = format.replace(pattern, replacement)
             return str(format)
+
+        def fix_grouping(grouping):
+            grouping = str(grouping).replace(' ', '')
+
+            if grouping in self._fields['grouping'].get_values(self.env):
+                return grouping
+
+            return '[3,0]'
 
         conv = locale.localeconv()
         lang_info = {
@@ -166,12 +279,12 @@ class Lang(models.Model):
             'time_format' : fix_datetime_format(locale.nl_langinfo(locale.T_FMT)),
             'decimal_point' : fix_xa0(str(conv['decimal_point'])),
             'thousands_sep' : fix_xa0(str(conv['thousands_sep'])),
-            'grouping' : str(conv.get('grouping', [])),
+            'grouping': fix_grouping(conv.get('grouping')),
         }
         try:
-            return self.create(lang_info)
+            return self.sudo().create(lang_info)
         finally:
-            tools.resetlocale()
+            tools.translate.resetlocale()
 
     @api.model
     def install_lang(self):
@@ -188,7 +301,7 @@ class Lang(models.Model):
         lang_code = (tools.config.get('load_language') or 'en_US').split(',')[0]
         lang = self._activate_lang(lang_code) or self._create_lang(lang_code)
         IrDefault = self.env['ir.default']
-        default_value = IrDefault.get('res.partner', 'lang')
+        default_value = IrDefault._get('res.partner', 'lang')
         if default_value is None:
             IrDefault.set('res.partner', 'lang', lang_code)
             # set language of main company, created directly by db bootstrap SQL
@@ -197,98 +310,130 @@ class Lang(models.Model):
                 partner.write({'lang': lang_code})
         return True
 
-    @tools.ormcache('code')
-    def _lang_get_id(self, code):
-        return self.with_context(active_test=True).search([('code', '=', code)]).id
-
-    @tools.ormcache('url_code')
-    def _lang_get_code(self, url_code):
-        return self.with_context(active_test=True).search([('url_code', '=', url_code)]).code or url_code
-
-    def _lang_get(self, code):
-        """ Return the language using this code if it is active """
-        return self.browse(self._lang_get_id(code))
-
-    @tools.ormcache('self.code', 'monetary')
-    def _data_get(self, monetary=False):
-        thousands_sep = self.thousands_sep or ''
-        decimal_point = self.decimal_point
-        grouping = self.grouping
-        return grouping, thousands_sep, decimal_point
+    # ------------------------------------------------------------
+    # cached methods for **active** languages
+    # ------------------------------------------------------------
 
     @api.model
-    @tools.ormcache()
-    def get_available(self):
-        """ Return the available languages as a list of (code, url_code, name,
-            active) sorted by name.
+    def _get_active_langs(self):
+        """ Return active languages. """
+        return self.get_all()
+
+    def _get_data(self, **kwargs) -> LangData:
+        """ Get the language data for the given field value in kwargs
+        For example, get_data(code='en_US') will return the LangData
+        for the res.lang record whose 'code' field value is 'en_US'
+
+        :param dict kwargs: ``{field_name: field_value}``
+                field_name is the only key in kwargs and in ``self._cached_data_fields``
+                Try to reuse the used ``field_name``: 'id', 'code', 'url_code'
+        :return: Valid LangData if (field_name, field_value) pair is for an
+                **active** language. Otherwise, Dummy LangData which will return
+                ``False`` for all ``self._cached_data_fields``
+        :raise: UserError if field_name is not in ``self._cached_data_fields``
         """
-        langs = self.with_context(active_test=False).search([])
-        return langs.get_sorted()
-
-    def get_sorted(self):
-        return sorted([(lang.code, lang.url_code, lang.name, lang.active, lang.flag_image_url) for lang in self], key=itemgetter(2))
-
-    @tools.ormcache('self.id')
-    def _get_cached_values(self):
-        self.ensure_one()
-        return {
-            'id': self.id,
-            'code': self.code,
-            'url_code': self.url_code,
-            'name': self.name,
-        }
-
-    def _get_cached(self, field):
-        return self._get_cached_values()[field]
+        # TODO use _lang_get
+        [[field_name, field_value]] = kwargs.items()
+        return self._get_active_by(field_name)[field_value]
 
     @api.model
-    @tools.ormcache('code')
-    def _lang_code_to_urlcode(self, code):
-        for c, urlc, name, *_ in self.get_available():
-            if c == code:
-                return urlc
-        return self._lang_get(code).url_code
+    def _lang_get(self, code: str):
+        """ Return the language using this code if it is active """
+        data = self._cached_data()
+        # trick: since 'code' is unique, this returns at most one record
+        return self.browse([
+            id_ for id_, value in zip(data['id'], data['code']) if value == code
+        ])
 
     @api.model
-    @tools.ormcache()
-    def get_installed(self):
-        """ Return the installed languages as a list of (code, name) sorted by name. """
-        langs = self.with_context(active_test=True).search([])
-        return sorted([(lang.code, lang.name) for lang in langs], key=itemgetter(1))
+    def _get_code(self, code: str) -> str | Literal[False]:
+        """ Return the given language code if active, else return ``False`` """
+        return self.sudo()._lang_get(code).code
 
-    def toggle_active(self):
-        super().toggle_active()
+    @api.model
+    @api.readonly
+    def get_installed(self) -> list[tuple[str, str]]:
+        """ Return installed languages' (code, name) pairs sorted by name. """
+        return [
+            (lang.code, lang.name)
+            for lang in self.sudo()._get_active_langs().sorted('name')
+        ]
+
+    @api.ormcache('field', cache='stable')
+    def _get_active_by(self, field: str) -> LangDataDict:
+        """ Return a LangDataDict mapping active languages' **unique**
+        **required** ``self._cached_data_fields`` values to their LangData.
+        Its items are ordered by languages' names
+        Try to reuse the used ``field``: 'id', 'code', 'url_code'
+        """
+        # TODO use directly _get_active_langs().grouped()
+        fnames = ('id', *self._cached_data_fields)
+        if field not in fnames:
+            raise UserError(_('Field "%s" is not cached', field))
+        if field == 'code':
+            langs = self.sudo()._get_active_langs()
+            return LangDataDict({
+                lang.code: LangData({f: lang[f] for f in fnames})
+                for lang in langs
+            })
+        return LangDataDict({data[field]: data for data in self.sudo()._get_active_by('code').values()})
+
+    # ------------------------------------------------------------
+
+    def action_unarchive(self):
+        activated = self.filtered(lambda rec: not rec.active)
+        res = super(ResLang, activated).action_unarchive()
         # Automatically load translation
-        active_lang = [lang.code for lang in self.filtered(lambda l: l.active)]
-        if active_lang:
+        if activated:
+            active_lang = activated.mapped('code')
             mods = self.env['ir.module.module'].search([('state', '=', 'installed')])
             mods._update_translations(active_lang)
+            self.env['ir.module.module']._load_non_installed_modules_manifest_terms(active_lang)
+        return res
 
     @api.model_create_multi
     def create(self, vals_list):
-        self.clear_caches()
         for vals in vals_list:
             if not vals.get('url_code'):
                 vals['url_code'] = vals.get('iso_code') or vals['code']
-        return super(Lang, self).create(vals_list)
+        return super().create(vals_list)
 
     def write(self, vals):
         lang_codes = self.mapped('code')
         if 'code' in vals and any(code != vals['code'] for code in lang_codes):
             raise UserError(_("Language code cannot be modified."))
         if vals.get('active') == False:
-            if self.env['res.users'].with_context(active_test=True).search_count([('lang', 'in', lang_codes)]):
+            if self.env['res.users'].with_context(active_test=True).search_count([('lang', 'in', lang_codes)], limit=1):
                 raise UserError(_("Cannot deactivate a language that is currently used by users."))
-            if self.env['res.partner'].with_context(active_test=True).search_count([('lang', 'in', lang_codes)]):
+            if self.env['res.partner'].with_context(active_test=True).search_count([('lang', 'in', lang_codes)], limit=1):
                 raise UserError(_("Cannot deactivate a language that is currently used by contacts."))
-            if self.env['res.users'].with_context(active_test=False).search_count([('lang', 'in', lang_codes)]):
+            if self.env['res.users'].with_context(active_test=False).search_count([('lang', 'in', lang_codes)], limit=1):
                 raise UserError(_("You cannot archive the language in which Odoo was setup as it is used by automated processes."))
             # delete linked ir.default specifying default partner's language
             self.env['ir.default'].discard_values('res.partner', 'lang', lang_codes)
 
-        res = super(Lang, self).write(vals)
-        self.flush()
-        self.clear_caches()
+        res = super().write(vals)
+        self.flush_recordset(['url_code'])
+
+        if vals.get('active'):
+            # If we activate a lang, set it's url_code to the shortest version
+            # if possible
+            for long_lang in self.filtered(lambda lang: '_' in lang.url_code):
+                short_code = long_lang.code.split('_')[0]
+                short_lang = self.with_context(active_test=False).search([
+                    ('url_code', '=', short_code),
+                ], limit=1)  # url_code is unique
+                if (
+                    short_lang
+                    and not short_lang.active
+                    # `code` should always be the long format containing `_` but
+                    # there is a plan to change this in the future for `es_419`.
+                    # This `and` is about not failing if it's the case one day.
+                    and short_lang.code != short_code
+                ):
+                    short_lang.url_code = short_lang.code
+                    long_lang.url_code = short_code
+
         return res
 
     @api.ondelete(at_uninstall=True)
@@ -296,19 +441,13 @@ class Lang(models.Model):
         for language in self:
             if language.code == 'en_US':
                 raise UserError(_("Base Language 'en_US' can not be deleted."))
-            ctx_lang = self._context.get('lang')
+            ctx_lang = self.env.context.get('lang')
             if ctx_lang and (language.code == ctx_lang):
                 raise UserError(_("You cannot delete the language which is the user's preferred language."))
             if language.active:
                 raise UserError(_("You cannot delete the language which is Active!\nPlease de-activate the language first."))
 
-    def unlink(self):
-        for language in self:
-            self.env['ir.translation'].search([('lang', '=', language.code)]).unlink()
-        self.clear_caches()
-        return super(Lang, self).unlink()
-
-    def format(self, percent, value, grouping=False, monetary=False):
+    def format(self, percent: str, value, grouping: bool = False) -> str:
         """ Format() will return the language-specific output for float values"""
         self.ensure_one()
         if percent[0] != '%':
@@ -316,9 +455,12 @@ class Lang(models.Model):
 
         formatted = percent % value
 
+        if self not in self._get_active_langs():
+            raise UserError(_("The language %s is not installed.", self.name))
+        decimal_point = self.decimal_point
         # floats and decimal ints need special action!
         if grouping:
-            lang_grouping, thousands_sep, decimal_point = self._data_get(monetary)
+            lang_grouping, thousands_sep = self.grouping, self.thousands_sep or ''
             eval_lang_grouping = ast.literal_eval(lang_grouping)
 
             if percent[-1] in 'eEfFgG':
@@ -330,8 +472,26 @@ class Lang(models.Model):
             elif percent[-1] in 'diu':
                 formatted = intersperse(formatted, eval_lang_grouping, thousands_sep)[0]
 
+        elif percent[-1] in 'eEfFgG' and '.' in formatted:
+            formatted = formatted.replace('.', decimal_point)
+
         return formatted
 
+    def action_activate_langs(self):
+        """ Activate the selected languages """
+        self.action_unarchive()
+        message = _("The languages that you selected have been successfully installed. Users can choose their favorite language in their preferences.")
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'target': 'new',
+            'params': {
+                'message': message,
+                'type': 'success',
+                'sticky': False,
+                'next': {'type': 'ir.actions.act_window_close'},
+            }
+        }
 
 def split(l, counts):
     """

@@ -4,10 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 19.5a1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:28+0000\n"
-"PO-Revision-Date: 2021-09-14 10:28+0000\n"
+"POT-Creation-Date: 2026-09-11 17:42+0000\n"
+"PO-Revision-Date: 2026-09-11 17:42+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -16,14 +16,45 @@ msgstr ""
 "Plural-Forms: \n"
 
 #. module: contacts
+#: model:ir.module.module,description:base.module_contacts
+msgid ""
+"\n"
+"This module gives you a quick view of your contacts directory, accessible from your home page.\n"
+"You can track your vendors, customers and other contacts.\n"
+msgstr ""
+
+#. module: contacts
+#: model_terms:ir.ui.view,arch_db:contacts.res_partner_view_hierarchy
+msgid "<i class=\"oi oi-fw me-1\" data-icon=\"location_on\" title=\"Location\"/>"
+msgstr ""
+
+#. module: contacts
+#: model_terms:ir.ui.view,arch_db:contacts.res_partner_view_hierarchy
+msgid ""
+"<i class=\"oi oi-fw oi-filled me-1 text-muted\" data-icon=\"mail\" "
+"title=\"Email\"/>"
+msgstr ""
+
+#. module: contacts
+#: model_terms:ir.ui.view,arch_db:contacts.res_partner_view_hierarchy
+msgid ""
+"<i class=\"oi oi-fw oi-filled me-1 text-muted\" data-icon=\"phone\" "
+"title=\"Phone\"/>"
+msgstr ""
+
+#. module: contacts
 #: model:ir.ui.menu,name:contacts.menu_action_res_partner_bank_form
-#: model:ir.ui.menu,name:contacts.menu_config_bank_accounts
 msgid "Bank Accounts"
 msgstr ""
 
 #. module: contacts
-#: model:ir.ui.menu,name:contacts.menu_action_res_bank_form
-msgid "Banks"
+#: model:ir.module.module,summary:base.module_contacts
+msgid "Centralize your address book"
+msgstr ""
+
+#. module: contacts
+#: model:ir.ui.menu,name:contacts.menu_res_city
+msgid "Cities"
 msgstr ""
 
 #. module: contacts
@@ -32,19 +63,21 @@ msgid "Configuration"
 msgstr ""
 
 #. module: contacts
+#: model:ir.model,name:contacts.model_res_partner
+msgid "Contact"
+msgstr ""
+
+#. module: contacts
 #: model:ir.ui.menu,name:contacts.menu_partner_category_form
 msgid "Contact Tags"
 msgstr ""
 
 #. module: contacts
-#: model:ir.ui.menu,name:contacts.menu_partner_title_contact
-msgid "Contact Titles"
-msgstr ""
-
-#. module: contacts
 #: model:ir.actions.act_window,name:contacts.action_contacts
+#: model:ir.module.module,shortdesc:base.module_contacts
 #: model:ir.ui.menu,name:contacts.menu_contacts
 #: model:ir.ui.menu,name:contacts.res_partner_menu_contacts
+#: model_terms:ir.ui.view,arch_db:contacts.res_partner_view_hierarchy
 msgid "Contacts"
 msgstr ""
 
@@ -64,8 +97,25 @@ msgid "Create a Contact in your address book"
 msgstr ""
 
 #. module: contacts
+#: model:ir.model,website_form_label:contacts.model_res_partner
+msgid "Create a Customer"
+msgstr ""
+
+#. module: contacts
+#: model:ir.model.fields,field_description:contacts.field_res_partner__display_name
+#: model:ir.model.fields,field_description:contacts.field_res_users__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: contacts
 #: model:ir.ui.menu,name:contacts.menu_country_state_partner
 msgid "Fed. States"
+msgstr ""
+
+#. module: contacts
+#: model:ir.model.fields,field_description:contacts.field_res_partner__id
+#: model:ir.model.fields,field_description:contacts.field_res_users__id
+msgid "ID"
 msgstr ""
 
 #. module: contacts
@@ -85,5 +135,5 @@ msgstr ""
 
 #. module: contacts
 #: model:ir.model,name:contacts.model_res_users
-msgid "Users"
+msgid "User"
 msgstr ""

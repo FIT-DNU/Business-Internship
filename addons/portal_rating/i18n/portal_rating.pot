@@ -4,10 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server saas~14.5\n"
+"Project-Id-Version: Odoo Server 19.5a1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2021-09-14 10:29+0000\n"
-"PO-Revision-Date: 2021-09-14 10:29+0000\n"
+"POT-Creation-Date: 2026-08-28 17:42+0000\n"
+"PO-Revision-Date: 2026-08-28 17:42+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -16,45 +16,41 @@ msgstr ""
 "Plural-Forms: \n"
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "#{widget.options['force_submit_url'] || '/mail/chatter_post'}"
+#: model:ir.module.module,description:base.module_portal_rating
+msgid ""
+"\n"
+"Bridge module adding rating capabilities on portal. It includes notably\n"
+"inclusion of rating directly within the customer portal discuss widget.\n"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_rating_composer.js:0
-#, python-format
-msgid "Add a review"
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_rating_view_form
+msgid "<span> on </span>"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "Average"
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_rating_view_form
+msgid "<span>by </span>"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "Cancel"
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
+msgid "Add Review"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/portal_chatter_patch.xml:0
 #: code:addons/portal_rating/static/src/xml/portal_rating_composer.xml:0
-#, python-format
 msgid "Close"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
 #: model_terms:ir.ui.view,arch_db:portal_rating.rating_rating_view_form
-#, python-format
 msgid "Comment"
 msgstr ""
 
@@ -69,24 +65,43 @@ msgid "Commented on"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
 msgid "Delete"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "Details"
+#: model:ir.model.fields,field_description:portal_rating.field_ir_http__display_name
+#: model:ir.model.fields,field_description:portal_rating.field_mail_message__display_name
+#: model:ir.model.fields,field_description:portal_rating.field_rating_rating__display_name
+msgid "Display Name"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
 msgid "Edit"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
+msgid "Edit Review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/composer_patch.xml:0
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "Empty star"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/composer_patch.xml:0
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "Full star"
 msgstr ""
 
 #. module: portal_rating
@@ -95,52 +110,28 @@ msgid "HTTP Routing"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
+#. odoo-javascript
 #: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
 msgid "Half a star"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I don't like it"
+#: model:ir.model.fields,field_description:portal_rating.field_ir_http__id
+#: model:ir.model.fields,field_description:portal_rating.field_mail_message__id
+#: model:ir.model.fields,field_description:portal_rating.field_rating_rating__id
+msgid "ID"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I hate it"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I like it"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "I love it"
-msgstr ""
-
-#. module: portal_rating
+#. odoo-python
 #: code:addons/portal_rating/controllers/portal_rating.py:0
-#, python-format
 msgid "Invalid rating"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_composer.js:0
-#, python-format
-msgid "It's okay"
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "Log in"
 msgstr ""
 
 #. module: portal_rating
@@ -149,40 +140,37 @@ msgid "Message"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_rating_composer.js:0
+#. odoo-javascript
 #: code:addons/portal_rating/static/src/xml/portal_rating_composer.xml:0
-#: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
-#, python-format
 msgid "Modify your review"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/portal_chatter_patch.xml:0
+msgid "No reviews yet."
+msgstr ""
+
+#. module: portal_rating
+#: model:ir.module.module,shortdesc:base.module_portal_rating
+msgid "Portal Rating"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+msgid "Post review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
 #: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "One star"
+msgid "Progress bar"
 msgstr ""
 
 #. module: portal_rating
-#: code:addons/portal_rating/models/rating.py:0
-#, python-format
-msgid "Only the publisher of the website can change the rating comment"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "Post comment"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
 msgid "Published on"
 msgstr ""
 
@@ -197,46 +185,66 @@ msgid "Rating"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "Remove Selection"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "Update comment"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_rating_composer.xml:0
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
 #: model_terms:ir.ui.view,arch_db:portal_rating.rating_stars_static_popup_composer
-#, python-format
+msgid "Review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
+msgid "Show less"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/message_patch.xml:0
+msgid "Show more"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_composer.js:0
+msgid ""
+"The rating is required. Please make sure to select one before sending your "
+"review."
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "To post a review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/interactions/portal_rating_composer.js:0
+msgid "Update review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-python
+#: code:addons/portal_rating/models/rating_rating.py:0
+msgid "Updating rating comment require write access on related record"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/chatter/portal/portal_chatter_patch.xml:0
+#: code:addons/portal_rating/static/src/xml/portal_rating_composer.xml:0
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
 msgid "Write a review"
 msgstr ""
 
 #. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/js/portal_chatter.js:0
-#, python-format
-msgid "Write your comment"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#: code:addons/portal_rating/static/src/xml/portal_chatter.xml:0
-#, python-format
-msgid "avatar"
-msgstr ""
-
-#. module: portal_rating
-#. openerp-web
+#. odoo-javascript
 #: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
-#, python-format
-msgid "stars"
+msgid "review"
+msgstr ""
+
+#. module: portal_rating
+#. odoo-javascript
+#: code:addons/portal_rating/static/src/xml/portal_tools.xml:0
+msgid "reviews"
 msgstr ""

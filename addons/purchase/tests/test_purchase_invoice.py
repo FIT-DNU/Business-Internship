@@ -1,17 +1,25 @@
 # -*- coding: utf-8 -*-
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
+from datetime import timedelta
+from unittest.mock import patch
+
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
-from odoo.tests import tagged
-from odoo.tests.common import Form
+from odoo.exceptions import UserError
+from odoo.fields import Domain
+from odoo.tests import Form, HttpCase, tagged
+from odoo.tools import mute_logger, float_round
 from odoo import Command, fields
 
 
-@tagged('post_install', '-at_install')
-class TestPurchaseToInvoice(AccountTestInvoicingCommon):
+class TestPurchaseToInvoiceCommon(AccountTestInvoicingCommon, HttpCase):
+
+    _test_user_groups = None  # FIXME list needed groups
 
     @classmethod
     def setUpClass(cls):
-        super(TestPurchaseToInvoice, cls).setUpClass()
+        super(TestPurchaseToInvoiceCommon, cls).setUpClass()
+        cls.other_currency = cls.setup_other_currency('EUR')
+        cls.env.user.group_ids += cls.env.ref('uom.group_uom')
         uom_unit = cls.env.ref('uom.product_uom_unit')
         uom_hour = cls.env.ref('uom.product_uom_hour')
         cls.product_order = cls.env['product.product'].create({
@@ -20,9 +28,28 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
             'list_price': 280.0,
             'type': 'consu',
             'uom_id': uom_unit.id,
-            'uom_po_id': uom_unit.id,
             'purchase_method': 'purchase',
             'default_code': 'PROD_ORDER',
+            'taxes_id': False,
+        })
+        cls.product_order_other_price = cls.env['product.product'].create({
+            'name': "Zed+ Antivirus",
+            'standard_price': 240.0,
+            'list_price': 290.0,
+            'type': 'consu',
+            'uom_id': uom_unit.id,
+            'purchase_method': 'purchase',
+            'default_code': 'PROD_ORDER',
+            'taxes_id': False,
+        })
+        cls.product_order_var_name = cls.env['product.product'].create({
+            'name': "Zed+ Antivirus Var Name",
+            'standard_price': 235.0,
+            'list_price': 280.0,
+            'type': 'consu',
+            'uom_id': uom_unit.id,
+            'purchase_method': 'purchase',
+            'default_code': 'PROD_ORDER_VAR_NAME',
             'taxes_id': False,
         })
         cls.service_deliver = cls.env['product.product'].create({
@@ -31,7 +58,6 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
             'list_price': 180.0,
             'type': 'service',
             'uom_id': uom_unit.id,
-            'uom_po_id': uom_unit.id,
             'purchase_method': 'receive',
             'default_code': 'SERV_DEL',
             'taxes_id': False,
@@ -42,7 +68,6 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
             'list_price': 90.0,
             'type': 'service',
             'uom_id': uom_hour.id,
-            'uom_po_id': uom_hour.id,
             'purchase_method': 'purchase',
             'default_code': 'PRE-PAID',
             'taxes_id': False,
@@ -53,36 +78,83 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
             'list_price': 70.0,
             'type': 'consu',
             'uom_id': uom_unit.id,
-            'uom_po_id': uom_unit.id,
             'purchase_method': 'receive',
             'default_code': 'PROD_DEL',
             'taxes_id': False,
         })
 
+    @classmethod
+    def init_purchase(cls, partner=None, confirm=False, products=None, taxes=None, company=False):
+        date_planned = fields.Datetime.now() - timedelta(days=1)
+        po_form = Form(cls.env['purchase.order'] \
+                    .with_company(company or cls.env.company))
+        po_form.partner_id = partner or cls.partner_a
+        po_form.partner_ref = 'my_match_reference'
+
+        for product in (products or []):
+            with po_form.order_line.new() as line_form:
+                line_form.product_id = product
+                line_form.product_qty = 1
+                line_form.uom_id = product.uom_id
+                line_form.date_planned = date_planned
+                if taxes:
+                    line_form.tax_ids.clear()
+                    for tax in taxes:
+                        line_form.tax_ids.add(tax)
+
+        rslt = po_form.save()
+
+        if confirm:
+            rslt.button_confirm()
+
+        return rslt
+
+    def get_unmatched_domain(cls):
+        """ Get the domain to only get non-matched purchase.bill.line.match """
+        return Domain.OR([
+            Domain.AND([
+                Domain('aml_id', '!=', False),
+                Domain('matching_id', '=', 0),
+            ]),
+            Domain.AND([
+                Domain('pol_id', '!=', False),
+                Domain.OR([
+                    Domain('pol_id.invoice_lines', '=', False),
+                    Domain('pol_id.qty_to_invoice', '!=', 0),
+                ]),
+            ]),
+        ])
+
+
+@tagged('post_install', '-at_install')
+class TestPurchaseToInvoice(TestPurchaseToInvoiceCommon):
+
+    _test_user_groups = None  # FIXME list needed groups
+
     def test_vendor_bill_delivered(self):
         """Test if a order of product invoiced by delivered quantity can be
         correctly invoiced."""
-        purchase_order = self.env['purchase.order'].with_context(tracking_disable=True).create({
+        purchase_order = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
         })
-        PurchaseOrderLine = self.env['purchase.order.line'].with_context(tracking_disable=True)
+        PurchaseOrderLine = self.env['purchase.order.line']
         pol_prod_deliver = PurchaseOrderLine.create({
             'name': self.product_deliver.name,
             'product_id': self.product_deliver.id,
             'product_qty': 10.0,
-            'product_uom': self.product_deliver.uom_id.id,
+            'uom_id': self.product_deliver.uom_id.id,
             'price_unit': self.product_deliver.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         pol_serv_deliver = PurchaseOrderLine.create({
             'name': self.service_deliver.name,
             'product_id': self.service_deliver.id,
             'product_qty': 10.0,
-            'product_uom': self.service_deliver.uom_id.id,
+            'uom_id': self.service_deliver.uom_id.id,
             'price_unit': self.service_deliver.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         purchase_order.button_confirm()
 
@@ -103,30 +175,36 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
             self.assertEqual(line.qty_to_invoice, 0.0)
             self.assertEqual(line.qty_invoiced, 5)
 
+        purchase_order.invoice_ids.button_cancel()
+        self.assertEqual(purchase_order.invoice_status, "to invoice")
+        for line in purchase_order.order_line:
+            self.assertEqual(line.qty_to_invoice, 5)
+            self.assertEqual(line.qty_invoiced, 0.0)
+
     def test_vendor_bill_ordered(self):
         """Test if a order of product invoiced by ordered quantity can be
         correctly invoiced."""
-        purchase_order = self.env['purchase.order'].with_context(tracking_disable=True).create({
+        purchase_order = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
         })
-        PurchaseOrderLine = self.env['purchase.order.line'].with_context(tracking_disable=True)
+        PurchaseOrderLine = self.env['purchase.order.line']
         pol_prod_order = PurchaseOrderLine.create({
             'name': self.product_order.name,
             'product_id': self.product_order.id,
             'product_qty': 10.0,
-            'product_uom': self.product_order.uom_id.id,
+            'uom_id': self.product_order.uom_id.id,
             'price_unit': self.product_order.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         pol_serv_order = PurchaseOrderLine.create({
             'name': self.service_order.name,
             'product_id': self.service_order.id,
             'product_qty': 10.0,
-            'product_uom': self.service_order.uom_id.id,
+            'uom_id': self.service_order.uom_id.id,
             'price_unit': self.service_order.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         purchase_order.button_confirm()
 
@@ -150,27 +228,27 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
     def test_vendor_bill_delivered_return(self):
         """Test when return product, a order of product invoiced by delivered
         quantity can be correctly invoiced."""
-        purchase_order = self.env['purchase.order'].with_context(tracking_disable=True).create({
+        purchase_order = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
         })
-        PurchaseOrderLine = self.env['purchase.order.line'].with_context(tracking_disable=True)
+        PurchaseOrderLine = self.env['purchase.order.line']
         pol_prod_deliver = PurchaseOrderLine.create({
             'name': self.product_deliver.name,
             'product_id': self.product_deliver.id,
             'product_qty': 10.0,
-            'product_uom': self.product_deliver.uom_id.id,
+            'uom_id': self.product_deliver.uom_id.id,
             'price_unit': self.product_deliver.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         pol_serv_deliver = PurchaseOrderLine.create({
             'name': self.service_deliver.name,
             'product_id': self.service_deliver.id,
             'product_qty': 10.0,
-            'product_uom': self.service_deliver.uom_id.id,
+            'uom_id': self.service_deliver.uom_id.id,
             'price_unit': self.service_deliver.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         purchase_order.button_confirm()
 
@@ -195,27 +273,27 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
     def test_vendor_bill_ordered_return(self):
         """Test when return product, a order of product invoiced by ordered
         quantity can be correctly invoiced."""
-        purchase_order = self.env['purchase.order'].with_context(tracking_disable=True).create({
+        purchase_order = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
         })
-        PurchaseOrderLine = self.env['purchase.order.line'].with_context(tracking_disable=True)
+        PurchaseOrderLine = self.env['purchase.order.line']
         pol_prod_order = PurchaseOrderLine.create({
             'name': self.product_order.name,
             'product_id': self.product_order.id,
             'product_qty': 10.0,
-            'product_uom': self.product_order.uom_id.id,
+            'uom_id': self.product_order.uom_id.id,
             'price_unit': self.product_order.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         pol_serv_order = PurchaseOrderLine.create({
             'name': self.service_order.name,
             'product_id': self.service_order.id,
             'product_qty': 10.0,
-            'product_uom': self.service_order.uom_id.id,
+            'uom_id': self.service_order.uom_id.id,
             'price_unit': self.service_order.list_price,
             'order_id': purchase_order.id,
-            'taxes_id': False,
+            'tax_ids': False,
         })
         purchase_order.button_confirm()
 
@@ -231,6 +309,36 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         for line in purchase_order.order_line:
             self.assertEqual(line.qty_to_invoice, 0.0)
             self.assertEqual(line.qty_invoiced, 10)
+
+    def test_qty_invoiced_not_rounded_up(self):
+        """Test that the billed quantity converted from another unit of measure is not rounded up."""
+        uom_unit = self.env.ref('uom.product_uom_unit')
+        purchase_order = self.env['purchase.order'].create({
+            'partner_id': self.partner_a.id,
+            'order_line': [Command.create({
+                'product_id': self.product_order.id,
+                'product_qty': 1.0,
+                'uom_id': self.env.ref('uom.product_uom_dozen').id,
+                'tax_ids': False,
+            })],
+        })
+        purchase_order.button_confirm()
+        po_line = purchase_order.order_line
+        bill = self.env['account.move'].create({
+            'move_type': 'in_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_date': fields.Date.today(),
+            'invoice_line_ids': [Command.create({
+                'product_id': self.product_order.id,
+                'quantity': 7.0,
+                'product_uom_id': uom_unit.id,
+                'purchase_line_id': po_line.id,
+                'tax_ids': False,
+            })],
+        })
+        bill.action_post()
+        precision = self.env['decimal.precision'].precision_get('Product Unit')
+        self.assertEqual(po_line.qty_invoiced, float_round(7 / 12, precision_digits=precision))
 
     def test_vendor_severals_bills_and_multicurrency(self):
         """
@@ -248,7 +356,7 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         ResCurrencyRate.create({'currency_id': eur.id, 'rate': 2})
 
         for currency in [usd, eur]:
-            po = self.env['purchase.order'].with_context(tracking_disable=True).create({
+            po = self.env['purchase.order'].create({
                 'partner_id': self.partner_a.id,
                 'currency_id': currency.id,
             })
@@ -256,197 +364,223 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
                 'name': self.product_order.name,
                 'product_id': self.product_order.id,
                 'product_qty': 1,
-                'product_uom': self.product_order.uom_id.id,
+                'uom_id': self.product_order.uom_id.id,
                 'price_unit': 1000,
                 'order_id': po.id,
-                'taxes_id': False,
+                'tax_ids': False,
             })
             po.button_confirm()
             pol_prod_order.write({'qty_received': 1})
             purchase_orders.append(po)
 
         move_form = Form(self.env['account.move'].with_context(default_move_type='in_invoice'))
-        move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[0].id)
-        move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[1].id)
+        with mute_logger('odoo.tests.form.onchange'):  # Mute "x PO lines added to the bill" notification
+            move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[0].id)
+            move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[1].id)
         move = move_form.save()
-        amls = move.line_ids.filtered(lambda l: l.account_internal_group == 'expense')
 
-        self.assertEqual(move.amount_total, 1500)
-        self.assertEqual(move.currency_id, usd)
-        self.assertEqual(len(amls), 2)
-        self.assertEqual(amls[0].amount_currency, 1000)
-        self.assertEqual(amls[1].amount_currency, 500)
+        self.assertInvoiceValues(move, [
+            {
+                'display_type': 'product',
+                'amount_currency': 500,
+                'balance': 500,
+            }, {
+                'display_type': 'product',
+                'amount_currency': 1000,
+                'balance': 1000,
+            }, {
+                'display_type': 'payment_term',
+                'amount_currency': -1500,
+                'balance': -1500,
+            },
+        ], {
+            'amount_total': 1500,
+            'currency_id': usd.id,
+        })
 
     def test_product_price_decimal_accuracy(self):
         self.env.ref('product.decimal_price').digits = 3
         self.env.company.currency_id.rounding = 0.01
 
-        po = self.env['purchase.order'].with_context(tracking_disable=True).create({
+        po = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
             'order_line': [(0, 0, {
                 'name': self.product_a.name,
                 'product_id': self.product_a.id,
                 'product_qty': 12,
-                'product_uom': self.product_a.uom_id.id,
+                'uom_id': self.product_a.uom_id.id,
                 'price_unit': 0.001,
-                'taxes_id': False,
+                'tax_ids': False,
             })]
         })
         po.button_confirm()
         po.order_line.qty_received = 12
 
         move_form = Form(self.env['account.move'].with_context(default_move_type='in_invoice'))
-        move_form.purchase_vendor_bill_id = self.env['purchase.bill.union'].browse(-po.id)
+        with mute_logger('odoo.tests.form.onchange'):  # Mute "x PO lines added to the bill" notification
+            move_form.purchase_vendor_bill_id = self.env['purchase.bill.union'].browse(-po.id)
         move = move_form.save()
 
         self.assertEqual(move.amount_total, 0.01)
 
-    def test_vendor_bill_analytic_account_default_change(self):
+    def test_vendor_bill_analytic_account_model_change(self):
         """ Tests whether, when an analytic account rule is set, and user changes manually the analytic account on
         the po, it is the same that is mentioned in the bill.
         """
-        analytic_account_default = self.env['account.analytic.account'].create({'name': 'default'})
-        analytic_account_manual = self.env['account.analytic.account'].create({'name': 'manual'})
+        # Required for `analytic.group_analytic_accounting` to be visible in the view
+        self.env.user.group_ids += self.env.ref('analytic.group_analytic_accounting')
+        analytic_plan = self.env['account.analytic.plan'].create({'name': 'Plan Test'})
+        analytic_account_default = self.env['account.analytic.account'].create({'name': 'default', 'plan_id': analytic_plan.id})
+        analytic_account_manual = self.env['account.analytic.account'].create({'name': 'manual', 'plan_id': analytic_plan.id})
 
-        self.env['account.analytic.default'].create({
-            'analytic_id': analytic_account_default.id,
+        self.env['account.analytic.distribution.model'].create({
+            'analytic_distribution': {analytic_account_default.id: 100},
             'product_id': self.product_order.id,
         })
+        analytic_distribution_manual = {str(analytic_account_manual.id): 100}
 
-        po_form = Form(self.env['purchase.order'].with_context(tracking_disable=True))
+        po_form = Form(self.env['purchase.order'])
         po_form.partner_id = self.partner_a
         with po_form.order_line.new() as po_line_form:
             po_line_form.name = self.product_order.name
             po_line_form.product_id = self.product_order
             po_line_form.product_qty = 1.0
             po_line_form.price_unit = 10
-            po_line_form.account_analytic_id = analytic_account_manual
+            po_line_form.analytic_distribution = analytic_distribution_manual
 
         purchase_order = po_form.save()
         purchase_order.button_confirm()
         purchase_order.action_create_invoice()
 
         aml = self.env['account.move.line'].search([('purchase_line_id', '=', purchase_order.order_line.id)])
-        self.assertRecordValues(aml, [{'analytic_account_id': analytic_account_manual.id}])
+        self.assertRecordValues(aml, [{'analytic_distribution': analytic_distribution_manual}])
 
-    def test_vendor_bill_analytic_account_product_change(self):
-        analytic_account_super = self.env['account.analytic.account'].create({'name': 'Super Account'})
-        analytic_account_great = self.env['account.analytic.account'].create({'name': 'Great Account'})
+    def test_purchase_order_analytic_account_product_change(self):
+        self.env.user.group_ids += self.env.ref('account.group_account_readonly')
+        self.env.user.group_ids += self.env.ref('analytic.group_analytic_accounting')
+
+        analytic_plan = self.env['account.analytic.plan'].create({'name': 'Plan Test'})
+        analytic_account_super = self.env['account.analytic.account'].create({'name': 'Super Account', 'plan_id': analytic_plan.id})
+        analytic_account_great = self.env['account.analytic.account'].create({'name': 'Great Account', 'plan_id': analytic_plan.id})
+
         super_product = self.env['product.product'].create({'name': 'Super Product'})
         great_product = self.env['product.product'].create({'name': 'Great Product'})
-        self.env['account.analytic.default'].create([
+        self.env['account.analytic.distribution.model'].create([
             {
-                'analytic_id': analytic_account_super.id,
+                'analytic_distribution': {analytic_account_super.id: 100},
                 'product_id': super_product.id,
             },
             {
-                'analytic_id': analytic_account_great.id,
+                'analytic_distribution': {analytic_account_great.id: 100},
                 'product_id': great_product.id,
             },
         ])
+        po_form = Form(self.env['purchase.order'])
+        partner = self.env['res.partner'].create({'name': 'Test Partner'})
+        po_form.partner_id = partner
+        with po_form.order_line.new() as po_line_form:
+            po_line_form.name = super_product.name
+            po_line_form.product_id = super_product
+        purchase_order = po_form.save()
+        purchase_order_line = purchase_order.order_line
+
+        self.assertEqual(purchase_order_line.analytic_distribution, {str(analytic_account_super.id): 100}, "The analytic account should be set to 'Super Account'")
+        purchase_order_line.write({'product_id': great_product.id})
+        self.assertEqual(purchase_order_line.analytic_distribution, {str(analytic_account_great.id): 100}, "The analytic account should be set to 'Great Account'")
+
+        po_no_analytic_distribution = self.env['purchase.order'].create({
+            'partner_id': partner.id,
+        })
+        pol_no_analytic_distribution = self.env['purchase.order.line'].create({
+            'name': super_product.name,
+            'product_id': super_product.id,
+            'order_id': po_no_analytic_distribution.id,
+            'analytic_distribution': False,
+        })
+        po_no_analytic_distribution.button_confirm()
+        self.assertFalse(pol_no_analytic_distribution.analytic_distribution, "The compute should not overwrite what the user has set.")
+
+    def test_purchase_order_analytic_distribution_computed_once_per_criteria(self):
+        """ Lines sharing the same criteria should look up the analytic distribution models only once. """
+        analytic_plan = self.env['account.analytic.plan'].create({'name': 'Plan Test'})
+        analytic_account_super, analytic_account_great = self.env['account.analytic.account'].create([
+            {'name': 'Super Account', 'plan_id': analytic_plan.id},
+            {'name': 'Great Account', 'plan_id': analytic_plan.id},
+        ])
+        super_product, great_product = self.env['product.product'].create([
+            {'name': 'Super Product'},
+            {'name': 'Great Product'},
+        ])
+        self.env['account.analytic.distribution.model'].create([
+            {'analytic_distribution': {analytic_account_super.id: 100}, 'product_id': super_product.id},
+            {'analytic_distribution': {analytic_account_great.id: 100}, 'product_id': great_product.id},
+        ])
+
         purchase_order = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
-        })
-        purchase_order_line = self.env['purchase.order.line'].create({
-            'name': super_product.name,
-            'product_id': super_product.id,
-            'order_id': purchase_order.id,
-        })
-
-        self.assertEqual(purchase_order_line.account_analytic_id.id, analytic_account_super.id, "The analytic account should be set to 'Super Account'")
-        purchase_order_line.write({'product_id': great_product.id})
-        self.assertEqual(purchase_order_line.account_analytic_id.id, analytic_account_great.id, "The analytic account should be set to 'Great Account'")
-
-        other_analytic_account = self.env['account.analytic.account'].create({'name': 'Other Account'})
-        other_product = self.env['product.product'].create({'name': 'Other Product'})
-        other_purchase_order_line = self.env['purchase.order.line'].create({
-            'name': other_product.name,
-            'product_id': other_product.id,
-            'order_id': purchase_order.id,
-        })
-        other_purchase_order_line.write({'account_analytic_id': other_analytic_account})
-        purchase_order.write({'date_order': '2019-01-01'})
-        self.assertEqual(other_purchase_order_line.account_analytic_id.id, other_analytic_account.id, "The analytic account should still be set to 'Other Account'")
-
-        po_no_analytic_account = self.env['purchase.order'].create({
-            'partner_id': self.partner_a.id,
-        })
-        pol_no_analytic_account = self.env['purchase.order.line'].create({
-            'name': super_product.name,
-            'product_id': super_product.id,
-            'order_id': po_no_analytic_account.id,
-            'account_analytic_id': False,
-        })
-        po_no_analytic_account.button_confirm()
-        self.assertFalse(pol_no_analytic_account.account_analytic_id.id, "The compute should not overwrite what the user has set.")
-
-    def test_multicompany_partner_bank(self):
-        """ Test that in a multiple company environment, the bank account of the invoice
-            is the one corresponding to the active company. """
-        company_a = self.env.user.company_id
-        company_b = self.env['res.company'].create({
-            'name': 'Company B',
-        })
-        self.env.ref('l10n_generic_coa.configurable_chart_template')._load(15.0, 15.0, company_b)
-
-        partner = self.env['res.partner'].create({
-            'name': 'AAAAA',
-        })
-        partner_bank_a = self.env['res.partner.bank'].create({
-            'acc_number': "BE01 23456789 10",
-            'partner_id': partner.id,
-            'company_id': company_a.id,
-            'acc_type': 'bank'
-        })
-        partner_bank_b = self.env['res.partner.bank'].create({
-            'acc_number': "BE10 98765432 10",
-            'partner_id': partner.id,
-            'company_id': company_b.id,
-            'acc_type': 'bank'
-        })
-        partner.bank_ids = [partner_bank_a.id, partner_bank_b.id]
-
-        PurchaseOrder = self.env['purchase.order'].with_context(tracking_disable=True)
-        po_a = PurchaseOrder.with_company(company_a).create({
-            'partner_id': partner.id,
-            'company_id': company_a.id,
-            'currency_id': company_a.currency_id.id,
-            'date_order': '2019-01-01',
-        })
-        po_b = PurchaseOrder.with_company(company_b).create({
-            'partner_id': partner.id,
-            'company_id': company_b.id,
-            'currency_id': company_b.currency_id.id,
-            'date_order': '2019-01-01',
+            'order_line': [
+                Command.create({'product_id': super_product.id}),
+                Command.create({'product_id': super_product.id}),
+                Command.create({'product_id': super_product.id}),
+                Command.create({'product_id': great_product.id}),
+            ],
         })
 
-        vals_pol = {
-            'name': self.product_deliver.name,
-            'product_id': self.product_deliver.id,
-            'product_qty': 10.0,
-            'product_uom': self.product_deliver.uom_id.id,
-            'price_unit': self.product_deliver.list_price,
-            'order_id': po_a.id,
-            'taxes_id': False,
-        }
-        PurchaseOrderLine = self.env['purchase.order.line'].with_context(tracking_disable=True)
-        PurchaseOrderLine.create(vals_pol)
-        vals_pol['order_id'] = po_b.id
-        PurchaseOrderLine.create(vals_pol)
+        DistributionModel = self.registry['account.analytic.distribution.model']
+        with patch.object(DistributionModel, '_get_distribution', autospec=True, side_effect=DistributionModel._get_distribution) as get_distribution:
+            purchase_order.partner_id = self.partner_b
+            purchase_order.flush_recordset()
 
-        po_a.button_confirm()
-        po_b.button_confirm()
+        self.assertEqual(get_distribution.call_count, 2, "The distribution should be looked up once per distinct criteria")
+        self.assertEqual(purchase_order.order_line.mapped('analytic_distribution'), [
+            {str(analytic_account_super.id): 100},
+            {str(analytic_account_super.id): 100},
+            {str(analytic_account_super.id): 100},
+            {str(analytic_account_great.id): 100},
+        ])
 
-        po_a.order_line.qty_received = po_b.order_line.qty_received = 10
+    def test_purchase_order_to_invoice_analytic_rule_with_account_prefix(self):
+        """
+        Test whether, when an analytic plan is set within the scope (applicability) of purchase
+        and with an account prefix set in the distribution model,
+        the default analytic account is correctly set during the conversion from po to invoice.
+        An additional analytic account set manually in another plan is also passed to the invoice.
+        """
+        self.env.user.group_ids += self.env.ref('analytic.group_analytic_accounting')
+        analytic_plan_default = self.env['account.analytic.plan'].create({
+            'name': 'default',
+            'applicability_ids': [Command.create({
+                'business_domain': 'bill',
+                'applicability': 'optional',
+            })]
+        })
+        analytic_account_default = self.env['account.analytic.account'].create({'name': 'default', 'plan_id': analytic_plan_default.id})
+        # Create an additional analytic account in another plan
+        analytic_plan_2 = self.env['account.analytic.plan'].create({'name': 'Plan Test'})
+        analytic_account_2 = self.env['account.analytic.account'].create({'name': 'manual', 'plan_id': analytic_plan_2.id})
+        analytic_distribution_manual = {str(analytic_account_2.id): 100}
 
-        po_a.with_company(company_a).action_create_invoice()
-        po_b.with_company(company_b).action_create_invoice()
+        analytic_distribution_model = self.env['account.analytic.distribution.model'].create({
+            'account_prefix': '600',
+            'analytic_distribution': {analytic_account_default.id: 100},
+            'product_id': self.product_a.id,
+        })
 
-        self.assertEqual(po_a.invoice_ids.company_id, company_a)
-        self.assertEqual(po_a.invoice_ids.partner_bank_id, partner_bank_a)
-
-        self.assertEqual(po_b.invoice_ids.company_id, company_b)
-        self.assertEqual(po_b.invoice_ids.partner_bank_id, partner_bank_b)
+        po = self.env['purchase.order'].create({'partner_id': self.partner_a.id})
+        self.env['purchase.order.line'].create({
+            'order_id': po.id,
+            'name': 'test',
+            'product_id': self.product_a.id
+        })
+        self.assertFalse(po.order_line.analytic_distribution, "There should be no analytic set.")
+        # Add another analytic account to the line. It should be passed to the invoice
+        po.order_line.analytic_distribution = analytic_distribution_manual
+        po.button_confirm()
+        po.order_line.qty_received = 1
+        po.action_create_invoice()
+        self.assertRecordValues(po.invoice_ids.invoice_line_ids, [{
+            'analytic_distribution': analytic_distribution_model.analytic_distribution | analytic_distribution_manual
+        }])
 
     def test_sequence_invoice_lines_from_multiple_purchases(self):
         """Test if the invoice lines are sequenced by purchase order when creating an invoice
@@ -459,12 +593,12 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
                     'name': self.product_order.name,
                     'product_id': self.product_order.id,
                     'product_qty': 10.0,
-                    'product_uom': self.product_order.uom_id.id,
+                    'uom_id': self.product_order.uom_id.id,
                     'price_unit': self.product_order.list_price,
-                    'taxes_id': False,
+                    'tax_ids': False,
                     'sequence': sequence_number,
                 }) for sequence_number in range(10, 13)]
-            purchase_order = self.env['purchase.order'].with_context(tracking_disable=True).create({
+            purchase_order = self.env['purchase.order'].create({
                 'partner_id': self.partner_a.id,
                 'order_line': pol_vals,
             })
@@ -493,12 +627,12 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
                     'name': self.product_order.name,
                     'product_id': self.product_order.id,
                     'product_qty': 10.0,
-                    'product_uom': self.product_order.uom_id.id,
+                    'uom_id': self.product_order.uom_id.id,
                     'price_unit': self.product_order.list_price,
-                    'taxes_id': False,
+                    'tax_ids': False,
                     'sequence': sequence_number,
                 }) for sequence_number in range(10, 13)]
-            purchase_order = self.env['purchase.order'].with_context(tracking_disable=True).create({
+            purchase_order = self.env['purchase.order'].create({
                 'partner_id': self.partner_a.id,
                 'order_line': pol_vals,
             })
@@ -507,9 +641,10 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
 
         move_form = Form(self.env['account.move'].with_context(default_move_type='in_invoice'))
         PurchaseBillUnion = self.env['purchase.bill.union']
-        move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[0].id)
-        move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[1].id)
-        move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[2].id)
+        with mute_logger('odoo.tests.form.onchange'):  # Mute "x PO lines added to the bill" notification
+            move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[0].id)
+            move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[1].id)
+            move_form.purchase_vendor_bill_id = PurchaseBillUnion.browse(-purchase_orders[2].id)
         invoice = move_form.save()
 
         expected_purchase = [
@@ -528,16 +663,16 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         if not self.env['ir.module.module'].search([('name', '=', 'account_accountant'), ('state', '=', 'installed')]):
             self.skipTest("This test requires the installation of the account_account module")
 
-        purchase_order = self.env['purchase.order'].with_context(tracking_disable=True).create({
+        purchase_order = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
             'order_line': [
                 Command.create({
                     'name': self.product_deliver.name,
                     'product_id': self.product_deliver.id,
                     'product_qty': 20.0,
-                    'product_uom': self.product_deliver.uom_id.id,
+                    'uom_id': self.product_deliver.uom_id.id,
                     'price_unit': self.product_deliver.list_price,
-                    'taxes_id': False,
+                    'tax_ids': False,
                 }),
             ],
         })
@@ -557,7 +692,7 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
             'invoicing_switch_threshold': fields.Date.add(invoice.invoice_date, days=30),
         }).execute()
 
-        invoice.invalidate_cache(fnames=['payment_state'])
+        invoice.invalidate_model(fnames=['payment_state'])
 
         self.assertEqual(line.qty_invoiced, 10)
         line.qty_received = 15
@@ -568,7 +703,7 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         should only update the unit price if PO line has no invoice line. """
 
         supplierinfo_vals = {
-            'name': self.partner_a.id,
+            'partner_id': self.partner_a.id,
             'price': 10.0,
             'min_qty': 1,
             "product_id": self.product_order.id,
@@ -589,7 +724,6 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         # Ensure price unit is updated when changing quantity on a un-confirmed PO
         supplierinfo.write({'min_qty': 2, 'price': 20.0})
         po_line.write({'product_qty': 2})
-        po_line._onchange_quantity()
         self.assertEqual(20.0, po_line.price_unit, "Unit price should be set to 20.0 for 2 quantity")
 
         po.button_confirm()
@@ -597,7 +731,6 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         # Ensure price unit is updated when changing quantity on a confirmed PO
         supplierinfo.write({'min_qty': 3, 'price': 30.0})
         po_line.write({'product_qty': 3})
-        po_line._onchange_quantity()
         self.assertEqual(30.0, po_line.price_unit, "Unit price should be set to 30.0 for 3 quantity")
 
         po.action_create_invoice()
@@ -605,7 +738,6 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         # Ensure price unit is NOT updated when changing quantity on PO confirmed and line linked to an invoice line
         supplierinfo.write({'min_qty': 4, 'price': 40.0})
         po_line.write({'product_qty': 4})
-        po_line._onchange_quantity()
         self.assertEqual(30.0, po_line.price_unit, "Unit price should be set to 30.0 for 3 quantity")
 
         with po_form.order_line.new() as po_line_form:
@@ -618,8 +750,621 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
 
         # Ensure price unit is updated when changing quantity on PO confirmed and line NOT linked to an invoice line
         po_line.write({'product_qty': 4})
-        po_line._onchange_quantity()
         self.assertEqual(40.0, po_line.price_unit, "Unit price should be set to 40.0 for 4 quantity")
+
+    def test_supplier_discounted_price(self):
+        """ Check the lower price (discount included) is used.
+        """
+        uom_dozen = self.env.ref('uom.product_uom_dozen')
+        supplierinfo_common_vals = {
+            'partner_id': self.partner_a.id,
+            'product_id': self.product_order.id,
+            'product_tmpl_id': self.product_order.product_tmpl_id.id,
+        }
+        supplierinfo = self.env['product.supplierinfo'].create([
+            {
+                **supplierinfo_common_vals,
+                'price': 100.0,
+                'discount': 0,  # Real price by unit: 100.00
+            }, {
+                **supplierinfo_common_vals,
+                'price': 120.0,
+                'discount': 20,  # Real price by unit: 96.00
+            }, {
+                **supplierinfo_common_vals,
+                'min_qty': 10,
+                'price': 140.0,
+                'discount': 50,  # Real price by unit: 70.00
+            },
+        ])
+        self.assertRecordValues(supplierinfo, [
+            {'price_discounted': 100},
+            {'price_discounted': 96},
+            {'price_discounted': 70},
+        ])
+
+        po_form = Form(self.env['purchase.order'])
+        po_form.partner_id = self.partner_a
+        with po_form.order_line.new() as po_line_form:
+            po_line_form.product_id = self.product_order
+            po_line_form.product_qty = 1
+        po = po_form.save()
+        po_line = po.order_line[0]
+        self.assertEqual(120.0, po_line.price_unit)
+        self.assertEqual(20, po_line.discount)
+        self.assertEqual(96.0, po_line.price_unit_discounted)
+        self.assertEqual(96.0, po_line.price_subtotal)
+
+        # Increase the PO line quantity: it should take another price if min. qty. is reached.
+        po_form = Form(po)
+        with po_form.order_line.edit(0) as po_line_form:
+            po_line_form.uom_id = uom_dozen
+            po_line_form.product_qty = 3
+        po = po_form.save()
+        po_line = po.order_line[0]
+
+        self.assertEqual(1680.0, po_line.price_unit, "140.0 * 12 = 1680.0")
+        self.assertEqual(50, po_line.discount)
+        self.assertEqual(840.0, po_line.price_unit_discounted, "1680.0 * 0.5 = 840.0")
+        self.assertEqual(2520.0, po_line.price_subtotal, "840.0 * 3 = 2520.0")
+
+    def test_invoice_line_copies_description(self):
+        """Testing that when invoicing a purchase order, the invoice line name contains
+        the description."""
+        # Create a purchase order with different descriptions
+        po = self.env['purchase.order'].create({
+            'partner_id': self.partner_a.id,
+        })
+        PurchaseOrderLine = self.env['purchase.order.line']
+        pol_prod_no_redundancy = PurchaseOrderLine.create({
+            'name': "a description",
+            'product_id': self.product_deliver.id,
+            'product_qty': 1,
+            'uom_id': self.product_deliver.uom_id.id,
+            'price_unit': self.product_deliver.list_price,
+            'order_id': po.id,
+            'tax_ids': False,
+        })
+
+        # Invoice the purchase order
+        po.button_confirm()
+        po.order_line.qty_received = 4
+        po.action_create_invoice()
+        inv = po.invoice_ids
+
+        # Check the invoice line names
+        self.assertEqual(
+            inv.invoice_line_ids[0].name,
+            f"{pol_prod_no_redundancy.name}",
+            "Description should be added to the invoice line description",
+        )
+
+    def test_keep_distribution_on_analytic_account_change(self):
+        """
+        Checks that when we create a vendor bill from a PO on which we set an analytic distribution manually,
+        that analytic distribution doesn't change when we change the analytic account of the product on the bill.
+        """
+        analytic_plan = self.env['account.analytic.plan'].create({
+            'name': 'default',
+            'applicability_ids': [Command.create({
+                'business_domain': 'bill',
+                'applicability': 'optional',
+            })]
+        })
+        analytic_account = self.env['account.analytic.account'].create({'name': 'default', 'plan_id': analytic_plan.id})
+        distribution_model_product = self.env['account.analytic.distribution.model'].create({
+            'product_id': self.product_order.id,
+            'analytic_distribution': {str(analytic_account.id): 100},
+            'company_id': self.company.id,
+        })
+        analytic_plan_2 = self.env['account.analytic.plan'].create({'name': 'Plan Test'})
+        analytic_account_2 = self.env['account.analytic.account'].create({'name': 'manual', 'plan_id': analytic_plan_2.id})
+        purchase_order = self.env['purchase.order'].create({
+            'partner_id': self.partner_a.id,
+            'order_line': [
+                Command.create({'product_id': self.product_order.id}),
+            ],
+        })
+        self.assertEqual(purchase_order.order_line.analytic_distribution, distribution_model_product.analytic_distribution)
+        analytic_distribution_manual = {str(analytic_account.id) + "," + str(analytic_account_2.id): 100}
+        purchase_order.order_line.write({'analytic_distribution': analytic_distribution_manual})
+        purchase_order.button_confirm()
+        purchase_order.order_line.qty_received = 12
+
+        move_form = Form(self.env['account.move'].with_context(default_move_type='in_invoice'))
+        with mute_logger('odoo.tests.form.onchange'):  # Mute "x PO lines added to the bill" notification
+            move_form.purchase_vendor_bill_id = self.env['purchase.bill.union'].browse(-purchase_order.id)
+        invoice = move_form.save()
+
+        invoice.line_ids[0].account_id = self.cash_rounding_a.profit_account_id
+        # The analytic distribution of the line shouldn't change if its account changes.
+        self.assertEqual(invoice.line_ids[0].analytic_distribution, analytic_distribution_manual)
+
+    def test_compute_po_count_with_different_plan(self):
+        analytic_plan_1, analytic_plan_2 = self.env['account.analytic.plan'].create([
+            {'name': 'Plan 1'}, {'name': 'Plan 2'}
+        ])
+        analytic_account = self.env['account.analytic.account'].create({'name': 'Account', 'plan_id': analytic_plan_1.id})
+        purchase_order = self.init_purchase(partner=self.partner_a, products=[self.product_a])
+        purchase_order.order_line[0].analytic_distribution = {analytic_account.id: 100}
+        purchase_order.button_confirm()
+        purchase_order.order_line.qty_received = 1
+
+        bill = self.env['account.move'].browse(purchase_order.action_create_invoice()['res_id'])
+        bill.invoice_date = fields.Date.today()
+        bill.action_post()
+
+        self.assertEqual(analytic_account.purchase_order_count, 1)
+        analytic_account.plan_id = analytic_plan_2.id
+        analytic_account.invalidate_recordset(['purchase_order_count'])
+        self.assertEqual(analytic_account.purchase_order_count, 1)
+        self.assertEqual(analytic_account.action_view_purchase_orders()['domain'], [['id', 'in', purchase_order.ids]])
+
+    def test_invoice_line_name_partner_specific_code_not_duplicated(self):
+        """Preserve an existing description containing a vendor-specific product code."""
+        self.env['product.supplierinfo'].create({
+            'partner_id': self.partner_a.id,
+            'product_tmpl_id': self.product_order.product_tmpl_id.id,
+            'product_code': 'CUSTOM-CODE',
+        })
+        po = self.init_purchase(partner=self.partner_a, confirm=True, products=[self.product_order])
+        # Existing descriptions may still contain the product name and code.
+        po.order_line.name = po.order_line._get_product_display_name()
+        self.assertIn('CUSTOM-CODE', po.order_line.name)
+        po.order_line.qty_received = 1
+
+        bill = self.env['account.move'].browse(po.action_create_invoice()['res_id'])
+        self.assertEqual(
+            bill.invoice_line_ids.name, po.order_line.name,
+            "Billing shouldn't duplicate the product name when the order line "
+            "already used a vendor-specific product code",
+        )
+
+    def test_invoice_line_name_standard_code_not_duplicated(self):
+        """A purchase order line created before the vendor has their own
+        product code keeps the standard product name. Billing must not
+        prepend the vendor-specific name added afterwards.
+        """
+        po = self.init_purchase(partner=self.partner_a, confirm=True, products=[self.product_order])
+        po.order_line.name = self.product_order.display_name
+        self.env['product.supplierinfo'].create({
+            'partner_id': self.partner_a.id,
+            'product_tmpl_id': self.product_order.product_tmpl_id.id,
+            'product_code': 'CUSTOM-CODE',
+        })
+        self.assertNotIn('CUSTOM-CODE', po.order_line.name)
+        po.order_line.qty_received = 1
+
+        bill = self.env['account.move'].browse(po.action_create_invoice()['res_id'])
+        self.assertEqual(bill.invoice_line_ids.name, po.order_line.name)
+
+    def test_invoice_line_name_expired_vendor_code_not_duplicated(self):
+        """Preserve an existing description using the selected seller's product code."""
+        self.env['product.supplierinfo'].create([{
+            'partner_id': self.partner_a.id,
+            'product_tmpl_id': self.product_order.product_tmpl_id.id,
+            'product_code': 'OLD',
+            'date_end': fields.Date.today() - timedelta(days=10),
+        }, {
+            'partner_id': self.partner_a.id,
+            'product_tmpl_id': self.product_order.product_tmpl_id.id,
+            'product_code': 'NEW',
+        }])
+        po = self.init_purchase(partner=self.partner_a, confirm=True, products=[self.product_order])
+        po.order_line.name = po.order_line._get_product_display_name()
+        self.assertIn('[NEW]', po.order_line.name)
+        self.assertNotIn('[OLD]', po.order_line.name)
+        po.order_line.qty_received = 1
+
+        bill = self.env['account.move'].browse(po.action_create_invoice()['res_id'])
+        self.assertEqual(bill.invoice_line_ids.name, po.order_line.name)
+
+
+@tagged('post_install', '-at_install')
+class TestInvoicePurchaseMatch(TestPurchaseToInvoiceCommon):
+
+    _test_user_groups = None  # FIXME list needed groups
+
+    def test_total_match_via_partner(self):
+        po = self.init_purchase(confirm=True, partner=self.partner_a, products=[self.product_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order])
+
+        invoice._find_and_set_purchase_orders(
+            [], invoice.partner_id.id, invoice.amount_total)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        self.assertEqual(invoice.amount_total, po.amount_total)
+
+    def test_total_match_via_po_reference(self):
+        po = self.init_purchase(confirm=True, products=[self.product_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        self.assertEqual(invoice.amount_total, po.amount_total)
+
+    def test_subset_total_match_from_ocr(self):
+        po = self.init_purchase(confirm=True, products=[self.product_order, self.service_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=True)
+        additional_unmatch_po_line = po.order_line.filtered(lambda l: l.product_id == self.service_order)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        self.assertTrue(additional_unmatch_po_line.id in invoice.line_ids.purchase_line_id.ids)
+        self.assertTrue(invoice.line_ids.filtered(lambda l: l.purchase_line_id == additional_unmatch_po_line).quantity == 0)
+
+    def test_subset_match_from_edi_full(self):
+        """An invoice totally matches a purchase order line by line
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order, self.service_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order, self.service_order])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        invoice_lines = invoice.line_ids.filtered(lambda l: l.price_unit)
+        self.assertEqual(len(invoice_lines), 2)
+        for line in invoice_lines:
+            self.assertTrue(line.purchase_line_id in po.order_line)
+        self.assertEqual(invoice.amount_total, po.amount_total)
+
+    def test_subset_match_from_edi_partial_po(self):
+        """A line of the invoice totally matches a 1-line purchase order
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order, self.service_order])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        invoice_lines = invoice.line_ids.filtered(lambda l: l.price_unit)
+        self.assertEqual(len(invoice_lines), 2)
+        for line in po.order_line:
+            self.assertTrue(line in invoice_lines.purchase_line_id)
+
+    def test_subset_match_from_edi_partial_inv(self):
+        """An invoice totally matches some purchase order line
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order, self.service_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        invoice_lines = invoice.line_ids.filtered(lambda l: l.price_unit)
+        self.assertEqual(len(invoice_lines), 1)
+        for line in invoice_lines:
+            self.assertTrue(line.purchase_line_id in po.order_line)
+
+    def test_subset_match_from_edi_same_unit_price(self):
+        """An invoice matches some purchase order line by unit price
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order_var_name, self.product_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        invoice_lines = invoice.line_ids.filtered(lambda l: l.price_unit)
+        self.assertEqual(len(invoice_lines), 1)
+        for line in invoice_lines:
+            self.assertTrue(line.purchase_line_id in po.order_line)
+
+    def test_subset_match_from_edi_and_diff_unit_price(self):
+        """An invoice matches some purchase order line but not another one because of a unit price difference
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order_var_name, self.product_order])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order, self.product_order_other_price])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+        invoice_lines = invoice.line_ids.filtered(lambda l: l.price_unit)
+        self.assertEqual(len(invoice_lines), 2)
+        for line in invoice_lines:
+            if (line.product_id == self.product_order):
+                self.assertTrue(line.purchase_line_id in po.order_line)
+            else:
+                self.assertFalse(line.purchase_line_id in po.order_line)
+
+    def test_subset_match_from_edi_diff_discount(self):
+        """When an EDI vendor bill line has the same unit price as a purchase order line
+        but a different discount, it should match and link to the purchase order line
+        without having its discount or price overridden.
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order])
+        po.order_line.discount = 10.0
+
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order])
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False
+        )
+
+        self.assertRecordValues(invoice.invoice_line_ids, [
+            {
+                'display_name': f"From {po.name}",
+                'purchase_line_id': False,
+                'discount': 0.0,
+            },
+            {
+                'display_name': self.product_order.display_name,
+                'purchase_line_id': po.order_line.id,
+                'discount': 0.0,
+            },
+        ])
+
+    def test_subset_match_from_edi_diff_discount_partial(self):
+        """When an EDI vendor bill contains both a matching line with a different discount
+        and an unmatched line, the matched line links with preserved discount, and the
+        'From Electronic Document' section is properly added for the unmatched line.
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order])
+        po.order_line.discount = 10.0
+
+        invoice = self.init_invoice(
+            'in_invoice', partner=self.partner_a, products=[self.product_order, self.product_order_other_price]
+        )
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False
+        )
+
+        self.assertRecordValues(invoice.invoice_line_ids.sorted('sequence'), [
+            {
+                'display_name': "From Electronic Document",
+                'purchase_line_id': False,
+                'discount': 0.0,
+            },
+            {
+                'display_name': self.product_order_other_price.display_name,
+                'purchase_line_id': False,
+                'discount': 0.0,
+            },
+            {
+                'display_name': f"From {po.name}",
+                'purchase_line_id': False,
+                'discount': 0.0,
+            },
+            {
+                'display_name': self.product_order.display_name,
+                'purchase_line_id': po.order_line.id,
+                'discount': 0.0,
+            },
+        ])
+
+    def test_subset_not_match_non_invoice_lines(self):
+        """Test that a purchase line with a line of 0 as unit price won't match
+        with a non-invoice-lines (not an invoice_line_ids)
+        """
+        uom_unit = self.env.ref('uom.product_uom_unit')
+        product_order_zero_price = self.env['product.product'].create({
+            'name': "A zero price product",
+            'standard_price': 0.0,
+            'list_price': 0.0,
+            'type': 'consu',
+            'uom_id': uom_unit.id,
+            'purchase_method': 'purchase',
+            'default_code': 'PROD_ORDER',
+            'taxes_id': False,
+        })
+        po = self.init_purchase(confirm=True, products=[product_order_zero_price])
+        invoice = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order])
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertFalse(invoice.id in po.invoice_ids.ids)
+
+    def test_match_invoice_line_without_name(self):
+        """Test matching an invoice when an invoice line has no name"""
+        po = self.init_purchase(confirm=True, products=[self.product_order])
+        invoice = self.init_invoice(
+            'in_invoice',
+            partner=self.partner_a,
+            products=[self.product_order, self.service_order]
+        )
+
+        invoice.invoice_line_ids.filtered(lambda l: l.product_id == self.product_order).label = False
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertEqual(invoice.invoice_line_ids.purchase_line_id, po.order_line)
+
+    def test_po_match_from_ocr(self):
+        po = self.init_purchase(confirm=True, products=[self.product_order, self.service_order])
+        invoice = self.init_invoice('in_invoice', products=[self.product_a])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=True)
+
+        self.assertTrue(invoice.id in po.invoice_ids.ids)
+
+    def test_no_match_same_reference(self):
+        po = self.init_purchase(confirm=True, products=[self.product_order, self.service_order])
+        invoice = self.init_invoice('in_invoice', products=[self.product_a])
+
+        invoice._find_and_set_purchase_orders(
+            ['my_match_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertTrue(invoice.id not in po.invoice_ids.ids)
+
+    def test_no_match(self):
+        po = self.init_purchase(confirm=True, products=[self.product_order, self.service_order])
+        invoice = self.init_invoice('in_invoice', products=[self.product_a])
+
+        invoice._find_and_set_purchase_orders(
+            ['other_reference'], invoice.partner_id.id, invoice.amount_total, from_ocr=False)
+
+        self.assertTrue(invoice.id not in po.invoice_ids.ids)
+
+    def test_manual_matching(self):
+        """ Test bill matching with different configurations """
+        test_data = [(2, 2), (2, 3), (3, 2)]
+        expected_vals_dict = {
+            'purchase': [
+                [[1.0, 1.0], [1.0, 1.0]],
+                [[1.0, 2.0], [1.0, 1.0, 1.0]],
+                [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]],
+            ],
+            'receive': [
+                [[1.0, 1.0], [1.0, 1.0]],
+                [[1.0, 2.0], [1.0, 1.0, 1.0]],
+                [[1.0, 1.0, 0.0], [1.0, 1.0, 0.0]],
+            ],
+        }
+
+        for method, expected_vals in expected_vals_dict.items():
+            for i, test_vals in enumerate(test_data):
+                with self.subTest(test_data=test_data, expected_vals=expected_vals[i], method=method):
+                    nb_order_lines, nb_amls = test_vals
+                    expected_po_lines, expected_amls = expected_vals[i]
+                    if self.product_order.purchase_method != method:
+                        self.product_order.purchase_method = method
+                    po = self.init_purchase(confirm=True, products=[self.product_order] * nb_order_lines)
+                    bill = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order] * nb_amls)
+                    self.env['account.move.line'].flush_model()  # necessary to get the bill lines
+
+                    match_lines_action = po.action_bill_matching()
+                    match_lines = self.env['purchase.bill.line.match'].search(match_lines_action['domain'])
+
+                    expected_ids = [-lid for lid in bill.invoice_line_ids.ids] + po.order_line.ids
+                    self.assertEqual(set(match_lines.ids), set(expected_ids))
+
+                    match_lines.action_match_lines()
+                    self.assertEqual(bill.invoice_line_ids.purchase_line_id, po.order_line)
+                    self.assertEqual(set(po.order_line.mapped('qty_invoiced')), set(expected_po_lines))
+                    self.assertEqual(set(bill.invoice_line_ids.mapped('quantity')), set(expected_amls))
+
+    def test_manual_matching_restrict_no_pol(self):
+        """ raises when there's no POL found """
+        with self.assertRaisesRegex(UserError, "must select at least one Purchase Order line"):
+            match_lines = self.env['purchase.bill.line.match'].search([('partner_id', '=', self.partner_a.id)])
+            match_lines.action_match_lines()
+
+    def test_manual_matching_allow_multi_bill(self):
+        """ test matching with multiple bills """
+        po = self.init_purchase(partner=self.partner_a, confirm=True, products=[
+            self.product_order,
+            self.product_order_other_price,
+            self.product_order_var_name
+        ])
+        po.order_line[0].product_qty = 2
+        po.order_line[0].qty_received = 2
+        po.order_line[1].qty_received = 1
+        po.order_line[2].qty_received = 1
+
+        bill_1 = self.init_invoice(move_type='in_invoice', partner=self.partner_a, products=[self.product_order, self.product_order_other_price])
+        bill_2 = self.init_invoice(move_type='in_invoice', partner=self.partner_a, products=[self.product_order, self.product_order_var_name])
+        bill_2.invoice_line_ids[1].product_id = None
+
+        match_lines = self.env['purchase.bill.line.match'].search([('partner_id', '=', self.partner_a.id)])
+        match_lines.action_match_lines()  # Match by product and leave residual bill and po lines unmatched because multiple bills
+
+        self.assertEqual(po.order_line[0], bill_1.invoice_line_ids[0].purchase_line_id)
+        self.assertEqual(po.order_line[0], bill_2.invoice_line_ids[0].purchase_line_id)
+        self.assertEqual(po.order_line[1], bill_1.invoice_line_ids[1].purchase_line_id)
+        self.assertFalse(bill_2.invoice_line_ids[1].purchase_line_id)
+        self.assertFalse(self.env['account.move.line'].search([('purchase_line_id', '=', po.order_line[2].id)]))
+        self.env['purchase.order.line'].flush_model()
+        match_lines = self.env['purchase.bill.line.match'].search(Domain.AND([self.get_unmatched_domain(), Domain('partner_id', '=', self.partner_a.id)]))
+        self.assertEqual(len(match_lines), 2)
+
+        match_lines.action_match_lines()  # Can't match by product but delete residual bill line and create new bill line for residual po line as only one bill
+        self.assertEqual(po.order_line[2], bill_2.invoice_line_ids[1].purchase_line_id)
+        self.env['purchase.order.line'].flush_model()
+        match_lines = self.env['purchase.bill.line.match'].search(Domain.AND([self.get_unmatched_domain(), Domain('partner_id', '=', self.partner_a.id)]))
+        self.assertEqual(len(match_lines), 0)
+
+    def test_manual_matching_create_bill(self):
+        """ Selecting POL without AML will create bill with the selected POL as the lines (and same currency as the POLs)
+        """
+        prev_moves = self.env['account.move'].search([])
+        po = self.init_purchase(confirm=True, products=[self.product_order, self.product_order_var_name])
+        po.currency_id = self.other_currency
+        self.env['purchase.order.line'].flush_model()
+        self.env['purchase.order'].flush_model()
+
+        match_lines = self.env['purchase.bill.line.match'].search([('partner_id', '=', self.partner_a.id)])
+        match_lines.action_match_lines()
+
+        new_move = self.env['account.move'].search([]) - prev_moves
+        self.assertEqual(new_move.currency_id, self.other_currency)
+        self.assertEqual(new_move.partner_id, self.partner_a)
+        self.assertRecordValues(new_move.invoice_line_ids, [
+            {'product_id': self.product_order_var_name.id},
+            {'product_id': self.product_order.id},
+        ])
+
+    def test_manual_matching_multi_po(self):
+        """ All POL are matched/added into the bill, and all unmatched AML are discarded """
+        po_1 = self.init_purchase(confirm=True, products=[self.product_order, self.product_order_var_name])
+        po_2 = self.init_purchase(confirm=True, products=[self.service_deliver])
+        po_3 = self.init_purchase(confirm=True, products=[self.service_order])
+        bill = self.init_invoice(move_type='in_invoice', partner=self.partner_a,
+                                 products=[self.product_order, self.product_order_other_price])
+
+        self.env['account.move.line'].flush_model()
+        match_lines = self.env['purchase.bill.line.match'].search([('partner_id', '=', self.partner_a.id)])
+        match_lines.action_match_lines()
+
+        self.env.flush_all()
+        self.assertEqual(bill.invoice_line_ids.purchase_line_id, (po_1 + po_2 + po_3).order_line)
+        self.assertRecordValues(bill.invoice_line_ids, [
+            {'product_id': self.product_order.id},
+            {'product_id': self.service_order.id},
+            {'product_id': self.service_deliver.id},
+            {'product_id': self.product_order_var_name.id},
+        ])
+
+    def test_add_bill_to_po(self):
+        bill = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order_var_name, self.service_deliver], post=True)
+        self.env['account.move.line'].flush_model()
+
+        match_lines = self.env['purchase.bill.line.match'].search([('partner_id', '=', self.partner_a.id)])
+
+        # Use wizard to create a new PO
+        action = match_lines.action_add_to_po()
+        wizard = self.env['bill.to.po.wizard'].with_context({**action['context'], 'active_ids': match_lines.ids}).create({})
+        self.assertEqual(wizard.partner_id, self.partner_a)
+        self.assertFalse(wizard.purchase_order_id)
+
+        action = wizard.action_add_to_po()
+        po = self.env['purchase.order'].browse(action['res_id'])
+        self.assertEqual(po.partner_id, self.partner_a)
+        self.assertTrue(po.order_line.tax_ids)
+        self.assertEqual(po.order_line.tax_ids, bill.invoice_line_ids.tax_ids)
+        self.assertEqual(po.order_line.product_id, bill.invoice_line_ids.product_id)
+        self.assertEqual(po.order_line.product_id, self.product_order_var_name + self.service_deliver)
+
+        bill_2 = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order_other_price], post=False)
+        bill_2.invoice_line_ids.write({
+            'discount': 2.0,
+            'product_uom_id': self.env.ref('uom.product_uom_dozen').id,
+        })
+        bill_2.action_post()
+        self.env['account.move.line'].flush_model()
+
+        match_lines = self.env['purchase.bill.line.match'].search([('partner_id', '=', self.partner_a.id)])
+
+        # Use wizard to add lines to existing PO
+        match_lines.action_add_to_po()
+        wizard = self.env['bill.to.po.wizard'].with_context({
+            'default_purchase_order_id': po.id,
+            'active_ids': match_lines.ids
+        }).create({})
+
+        action = wizard.action_add_to_po()
+        self.assertEqual(action['res_id'], po.id)
+        self.assertEqual(len(po.order_line), 3)
+        self.assertEqual(po.order_line[-1:].product_id, self.product_order_other_price)
+        self.assertListEqual(po.order_line.mapped('price_total'), (bill + bill_2).invoice_line_ids.mapped('price_total'))
 
     def test_onchange_partner_currency(self):
         """
@@ -693,78 +1438,23 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         self.assertEqual(bill.currency_id, self.env.ref('base.EUR'), "The currency of the Bill should be the one set on the Bill")
         self.assertEqual(bill.invoice_line_ids.currency_id, self.env.ref('base.EUR'), "The currency of the Bill lines should be the same as the currency of the Bill")
 
-        ctx['default_currency_id'] = self.currency_data['currency'].id
+        ctx['default_currency_id'] = self.other_currency.id
         move_form_currency_in_context = Form(self.env['account.move'].with_context(ctx))
         move_form_currency_in_context.currency_id = self.env.ref('base.EUR')
         with move_form_currency_in_context.invoice_line_ids.new() as line_form:
             line_form.product_id = self.product_order
             line_form.quantity = 1
+        move_form_currency_in_context.save()
+
         move_form_currency_in_context.partner_id = vendor_a
         bill = move_form_currency_in_context.save()
 
-        self.assertEqual(bill.currency_id, self.currency_data['currency'], "The currency of the Bill should be the one of the context")
-        self.assertEqual(bill.invoice_line_ids.currency_id, self.currency_data['currency'], "The currency of the Bill lines should be the same as the currency of the Bill")
-
-    def test_payment_reference_autocomplete_invoice(self):
-        """
-        Test that the payment_reference field is not replaced when selected a purchase order
-        We test the flow for 8 use cases:
-        - Purchase order with partner ref:
-            - Bill with ref:
-                - Bill with payment_reference -> should not be replaced
-                - Bill without payment_reference -> should be the po.partner_ref
-            - Bill without ref:
-                - Bill with payment_reference -> should not be replaced
-                - Bill without payment_reference -> should be the po.partner_ref
-        - Purchase order without partner ref:
-            - Bill with ref
-                - Bill with payment_reference -> should not be replaced
-                - Bill without payment_reference -> should be the bill ref
-            - Bill with ref
-                - Bill with payment_reference -> should not be replaced
-                - Bill without payment_reference -> should be empty
-        """
-        purchase_order_w_ref, purchase_order_wo_ref = self.env['purchase.order'].with_context(tracking_disable=True).create([
-            {
-                'partner_id': self.partner_a.id,
-                'partner_ref': partner_ref,
-                'order_line': [
-                    Command.create({
-                        'product_id': self.product_order.id,
-                        'product_qty': 1.0,
-                        'price_unit': self.product_order.list_price,
-                        'taxes_id': False,
-                    }),
-                ]
-            } for partner_ref in ('PO-001', False)
-        ])
-        (purchase_order_w_ref + purchase_order_wo_ref).button_confirm()
-
-        expected_values_dict = {
-            purchase_order_w_ref: {
-                'w_bill_ref': {'w_payment_reference': '222', 'wo_payment_reference': purchase_order_w_ref.partner_ref},
-                'wo_bill_ref': {'w_payment_reference': '222', 'wo_payment_reference': purchase_order_w_ref.partner_ref},
-            },
-            purchase_order_wo_ref: {
-                'w_bill_ref': {'w_payment_reference': '222', 'wo_payment_reference': '111'},
-                'wo_bill_ref': {'w_payment_reference': '222', 'wo_payment_reference': ''},
-            }
-        }
-
-        for purchase_order, purchase_expected_values in expected_values_dict.items():
-            for w_bill_ref, expected_values in purchase_expected_values.items():
-                for w_payment_reference, expected_value in expected_values.items():
-                    with self.subTest(po_partner_ref=purchase_order.partner_ref, w_bill_ref=w_bill_ref, w_payment_reference=w_payment_reference, expected_value=expected_value):
-                        move_form = Form(self.env['account.move'].with_context(default_move_type='in_invoice'))
-                        move_form.ref = '111' if w_bill_ref == 'w_bill_ref' else ''
-                        move_form.payment_reference = '222' if w_payment_reference == 'w_payment_reference' else ''
-                        move_form.purchase_vendor_bill_id = self.env['purchase.bill.union'].browse(-purchase_order.id).exists()
-                        payment_reference = move_form._values['payment_reference']
-                        self.assertEqual(payment_reference, expected_value, "The payment reference should be %s" % expected_value)
+        self.assertEqual(bill.currency_id, self.other_currency, "The currency of the Bill should be the one of the context")
+        self.assertEqual(bill.invoice_line_ids.currency_id, self.other_currency, "The currency of the Bill lines should be the same as the currency of the Bill")
 
     def test_invoice_user_id_on_bill(self):
         """
-        Test that the invoice_user_id field is set to current user when creating a vendor bill from a PO
+        Test that the invoice_user_id field is False when creating a vendor bill from a PO
         or when using Auto-Complete feature of a vendor bill.
         """
         group_purchase_user = self.env.ref('purchase.group_purchase_user')
@@ -774,9 +1464,9 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
             'name': 'Purchase user',
             'login': 'purchaseUser',
             'email': 'pu@odoo.com',
-            'groups_id': [Command.set([group_purchase_user.id, group_employee.id, group_partner_manager.id])],
+            'group_ids': [Command.set([group_purchase_user.id, group_employee.id, group_partner_manager.id])],
         })
-        po1 = self.env['purchase.order'].with_context(tracking_disable=True).create({
+        po1 = self.env['purchase.order'].create({
             'partner_id': self.partner_a.id,
             'user_id': purchase_user.id,
             'order_line': [
@@ -784,7 +1474,7 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
                     'product_id': self.product_order.id,
                     'product_qty': 1.0,
                     'price_unit': self.product_order.list_price,
-                    'taxes_id': False,
+                    'tax_ids': False,
                 }),
             ]
         })
@@ -795,9 +1485,210 @@ class TestPurchaseToInvoice(AccountTestInvoicingCommon):
         po1.order_line.qty_received = 1
         po1.action_create_invoice()
         invoice1 = po1.invoice_ids
-        self.assertEqual(invoice1.invoice_user_id, self.env.user)
+        self.assertFalse(invoice1.invoice_user_id)
         # creating bill with Auto_complete feature
         move_form = Form(self.env['account.move'].with_context(default_move_type='in_invoice'))
-        move_form.purchase_vendor_bill_id = self.env['purchase.bill.union'].browse(-po2.id)
+        with mute_logger('odoo.tests.form.onchange'):  # Mute "x PO lines added to the bill" notification
+            move_form.purchase_vendor_bill_id = self.env['purchase.bill.union'].browse(-po2.id)
         invoice2 = move_form.save()
-        self.assertEqual(invoice2.invoice_user_id, self.env.user)
+        self.assertFalse(invoice2.invoice_user_id)
+
+    def test_create_invoice_from_multiple_purchase_orders(self):
+        """ Test that invoices can be created from purchase orders with different
+        vendors without raising errors and with correct vendor mapping per invoice.
+        """
+        purchase_orders = self.env['purchase.order'].create([
+            {
+                'partner_id': self.partner_a.id,
+                'order_line': [
+                    Command.create({
+                        'product_id': self.product_order.id,
+                        'product_qty': 1.0,
+                        'price_unit': self.product_order.list_price,
+                        'tax_ids': False,
+                    }),
+                ],
+            },
+            {
+                'partner_id': self.partner_b.id,
+                'order_line': [
+                    Command.create({
+                        'product_id': self.product_deliver.id,
+                        'product_qty': 2.0,
+                        'price_unit': self.product_deliver.list_price,
+                        'tax_ids': False,
+                    }),
+                ],
+            },
+        ])
+        purchase_orders.button_confirm()
+        purchase_orders.action_create_invoice()
+
+        self.assertEqual(len(purchase_orders.invoice_ids), 2, "Each PO should generate one invoice")
+        self.assertEqual(
+            set(purchase_orders.invoice_ids.partner_id.ids),
+            set(purchase_orders.partner_id.ids),
+            "Each invoice should be linked to the correct vendor"
+        )
+
+    def test_link_bill_origin_to_purchase_orders(self):
+        """
+        Test if the corresponding purchase orders are linked if the bill when there is multiple origin purchase orders
+        """
+        po = self.init_purchase(confirm=True, products=[self.product_order])
+        po_2 = self.init_purchase(confirm=True, products=[self.service_order])
+
+        bill = self.init_invoice('in_invoice', partner=self.partner_a, products=[self.product_order, self.service_order])
+        bill.invoice_origin = po.name + ', ' + po_2.name
+
+        bill._link_bill_origin_to_purchase_orders()
+
+        self.assertTrue(bill.id in po.invoice_ids.ids)
+        self.assertTrue(bill.id in po_2.invoice_ids.ids)
+        self.assertEqual(bill.amount_total, po.amount_total + po_2.amount_total)
+
+    def test_link_bill_origin_to_purchase_orders_trailing_comma(self):
+        """Trailing comma in bill reference does not match a PO with an empty reference"""
+        po = self.init_purchase(confirm=True, products=[self.product_order])
+        po.partner_ref = False
+        bill = self.init_invoice('in_invoice', partner=self.partner_b, products=[self.product_order])
+        bill.invoice_origin = "OTHER PO, "
+        bill._link_bill_origin_to_purchase_orders()
+        self.assertNotIn(bill, po.invoice_ids)
+
+    def test_po_matching_credit_note(self):
+        po = self.init_purchase(partner=self.partner_a, products=[self.product_deliver])
+        pol = po.order_line
+        pol.product_qty = 3
+        po.button_confirm()
+
+        bill = self.init_invoice(move_type='in_invoice', partner=self.partner_a, products=[self.product_deliver])
+        bill.invoice_line_ids.quantity = 3
+
+        match_lines = self.env['purchase.bill.line.match'].search([('partner_id', '=', self.partner_a.id)])
+        match_lines.action_match_lines()
+
+        bill.action_post()
+        pol.qty_received = 2
+
+        credit_note = self.init_invoice(move_type='in_refund', partner=self.partner_a, amounts=[0])
+
+        self.env['purchase.order.line'].flush_model()
+        match_lines = self.env['purchase.bill.line.match'].search(Domain.AND([self.get_unmatched_domain(), Domain('partner_id', '=', self.partner_a.id)]))
+        self.assertEqual(match_lines.pol_id, pol)
+        self.assertEqual(match_lines.aml_id, credit_note.invoice_line_ids)
+
+        match_lines.action_match_lines()
+        self.assertRecordValues(credit_note.invoice_line_ids, [{
+            'quantity': 1,
+            'product_id': pol.product_id.id,
+        }])
+
+    def test_bill_description_only_line_purchase_matching(self):
+        """Test the purchase matching with description-only account line (without a set product)."""
+        self.product_a.uom_id = self.uom_pack_6
+        bill_1, bill_2 = self.env['account.move'].create([{
+            'move_type': 'in_invoice',
+            'partner_id': self.partner.id,
+            'invoice_date': '2020-06-15',
+            'invoice_line_ids': [Command.create({
+                'product_id': product_id,
+                'product_uom_id': self.uom_dozen.id,
+                'quantity': 2,
+                'price_unit': 100,
+            })],
+        } for product_id in (False, self.product_a.id)])
+
+        po = self.env['purchase.order'].create({
+            'partner_id': self.partner.id,
+            'order_line': [Command.create({
+                'product_id': self.product_a.id,
+                'product_qty': 2.0,
+                'uom_id': self.uom_dozen.id,
+                'price_unit': 100,
+            })],
+        })
+        po.button_confirm()
+        self.env['purchase.order.line'].flush_model()
+        self.env['purchase.order'].flush_model()
+
+        bill_matches = self.env['purchase.bill.line.match'].search(bill_1.action_purchase_matching()['domain'])
+        self.assertRecordValues(bill_matches, [
+            {
+                'product_uom_qty': 2.0,
+                'product_uom_price': 100,
+                'billed_amount_untaxed': 200.0,
+                'aml_id': bill_1.invoice_line_ids.id,
+            },
+            {
+                'product_uom_qty': 4.0,
+                'product_uom_price': 100,
+                'billed_amount_untaxed': 0.0,
+                'aml_id': False,
+            },
+        ])
+        po_matches = self.env['purchase.bill.line.match'].search(po.action_bill_matching()['domain'])
+        self.assertRecordValues(po_matches, [
+            {
+                'product_uom_qty': 4.0,
+                'product_uom_price': 100,
+                'billed_amount_untaxed': 200.0,
+                'aml_id': bill_2.invoice_line_ids.id,
+            },
+            {
+                'product_uom_qty': 2.0,
+                'product_uom_price': 100,
+                'billed_amount_untaxed': 200.0,
+                'aml_id': bill_1.invoice_line_ids.id,
+            },
+            {
+                'product_uom_qty': 4.0,
+                'product_uom_price': 100,
+                'billed_amount_untaxed': 0.0,
+                'aml_id': False,
+            },
+        ])
+        bill_matches.action_match_lines()
+        self.assertEqual(po.invoice_ids, bill_1)
+        self.assertEqual(po.order_line.product_id, bill_1.invoice_line_ids.product_id)
+
+    def test_purchase_order_section_duplicate(self):
+        """
+        Duplicating a section should copy all products without running onchanges to
+        recompute values such as product_qty
+        """
+        order = self.env['purchase.order'].create({
+            'partner_id': self.partner_a.id,
+            'order_line': [
+                Command.create({
+                    'name': 'Section 1',
+                    'display_type': 'line_section',
+                    'product_qty': 0.0,
+                }),
+                Command.create({
+                    'product_id': self.product_order.id,
+                    'name': self.product_order.name + "\nDesc Test ABC",
+                    'product_qty': 33.0,
+                }),
+            ]
+        })
+
+        admin = self.env.ref('base.user_admin')
+        admin.write({
+            'company_ids': [Command.link(order.company_id.id)],
+            'company_id': order.company_id.id,
+        })
+        self.start_tour(
+            f"/odoo/action-purchase.purchase_rfq/{order.id}",
+            'purchase_order_section_duplicate_tour',
+            login='admin',
+        )
+
+        sections = order.order_line.filtered(lambda l: l.display_type == 'line_section')
+        products = order.order_line.filtered(lambda l: not l.display_type)
+
+        self.assertEqual(len(sections), 2)
+        self.assertEqual(len(products), 2)
+        self.assertEqual(products[0].name, products[1].name)
+        self.assertEqual(products[0].product_qty, products[1].product_qty)
+        self.assertEqual(products[0].date_planned, products[1].date_planned)
