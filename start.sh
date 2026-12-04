@@ -3,6 +3,12 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
+exec 9>>.odoo-wsl.lock
+if ! flock -n 9 || python3 scripts/odoo_process.py status --quiet; then
+    printf '%s\n' 'Odoo đã chạy hoặc đang khởi tạo. Dùng ./status.sh để kiểm tra.' >&2
+    exit 1
+fi
+
 packages=(curl ca-certificates postgresql postgresql-client build-essential
           libldap2-dev libsasl2-dev libpq-dev libxml2-dev libxslt1-dev libffi-dev)
 missing=()

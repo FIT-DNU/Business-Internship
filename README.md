@@ -33,7 +33,18 @@ Lần đầu, [`start.sh`](start.sh) cài các gói hệ thống còn thiếu, t
 
 Khi thấy `HTTP service running`, mở [trang đăng nhập Odoo](http://localhost:8069/web/login). Tài khoản ban đầu của cơ sở dữ liệu mới là `admin` / `admin`. Đổi mật khẩu sau lần đăng nhập đầu tiên.
 
-Các buổi sau, vào lại thư mục repo và chạy `./start.sh`. Dùng `Ctrl+C` để dừng máy chủ.
+## Quản lý Odoo trong Ubuntu
+
+Chạy các lệnh sau từ thư mục repo. Nếu đã clone trước khi có bộ script này, chạy `git pull --ff-only` để lấy bản mới.
+
+| Lệnh | Công dụng |
+| --- | --- |
+| [`./start.sh`](start.sh) | Cài các thành phần còn thiếu khi cần và chạy Odoo trong Terminal. |
+| [`./status.sh`](status.sh) | Xem Odoo đang chạy, đang khởi tạo hay đã dừng. |
+| [`./stop.sh`](stop.sh) | Dừng phiên Odoo của repo này. Có thể chạy từ một Terminal Ubuntu khác. |
+| [`./restart.sh`](restart.sh) | Dừng phiên hiện tại rồi khởi động lại Odoo trong Terminal. |
+
+Dùng `Ctrl+C` trong Terminal đang chạy Odoo hoặc `./stop.sh` trước khi đóng cửa sổ. Nếu đã đóng cửa sổ mà Odoo vẫn chạy, mở lại Ubuntu, vào thư mục repo và chạy `./stop.sh`. PostgreSQL và dữ liệu thực hành vẫn sẵn sàng cho lần chạy sau.
 
 ## Module thực hành
 
@@ -46,10 +57,11 @@ Các buổi sau, vào lại thư mục repo và chạy `./start.sh`. Dùng `Ctrl
 
 ## Cập nhật bản đã cài
 
-Sau khi dừng Odoo, chạy các lệnh sau trong thư mục repo để tải mã nguồn mới và nạp lại định nghĩa giao diện của hai module nghiệp vụ trên cơ sở dữ liệu hiện có.
+Chạy các lệnh sau trong thư mục repo để nạp lại định nghĩa giao diện của hai module nghiệp vụ trên cơ sở dữ liệu hiện có.
 
 ```bash
 git pull --ff-only
+./stop.sh
 ./venv/bin/python odoo-bin.py -c odoo-wsl.conf \
   -u nhan_su,quan_ly_van_ban --no-http --stop-after-init
 ./start.sh
@@ -61,7 +73,7 @@ Nếu chỉ sửa một module trong đồ án, truyền tên module đó cho `-
 
 | Triệu chứng | Cách kiểm tra |
 | --- | --- |
-| Cổng `8069` đang được dùng | Dừng phiên Odoo đang chạy, hoặc đổi `http_port` trong `odoo-wsl.conf` rồi dùng cổng mới trên trình duyệt. |
+| Cổng `8069` đang được dùng | Thử `./status.sh` và `./stop.sh` trong thư mục repo đang chạy Odoo. Nếu cổng thuộc ứng dụng khác, đổi `http_port` trong `odoo-wsl.conf` rồi dùng cổng mới trên trình duyệt. |
 | Odoo báo lỗi kết nối PostgreSQL | Trong Ubuntu, chạy `pg_isready`. Nếu dịch vụ chưa chạy, dùng `sudo systemctl start postgresql`. |
 | Ubuntu báo chưa chạy systemd | Kiểm tra distro đang dùng WSL 2 và làm theo [hướng dẫn bật systemd](https://learn.microsoft.com/windows/wsl/systemd). |
 
