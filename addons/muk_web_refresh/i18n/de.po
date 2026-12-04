@@ -1,0 +1,148 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* muk_web_refresh
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0+e\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 21:53+0000\n"
+"PO-Revision-Date: 2026-11-29 21:53+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: muk_web_refresh
+#: model:ir.module.module,description:base.module_muk_web_refresh
+msgid ""
+"\n"
+"Adds a refresh button next to the pager so the current view can be reloaded\n"
+"without leaving it. A double-click on the button turns on auto refresh, which\n"
+"reloads a list or kanban view at a fixed interval and pauses while the browser\n"
+"tab is in the background. A Reload Views server action lets an automation rule\n"
+"push a refresh to every open view of a model from the backend.\n"
+msgstr ""
+"\n"
+"Fügt neben dem Seitenwechsler eine Schaltfläche zum Aktualisieren hinzu, sodass\n"
+"die aktuelle Ansicht neu geladen werden kann, ohne sie zu verlassen. Ein Doppelklick\n"
+"auf die Schaltfläche aktiviert die automatische Aktualisierung, die eine Listen- oder\n"
+"Kanban-Ansicht in einem festen Intervall neu lädt und pausiert, solange der\n"
+"Browser-Tab im Hintergrund ist. Mit der Serveraktion \"Ansichten neu laden\" kann eine\n"
+"Automatisierungsregel jede geöffnete Ansicht eines Modells vom Backend aus aktualisieren.\n"
+
+#. module: muk_web_refresh
+#. odoo-javascript
+#: code:addons/muk_web_refresh/static/src/search/control_panel/control_panel.js:0
+msgid "Auto Refresh Active (Double-Click to Disable)"
+msgstr "Automatische Aktualisierung aktiv (Doppelklick zum Deaktivieren)"
+
+#. module: muk_web_refresh
+#: model:ir.model.fields,help:muk_web_refresh.field_ir_actions_server__refresh_view_types
+#: model:ir.model.fields,help:muk_web_refresh.field_ir_cron__refresh_view_types
+msgid ""
+"Comma-separated list of view types to reload (e.g. list, kanban). Leave "
+"empty to reload all view types."
+msgstr ""
+"Kommagetrennte Liste der Ansichtstypen, die neu geladen werden sollen (z. B."
+" list, kanban). Leer lassen, um alle Ansichtstypen neu zu laden."
+
+#. module: muk_web_refresh
+#: model:ir.module.module,shortdesc:base.module_muk_web_refresh
+msgid "MuK Refresh"
+msgstr ""
+
+#. module: muk_web_refresh
+#. odoo-javascript
+#: code:addons/muk_web_refresh/static/src/search/control_panel/control_panel.js:0
+msgid "Refresh (Double-Click for Auto Refresh)"
+msgstr "Aktualisieren (Doppelklick für automatische Aktualisierung)"
+
+#. module: muk_web_refresh
+#: model:ir.module.module,summary:base.module_muk_web_refresh
+msgid "Refresh views manually, automatically, or from the backend"
+msgstr "Ansichten manuell, automatisch oder vom Backend aus aktualisieren"
+
+#. module: muk_web_refresh
+#: model:ir.actions.server,name:muk_web_refresh.action_refresh_on_contact_create
+msgid "Reload Contact Views (Create)"
+msgstr "Kontaktansichten neu laden (Erstellen)"
+
+#. module: muk_web_refresh
+#: model:ir.actions.server,name:muk_web_refresh.action_refresh_on_contact_delete
+msgid "Reload Contact Views (Delete)"
+msgstr "Kontaktansichten neu laden (Löschen)"
+
+#. module: muk_web_refresh
+#: model:ir.actions.server,name:muk_web_refresh.action_refresh_on_contact_write
+msgid "Reload Contact Views (Update)"
+msgstr "Kontaktansichten neu laden (Aktualisieren)"
+
+#. module: muk_web_refresh
+#: model:ir.model.fields.selection,name:muk_web_refresh.selection__ir_actions_server__state__refresh
+msgid "Reload Views"
+msgstr "Ansichten neu laden"
+
+#. module: muk_web_refresh
+#: model:base.automation,name:muk_web_refresh.automation_refresh_on_contact_create
+msgid "Reload Views on Contact Create"
+msgstr "Ansichten beim Erstellen eines Kontakts neu laden"
+
+#. module: muk_web_refresh
+#: model:base.automation,name:muk_web_refresh.automation_refresh_on_contact_delete
+msgid "Reload Views on Contact Delete"
+msgstr "Ansichten beim Löschen eines Kontakts neu laden"
+
+#. module: muk_web_refresh
+#: model:base.automation,name:muk_web_refresh.automation_refresh_on_contact_write
+msgid "Reload Views on Contact Update"
+msgstr "Ansichten beim Aktualisieren eines Kontakts neu laden"
+
+#. module: muk_web_refresh
+#: model:ir.model,name:muk_web_refresh.model_ir_actions_server
+msgid "Server Action"
+msgstr "Serveraktion"
+
+#. module: muk_web_refresh
+#: model:ir.model.fields,field_description:muk_web_refresh.field_ir_actions_server__state
+#: model:ir.model.fields,field_description:muk_web_refresh.field_ir_cron__state
+msgid "Type"
+msgstr "Typ"
+
+#. module: muk_web_refresh
+#: model:ir.model.fields,help:muk_web_refresh.field_ir_actions_server__state
+#: model:ir.model.fields,help:muk_web_refresh.field_ir_cron__state
+msgid ""
+"Type of server action. The following values are available:\n"
+"- 'Update a Record': update the values of a record\n"
+"- 'Create Activity': create an activity (Discuss)\n"
+"- 'Send Email': post a message, a note or send an email (Discuss)\n"
+"- 'Send SMS': send SMS, log them on documents (SMS)- 'Add/Remove Followers': add or remove followers to a record (Discuss)\n"
+"- 'Create Record': create a new record with new values\n"
+"- 'Execute Code': a block of Python code that will be executed\n"
+"- 'Send Webhook Notification': send a POST request to an external system, also known as a Webhook\n"
+"- 'Multi Actions': define an action that triggers several other server actions\n"
+msgstr ""
+"Art der Serveraktion. Die folgenden Werte sind verfügbar:\n"
+"- „Einen Datensatz aktualisieren“: Aktualisieren Sie die Werte eines Datensatzes.\n"
+"- „Aktivität erstellen“: Erstellen Sie eine Aktivität (Dialog)\n"
+"- „E-Mail versenden“: Hinterlassen Sie eine Nachricht, oder Notiz oder senden Sie eine E-Mail (Dialog)\n"
+"- „SMS versenden“: Senden Sie eine SMS, protokollieren Sie diese in Dokumenten (SMS), log them on documents (SMS)\n"
+"- „Follower hinzufügen/entfernen“: Fügen Sie einem Datensatz Follower hinzu oder entfernen Sie sie (Dialog)\n"
+"- „Datensatz erstellen“: Erstellen Sie einen neuen Datensatz mit neuen Werten\n"
+"- „Code ausführen“: ein Block Python-Code, der ausgeführt wird\n"
+"- „Webhook-Benachrichtigung versenden“: Senden Sie eine Anfrage zur VERÖFFENTLICHUNG an ein externes System, auch bekannt als Webhook\n"
+"- „Mehrere Aktionen ausführen“: Legen Sie eine Aktion fest, die mehrere andere Serveraktionen auslöst\n"
+
+#. module: muk_web_refresh
+#: model:ir.model.fields,field_description:muk_web_refresh.field_ir_actions_server__refresh_view_types
+#: model:ir.model.fields,field_description:muk_web_refresh.field_ir_cron__refresh_view_types
+msgid "View Types"
+msgstr "Ansichtstypen"
+
+#. module: muk_web_refresh
+#: model_terms:ir.ui.view,arch_db:muk_web_refresh.view_ir_actions_server_form
+msgid "e.g. list, kanban, form"
+msgstr "z. B. list, kanban, form"
