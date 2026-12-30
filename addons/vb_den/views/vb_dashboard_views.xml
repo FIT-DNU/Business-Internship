@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<odoo>
+
+    <record id="view_vb_dashboard_form" model="ir.ui.view">
+
+        <field name="name">vb.dashboard.form</field>
+
+        <field name="model">vb.dashboard</field>
+
+        <field name="arch" type="xml">
+
+            <form string="Bảng điều khiển văn bản đến">
+
+                <sheet>
+
+                    <group>
+
+                        <field name="tu_ngay"/>
+
+                        <field name="den_ngay"/>
+
+                        <field name="nguoi_phu_trach_id"/>
+
+                    </group>
+
+                </sheet>
+
+            </form>
+
+        </field>
+
+    </record>
+
+
+
+    <record id="action_vb_dashboard" model="ir.actions.act_window">
+
+        <field name="name">Bảng điều khiển</field>
+
+        <field name="res_model">vb.dashboard</field>
+
+        <field name="view_mode">form</field>
+
+        <field name="target">new</field>
+
+    </record>
+
+
+
+    <menuitem id="menu_vb_dashboard" name="Bảng điều khiển"
+
+              parent="menu_vb_den_root" action="action_vb_dashboard" sequence="50"/>
+
+</odoo>
+

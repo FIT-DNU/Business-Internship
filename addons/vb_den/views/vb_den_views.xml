@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<odoo>
+
+    <record id="view_vb_den_list" model="ir.ui.view">
+
+        <field name="name">vb.den.list</field>
+
+        <field name="model">vb.den</field>
+
+        <field name="arch" type="xml">
+
+            <list string="Sổ văn bản đến">
+
+                <field name="so_hieu"/>
+
+                <field name="co_quan"/>
+
+                <field name="nam"/>
+
+                <field name="ngay_ky"/>
+
+                <field name="ngay_nhan"/>
+
+            </list>
+
+        </field>
+
+    </record>
+
+
+
+    <record id="view_vb_den_form" model="ir.ui.view">
+
+        <field name="name">vb.den.form</field>
+
+        <field name="model">vb.den</field>
+
+        <field name="arch" type="xml">
+
+            <form string="Văn bản đến">
+
+                <sheet>
+
+                    <group>
+
+                        <field name="so_hieu"/>
+
+                        <field name="co_quan"/>
+
+                        <field name="nam"/>
+
+                        <field name="ngay_ky"/>
+
+                        <field name="ngay_nhan"/>
+
+                    </group>
+
+                    <notebook>
+
+                        <page string="Các phiên bản">
+
+                            <field name="version_ids">
+
+                                <list>
+
+                                    <field name="so_ban"/>
+
+                                    <field name="state"/>
+
+                                    <field name="viec"/>
+
+                                    <field name="don_vi_id"/>
+
+                                    <field name="han"/>
+
+                                </list>
+
+                            </field>
+
+                        </page>
+
+                    </notebook>
+
+                </sheet>
+
+            </form>
+
+        </field>
+
+    </record>
+
+
+
+    <record id="view_vb_den_search" model="ir.ui.view">
+
+        <field name="name">vb.den.search</field>
+
+        <field name="model">vb.den</field>
+
+        <field name="arch" type="xml">
+
+            <search string="Tìm văn bản đến">
+
+                <field name="so_hieu"/>
+
+                <field name="co_quan"/>
+
+                <field name="nam"/>
+
+            </search>
+
+        </field>
+
+    </record>
+
+
+
+    <record id="action_vb_den" model="ir.actions.act_window">
+
+        <field name="name">Sổ văn bản đến</field>
+
+        <field name="res_model">vb.den</field>
+
+        <field name="view_mode">list,form</field>
+
+    </record>
+
+
+
+    <menuitem id="menu_vb_den_root" name="Văn bản đến" sequence="35" web_icon="base,static/img/icons/sign.png"/>
+
+    <menuitem id="menu_vb_den" name="Sổ văn bản" parent="menu_vb_den_root"
+
+              action="action_vb_den" sequence="10"/>
+
+</odoo>
+
