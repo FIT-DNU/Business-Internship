@@ -1,138 +1,251 @@
 <?xml version="1.0" encoding="utf-8"?>
-
 <odoo>
-
     <record id="view_vb_den_list" model="ir.ui.view">
-
         <field name="name">vb.den.list</field>
-
         <field name="model">vb.den</field>
-
         <field name="arch" type="xml">
-
             <list string="Sổ văn bản đến">
-
                 <field name="so_hieu"/>
-
                 <field name="co_quan"/>
-
                 <field name="nam"/>
-
                 <field name="ngay_ky"/>
-
                 <field name="ngay_nhan"/>
-
             </list>
-
         </field>
-
     </record>
-
-
 
     <record id="view_vb_den_form" model="ir.ui.view">
-
         <field name="name">vb.den.form</field>
-
         <field name="model">vb.den</field>
-
         <field name="arch" type="xml">
-
             <form string="Văn bản đến">
-
                 <sheet>
-
                     <group>
-
                         <field name="so_hieu"/>
-
                         <field name="co_quan"/>
-
                         <field name="nam"/>
-
                         <field name="ngay_ky"/>
-
                         <field name="ngay_nhan"/>
-
                     </group>
-
                     <notebook>
-
                         <page string="Các phiên bản">
-
                             <field name="version_ids">
-
                                 <list>
-
                                     <field name="so_ban"/>
-
-                                    <field name="state"/>
-
+                                    <field name="state" readonly="1"/>
                                     <field name="viec"/>
-
                                     <field name="don_vi_id"/>
-
                                     <field name="han"/>
-
                                 </list>
-
                             </field>
-
                         </page>
-
                     </notebook>
-
                 </sheet>
-
             </form>
-
         </field>
-
     </record>
-
-
 
     <record id="view_vb_den_search" model="ir.ui.view">
-
         <field name="name">vb.den.search</field>
-
         <field name="model">vb.den</field>
-
         <field name="arch" type="xml">
-
             <search string="Tìm văn bản đến">
-
                 <field name="so_hieu"/>
-
                 <field name="co_quan"/>
-
                 <field name="nam"/>
-
             </search>
-
         </field>
-
     </record>
-
-
 
     <record id="action_vb_den" model="ir.actions.act_window">
-
         <field name="name">Sổ văn bản đến</field>
-
         <field name="res_model">vb.den</field>
-
         <field name="view_mode">list,form</field>
-
+        <field name="search_view_id" ref="view_vb_den_search"/>
     </record>
 
+    <record id="view_vb_den_version_list" model="ir.ui.view">
+        <field name="name">vb.den.version.list</field>
+        <field name="model">vb.den.version</field>
+        <field name="arch" type="xml">
+            <list string="Phiên bản văn bản đến">
+                <field name="van_ban_id"/>
+                <field name="so_ban"/>
+                <field name="state"/>
+                <field name="viec"/>
+                <field name="don_vi_id"/>
+                <field name="han"/>
+            </list>
+        </field>
+    </record>
 
+    <record id="view_vb_den_version_form" model="ir.ui.view">
+        <field name="name">vb.den.version.form</field>
+        <field name="model">vb.den.version</field>
+        <field name="arch" type="xml">
+            <form string="Phiên bản văn bản đến">
+                <header>
+                    <button name="action_trinh_duyet" type="object" string="Trình duyệt"
+                            class="btn-primary"
+                            groups="vb_den.group_vb_van_thu,vb_den.group_vb_nguoi_duyet"
+                            invisible="state not in ['nhap', 'tra_lai']"/>
+                    <button name="action_duyet" type="object" string="Duyệt"
+                            class="btn-primary" groups="vb_den.group_vb_nguoi_duyet"
+                            invisible="state != 'cho_duyet'"
+                            confirm="Duyệt phiên bản mới nhất?"/>
+                    <button name="action_tra_lai" type="object" string="Trả lại"
+                            groups="vb_den.group_vb_nguoi_duyet"
+                            invisible="state != 'cho_duyet'"
+                            confirm="Xác nhận trả lại? Hãy nhập lý do trước."/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="nhap,cho_duyet,tra_lai,da_duyet"
+                           readonly="1"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Văn bản">
+                            <field name="van_ban_id" readonly="state != 'nhap'"/>
+                            <field name="so_ban" readonly="state != 'nhap'"/>
+                            <field name="tep" filename="tep_ten"/>
+                            <field name="tep_ten" invisible="1"/>
+                        </group>
+                        <group string="Phân công">
+                            <field name="don_vi_id" readonly="state == 'da_duyet'"/>
+                            <field name="han" readonly="state == 'da_duyet'"/>
+                            <field name="nguoi_duyet_id" readonly="1"/>
+                            <field name="ngay_duyet" readonly="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="viec" readonly="state == 'da_duyet'"/>
+                        <field name="noi_dung" readonly="state == 'da_duyet'"/>
+                        <field name="ly_do_tra" readonly="state == 'da_duyet'"/>
+                    </group>
+                    <notebook>
+                        <page string="Quyết định và nhiệm vụ">
+                            <field name="quyet_dinh_ids" readonly="1">
+                                <list>
+                                    <field name="ma"/>
+                                    <field name="nguoi_phu_trach_id"/>
+                                    <field name="state"/>
+                                    <field name="task_id"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Gợi ý AI">
+                            <group>
+                                <field name="ai_viec"/>
+                                <field name="ai_don_vi_id"/>
+                                <field name="ai_han"/>
+                                <field name="ai_cau_nguon"/>
+                                <field name="ai_ket_qua_goc"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
 
-    <menuitem id="menu_vb_den_root" name="Văn bản đến" sequence="35" web_icon="base,static/img/icons/sign.png"/>
+    <record id="view_vb_den_version_search" model="ir.ui.view">
+        <field name="name">vb.den.version.search</field>
+        <field name="model">vb.den.version</field>
+        <field name="arch" type="xml">
+            <search string="Tìm phiên bản văn bản">
+                <field name="van_ban_id"/>
+                <field name="so_ban"/>
+                <field name="don_vi_id"/>
+                <field name="state"/>
+                <filter name="cho_duyet" string="Chờ duyệt"
+                        domain="[('state', '=', 'cho_duyet')]"/>
+            </search>
+        </field>
+    </record>
 
+    <record id="action_vb_den_version" model="ir.actions.act_window">
+        <field name="name">Phiên bản văn bản</field>
+        <field name="res_model">vb.den.version</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vb_den_version_search"/>
+    </record>
+
+    <record id="view_vb_quyet_dinh_list" model="ir.ui.view">
+        <field name="name">vb.quyet.dinh.list</field>
+        <field name="model">vb.quyet.dinh</field>
+        <field name="arch" type="xml">
+            <list string="Quyết định giao việc">
+                <field name="ma"/>
+                <field name="version_id"/>
+                <field name="nguoi_phu_trach_id"/>
+                <field name="state"/>
+                <field name="task_id"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_vb_quyet_dinh_form" model="ir.ui.view">
+        <field name="name">vb.quyet.dinh.form</field>
+        <field name="model">vb.quyet.dinh</field>
+        <field name="arch" type="xml">
+            <form string="Quyết định giao việc">
+                <header>
+                    <button name="action_chuyen_viec" type="object" string="Chuyển việc"
+                            class="btn-primary" groups="vb_den.group_vb_nguoi_duyet"
+                            invisible="state != 'cho_chuyen'"
+                            confirm="Tạo một nhiệm vụ cho trưởng đơn vị?"/>
+                    <button name="action_tra_ket_qua" type="object" string="Tra kết quả"
+                            groups="vb_den.group_vb_nguoi_duyet"
+                            invisible="not task_id and state != 'da_giao'"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="cho_chuyen,da_giao" readonly="1"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="ma" readonly="1"/>
+                        <field name="version_id" readonly="1"/>
+                        <field name="nguoi_phu_trach_id" readonly="1"/>
+                        <field name="task_id" readonly="1"/>
+                        <field name="sim_mat_phan_hoi"
+                               groups="vb_den.group_vb_nguoi_duyet"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_vb_quyet_dinh_search" model="ir.ui.view">
+        <field name="name">vb.quyet.dinh.search</field>
+        <field name="model">vb.quyet.dinh</field>
+        <field name="arch" type="xml">
+            <search string="Tìm quyết định">
+                <field name="ma"/>
+                <field name="version_id"/>
+                <field name="nguoi_phu_trach_id"/>
+                <field name="state"/>
+                <filter name="cho_chuyen" string="Chờ chuyển"
+                        domain="[('state', '=', 'cho_chuyen')]"/>
+                <filter name="da_giao" string="Đã giao"
+                        domain="[('state', '=', 'da_giao')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_vb_quyet_dinh" model="ir.actions.act_window">
+        <field name="name">Quyết định giao việc</field>
+        <field name="res_model">vb.quyet.dinh</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_vb_quyet_dinh_search"/>
+    </record>
+
+    <menuitem id="menu_vb_den_root" name="Văn bản đến" sequence="35"
+              web_icon="base,static/img/icons/sign.png"/>
     <menuitem id="menu_vb_den" name="Sổ văn bản" parent="menu_vb_den_root"
-
               action="action_vb_den" sequence="10"/>
-
+    <menuitem id="menu_vb_den_versions" name="Phiên bản văn bản"
+              parent="menu_vb_den_root" action="action_vb_den_version"
+              groups="vb_den.group_vb_van_thu,vb_den.group_vb_nguoi_duyet"
+              sequence="15"/>
+    <menuitem id="menu_vb_quyet_dinh" name="Quyết định giao việc"
+              parent="menu_vb_den_root" action="action_vb_quyet_dinh"
+              groups="vb_den.group_vb_nguoi_duyet" sequence="20"/>
 </odoo>
-
