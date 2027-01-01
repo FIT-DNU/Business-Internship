@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<odoo noupdate="1">
+
+    <record id="department_ke_hoach" model="hr.department">
+
+        <field name="name">Phòng Kế hoạch</field>
+
+    </record>
+
+    <record id="project_van_ban_den" model="project.project">
+
+        <field name="name">Văn bản đến</field>
+
+    </record>
+
+    <record id="param_ai_url" model="ir.config_parameter">
+
+        <field name="key">vb_den.ai_url</field>
+
+        <field name="value">http://127.0.0.1:11434</field>
+
+    </record>
+
+    <record id="param_ai_model" model="ir.config_parameter">
+
+        <field name="key">vb_den.ai_model</field>
+
+        <field name="value">qwen2.5:3b-instruct</field>
+
+    </record>
+
+    <record id="param_ai_timeout" model="ir.config_parameter">
+
+        <field name="key">vb_den.ai_timeout</field>
+
+        <field name="value">60</field>
+
+    </record>
+
+    <record id="param_simulate_lost_response" model="ir.config_parameter">
+
+        <field name="key">vb_den.simulate_lost_response</field>
+
+        <field name="value">False</field>
+
+    </record>
+
+    <record id="param_simulate_task_error" model="ir.config_parameter">
+
+        <field name="key">vb_den.simulate_task_error</field>
+
+        <field name="value">False</field>
+
+    </record>
+
+</odoo>
+

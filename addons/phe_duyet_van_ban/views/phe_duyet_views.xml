@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_phe_duyet_quyet_dinh_list" model="ir.ui.view">
+        <field name="name">phe_duyet.quyet_dinh.list</field>
+        <field name="model">phe_duyet.quyet_dinh</field>
+        <field name="arch" type="xml">
+            <list string="Quyết định phê duyệt" decoration-success="trang_thai == 'da_giao'" decoration-warning="trang_thai == 'cho_chuyen'">
+                <field name="ma_qd"/>
+                <field name="so_hieu_van_ban" string="Số công văn"/>
+                <field name="phien_ban_id"/>
+                <field name="don_vi_id"/>
+                <field name="cong_viec" optional="show"/>
+                <field name="han"/>
+                <field name="nguoi_nhan_id"/>
+                <field name="trang_thai"/>
+                <field name="task_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_phe_duyet_quyet_dinh_form" model="ir.ui.view">
+        <field name="name">phe_duyet.quyet_dinh.form</field>
+        <field name="model">phe_duyet.quyet_dinh</field>
+        <field name="arch" type="xml">
+            <form string="Quyết định phê duyệt">
+                <header>
+                    <button name="action_trinh_duyet" type="object" string="Trình duyệt" class="btn-primary" groups="phe_duyet_van_ban.group_van_thu,phe_duyet_van_ban.group_nguoi_duyet" invisible="trang_thai == 'da_giao' or phien_ban_trang_thai in ['cho_duyet', 'da_duyet']"/>
+                    <button name="action_duyet" type="object" string="Duyệt" class="btn-primary" groups="phe_duyet_van_ban.group_nguoi_duyet" invisible="phien_ban_trang_thai != 'cho_duyet'" confirm="Duyệt phiên bản mới nhất?"/>
+                    <button name="action_tra_lai" type="object" string="Trả lại" groups="phe_duyet_van_ban.group_nguoi_duyet" invisible="phien_ban_trang_thai != 'cho_duyet'" confirm="Xác nhận trả lại quyết định này? Nhập lý do trước khi tiếp tục."/>
+                    <button name="action_chuyen_viec" type="object" string="Chuyển việc" class="btn-primary" groups="phe_duyet_van_ban.group_nguoi_duyet" invisible="trang_thai != 'cho_chuyen'" confirm="Tạo nhiệm vụ cho trưởng đơn vị?"/>
+                    <button name="action_tra_ket_qua" type="object" string="Tra kết quả" groups="phe_duyet_van_ban.group_nguoi_duyet" invisible="not task_id and trang_thai != 'da_giao'"/>
+                    <field name="trang_thai" widget="statusbar" statusbar_visible="nhap,tra_lai,cho_chuyen,da_giao" readonly="1"/>
+                </header>
+                <sheet>
+                    <field name="phien_ban_trang_thai" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="ma_qd"/>
+                        <h1><field name="ma_qd" readonly="trang_thai == 'da_giao'"/></h1>
+                    </div>
+                    <group>
+                        <group string="Văn bản và đơn vị">
+                            <field name="phien_ban_id" readonly="trang_thai == 'da_giao'"/>
+                            <field name="van_ban_id" readonly="1"/>
+                            <field name="so_van_ban_den" readonly="1"/>
+                            <field name="don_vi_id" readonly="trang_thai == 'da_giao'"/>
+                        </group>
+                        <group string="Giao việc">
+                            <field name="nguoi_nhan_id" readonly="trang_thai == 'da_giao'"/>
+                            <field name="han" readonly="trang_thai == 'da_giao'"/>
+                            <field name="nguoi_duyet_id"/>
+                            <field name="ngay_duyet"/>
+                            <field name="task_id"/>
+                            <field name="sim_mat_phan_hoi" groups="phe_duyet_van_ban.group_nguoi_duyet"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="cong_viec" readonly="trang_thai == 'da_giao'"/>
+                        <field name="cau_nguon" readonly="trang_thai == 'da_giao'"/>
+                        <field name="ly_do_tra" readonly="trang_thai == 'da_giao'"/>
+                    </group>
+                    <chatter/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_phe_duyet_quyet_dinh_search" model="ir.ui.view">
+        <field name="name">phe_duyet.quyet_dinh.search</field>
+        <field name="model">phe_duyet.quyet_dinh</field>
+        <field name="arch" type="xml">
+            <search string="Tìm quyết định">
+                <field name="ma_qd"/>
+                <field name="so_hieu_van_ban" string="Số công văn" filter_domain="[('so_hieu_van_ban', 'ilike', self)]"/>
+                <field name="don_vi_id"/>
+                <field name="nguoi_nhan_id"/>
+                <field name="trang_thai"/>
+                <filter name="cho_chuyen" string="Chờ chuyển" domain="[('trang_thai', '=', 'cho_chuyen')]"/>
+                <filter name="da_giao" string="Đã giao" domain="[('trang_thai', '=', 'da_giao')]"/>
+                <group>
+                    <filter name="group_don_vi" string="Đơn vị" context="{'group_by': 'don_vi_id'}"/>
+                    <filter name="group_trang_thai" string="Trạng thái" context="{'group_by': 'trang_thai'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_phe_duyet_quyet_dinh" model="ir.actions.act_window">
+        <field name="name">Quyết định phê duyệt</field>
+        <field name="res_model">phe_duyet.quyet_dinh</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_phe_duyet_quyet_dinh_search"/>
+    </record>
+
+    <menuitem id="menu_phe_duyet_root" name="Phê duyệt văn bản" sequence="35" groups="phe_duyet_van_ban.group_van_thu,phe_duyet_van_ban.group_nguoi_duyet"/>
+    <menuitem id="menu_phe_duyet_quyet_dinh" name="Quyết định" parent="menu_phe_duyet_root" action="action_phe_duyet_quyet_dinh" sequence="10" groups="phe_duyet_van_ban.group_van_thu,phe_duyet_van_ban.group_nguoi_duyet"/>
+</odoo>
